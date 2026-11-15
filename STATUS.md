@@ -66,3 +66,17 @@ MEMORY_SUPPRESSION=0, LLM_THINKING=0. Agents recreated; env verified live.
   NOT durable — old analyst FP marks behave reopenable until re-marked; new
   verdicts stamp correctly. api/fusion/agents rebuilt, readyz 200, predicate
   + thinking knob verified live. PR #2/#3 pending on BB (master protected).
+
+
+## SEC batch-1 fixes shipped (15-Nov, 'go. fix them')
+- Upstream PRs: #1901 (SEC-2+SEC-15+NC-7, supersedes #1899), #1900 (NC-3 principal default).
+- Fix content: demo seed refused outside dev envs; threatintel actor gate fails closed (503)
+  w/ explicit opt-in flag; ensure_env generates AISOC_THREATINTEL_SERVICE_TOKEN;
+  ACTIONS_REQUIRE_PRINCIPAL default True w/ documented opt-out.
+- Tests: api 11 passed, threatintel auth 7 passed, actions authz 12 passed (product containers).
+- DEPLOYMENT GAP FOUND: product images bake app code (no bind mounts) — live aisoc-threatintel
+  still serves /api/v1/actors/* OPEN until #1901 merges to master and we rebuild.
+  .env token injected + threatintel recreated (gate inert until image carries fix).
+- BB branch sync/sec-batch1 pushed; PR open via UI link (no app-password in vault).
+- Next: merge #1901 -> rebuild threatintel+api on fra-hq-soc-01 -> re-verify gate closed.
+  Then Batch A remainder upstream: SEC-1 osquery authz, NC-4 SSRF wiring, NC-6 href sanitize.
