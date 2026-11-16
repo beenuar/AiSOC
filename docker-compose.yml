@@ -1404,6 +1404,9 @@ services:
       # Same credential the API presents when it proxies /threat-intel/indicators.
       SECRET_KEY: ${SECRET_KEY:-dev_secret_key_change_in_production}
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
+      # [SEC-15] The actor-attribution gate reads this; it was never passed
+      # here, so the service ran with the token unset (open, now 503-closed).
+      AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
       AISOC_DEV_MODE: ${AISOC_DEV_MODE:-0}
       # What this deployment published, so the service can refuse the
       # anonymous auth shim on an address someone else can reach. It
