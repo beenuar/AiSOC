@@ -880,6 +880,15 @@ async def list_alerts(
         filters.append(Alert.status == status)
     if disposition:
         filters.append(Alert.disposition == disposition)
+        # A triage queue is by definition open work. `disposition=needs_review`
+        # without an explicit status used to return terminal rows too: the Oct-6
+        # Wazuh backfill and the agent's empty-verdict fallback (ledger.py:568)
+        # left thousands of resolved/false_positive alerts stamped
+        # disposition='needs_review', so the default Needs Review queue was
+        # buried under closed CVE noise. Couple it to the unresolved statuses
+        # unless the caller passes an explicit `status` to override.
+        if disposition == "needs_review" and status is None:
+            filters.append(unresolved_filter(Alert.status))
     if category:
         filters.append(Alert.category == category)
     if assigned_to_me:
