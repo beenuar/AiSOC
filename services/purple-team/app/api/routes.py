@@ -24,6 +24,7 @@ from app.security.service_auth import require_service_auth
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
+    require_mutation_role,
     scoped_tenant_or_403,
 )
 from app.services.atomic_loader import load_atomics
@@ -227,6 +228,7 @@ async def list_atomics(
 @router.post("/api/v1/purple-team/atomics/run", response_model=ExecutionOut, tags=["Atomic Red Team"])
 async def run_atomic(body: RunAtomicRequest, principal: ScopedPrincipal) -> TestExecution:
     """Create a pending execution record (actual execution is out-of-band)."""
+    require_mutation_role(principal)  # Batch C: viewer must not trigger atomic runs
     scoped = scoped_tenant_or_403(principal, body.tenant_id)
     async with _async_session() as session:
         execution = TestExecution(
@@ -290,6 +292,7 @@ async def run_caldera_operation(body: CalderaRunRequest, principal: ScopedPrinci
     # Resolved before the Caldera call, not after: this starts a real
     # adversary-emulation operation against live hosts, so an unauthorised
     # tenant must be refused before anything executes.
+    require_mutation_role(principal)  # Batch C: viewer must not launch Caldera emulation
     scoped = scoped_tenant_or_403(principal, body.tenant_id)
     try:
         op = await _caldera().start_operation(

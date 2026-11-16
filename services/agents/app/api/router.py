@@ -25,6 +25,7 @@ from app.models.state import AgentTask, InvestigationState
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
+    require_mutation_role,
     scoped_tenant_or_403,
 )
 
@@ -97,6 +98,7 @@ async def start_investigation(
     principal: ScopedPrincipal,
 ):
     """Start a new automated investigation for an incident."""
+    require_mutation_role(principal)  # Batch C: viewer must not start investigations
     run_id = str(uuid4())
     state = InvestigationState(
         run_id=UUID(run_id),
@@ -165,6 +167,7 @@ async def run_nl_hunt(request: HuntRequest, principal: ScopedPrincipal) -> HuntR
     something I would not run" is information an analyst should see.
     """
     tenant_id = scoped_tenant_or_403(principal, request.tenant_id)
+    require_mutation_role(principal)  # Batch C: viewer must not run hunts
     hypothesis = request.hypothesis.strip()
     if not hypothesis:
         raise HTTPException(status_code=422, detail="hypothesis must not be empty")
