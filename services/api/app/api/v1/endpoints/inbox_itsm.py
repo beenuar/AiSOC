@@ -231,13 +231,27 @@ def _verify_hmac(
     Jira and ServiceNow's webhook implementations differ. ``hmac.compare_digest``
     is constant-time.
 
-    No-op when ``secret`` is None — the inbox token in the URL is the only
-    authenticator in that case, which is the correct trust model when the
-    vendor doesn't support HMAC signatures (older ServiceNow installs,
-    bespoke webhook proxies, etc.).
+    SEC-4: ``secret is None`` used to be a silent no-op, so an inbox token
+    minted without an HMAC secret accepted unsigned posts from anyone who
+    learned the URL. Outside dev, an unconfigured secret is now a hard 503
+    — mint the token with a secret, or set ``AISOC_INBOX_ALLOW_UNSIGNED=1``
+    explicitly on the deployment if a vendor genuinely cannot sign.
     """
     if secret is None:
-        return
+        import os
+
+        env = (os.getenv("ENVIRONMENT") or "").strip().lower()
+        allow_unsigned = (os.getenv("AISOC_INBOX_ALLOW_UNSIGNED") or "").strip().lower() in ("1", "true", "yes")
+        if env == "dev" or allow_unsigned:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "inbox token has no hmac_secret; unsigned inbound webhooks are "
+                "refused outside dev (SEC-4). Rotate the token with a secret or "
+                "set AISOC_INBOX_ALLOW_UNSIGNED=1 deliberately."
+            ),
+        )
 
     if signature_header is None or not signature_header.strip():
         raise HTTPException(
