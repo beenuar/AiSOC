@@ -203,7 +203,13 @@ function FiltersBar({
   total: number;
 }) {
   const severities = ['all', 'critical', 'high', 'medium', 'low', 'info'] as const;
-  const statuses = ['all', 'new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
+  // Needs Review leads the row and is the default selection — see the
+  // HARD LINE note in AlertsView. It is a disposition filter, not a status:
+  // it spans new + triaged escalated rows via the backend's `disposition`
+  // query param. The status chips stay available underneath it; selecting a
+  // status narrows within the Needs Review queue, clearing it widens back.
+  const statuses = ['new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
+  const needsReviewActive = filters.disposition === 'needs_review';
 
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-gray-900/40 border border-gray-800/60 rounded-xl">
@@ -224,6 +230,25 @@ function FiltersBar({
         ))}
       </div>
       <div className="w-px h-4 bg-gray-700" />
+      <button
+        type="button"
+        aria-pressed={needsReviewActive}
+        onClick={() =>
+          onChange({
+            ...filters,
+            disposition: needsReviewActive ? undefined : 'needs_review',
+            page: 1,
+          })
+        }
+        className={clsx(
+          'text-xs px-2.5 py-1 rounded-lg transition-colors',
+          needsReviewActive
+            ? 'bg-amber-500 text-gray-950 font-medium'
+            : 'text-gray-500 hover:text-gray-300 hover:bg-gray-800/60',
+        )}
+      >
+        Needs Review
+      </button>
       <div className="flex items-center gap-1">
         {statuses.map((s) => (
           <button
@@ -347,15 +372,24 @@ export function AlertsView() {
   // its SDK clients, and in a console that is the wrong default: a noisy
   // low-severity source emitting faster than an analyst pages pushes a
   // critical off page one and keeps it there.
+  // [HARD LINE — Needs Review is the default queue] The console opens on
+  // what actually needs a human: disposition=needs_review spans new + triaged
+  // escalated rows (the backend composes it with `status`, see
+  // services/api/app/api/v1/endpoints/alerts.py). This default is a product
+  // requirement, not a preference — an analyst must never land on a screen
+  // that buries outstanding work. Do not change it back to an unfiltered or
+  // entities-only landing; apps/web/src/components/alerts/NeedsReviewDefault.test.tsx
+  // fails the build if this initial state drifts.
   const [filters, setFilters] = useState<AlertFilters>({
     page: 1,
     pageSize: 25,
     sort: 'priority',
+    disposition: 'needs_review',
   });
-  // Default to the entity-centric queue — that's the whole point of Wave 1's
-  // RBA work. Analysts can flip back to the raw alert grid for legacy
-  // workflows or when triaging a specific alert ID.
-  const [viewMode, setViewMode] = useState<ViewMode>('entities');
+  // Land on the alert grid, not the entity graph: the entity tab hides the
+  // Needs Review chips and the queue filters, which is how the default screen
+  // was lost once already. Analysts flip to Entities for RBA topology work.
+  const [viewMode, setViewMode] = useState<ViewMode>('alerts');
   const { t } = useLocale();
 
   const { data, error, isLoading } = useSWR(

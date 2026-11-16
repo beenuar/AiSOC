@@ -2088,6 +2088,13 @@ function normalizeAlertFacets(raw: unknown): AlertFacets | undefined {
 export interface AlertFilters {
   severity?: string;
   status?: string;
+  /**
+   * Exact-match on the triage disposition (e.g. 'needs_review'). The console
+   * defaults to 'needs_review' — the operator queue that spans new + triaged
+   * escalated rows. HARD LINE: do not remove; NeedsReviewDefault.test.tsx
+   * pins it. (Backend: services/api/app/api/v1/endpoints/alerts.py.)
+   */
+  disposition?: string;
   source?: string;
   assignee?: string;
   startTime?: string;
