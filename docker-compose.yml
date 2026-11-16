@@ -799,6 +799,12 @@ services:
       DATABASE_URL: postgresql+asyncpg://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
       REDIS_URL: redis://:${REDIS_PASSWORD:-redis_dev_secret}@redis:6379/4
       CORE_API_URL: http://api:8000
+      # [SEC-15 follow-up] The investigation agent presents this bearer to the
+      # threatintel /api/v1/actors/* endpoints. When that service's token gate is
+      # active (it is, on this host), an agents container without this var sends
+      # no Authorization header and every attribution call 401s, silently dropping
+      # threat-actor enrichment from investigations.
+      AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
       # Phase B1 — auto-triage every fused alert off the Kafka stream (copilot:
       # read-only triage, no response dispatch). Degrades to deterministic
       # triage when no LLM key is set.
