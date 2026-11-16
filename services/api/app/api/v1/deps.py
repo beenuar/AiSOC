@@ -643,6 +643,13 @@ async def _resolve_api_key(raw_key: str, db: AsyncSession) -> CurrentUser:
         email = user.email
         user_id = user.id
 
+    # SEC-12: deliberately no `elevation=` here. JIT elevation is a *person's*
+    # temporary widening, approved against their interactive session; an API
+    # key is a long-lived bearer credential whose scopes were chosen at mint
+    # time. Folding live elevation in here would let a key minted months ago
+    # inherit an elevation granted today, outliving the elevation's own window
+    # and silently widening a grant nobody re-approved. The key is capped at
+    # its mint-time scopes; elevation stays on the interactive JWT path.
     return CurrentUser(
         user_id=user_id,
         tenant_id=api_key.tenant_id,

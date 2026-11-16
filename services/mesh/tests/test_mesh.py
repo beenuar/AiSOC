@@ -13,7 +13,7 @@ import pytest
 from app.artifacts import IocSighting, VerdictSignature, verdict_signature_key
 from app.consensus import MESH_CAP, mesh_contribution, mesh_preview
 from app.crypto import generate_instance_key, ioc_hash, normalize_ioc, sign, verify
-from app.hub import MeshHub
+from app.hub import OPT_OUT_DOMAIN, MeshHub
 
 NOW = datetime.now(UTC).isoformat()
 
@@ -86,9 +86,34 @@ def test_bad_signature_is_rejected():
 def test_opt_out_blocks_publish():
     hub = MeshHub(k=1)
     priv, pub = generate_instance_key()
-    hub.opt_out(pub)
+    assert hub.opt_out_signed(pub, sign(priv, OPT_OUT_DOMAIN))
     s = _sighting(ioc_hash("ip", "8.8.8.8"))
     assert not hub.publish_ioc(pub, s, sign(priv, s.signing_bytes()))
+    assert hub.is_opted_out(pub)
+
+
+def test_opt_out_requires_the_instances_own_signature():
+    """An anonymous or wrong-key withdrawal is refused.
+
+    The defect: `/v1/opt-out` took a bare pubkey, so anyone who could name
+    an instance could remove it from every k-anonymity cohort at once — a
+    denial-of-privacy against everyone who contributed to those cohorts.
+    The withdrawal is now proven by the instance's Ed25519 key.
+    """
+    hub = MeshHub(k=1)
+    priv, pub = generate_instance_key()
+    other_priv, _ = generate_instance_key()
+
+    # unsigned (empty) and wrong-key signatures both fail closed
+    assert not hub.opt_out_signed(pub, "")
+    assert not hub.opt_out_signed(pub, sign(other_priv, OPT_OUT_DOMAIN))
+    # a publish signature cannot be replayed as an opt-out (domain separation)
+    s = _sighting(ioc_hash("ip", "8.8.8.8"))
+    assert not hub.opt_out_signed(pub, sign(priv, s.signing_bytes()))
+    assert not hub.is_opted_out(pub)
+
+    # the instance's own signature over the domain string works
+    assert hub.opt_out_signed(pub, sign(priv, OPT_OUT_DOMAIN))
     assert hub.is_opted_out(pub)
 
 
