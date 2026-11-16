@@ -37,6 +37,7 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -282,6 +283,27 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
         )
 
     blocked, reason = _airgap_blocks(base_url)
+    if not blocked and tenant_contributed_base_url:
+        # [NC-4] A tenant-supplied base_url is attacker-influenced input
+        # (BYOK form). Outside airgap mode it used to flow straight into an
+        # outbound call bearing the deployment key. When a host allowlist is
+        # configured, it now gates tenant-contributed hosts too; the env
+        # baseline remains operator-trusted and exempt.
+        from app.core.airgap import is_host_allowed_for_airgap
+
+        host = urlsplit(base_url).hostname or ""
+        if settings.AISOC_AIRGAP_ALLOWLIST and not is_host_allowed_for_airgap(host):
+            return LlmConfig(
+                allowed=False,
+                base_url=final_base,
+                model=final_model,
+                api_key=None,
+                source=source,
+                reason=f"tenant base_url host {host!r} is not in AISOC_AIRGAP_ALLOWLIST",
+                model_from_tenant=tenant_contributed_model,
+                base_url_from_tenant=tenant_contributed_base_url,
+                api_key_from_tenant=tenant_contributed_key,
+            )
     if blocked:
         # Discard the api_key on the failure path so callers physically
         # cannot exfiltrate it via a wayward log statement.

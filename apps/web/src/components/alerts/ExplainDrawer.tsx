@@ -683,6 +683,19 @@ function OcsfSection({ frame }: { frame: ExplainOcsfFrame }) {
   );
 }
 
+/** Only https: URLs reach href (SEC-6). The explainer hardcodes
+ *  https://attack.mitre.org/... today, but the field is LLM-adjacent and
+ *  a model regression or proxy rewrite that yields javascript:/data: must
+ *  render as text, not a live anchor. */
+export function safeExternalHref(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function MitreSection({ cards }: { cards: ExplainMitreFrame[] }) {
   return (
     <section>
@@ -691,7 +704,7 @@ function MitreSection({ cards }: { cards: ExplainMitreFrame[] }) {
         {cards.map((c) => (
           <a
             key={c.id}
-            href={c.url}
+            href={safeExternalHref(c.url) ?? undefined}
             target="_blank"
             rel="noreferrer noopener"
             className="block rounded-md border border-purple-500/20 bg-purple-500/5 p-3 hover:bg-purple-500/10 transition"

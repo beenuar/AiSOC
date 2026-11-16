@@ -366,3 +366,35 @@ async def test_a_per_service_token_override_wins(monkeypatch: pytest.MonkeyPatch
             authorization=f"Bearer {SERVICE_TOKEN}",
             x_aisoc_tenant_id=str(TENANT_A),
         )
+
+
+def test_require_mutation_role_viewer_denied():
+    """SEC-1: a viewer principal may read but never mutate."""
+    import pytest
+    from fastapi import HTTPException
+
+    from app.security.tenant_scope import TenantPrincipal, require_mutation_role
+
+    viewer = TenantPrincipal(tenant_ids=frozenset(), subject="console:u", role="viewer")
+    with pytest.raises(HTTPException) as ei:
+        require_mutation_role(viewer)
+    assert ei.value.status_code == 403
+
+
+def test_require_mutation_role_admin_allowed():
+    from app.security.tenant_scope import TenantPrincipal, require_mutation_role
+
+    admin = TenantPrincipal(tenant_ids=frozenset(), subject="console:u", role="admin")
+    require_mutation_role(admin)  # must not raise
+
+
+def test_require_mutation_role_service_token_denied():
+    """Service tokens carry role='' and are refused on console mutation surfaces."""
+    import pytest
+    from fastapi import HTTPException
+
+    from app.security.tenant_scope import TenantPrincipal, require_mutation_role
+
+    svc = TenantPrincipal(tenant_ids=frozenset(), subject="svc", delegated=True, role="")
+    with pytest.raises(HTTPException):
+        require_mutation_role(svc)
