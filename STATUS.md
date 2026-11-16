@@ -96,3 +96,31 @@ Batch B triage (re-validated against live tree, no fix needed):
 - SEC-17 api keys: hashed at rest (hashed_key column), raw shown once.
 
 Remaining: Batch C mediums/lows — mostly scanner noise or docs; review list on request.
+
+## Batch C — mutation-role gates on agent triggers + purple-team runs (2026-11-16)
+
+Branch `fix/sec-batchC-role-gates` @ 9319290cc, pushed to BB.
+PR: https://bitbucket.org/lsg-group-bitbucket/AiSOC/pull-requests/new?source=fix%2Fsec-batchC-role-gates&dest=master
+
+Gated (require_mutation_role = admin|platform_admin, same set as SEC-1 osquery gate):
+- agents  POST /api/v1/agent-runs   (start investigation; before background dispatch)
+- agents  POST /api/v1/hunt         (NL hunt; before LLM model construction)
+- p-team  POST /api/v1/purple-team/atomics/run
+- p-team  POST /api/v1/purple-team/caldera/run  (before Caldera call)
+
+Already gated (no change needed): playbooks (_require_role), fusion feedback
+(_require_role), honeytokens/purple-team router-level service auth.
+
+Live probes (fra-hq-soc-01, rebuilt+recreated agents/purple-team):
+- viewer console token -> 403 "role 'viewer' may not trigger this operation"
+- admin console token  -> 200 (hunt, agent-runs)
+
+Note: all purple-team routes sit behind router-level require_service_auth
+(internal service tokens, role="" -> refused by the new gate). Console does
+not reach them directly today; the endpoint-level gate is defense in depth.
+
+Tests: services/{agents,purple-team}/tests/test_mutation_role_gate.py
+(5 passed / 3 passed in aisoc-apitest harness).
+
+Still open: OPENAI_API_KEY placeholder -> /v1/embeddings 401 (RAG inert);
+AISOC_REALTIME_JWT_SECRET absent from .env.
