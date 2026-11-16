@@ -124,3 +124,29 @@ Tests: services/{agents,purple-team}/tests/test_mutation_role_gate.py
 
 Still open: OPENAI_API_KEY placeholder -> /v1/embeddings 401 (RAG inert);
 AISOC_REALTIME_JWT_SECRET absent from .env.
+
+
+## Batch D — SEC-8 / SEC-4 / SEC-9 / SEC-12 (2026-11-16)
+Branch `fix/sec-batchD-throttle-redos-mesh` @ d17fae8b5, pushed to BB.
+PR: https://bitbucket.org/lsg-group-bitbucket/AiSOC/pull-requests/new?source=fix%2Fsec-batchD-throttle-redos-mesh&dest=master
+
+- SEC-8 MFA throttle: /auth/mfa/verify + /webauthn/verify consult LoginThrottle,
+  scoped mfa-account:<id> (no collision with login's email key). Leaked challenge
+  token no longer buys unthrottled TOTP sweep. 3 tests.
+- SEC-4 ReDoS: rule_engine swaps stdlib re -> `regex` engine, every .search()
+  bounded by AISOC_REGEX_TIMEOUT_SECONDS (default 2s), fails closed. Proven live:
+  `(a|a)*$` @ 64 chars = stdlib hang (>6s) vs bounded return at 2.01s.
+  regex added to main poetry group, lock re-resolved + hash-verified, export
+  carries it -> api image rebuild bakes it. 4 tests.
+- SEC-9 mesh writes: /v1/sightings + /signatures + /opt-out behind shared bearer
+  (vendored service_auth, SERVICE_NAME=MESH); reads open by design (k-anon+PSI).
+  opt-out now needs the instance's own Ed25519 sig over fixed domain string.
+  AISOC_MESH_SERVICE_TOKEN wired via ensure_env.py + .env.example; generated in
+  host .env. mesh service not in compose (dormant) -> preemptive gate, future-proof.
+  2 new route tests + updated opt-out cases; mesh suite: 14 passed.
+- SEC-12 API-key elevation: documented intent at _resolve_api_key (elevation is a
+  person's temporary widening; must not leak into long-lived mint-time-scoped keys).
+  No functional change.
+
+DEPLOY GAP: api image rebuild required to bake SEC-4 (regex) + SEC-8; mesh not
+deployed. `docker compose build api && up -d --force-recreate api` after merge.
