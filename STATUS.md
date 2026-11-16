@@ -80,3 +80,19 @@ MEMORY_SUPPRESSION=0, LLM_THINKING=0. Agents recreated; env verified live.
 - BB branch sync/sec-batch1 pushed; PR open via UI link (no app-password in vault).
 - Next: merge #1901 -> rebuild threatintel+api on fra-hq-soc-01 -> re-verify gate closed.
   Then Batch A remainder upstream: SEC-1 osquery authz, NC-4 SSRF wiring, NC-6 href sanitize.
+
+## Security report remediation — Batch A complete (2026-11-16)
+
+Branch `fix/sec-batchA-remaining` (d53821532, BB):
+- SEC-1  osquery-tls: require_mutation_role on packs assign/remove + distributed_enqueue. Viewer credentials can no longer enqueue SQL fleet-wide. 3 tests (suite: 53 passed).
+- NC-4   api llm_resolver: tenant-contributed base_url gated against AISOC_AIRGAP_ALLOWLIST when configured. 2 tests passed.
+- NC-6   web ExplainDrawer: safeExternalHref — https-only hrefs on MITRE cards.
+
+Batch A complete (with earlier sec-batch1 merge): SEC-2, SEC-15, NC-3, NC-7, SEC-1, NC-4, NC-6.
+
+Batch B triage (re-validated against live tree, no fix needed):
+- SEC-4/5 inbound webhooks: ingest Go auth (ingestauth fail-closed, HMAC check hardened), inbox_itsm optional HMAC + tenant-bound token, slack-bot refuses boot without signature verification, teams-bot verifies HMAC+freshness.
+- SEC-10 mobile tokens: expo-secure-store (Keychain/keystore), AsyncStorage never used for tokens.
+- SEC-17 api keys: hashed at rest (hashed_key column), raw shown once.
+
+Remaining: Batch C mediums/lows — mostly scanner noise or docs; review list on request.

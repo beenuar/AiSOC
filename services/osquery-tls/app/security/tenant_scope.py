@@ -185,6 +185,34 @@ class TenantPrincipal:
 EMPTY_PRINCIPAL = TenantPrincipal()
 
 
+#: Roles allowed to mutate tenant pack assignments and distributed queries.
+#: Mirrors services/api ROLE_PERMISSIONS wildcard holders (admin,
+#: platform_admin). A viewer's credential resolves a tenant scope fine —
+#: reads stay open — but must not enqueue SQL onto enrolled hosts or rewire
+#: pack assignments (SEC-1: tenant scope alone let any viewer run distributed
+#: queries fleet-wide).
+MUTATION_ROLES: frozenset[str] = frozenset({"admin", "platform_admin"})
+
+
+def require_mutation_role(principal: TenantPrincipal) -> None:
+    """Refuse mutating osquery operations unless the caller holds a mutation role.
+
+    Service tokens carry ``role=""`` and act by shared secret; they are
+    rejected here too — a service that legitimately needs to enqueue for a
+    tenant should do it through its own authenticated path, not by impersonating
+    the console surface. The dev bypass principal is likewise refused: it is a
+    viewer-shaped identity by construction.
+    """
+    if principal.role not in MUTATION_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"role {principal.role or 'none'!r} may not mutate osquery "
+                f"packs/queries; requires one of {sorted(MUTATION_ROLES)}"
+            ),
+        )
+
+
 def resolve_scoped_tenant(
     principal: TenantPrincipal,
     requested: uuid.UUID | str | None = None,

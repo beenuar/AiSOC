@@ -20,6 +20,7 @@ from app.db.session import get_db
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
+    require_mutation_role,
     scoped_tenant_or_403,
 )
 from app.services.distributed_queue import enqueue_query
@@ -55,6 +56,7 @@ async def distributed_enqueue(
     # A distributed query runs arbitrary osquery SQL on a live endpoint, so
     # the tenant is resolved from the credential before any node lookup.
     scoped = str(scoped_tenant_or_403(principal, body.tenant_id))
+    require_mutation_role(principal)
     node = await get_node_by_host(db, body.host_identifier, scoped)
     if node is None:
         raise HTTPException(

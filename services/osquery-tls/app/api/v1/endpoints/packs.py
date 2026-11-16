@@ -22,6 +22,7 @@ from app.models.pack_assignment import OsqueryPackAssignment
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
+    require_mutation_role,
     scoped_tenant_or_403,
 )
 from app.services.pack_loader import OsqueryPack, get_all_packs, get_pack
@@ -153,6 +154,7 @@ async def assign_pack(
 ) -> PackAssignmentOut:
     """Assign (or update) an osquery pack for a tenant."""
     tenant_id = str(scoped_tenant_or_403(principal, tenant_id))
+    require_mutation_role(principal)
     if get_pack(body.pack_id) is None:
         raise HTTPException(status_code=404, detail=f"Pack '{body.pack_id}' not found in catalog")
 
@@ -216,6 +218,7 @@ async def remove_pack_assignment(
 ) -> None:
     """Remove a pack assignment from a tenant."""
     tenant_id = str(scoped_tenant_or_403(principal, tenant_id))
+    require_mutation_role(principal)
     await db.execute(
         delete(OsqueryPackAssignment).where(
             OsqueryPackAssignment.tenant_id == tenant_id,

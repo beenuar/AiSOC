@@ -912,3 +912,17 @@ describe('ExplainDrawer', () => {
     });
   });
 });
+
+
+describe("safeExternalHref (SEC-6)", () => {
+  it("keeps https URLs", () => {
+    expect(safeExternalHref("https://attack.mitre.org/techniques/T1059")).toContain("attack.mitre.org");
+  });
+  it("refuses javascript: and data: schemes", () => {
+    expect(safeExternalHref("javascript:alert(1)")).toBeNull();
+    expect(safeExternalHref("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==")).toBeNull();
+  });
+  it("refuses malformed URLs", () => {
+    expect(safeExternalHref("not a url")).toBeNull();
+  });
+});
