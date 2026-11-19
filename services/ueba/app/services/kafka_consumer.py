@@ -63,8 +63,10 @@ container.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 import uuid
 from typing import Any
 
@@ -79,6 +81,17 @@ from app.services.scoring import ScoringService
 
 LOG = logging.getLogger(__name__)
 
+
+
+#: Supervision bounds for :meth:`UEBAKafkaConsumer.run` — same shape as
+#: ``SUPERVISOR_*`` in services/fusion/app/workers/consumer.py. A bare
+#: gaierror during a reboot/patch-window DNS race used to end scoring until
+#: an operator restarted the container (twice on 2026-11-18).
+SUPERVISOR_INITIAL_BACKOFF_SECONDS = 1.0
+SUPERVISOR_MAX_BACKOFF_SECONDS = 60.0
+#: A DNS/bootstrap streak past this has outlived any reboot race: keep
+#: retrying, but say so with the operator action attached.
+SUPERVISOR_STUCK_AFTER_SECONDS = 120.0
 
 class UEBAKafkaConsumer:
     def __init__(self) -> None:
@@ -178,12 +191,60 @@ class UEBAKafkaConsumer:
                 anomaly.risk_level,
             )
 
-    async def run(self) -> None:
+    async def run_forever(self) -> None:
+        """Run the consume cycle under supervision until :meth:`stop`.
+
+        A bootstrap raise — the commonest transient fault being the broker or
+        its DNS name not up yet while the stack races up after a reboot or
+        patch window — used to end UEBA scoring until an operator restarted
+        the container (twice on 2026-11-18). Supervision (same contract as
+        ``FusionWorker`` in services/fusion) retries :meth:`run`
+        with capped exponential backoff; a failure streak past
+        ``SUPERVISOR_STUCK_AFTER_SECONDS`` escalates with the operator
+        action but keeps retrying. A consume loop that returns because
+        ``stop()`` was called is final; one that returns unexpectedly
+        re-enters.
+        """
         try:
-            from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+            from aiokafka import AIOKafkaConsumer, AIOKafkaProducer  # noqa: F401
         except ImportError:
             LOG.error("aiokafka not installed; Kafka consumer disabled.")
             return
+
+        self._running = True
+        backoff = max(0.1, SUPERVISOR_INITIAL_BACKOFF_SECONDS)
+        failing_since: float | None = None
+        while True:
+            try:
+                await self.run()
+                return  # consume loop ended (clean stop) — stop supervising
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — classified below, not swallowed
+                if not self._running:
+                    return  # stop() during the attempt — final
+                now = time.monotonic()
+                if failing_since is None:
+                    failing_since = now
+                failing_for = now - failing_since
+                detail = "error=%s: %s failing_for_seconds=%s backoff_seconds=%s"
+                args = (type(exc).__name__, exc, round(failing_for, 1), round(backoff, 1))
+                if failing_for >= SUPERVISOR_STUCK_AFTER_SECONDS:
+                    LOG.error(
+                        "UEBA Kafka consumer not resolving; still retrying. operator_action="
+                        "check that KAFKA_BOOTSTRAP_SERVERS names a broker this container "
+                        "can resolve and reach, and that the topic exists. " + detail,
+                        *args,
+                        exc_info=True,
+                    )
+                else:
+                    LOG.warning("UEBA Kafka consumer crashed; retrying. " + detail, *args, exc_info=True)
+                await asyncio.sleep(backoff)
+                backoff = min(SUPERVISOR_MAX_BACKOFF_SECONDS, backoff * 2)
+
+    async def run(self) -> None:
+        """One supervised start/consume/stop cycle. Raises if it cannot start."""
+        from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
         consumer = AIOKafkaConsumer(
             settings.kafka_input_topic,
@@ -218,10 +279,17 @@ class UEBAKafkaConsumer:
             # Before the awaits below, not after: ``consumer.stop()`` can
             # itself raise on a broker that has gone away, and readiness must
             # already be reporting detached by then rather than staying 200
-            # through a failed teardown.
+            # through a failed teardown. Each stop is suppressed separately
+            # so a broker-raising consumer.stop() still lets the producer
+            # close (the 18-Nov boot logged 'Unclosed AIOKafkaConsumer' /
+            # 'Unclosed AIOKafkaProducer' from exactly that).
             self._attached = False
-            await consumer.stop()
-            await producer.stop()
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                await consumer.stop()
+            with contextlib.suppress(Exception):
+                await producer.stop()
             LOG.info("UEBA Kafka consumer stopped.")
 
     async def _handler_failed(self, msg: Any, exc: Exception) -> None:
