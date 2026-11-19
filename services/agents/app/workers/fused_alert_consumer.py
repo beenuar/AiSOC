@@ -500,7 +500,8 @@ class FusedAlertTriageWorker:
 
     async def _run(self) -> None:
         """One supervised start/consume/stop cycle. Raises if it cannot start."""
-        from aiokafka import AIOKafkaConsumer  # noqa: PLC0415 — optional dep, only at runtime
+        from aiokafka import AIOKafkaConsumer, TopicPartition  # noqa: PLC0415 — optional dep, runtime only
+        from aiokafka.structs import OffsetAndMetadata  # noqa: PLC0415 — ditto
         self._running = True
 
         self._consumer = AIOKafkaConsumer(
@@ -523,7 +524,40 @@ class FusedAlertTriageWorker:
             group=self._group_id,
             entity_concurrency=self._lanes.limit,
         )
-        last_commit = time.monotonic()
+        # (partition, offset) per in-flight lane task; the highest offset
+        # seen per partition; the watermark committed per partition.
+        _inflight: set[tuple[int, int]] = set()
+        _highest: dict[int, int] = {}
+        _committed: dict[int, int] = {}
+
+        async def _commit_watermarks() -> None:
+            # Commits run on a timer, NOT on message arrival: a topic that
+            # goes quiet after a burst would otherwise never commit the
+            # work that finished, and a restart would replay it (observed
+            # 2026-11-19: 104 triages completed, nothing committed, offset
+            # frozen until the next message). An offset is committable
+            # only once every lower offset in this assignment completed —
+            # a bare commit() commits the fetch position instead, ahead of
+            # in-flight work, and a restart then loses alerts that were
+            # never triaged (alert 822a4967, 2026-11-19 16:09).
+            while True:
+                await asyncio.sleep(_COMMIT_WINDOW_SECONDS)
+                offsets: dict = {}
+                parts = set(_highest) | {p for (p, _) in _inflight}
+                for part in parts:
+                    pend = [o for (pp, o) in _inflight if pp == part]
+                    wm = min(pend) if pend else _highest[part] + 1
+                    if wm > _committed.get(part, -1):
+                        _committed[part] = wm
+                        offsets[TopicPartition(self._topic, part)] = OffsetAndMetadata(wm, "")
+                if not offsets:
+                    continue
+                try:
+                    await self._consumer.commit(offsets)
+                except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
+                    logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
+
+        _commit_task = asyncio.create_task(_commit_watermarks())
         try:
             async for msg in self._consumer:
                 if not self._running:
@@ -566,35 +600,23 @@ class FusedAlertTriageWorker:
                             exc_info=True,
                         )
 
-                _lane_task = self._lanes.submit(entity_of(payload), _handle)
+                if offset is not None and partition is not None:
+                    # Track in-flight offsets for the watermark committer.
+                    key = (partition, offset)
+                    _inflight.add(key)
+                    _highest[partition] = max(_highest.get(partition, offset), offset)
 
-                # Commit only after everything in flight has finished, and
-                # only when the window is full or has been open long
-                # enough. Committing with work in flight would break the
-                # at-least-once contract this loop's own comment
-                # describes: a crash after the commit loses an alert that
-                # was never triaged.
-                #
-                # The time bound matters as much as the count. Without it
-                # a topic that goes quiet below the concurrency bound
-                # leaves the last few alerts triaged and uncommitted
-                # indefinitely, so a restart replays work that was already
-                # done — correct, and wasteful every single time.
-                window_full = self._lanes.in_flight >= self._lanes.limit
-                window_old = (time.monotonic() - last_commit) >= _COMMIT_WINDOW_SECONDS
-                if window_full or window_old:
-                    last_commit = time.monotonic()
-                    try:
-                        await self._consumer.commit()
-                    except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
-                        logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
-                    continue
+                    async def _handle_tracked(_key=key, _h=_handle) -> None:
+                        try:
+                            await _h()
+                        finally:
+                            _inflight.discard(_key)
 
-                try:
-                    await self._consumer.commit()
-                except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
-                    logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
+                    await self._lanes.submit(entity_of(payload), _handle_tracked)
+                else:
+                    await self._lanes.submit(entity_of(payload), _handle)
         finally:
+            _commit_task.cancel()
             # Cleared before the teardown await, which can itself raise on a
             # broker that has gone away.
             self._attached = False
