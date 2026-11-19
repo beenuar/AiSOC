@@ -42,6 +42,33 @@ from typing import Any
 
 import structlog
 
+try:
+    # Declared dependency of this service (pyproject pins aiokafka); the
+    # guard keeps the module importable in stripped environments, where the
+    # worker then reports the missing client once instead of the module
+    # failing to import. Module-level on purpose: the supervision tests
+    # monkeypatch these names the way the fusion worker's do.
+    from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+    from aiokafka.errors import (
+        AuthenticationFailedError,
+        ClusterAuthorizationFailedError,
+        GroupAuthorizationFailedError,
+        IllegalSaslStateError,
+        TopicAuthorizationFailedError,
+        UnsupportedSaslMechanismError,
+        UnsupportedVersionError,
+    )
+except ImportError:  # pragma: no cover — exercised only without the dep installed
+    AIOKafkaConsumer = None  # type: ignore[assignment,misc]
+    AIOKafkaProducer = None  # type: ignore[assignment,misc]
+    AuthenticationFailedError = None  # type: ignore[assignment,misc]
+    ClusterAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    GroupAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    IllegalSaslStateError = None  # type: ignore[assignment,misc]
+    TopicAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    UnsupportedSaslMechanismError = None  # type: ignore[assignment,misc]
+    UnsupportedVersionError = None  # type: ignore[assignment,misc]
+
 from app.agents.auto_triage_agent import run_auto_triage
 from app.agents.dispositions import AUTO_CLOSEABLE_DISPOSITIONS, NEEDS_REVIEW, normalize_disposition
 from app.agents.triage_agent import run_triage
@@ -110,6 +137,55 @@ SUPERVISOR_MAX_BACKOFF_SECONDS = 60.0
 #: A DNS/bootstrap streak past this has outlived any reboot race: keep
 #: retrying, but say so with the operator action attached.
 SUPERVISOR_STUCK_AFTER_SECONDS = 120.0
+
+
+def permanent_failure_action(exc: BaseException) -> str | None:
+    """What an operator must change, or ``None`` when a retry may still work.
+
+    The permanent arm of the same three-class split fusion and the Go
+    consumer's streamhealth apply (#1930): transient faults are retried with
+    backoff, permanent ones stop the loop with the operator action on the
+    final log line, and poison messages never reach here because the consume
+    loop dead-letters them. Returning ``None`` for an unrecognised error is
+    what makes the supervisor default to retrying — an unclassified fault
+    retried is a service that recovers from something nobody anticipated,
+    while an unclassified fault treated as permanent is a service that stays
+    down over a blip.
+    """
+    table: tuple[tuple[type[BaseException] | None, str], ...] = (
+        (
+            AuthenticationFailedError,
+            "fix the Kafka credentials this service presents (AISOC_KAFKA_SASL_USERNAME / _PASSWORD)",
+        ),
+        (
+            UnsupportedSaslMechanismError,
+            "set AISOC_KAFKA_SASL_MECHANISM to a mechanism this broker offers",
+        ),
+        (
+            IllegalSaslStateError,
+            "check the SASL mechanism and security protocol agree with the broker's listener",
+        ),
+        (
+            TopicAuthorizationFailedError,
+            "grant this principal Read on the fused-alert topic and Write on its DLQ",
+        ),
+        (
+            GroupAuthorizationFailedError,
+            "grant this principal Read on the triage consumer group",
+        ),
+        (
+            ClusterAuthorizationFailedError,
+            "grant this principal the cluster permissions the broker requires, or point it at a cluster it may use",
+        ),
+        (
+            UnsupportedVersionError,
+            "the broker is older than this client requires; upgrade the broker or pin an older aiokafka",
+        ),
+    )
+    for error_type, action in table:
+        if error_type is not None and isinstance(exc, error_type):
+            return action
+    return None
 _RETRY_BACKOFF_S = float(os.getenv("AISOC_AGENT_RETRY_BACKOFF_S", "0.5"))
 
 _METRICS = {
@@ -433,6 +509,13 @@ class FusedAlertTriageWorker:
         self._producer: Any | None = None  # lazily created for the DLQ
         self._running = False
         self._attached = False
+        #: Counts successful attaches so the supervisor can tell "this
+        #: failure, uninterrupted" from "a fresh attempt after a working
+        #: stretch".
+        self._attach_count = 0
+        #: Signalled by stop() so supervision's backoff sleeps wake
+        #: immediately when a stop is requested mid-backoff (#1930).
+        self._stop_event = asyncio.Event()
         # Phase B4 — environment-specific noise reduction applied post-fusion →
         # pre-triage. None = disabled (no rules file / flag off).
         self._business_context = business_context
@@ -464,16 +547,40 @@ class FusedAlertTriageWorker:
         """
         backoff = max(0.1, SUPERVISOR_INITIAL_BACKOFF_SECONDS)
         failing_since: float | None = None
-        while True:
+        self._stop_event.clear()
+        while not self._stop_event.is_set():
+            attached_before = self._attach_count
             try:
-                await self._run()
-                return  # consume loop ended (clean stop) — stop supervising
+                await self._attempt_start()
+                return  # consume loop ended on a clean stop request
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — classified below, not swallowed
-                if not self._running:
-                    return  # stop() during the attempt — final
+                if self._stop_event.is_set():
+                    return
+                _METRICS["errors"] += 1
+
+                action = permanent_failure_action(exc)
+                if action is not None:
+                    logger.error(
+                        "auto_triage_worker.failed_permanently",
+                        error=str(exc),
+                        error_type=type(exc).__name__,
+                        operator_action=action,
+                        detail=(
+                            "supervision stopped because no retry can clear this; "
+                            "/readyz stays 503 until the cause is fixed and the service restarted"
+                        ),
+                        exc_info=True,
+                    )
+                    return
+
+                # A streak is "this failure, uninterrupted". An attempt that
+                # got as far as consuming means the broker was reachable, so
+                # a later fault starts its own clock.
                 now = time.monotonic()
+                if self._attach_count > attached_before:
+                    failing_since = None
                 if failing_since is None:
                     failing_since = now
                 failing_for = now - failing_since
@@ -490,18 +597,32 @@ class FusedAlertTriageWorker:
                             "check that KAFKA_BOOTSTRAP_SERVERS names a broker this "
                             "container can resolve and reach, and that the topics exist"
                         ),
+                        detail="still retrying, but this has outlived any transient explanation",
                         exc_info=True,
                         **fields,
                     )
                 else:
                     logger.warning("auto_triage_worker.crashed_retrying", exc_info=True, **fields)
-                await asyncio.sleep(backoff)
-                backoff = min(SUPERVISOR_MAX_BACKOFF_SECONDS, backoff * 2)
+                try:
+                    await asyncio.wait_for(self._stop_event.wait(), timeout=backoff)
+                    return  # stop() was requested during the backoff
+                except TimeoutError:
+                    pass
+                backoff = min(backoff * 2, SUPERVISOR_MAX_BACKOFF_SECONDS)
 
-    async def _run(self) -> None:
-        """One supervised start/consume/stop cycle. Raises if it cannot start."""
-        from aiokafka import AIOKafkaConsumer, TopicPartition  # noqa: PLC0415 — optional dep, runtime only
+    async def _attempt_start(self) -> None:
+        """One bootstrap/consume/teardown cycle. Raises if it cannot start.
+
+        The ``finally`` covers the bootstrap as well as the consume loop: a
+        raise out of ``consumer.start()`` is the commonest retry there is —
+        it is what "the broker is not up yet" looks like — and the next
+        attempt reassigns ``self._consumer``, so anything this attempt built
+        and did not close would be unreachable and never closed.
+        """
+        from aiokafka import TopicPartition  # noqa: PLC0415 — optional dep, runtime only
         from aiokafka.structs import OffsetAndMetadata  # noqa: PLC0415 — ditto
+        if AIOKafkaConsumer is None:
+            raise RuntimeError("aiokafka is not installed; the triage worker cannot consume")
         self._running = True
 
         self._consumer = AIOKafkaConsumer(
@@ -515,9 +636,20 @@ class FusedAlertTriageWorker:
             value_deserializer=lambda m: json.loads(m.decode("utf-8")),
             **kafka_client_kwargs(),
         )
-        await self._consumer.start()
+        try:
+            await self._consumer.start()
+        except BaseException:
+            # The next supervised attempt reassigns ``self._consumer``; a
+            # client this attempt built and did not close would be
+            # unreachable and never closed (the commonest raise here is the
+            # broker not being up yet, so "leak one per retry" is a leak per
+            # reconnect interval).
+            with contextlib.suppress(Exception):
+                await self._consumer.stop()
+            raise
         self._running = True
         self._attached = True
+        self._attach_count += 1
         logger.info(
             "auto_triage_worker.started",
             topic=self._topic,
@@ -752,6 +884,7 @@ class FusedAlertTriageWorker:
     async def stop(self) -> None:
         self._running = False
         self._attached = False
+        self._stop_event.set()
         if self._consumer is not None:
             await self._consumer.stop()
             self._consumer = None

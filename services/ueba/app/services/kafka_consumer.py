@@ -64,6 +64,7 @@ container.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -79,6 +80,33 @@ from app.services.feature_extraction import extract
 from app.services.peer_group import PeerGroupService
 from app.services.scoring import ScoringService
 
+try:
+    # Declared dependency of this service; the guard keeps the module
+    # importable in stripped environments, where the consumer then reports
+    # the missing client once instead of the module failing to import.
+    # Module-level on purpose: the supervision tests monkeypatch these
+    # names the way the fusion worker's tests do.
+    from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+    from aiokafka.errors import (
+        AuthenticationFailedError,
+        ClusterAuthorizationFailedError,
+        GroupAuthorizationFailedError,
+        IllegalSaslStateError,
+        TopicAuthorizationFailedError,
+        UnsupportedSaslMechanismError,
+        UnsupportedVersionError,
+    )
+except ImportError:  # pragma: no cover — exercised only without the dep installed
+    AIOKafkaConsumer = None  # type: ignore[assignment,misc]
+    AIOKafkaProducer = None  # type: ignore[assignment,misc]
+    AuthenticationFailedError = None  # type: ignore[assignment,misc]
+    ClusterAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    GroupAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    IllegalSaslStateError = None  # type: ignore[assignment,misc]
+    TopicAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    UnsupportedSaslMechanismError = None  # type: ignore[assignment,misc]
+    UnsupportedVersionError = None  # type: ignore[assignment,misc]
+
 LOG = logging.getLogger(__name__)
 
 
@@ -93,6 +121,50 @@ SUPERVISOR_MAX_BACKOFF_SECONDS = 60.0
 #: retrying, but say so with the operator action attached.
 SUPERVISOR_STUCK_AFTER_SECONDS = 120.0
 
+
+def permanent_failure_action(exc: BaseException) -> str | None:
+    """What an operator must change, or ``None`` when a retry may still work.
+
+    The permanent arm of the three-class split described in the module
+    docstring. Everything absent from this table is treated as transient and
+    retried; see fusion's copy for why that direction is deliberate.
+    """
+    table: tuple[tuple[type[BaseException] | None, str], ...] = (
+        (
+            AuthenticationFailedError,
+            "fix the Kafka credentials this service presents (AISOC_KAFKA_SASL_USERNAME / _PASSWORD)",
+        ),
+        (
+            UnsupportedSaslMechanismError,
+            "set AISOC_KAFKA_SASL_MECHANISM to a mechanism this broker offers",
+        ),
+        (
+            IllegalSaslStateError,
+            "check the SASL mechanism and security protocol agree with the broker's listener",
+        ),
+        (
+            TopicAuthorizationFailedError,
+            "grant this principal Read on the raw-events topic and Write on the anomalies topic",
+        ),
+        (
+            GroupAuthorizationFailedError,
+            "grant this principal Read on the UEBA consumer group",
+        ),
+        (
+            ClusterAuthorizationFailedError,
+            "grant this principal the cluster permissions the broker requires, or point it at a cluster it may use",
+        ),
+        (
+            UnsupportedVersionError,
+            "the broker is older than this client requires; upgrade the broker or pin an older aiokafka",
+        ),
+    )
+    for error_type, action in table:
+        if error_type is not None and isinstance(exc, error_type):
+            return action
+    return None
+
+
 class UEBAKafkaConsumer:
     def __init__(self) -> None:
         self._engine = create_async_engine(settings.database_url, pool_size=5)
@@ -103,6 +175,12 @@ class UEBAKafkaConsumer:
         # loop's ``finally`` so every exit path — clean stop, broker loss,
         # unhandled error — is reported the same way.
         self._attached = False
+        #: Successful attaches, so the supervisor's stuck-escalation clock
+        #: measures one uninterrupted failure, not the process lifetime.
+        self._attach_count = 0
+        #: Signalled by stop() so a supervision backoff sleep wakes
+        #: immediately when a stop is requested mid-backoff.
+        self._stop_event = asyncio.Event()
         self._dlq = DeadLetterSink(self._session_factory)
         self._stats: dict[str, Any] = {
             "processed": 0,
@@ -205,25 +283,44 @@ class UEBAKafkaConsumer:
         ``stop()`` was called is final; one that returns unexpectedly
         re-enters.
         """
-        try:
-            from aiokafka import AIOKafkaConsumer, AIOKafkaProducer  # noqa: F401
-        except ImportError:
+        if AIOKafkaConsumer is None:
             LOG.error("aiokafka not installed; Kafka consumer disabled.")
             return
 
         self._running = True
         backoff = max(0.1, SUPERVISOR_INITIAL_BACKOFF_SECONDS)
         failing_since: float | None = None
-        while True:
+        self._stop_event.clear()
+        while not self._stop_event.is_set():
+            attached_before = self._attach_count
             try:
                 await self.run()
-                return  # consume loop ended (clean stop) — stop supervising
+                return  # consume loop ended on a clean stop request
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — classified below, not swallowed
-                if not self._running:
-                    return  # stop() during the attempt — final
+                if self._stop_event.is_set():
+                    return
+
+                action = permanent_failure_action(exc)
+                if action is not None:
+                    LOG.error(
+                        "UEBA Kafka consumer failed permanently (%s: %s). Operator action: %s. "
+                        "Supervision stopped because no retry can clear this; /readyz stays 503 "
+                        "until the cause is fixed and the service restarted.",
+                        type(exc).__name__,
+                        exc,
+                        action,
+                        exc_info=exc,
+                    )
+                    return
+
+                # A streak is "this failure, uninterrupted". An attempt that
+                # got as far as consuming means the broker was reachable, so
+                # a later fault starts its own clock.
                 now = time.monotonic()
+                if self._attach_count > attached_before:
+                    failing_since = None
                 if failing_since is None:
                     failing_since = now
                 failing_for = now - failing_since
@@ -239,13 +336,15 @@ class UEBAKafkaConsumer:
                     )
                 else:
                     LOG.warning("UEBA Kafka consumer crashed; retrying. " + detail, *args, exc_info=True)
-                await asyncio.sleep(backoff)
-                backoff = min(SUPERVISOR_MAX_BACKOFF_SECONDS, backoff * 2)
+                try:
+                    await asyncio.wait_for(self._stop_event.wait(), timeout=backoff)
+                    return  # stop() was requested during the backoff
+                except TimeoutError:
+                    pass
+                backoff = min(backoff * 2, SUPERVISOR_MAX_BACKOFF_SECONDS)
 
     async def run(self) -> None:
         """One supervised start/consume/stop cycle. Raises if it cannot start."""
-        from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
-
         consumer = AIOKafkaConsumer(
             settings.kafka_input_topic,
             bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -259,10 +358,22 @@ class UEBAKafkaConsumer:
             **kafka_client_kwargs(),
         )
 
-        await consumer.start()
-        await producer.start()
+        try:
+            await consumer.start()
+            await producer.start()
+        except BaseException:
+            # A half-bootstrapped pair must not leak: supervision builds a
+            # fresh pair on the next attempt, and anything started here and
+            # left open is never closed (the boot logs of 2026-11-18 show
+            # exactly these "Unclosed AIOKafka*" warnings).
+            with contextlib.suppress(Exception):
+                await consumer.stop()
+            with contextlib.suppress(Exception):
+                await producer.stop()
+            raise
         self._running = True
         self._attached = True
+        self._attach_count += 1
         LOG.info("UEBA Kafka consumer started (topic=%s)", settings.kafka_input_topic)
 
         try:
@@ -284,8 +395,6 @@ class UEBAKafkaConsumer:
             # close (the 18-Nov boot logged 'Unclosed AIOKafkaConsumer' /
             # 'Unclosed AIOKafkaProducer' from exactly that).
             self._attached = False
-            import contextlib
-
             with contextlib.suppress(Exception):
                 await consumer.stop()
             with contextlib.suppress(Exception):
@@ -340,3 +449,4 @@ class UEBAKafkaConsumer:
 
     def stop(self) -> None:
         self._running = False
+        self._stop_event.set()
