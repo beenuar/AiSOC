@@ -102,6 +102,14 @@ WORKFLOW_VERSION = "auto-triage-v1"
 
 # Bounded retries before dead-lettering a poison alert (issue #571).
 _MAX_ATTEMPTS = int(os.getenv("AISOC_AGENT_MAX_ATTEMPTS", "3"))
+
+#: Supervision bounds for :meth:`FusedAlertTriageWorker.start` — same shape
+#: as ``SUPERVISOR_*`` in services/fusion/app/workers/consumer.py.
+SUPERVISOR_INITIAL_BACKOFF_SECONDS = 1.0
+SUPERVISOR_MAX_BACKOFF_SECONDS = 60.0
+#: A DNS/bootstrap streak past this has outlived any reboot race: keep
+#: retrying, but say so with the operator action attached.
+SUPERVISOR_STUCK_AFTER_SECONDS = 120.0
 _RETRY_BACKOFF_S = float(os.getenv("AISOC_AGENT_RETRY_BACKOFF_S", "0.5"))
 
 _METRICS = {
@@ -439,7 +447,61 @@ class FusedAlertTriageWorker:
         self._lanes = EntityLanes(entity_concurrency)
 
     async def start(self) -> None:
+        """Run the consume cycle under supervision until :meth:`stop`.
+
+        A bootstrap raise — the commonest transient fault being the broker or
+        its DNS name not up yet while the stack races up after a reboot or
+        patch window — used to end auto-triage until an operator restarted
+        the container. Supervision (same contract as ``FusionWorker`` in
+        services/fusion) retries :meth:`_run` with capped exponential
+        backoff; a failure streak past ``SUPERVISOR_STUCK_AFTER_SECONDS``
+        escalates with the operator action but keeps retrying. A consume
+        loop that returns because ``stop()`` was called is final.
+
+        ``auto_offset_reset`` stays ``latest`` by design: draining a
+        multi-hour backlog through the LLM is an operator spend decision,
+        not a silent side effect of a restart.
+        """
+        backoff = max(0.1, SUPERVISOR_INITIAL_BACKOFF_SECONDS)
+        failing_since: float | None = None
+        while True:
+            try:
+                await self._run()
+                return  # consume loop ended (clean stop) — stop supervising
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — classified below, not swallowed
+                if not self._running:
+                    return  # stop() during the attempt — final
+                now = time.monotonic()
+                if failing_since is None:
+                    failing_since = now
+                failing_for = now - failing_since
+                fields = dict(
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    failing_for_seconds=round(failing_for, 1),
+                    backoff_seconds=round(backoff, 1),
+                )
+                if failing_for >= SUPERVISOR_STUCK_AFTER_SECONDS:
+                    logger.error(
+                        "auto_triage_worker.not_resolving",
+                        operator_action=(
+                            "check that KAFKA_BOOTSTRAP_SERVERS names a broker this "
+                            "container can resolve and reach, and that the topics exist"
+                        ),
+                        exc_info=True,
+                        **fields,
+                    )
+                else:
+                    logger.warning("auto_triage_worker.crashed_retrying", exc_info=True, **fields)
+                await asyncio.sleep(backoff)
+                backoff = min(SUPERVISOR_MAX_BACKOFF_SECONDS, backoff * 2)
+
+    async def _run(self) -> None:
+        """One supervised start/consume/stop cycle. Raises if it cannot start."""
         from aiokafka import AIOKafkaConsumer  # noqa: PLC0415 — optional dep, only at runtime
+        self._running = True
 
         self._consumer = AIOKafkaConsumer(
             self._topic,
