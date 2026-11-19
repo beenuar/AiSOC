@@ -504,7 +504,7 @@ class FusedAlertTriageWorker:
                             exc_info=True,
                         )
 
-                await self._lanes.submit(entity_of(payload), _handle)
+                _lane_task = self._lanes.submit(entity_of(payload), _handle)
 
                 # Commit only after everything in flight has finished, and
                 # only when the window is full or has been open long
@@ -521,7 +521,6 @@ class FusedAlertTriageWorker:
                 window_full = self._lanes.in_flight >= self._lanes.limit
                 window_old = (time.monotonic() - last_commit) >= _COMMIT_WINDOW_SECONDS
                 if window_full or window_old:
-                    await self._lanes.drain()
                     last_commit = time.monotonic()
                     try:
                         await self._consumer.commit()
@@ -529,7 +528,6 @@ class FusedAlertTriageWorker:
                         logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
                     continue
 
-                await self._lanes.drain()
                 try:
                     await self._consumer.commit()
                 except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
