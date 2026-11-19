@@ -476,6 +476,9 @@ services:
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
       AISOC_API_SERVICE_TOKEN: ${AISOC_API_SERVICE_TOKEN:-}
       AISOC_CONNECTORS_SERVICE_TOKEN: ${AISOC_CONNECTORS_SERVICE_TOKEN:-}
+      # Triage worker in-process concurrency cap (Phase 1, 19-Nov): 3 parallel
+      # triage tasks max, protecting the .60 inference host.
+      AISOC_TRIAGE_CONCURRENCY: ${AISOC_TRIAGE_CONCURRENCY:-3}
       # The SSRF guard runs in this process too: connector create/update and
       # webhook destinations are validated here before anything is stored or
       # delivered. The relax knobs therefore have to reach this container or
@@ -809,6 +812,9 @@ services:
       # read-only triage, no response dispatch). Degrades to deterministic
       # triage when no LLM key is set.
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Triage worker in-process concurrency cap (Phase 1, 19-Nov):
+      # 3 parallel triage tasks, protecting the .60 inference host.
+      AISOC_TRIAGE_CONCURRENCY: ${AISOC_TRIAGE_CONCURRENCY:-3}
       KAFKA_TOPIC_ALERTS_FUSED: aisoc.alerts.fused
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687
