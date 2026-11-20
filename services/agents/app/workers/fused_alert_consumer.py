@@ -69,6 +69,7 @@ except ImportError:  # pragma: no cover — exercised only without the dep insta
     UnsupportedSaslMechanismError = None  # type: ignore[assignment,misc]
     UnsupportedVersionError = None  # type: ignore[assignment,misc]
 
+from app.agents import auto_triage_agent
 from app.agents.auto_triage_agent import run_auto_triage
 from app.agents.dispositions import AUTO_CLOSEABLE_DISPOSITIONS, NEEDS_REVIEW, normalize_disposition
 from app.agents.triage_agent import run_triage
@@ -1897,6 +1898,37 @@ class FusedAlertTriageWorker:
         :class:`LedgerPersistError` so the caller retries / dead-letters — the
         Kafka offset is not committed until this succeeds.
         """
+        # Fresh closeable verdicts must be offered to the closure chokepoint.
+        # The only path that ever reached AgentStatus.COMPLETED was
+        # outcome-memory suppression, so every grounded high-confidence
+        # benign/FP verdict from a real triage run parked in status='triaged'
+        # forever: outside the needs-review queue, still counted unresolved,
+        # and never seen by the closure policy that exists for exactly this
+        # decision. The ledger's authorize_auto_closure remains the sole
+        # authority — this only stops declining to ask it. A demoted verdict
+        # arrives here as needs_review, so the groundedness gate is already
+        # expressed through the verdict; the threshold is read per call so a
+        # runtime set_threshold() and the chokepoint stay in step.
+        _conf = float(confidence or 0.0)
+        if _conf > 1.0:
+            # Percent-scale model answers reach here uncoerced on some paths
+            # (stored verdicts show 19-40 where 0.19-0.40 was meant). Mirror
+            # _coerce_confidence's string rule BEFORE comparing, so "85" means
+            # 0.85 — and a 19 cannot clear a 0.85 bar by being 22x the number.
+            _conf /= 100.0
+        if (
+            state.status is not AgentStatus.COMPLETED
+            and normalize_disposition(str(verdict or ""), default=NEEDS_REVIEW)
+            in AUTO_CLOSEABLE_DISPOSITIONS
+            and _conf >= auto_triage_agent.AUTO_CLOSE_THRESHOLD
+        ):
+            state.status = AgentStatus.COMPLETED
+            state.confidence_basis = [
+                *state.confidence_basis,
+                f"closure: {verdict} at confidence {_conf:.2f} clears the "
+                f"auto-close threshold ({auto_triage_agent.AUTO_CLOSE_THRESHOLD:.2f}); final "
+                "closure still requires the closure policy to authorize it",
+            ]
         rationale = _rationale_of(state)
         recommendations = [
             {

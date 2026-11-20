@@ -210,6 +210,8 @@ function FiltersBar({
   // status narrows within the Needs Review queue, clearing it widens back.
   const statuses = ['new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
   const needsReviewActive = filters.disposition === 'needs_review';
+  const aiBenignOpen =
+    filters.disposition === 'benign' && filters.dispositionSource === 'ai';
 
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-gray-900/40 border border-gray-800/60 rounded-xl">
@@ -248,6 +250,37 @@ function FiltersBar({
         )}
       >
         Needs Review
+      </button>
+      <button
+        type="button"
+        aria-pressed={aiBenignOpen}
+        onClick={() =>
+          onChange(
+            aiBenignOpen
+              ? {
+                  ...filters,
+                  disposition: undefined,
+                  dispositionSource: undefined,
+                  unresolvedOnly: undefined,
+                  page: 1,
+                }
+              : {
+                  ...filters,
+                  disposition: 'benign',
+                  dispositionSource: 'ai',
+                  unresolvedOnly: true,
+                  page: 1,
+                },
+          )
+        }
+        className={clsx(
+          'text-xs px-2.5 py-1 rounded-lg transition-colors',
+          aiBenignOpen
+            ? 'bg-sky-500 text-gray-950 font-medium'
+            : 'text-gray-500 hover:text-gray-300 hover:bg-gray-800/60',
+        )}
+      >
+        AI-benign (open)
       </button>
       <div className="flex items-center gap-1">
         {statuses.map((s) => (
@@ -435,6 +468,8 @@ export function AlertsView() {
         if (value && value !== 'any') next[key] = value;
       }
       if (q.get('unresolved_only') === 'true') next.unresolvedOnly = true;
+      const ds = q.get('disposition_source');
+      if (ds === 'ai' || ds === 'analyst') next.dispositionSource = ds;
       return next;
     });
   }, []);
@@ -451,6 +486,7 @@ export function AlertsView() {
         severity: filters.severity,
         status: filters.status,
         disposition: filters.disposition,
+        disposition_source: filters.dispositionSource,
         search: filters.search,
         unresolved_only: filters.unresolvedOnly ? 'true' : undefined,
       };

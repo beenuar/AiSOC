@@ -2102,6 +2102,12 @@ export interface AlertFilters {
    * pins it. (Backend: services/api/app/api/v1/endpoints/alerts.py.)
    */
   disposition?: string;
+  /**
+   * Who authored the disposition ('ai' | 'analyst'). Only meaningful with
+   * `disposition`; isolates e.g. AI-benign verdicts awaiting closure
+   * (server: `disposition_source`).
+   */
+  dispositionSource?: string;
   source?: string;
   assignee?: string;
   startTime?: string;
@@ -2153,13 +2159,14 @@ export interface AlertUpdate {
  * for. Silence here is a UX bug, not a compatibility shim.
  */
 function alertListParams(filters: AlertFilters): Record<string, string> {
-  const { pageSize, unresolvedOnly, ...rest } = filters;
+  const { pageSize, unresolvedOnly, dispositionSource, ...rest } = filters;
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(rest)) {
     if (value !== undefined && value !== null && value !== "") params[key] = String(value);
   }
   if (pageSize) params.page_size = String(pageSize);
   if (unresolvedOnly) params.unresolved_only = "true";
+  if (dispositionSource) params.disposition_source = dispositionSource;
   return params;
 }
 
