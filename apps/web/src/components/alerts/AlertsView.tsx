@@ -418,6 +418,12 @@ export function AlertsView() {
     pageSize: 25,
     sort: 'priority',
     disposition: 'needs_review',
+    // The queue is work that is still OPEN: closing an alert (status →
+    // resolved, by any route) must drop it from the default view the same
+    // way it drops from the dashboard tile that counts this queue. Without
+    // it, resolved rows sit in the analyst's queue forever because closing
+    // moves `status`, never `disposition`.
+    unresolvedOnly: true,
   });
   // Land on the alert grid, not the entity graph: the entity tab hides the
   // Needs Review chips and the queue filters, which is how the default screen
