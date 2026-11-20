@@ -16,13 +16,17 @@
  * Against a tree that dropped any of these, this fails — which is the point.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 
+export const swrKeys: unknown[] = [];
 vi.mock('swr', () => ({
   __esModule: true,
   useSWRConfig: () => ({ mutate: vi.fn() }),
-  default: () => ({ data: undefined, error: undefined, isLoading: false, mutate: vi.fn() }),
+  default: (key: unknown) => {
+    (globalThis as { __swrKeys?: unknown[] }).__swrKeys?.push(key);
+    return { data: undefined, error: undefined, isLoading: false, mutate: vi.fn() };
+  },
 }));
 
 vi.mock('@/components/alerts/EntityRiskQueue', () => ({
@@ -30,6 +34,11 @@ vi.mock('@/components/alerts/EntityRiskQueue', () => ({
 }));
 
 import { AlertsView } from './AlertsView';
+
+beforeEach(() => {
+  (globalThis as { __swrKeys?: unknown[] }).__swrKeys = swrKeys;
+  swrKeys.length = 0;
+});
 
 afterEach(() => {
   cleanup();
@@ -44,6 +53,17 @@ describe('the console opens on the Needs Review queue', () => {
     // Needs Review chip is the user-visible contract of that filter.
     const chip = screen.getByRole('button', { name: /needs review/i });
     expect(chip).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('asks for only still-open rows by default', () => {
+    render(<AlertsView />);
+    // Closing an alert moves `status`, never `disposition`; without this the
+    // analyst's resolved work would sit in the queue forever.
+    const key = swrKeys.find(
+      (k) => Array.isArray(k) && k[0] === 'alerts' && (k[1] as { disposition?: string })?.disposition === 'needs_review',
+    ) as ['alerts', Record<string, unknown>] | undefined;
+    expect(key).toBeDefined();
+    expect(key![1].unresolvedOnly).toBe(true);
   });
 
   it('lands on the alert grid, not the entity graph', () => {

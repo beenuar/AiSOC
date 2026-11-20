@@ -814,6 +814,13 @@ async def list_alerts(
         "Composable with `status`; the operator queue uses status-less + "
         "disposition=needs_review to span new+triaged escalated rows.",
     ),
+    disposition_source: str | None = Query(
+        default=None,
+        pattern="^(ai|analyst)$",
+        description="Who authored the disposition ('ai' or 'analyst'). Only "
+        "meaningful together with `disposition`; lets the console isolate e.g. "
+        "AI-benign verdicts that are awaiting closure.",
+    ),
     category: str | None = Query(default=None),
     assigned_to_me: bool = Query(default=False),
     search: str | None = Query(default=None),
@@ -888,6 +895,8 @@ async def list_alerts(
         filters.append(unresolved_filter(Alert.status))
     if disposition:
         filters.append(Alert.disposition == disposition)
+    if disposition_source:
+        filters.append(Alert.disposition_source == disposition_source)
         # A triage queue is by definition open work. `disposition=needs_review`
         # without an explicit status used to return terminal rows too: the Oct-6
         # Wazuh backfill and the agent's empty-verdict fallback (ledger.py:568)
