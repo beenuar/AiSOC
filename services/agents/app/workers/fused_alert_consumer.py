@@ -1916,18 +1916,49 @@ class FusedAlertTriageWorker:
             # _coerce_confidence's string rule BEFORE comparing, so "85" means
             # 0.85 — and a 19 cannot clear a 0.85 bar by being 22x the number.
             _conf /= 100.0
+        # The trained alternative to trusting the model's own number: an
+        # outcome-calibrated logistic score over observable features. The
+        # analyst-labelled fit showed the LLM's self-reported confidence does
+        # not separate analyst-benign from analyst-true-positive at all, so
+        # when a model is active its probability — not the self-report — is
+        # what clears the gate, and the closure policy keeps final authority.
+        # ``None`` (no model, scorer off, DB unreachable) falls back to the
+        # legacy confidence rule untouched: installs without a fitted model
+        # behave exactly as before.
+        _scored = None
+        try:
+            from app.closure.scorer import score_closeable_verdict
+
+            _scored = await score_closeable_verdict(
+                alert_row_id=str((state.raw_alert or {}).get("id") or ""),
+                groundedness=state.groundedness,
+                ungrounded=(state.groundedness is not None and state.groundedness < _groundedness_floor()),
+                severity=str((state.raw_alert or {}).get("severity") or ""),
+            )
+        except Exception as _sc_exc:  # noqa: BLE001 — an absent scorer degrades, never stalls
+            logger.debug("auto_triage_worker.closure_scorer_unavailable", error=str(_sc_exc))
+        if _scored is not None:
+            _clears_closure = _scored.probability >= _scored.auto_close_threshold
+            _closure_basis = (
+                f"closure-scorer p={_scored.probability:.3f} (model v{_scored.version}) vs "
+                f"auto-close threshold {_scored.auto_close_threshold:.2f}"
+            )
+        else:
+            _clears_closure = _conf >= auto_triage_agent.AUTO_CLOSE_THRESHOLD
+            _closure_basis = (
+                f"closure: {verdict} at confidence {_conf:.2f} clears the auto-close threshold "
+                f"({auto_triage_agent.AUTO_CLOSE_THRESHOLD:.2f})"
+            )
         if (
             state.status is not AgentStatus.COMPLETED
             and normalize_disposition(str(verdict or ""), default=NEEDS_REVIEW)
             in AUTO_CLOSEABLE_DISPOSITIONS
-            and _conf >= auto_triage_agent.AUTO_CLOSE_THRESHOLD
+            and _clears_closure
         ):
             state.status = AgentStatus.COMPLETED
             state.confidence_basis = [
                 *state.confidence_basis,
-                f"closure: {verdict} at confidence {_conf:.2f} clears the "
-                f"auto-close threshold ({auto_triage_agent.AUTO_CLOSE_THRESHOLD:.2f}); final "
-                "closure still requires the closure policy to authorize it",
+                f"{_closure_basis}; final closure still requires the closure policy to authorize it",
             ]
         rationale = _rationale_of(state)
         recommendations = [
@@ -1972,6 +2003,14 @@ class FusedAlertTriageWorker:
             # only inside a findings string.
             groundedness=state.groundedness,
             ungrounded=(state.groundedness is not None and state.groundedness < _groundedness_floor()),
+            # Persisted per verdict by whichever mechanism graded closure:
+            # the calibrated score (and the band it was judged under) so the
+            # fast-confirm queue and any post-hoc audit can answer "what did
+            # the scorer believe at the time". NULL = not scored.
+            closure_score=(_scored.probability if _scored is not None else None),
+            closure_score_model_version=(_scored.version if _scored is not None else None),
+            closure_probability=(_scored.probability if _scored is not None else None),
+            closure_scorer_threshold=(_scored.auto_close_threshold if _scored is not None else None),
             # The prompt and response behind the verdict (issue #1276).
             # Empty on the deterministic path, which is the honest value
             # there — no model was asked, so there is nothing to replay.

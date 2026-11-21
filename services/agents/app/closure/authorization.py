@@ -123,6 +123,7 @@ async def authorize_auto_closure(
     ungrounded: bool | None,
     tier: str,
     default_threshold: float | None = None,
+    closure_probability: float | None = None,
 ) -> ClosureAuthorization:
     """Decide whether this durable write may move an alert to ``resolved``.
 
@@ -184,10 +185,15 @@ async def authorize_auto_closure(
 
         threshold = AUTO_CLOSE_THRESHOLD
 
+    # With a calibrated scorer in play, the number the policy thresholds is
+    # P(safe to close), not the model's self-reported confidence — the
+    # self-report measured uninformative against analyst outcomes. The legacy
+    # path (no scorer) is byte-for-byte the old comparison.
+    compared = float(closure_probability) if closure_probability is not None else float(confidence or 0.0)
     decision = await closure_policy.decide(
         tenant_id=tenant_ref,
         alert_class=alert_class_of(raw_alert),
-        confidence=float(confidence or 0.0),
+        confidence=compared,
         default_threshold=float(threshold),
     )
 

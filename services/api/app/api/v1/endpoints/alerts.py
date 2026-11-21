@@ -98,6 +98,9 @@ class AlertResponse(BaseModel):
     confidence_label: str | None = None
     confidence_rationale: list | None = None
     disposition: str | None = None
+    # Calibrated closure scorer output at verdict time (NULL = not scored).
+    closure_score: float | None = None
+    closure_score_model_version: int | None = None
     # Anonymizer or hosting class of the source address, stamped at ingest
     # from a pinned local dataset (depth plan wave 2, 1.6). NULL means the
     # dataset had no entry, which is the ordinary case: three of the five
@@ -821,6 +824,13 @@ async def list_alerts(
         "meaningful together with `disposition`; lets the console isolate e.g. "
         "AI-benign verdicts that are awaiting closure.",
     ),
+    fast_confirm: bool = Query(
+        default=False,
+        description="Band queue for the calibrated closure scorer: unresolved alerts with a "
+        "closeable disposition whose closure_score sits between the active model's "
+        "fast_confirm_floor and auto_close_threshold - high-confidence candidates for a "
+        "one-click analyst confirm that were not auto-closed.",
+    ),
     category: str | None = Query(default=None),
     assigned_to_me: bool = Query(default=False),
     search: str | None = Query(default=None),
@@ -906,6 +916,19 @@ async def list_alerts(
         # unless the caller passes an explicit `status` to override.
         if disposition == "needs_review" and status is None:
             filters.append(unresolved_filter(Alert.status))
+    if fast_confirm:
+        # The "one click and done" band: the scorer is close but short of the
+        # auto-close bar. Subqueries against the ACTIVE model so a weekly
+        # refit moves the queue without touching this endpoint.
+        from app.models.alert import ClosureScorerModel
+
+        _active_floor = select(ClosureScorerModel.fast_confirm_floor).where(ClosureScorerModel.is_active).scalar_subquery()
+        _active_ceiling = select(ClosureScorerModel.auto_close_threshold).where(ClosureScorerModel.is_active).scalar_subquery()
+        filters.append(Alert.closure_score.isnot(None))
+        filters.append(Alert.closure_score >= _active_floor)
+        filters.append(Alert.closure_score < _active_ceiling)
+        filters.append(Alert.disposition.in_(("benign", "likely_benign", "false_positive", "benign_true_positive")))
+        filters.append(unresolved_filter(Alert.status))
     if category:
         filters.append(Alert.category == category)
     if assigned_to_me:
