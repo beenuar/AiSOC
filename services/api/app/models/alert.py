@@ -43,6 +43,10 @@ class Alert(Base):
     # Who authored the current disposition: analyst | ai | NULL (unknown/never).
     # Migration 161; reopen suppression excludes only analyst-authored FP (GHSA control).
     disposition_source: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Calibrated closure scorer output at verdict time. NULL = not scored,
+    # a different fact from 0.0 (scored, unsafe to close).
+    closure_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    closure_score_model_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Timestamp when an analyst first viewed / started triaging the alert (for MTTD)
     first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -140,3 +144,23 @@ class Alert(Base):
         Index("ix_alerts_tenant_created", "tenant_id", "created_at"),
         Index("ix_alerts_tenant_event_time", "tenant_id", "event_time"),
     )
+
+
+class ClosureScorerModel(Base):
+    """Active outcome-calibrated closure scorer (fitted by fit_close_scorer.py).
+
+    Read-mostly: the agents service owns writes, the API only follows the
+    active band edges for the fast-confirm queue, so a weekly refit moves the
+    queue without a redeploy.
+    """
+
+    __tablename__ = "aisoc_scorer_model"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    features: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    weights: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    auto_close_threshold: Mapped[float] = mapped_column(Float, nullable=False)
+    fast_confirm_floor: Mapped[float] = mapped_column(Float, nullable=False)
+    n_samples: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(nullable=False, default=False)

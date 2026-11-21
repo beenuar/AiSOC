@@ -815,6 +815,7 @@ services:
       # Triage worker in-process concurrency cap (Phase 1, 19-Nov):
       # 3 parallel triage tasks, protecting the .60 inference host.
       AISOC_TRIAGE_CONCURRENCY: ${AISOC_TRIAGE_CONCURRENCY:-3}
+      AISOC_LLM_MAX_PROMPT_BYTES: ${AISOC_LLM_MAX_PROMPT_BYTES:-80000}
       KAFKA_TOPIC_ALERTS_FUSED: aisoc.alerts.fused
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687

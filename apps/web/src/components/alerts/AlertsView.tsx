@@ -212,6 +212,7 @@ function FiltersBar({
   const needsReviewActive = filters.disposition === 'needs_review';
   const aiBenignOpen =
     filters.disposition === 'benign' && filters.dispositionSource === 'ai';
+  const fastConfirmOpen = filters.fastConfirm === true;
 
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-gray-900/40 border border-gray-800/60 rounded-xl">
@@ -281,6 +282,33 @@ function FiltersBar({
         )}
       >
         AI-benign (open)
+      </button>
+      <button
+        type="button"
+        aria-pressed={fastConfirmOpen}
+        title="Unresolved alerts the calibrated closure scorer rates closeable but below the auto-close bar - review and confirm in one click"
+        onClick={() =>
+          onChange(
+            fastConfirmOpen
+              ? { ...filters, fastConfirm: undefined, page: 1 }
+              : {
+                  ...filters,
+                  fastConfirm: true,
+                  disposition: undefined,
+                  dispositionSource: undefined,
+                  unresolvedOnly: undefined,
+                  page: 1,
+                },
+          )
+        }
+        className={clsx(
+          'text-xs px-2.5 py-1 rounded-lg transition-colors',
+          fastConfirmOpen
+            ? 'bg-emerald-500 text-gray-950 font-medium'
+            : 'text-gray-500 hover:text-gray-300 hover:bg-gray-800/60',
+        )}
+      >
+        Fast confirm
       </button>
       <div className="flex items-center gap-1">
         {statuses.map((s) => (
@@ -476,6 +504,7 @@ export function AlertsView() {
       if (q.get('unresolved_only') === 'true') next.unresolvedOnly = true;
       const ds = q.get('disposition_source');
       if (ds === 'ai' || ds === 'analyst') next.dispositionSource = ds;
+      if (q.get('fast_confirm') === 'true') next.fastConfirm = true;
       return next;
     });
   }, []);
@@ -495,6 +524,7 @@ export function AlertsView() {
         disposition_source: filters.dispositionSource,
         search: filters.search,
         unresolved_only: filters.unresolvedOnly ? 'true' : undefined,
+        fast_confirm: filters.fastConfirm ? 'true' : undefined,
       };
       for (const [key, value] of Object.entries(entries)) {
         if (value === undefined || value === null || value === '') url.searchParams.delete(key);

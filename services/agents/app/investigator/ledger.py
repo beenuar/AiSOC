@@ -528,6 +528,10 @@ async def persist_auto_triage(
     unpriced_call_count: int = 0,
     groundedness: float | None = None,
     ungrounded: bool | None = None,
+    closure_score: float | None = None,
+    closure_score_model_version: int | None = None,
+    closure_probability: float | None = None,
+    closure_scorer_threshold: float | None = None,
     shadow: bool = False,
     llm_exchanges: list[dict[str, Any]] | None = None,
     business_context: dict[str, Any] | None = None,
@@ -601,6 +605,14 @@ async def persist_auto_triage(
                     shadow=shadow,
                     ungrounded=bool(ungrounded),
                     tier=tier,
+                    # When a calibrated scorer graded this verdict, the policy
+                    # compares its probability against the fitted auto-close
+                    # threshold instead of the model's self-report. Tenant
+                    # policy rows still win over that default when they exist.
+                    closure_probability=closure_probability,
+                    default_threshold=(
+                        float(closure_scorer_threshold) if closure_scorer_threshold is not None else None
+                    ),
                 )
                 if not authorization.allowed:
                     auto_closed = False
@@ -862,6 +874,8 @@ async def persist_auto_triage(
                                -- every such verdict being unsupported.
                                triage_groundedness = $8,
                                triage_ungrounded = $9,
+                               closure_score = $11,
+                               closure_score_model_version = $12,
                                updated_at = now()
                          WHERE id = $1 AND tenant_id = $2
                         """,
@@ -875,6 +889,8 @@ async def persist_auto_triage(
                         float(groundedness) if groundedness is not None else None,
                         ungrounded,
                         shadow,
+                        float(closure_score) if closure_score is not None else None,
+                        closure_score_model_version,
                     )
         logger.info(
             "ledger.auto_triage_persisted",
