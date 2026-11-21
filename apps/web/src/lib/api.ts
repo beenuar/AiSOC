@@ -2095,6 +2095,8 @@ export interface AlertFilters {
    * that produced it.
    */
   unresolvedOnly?: boolean;
+  /** Band queue for the calibrated closure scorer (fast_confirm). */
+  fastConfirm?: boolean;
   /**
    * Exact-match on the triage disposition (e.g. 'needs_review'). The console
    * defaults to 'needs_review' — the operator queue that spans new + triaged
@@ -2158,8 +2160,8 @@ export interface AlertUpdate {
  * queue page to the server default of 25 no matter what the console asked
  * for. Silence here is a UX bug, not a compatibility shim.
  */
-function alertListParams(filters: AlertFilters): Record<string, string> {
-  const { pageSize, unresolvedOnly, dispositionSource, ...rest } = filters;
+export function alertListParams(filters: AlertFilters): Record<string, string> {
+  const { pageSize, unresolvedOnly, dispositionSource, fastConfirm, ...rest } = filters;
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(rest)) {
     if (value !== undefined && value !== null && value !== "") params[key] = String(value);
@@ -2167,6 +2169,7 @@ function alertListParams(filters: AlertFilters): Record<string, string> {
   if (pageSize) params.page_size = String(pageSize);
   if (unresolvedOnly) params.unresolved_only = "true";
   if (dispositionSource) params.disposition_source = dispositionSource;
+  if (fastConfirm) params.fast_confirm = "true";
   return params;
 }
 
