@@ -13,18 +13,31 @@ from app.models.alert import Alert
 from app.models.asset import AlertAssetCorrelation, Asset, AssetVulnerability
 from app.models.branding import OrgBrandAsset, OrgBranding
 from app.models.case import Case, CaseTask, CaseTimeline
+from app.models.case_resolution import CaseResolutionFacts, CaseResolutionPolicy
+from app.models.case_root_cause import CaseRootCauseCitation, CaseRootCauseRecord
 from app.models.connector import Connector
 from app.models.detection_proposal import DetectionEvalBaseline, DetectionRuleProposal
 from app.models.detection_rule import DetectionRule
 from app.models.easm import ExternalAsset, ExternalAssetDrift
 from app.models.identity_graph import AlertIdentityLink, IdentityEdge, IdentityNode
 from app.models.inbox import TenantInboxToken
-from app.models.insider_threat import InsiderIndicator, InsiderPeerGroup, UserRiskProfile
+from app.models.insider_threat import (
+    InsiderIndicator,
+    InsiderPeerGroup,
+    InsiderWatchlistPolicy,
+    UserRiskProfile,
+)
 from app.models.institutional_memory import InstitutionalMemory
 from app.models.investigation import (
     InvestigationArtifact,
     InvestigationEvent,
     InvestigationRun,
+)
+from app.models.lake_archive import (
+    LakeArchivePartition,
+    LakeArchivePolicy,
+    LakePortabilityExport,
+    LakeRehydration,
 )
 from app.models.llm_credential import TenantLlmCredential
 from app.models.mcp_server import McpServer
@@ -38,6 +51,12 @@ from app.models.mssp import (
     MSSPTenantNote,
 )
 from app.models.oauth import OAuthAppCredential, OAuthState
+from app.models.operating_model import (
+    EscalationRoute,
+    ResponsibilityRule,
+    ShiftHandoff,
+    SocShift,
+)
 from app.models.organization import (
     Organization,
     OrganizationMember,
@@ -72,6 +91,10 @@ __all__ = [
     "Asset",
     "AssetVulnerability",
     "Case",
+    "CaseResolutionFacts",
+    "CaseResolutionPolicy",
+    "CaseRootCauseCitation",
+    "CaseRootCauseRecord",
     "CaseTask",
     "CaseTimeline",
     "Connector",
@@ -82,6 +105,15 @@ __all__ = [
     "IdentityNode",
     "InsiderIndicator",
     "InsiderPeerGroup",
+    "InsiderWatchlistPolicy",
+    "LakeArchivePartition",
+    "LakeArchivePolicy",
+    "LakePortabilityExport",
+    "LakeRehydration",
+    "EscalationRoute",
+    "ResponsibilityRule",
+    "ShiftHandoff",
+    "SocShift",
     "InstitutionalMemory",
     "InvestigationRun",
     "InvestigationEvent",

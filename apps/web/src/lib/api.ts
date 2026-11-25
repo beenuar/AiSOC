@@ -385,6 +385,33 @@ function handleUnauthorized(path: string): void {
   }
 }
 
+/**
+ * The human-readable half of a FastAPI error body, or null.
+ *
+ * FastAPI publishes either `{"detail": "<reason>"}` or, for validation
+ * errors, `{"detail": [{"msg": ...}, ...]}`. Capped so a toast stays a
+ * toast; the uncut body is on {@link ApiError.body} for anyone who needs it.
+ */
+export function apiErrorDetail(raw: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const detail = (parsed as { detail?: unknown })?.detail;
+    if (typeof detail === "string" && detail.trim()) {
+      return detail.trim().slice(0, 300);
+    }
+    if (Array.isArray(detail)) {
+      const msgs = detail
+        .map((entry) => (typeof (entry as { msg?: unknown })?.msg === "string" ? (entry as { msg: string }).msg : null))
+        .filter((m): m is string => Boolean(m));
+      if (msgs.length) return msgs.join("; ").slice(0, 300);
+    }
+  } catch {
+    /* not JSON — the status line is all we can honestly add */
+  }
+  return null;
+}
+
 async function request<T>(path: string, options: FetchOptions = {}): Promise<T> {
   let response: Response;
   try {
@@ -396,8 +423,13 @@ async function request<T>(path: string, options: FetchOptions = {}): Promise<T> 
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
+    // Surface the server's own `detail` in the message. Every surface that
+    // toasts `err.message` used to show only the status line, so a 422 whose
+    // body named the exact problem ("Invalid scope(s): …") read as an opaque
+    // failure (#1934). The raw body still rides on `ApiError.body`.
+    const detail = apiErrorDetail(errorText);
     throw new ApiError(
-      `API ${response.status} ${response.statusText} — ${path}`,
+      `API ${response.status} ${response.statusText} — ${path}` + (detail ? `: ${detail}` : ""),
       response.status,
       errorText
     );
@@ -2095,8 +2127,6 @@ export interface AlertFilters {
    * that produced it.
    */
   unresolvedOnly?: boolean;
-  /** Band queue for the calibrated closure scorer (fast_confirm). */
-  fastConfirm?: boolean;
   /**
    * Exact-match on the triage disposition (e.g. 'needs_review'). The console
    * defaults to 'needs_review' — the operator queue that spans new + triaged
@@ -2104,12 +2134,13 @@ export interface AlertFilters {
    * pins it. (Backend: services/api/app/api/v1/endpoints/alerts.py.)
    */
   disposition?: string;
-  /**
-   * Who authored the disposition ('ai' | 'analyst'). Only meaningful with
-   * `disposition`; isolates e.g. AI-benign verdicts awaiting closure
-   * (server: `disposition_source`).
-   */
+  /** Filter by created_at, not event_time; powers the 24-hour posture KPI. */
+  createdWithinHours?: number;
+  /** Who authored the disposition ('ai' | 'analyst'). With `disposition` it
+   *  * isolates e.g. AI-benign verdicts awaiting closure (server: disposition_source). */
   dispositionSource?: string;
+  /** Band queue for the calibrated closure scorer (server: fast_confirm). */
+  fastConfirm?: boolean;
   source?: string;
   assignee?: string;
   startTime?: string;
@@ -2161,15 +2192,36 @@ export interface AlertUpdate {
  * for. Silence here is a UX bug, not a compatibility shim.
  */
 export function alertListParams(filters: AlertFilters): Record<string, string> {
-  const { pageSize, unresolvedOnly, dispositionSource, fastConfirm, ...rest } = filters;
+  const { pageSize, unresolvedOnly, dispositionSource, fastConfirm, createdWithinHours, startTime, endTime, ...rest } = filters;
+  // Every pass-through key is enumerated at compile time — a missing or extra
+  // key is a type error — so the property names written below are constants,
+  // never a name derived from runtime input (CodeQL js/remote-property-injection),
+  // and a new `AlertFilters` field must opt in here to reach the wire.
+  const passthrough: Record<keyof typeof rest, true> = {
+    severity: true,
+    status: true,
+    disposition: true,
+    source: true,
+    assignee: true,
+    search: true,
+    page: true,
+    tenantId: true,
+    sort: true,
+  };
   const params: Record<string, string> = {};
-  for (const [key, value] of Object.entries(rest)) {
+  for (const key of Object.keys(passthrough) as (keyof typeof rest)[]) {
+    const value = rest[key];
     if (value !== undefined && value !== null && value !== "") params[key] = String(value);
   }
   if (pageSize) params.page_size = String(pageSize);
-  if (unresolvedOnly) params.unresolved_only = "true";
+  if (unresolvedOnly !== undefined) params.unresolved_only = String(unresolvedOnly);
   if (dispositionSource) params.disposition_source = dispositionSource;
   if (fastConfirm) params.fast_confirm = "true";
+  if (createdWithinHours !== undefined && createdWithinHours !== null) {
+    params.created_within_hours = String(createdWithinHours);
+  }
+  if (startTime) params.event_since = startTime;
+  if (endTime) params.event_until = endTime;
   return params;
 }
 
@@ -2409,6 +2461,17 @@ export interface EntityRiskContribution {
   observed_at: string;
   title?: string | null;
   source?: string | null;
+  /** Host the contributing alert named (#1950); null when it carried none. */
+  host?: string | null;
+}
+
+/** One host a user/ip/domain entity was seen on (#1950). */
+export interface EntityRiskHost {
+  name: string;
+  /** Contributing alerts that named this host, within the decay window. */
+  alert_count: number;
+  /** ISO-8601 timestamp of the most recent sighting, or null. */
+  last_seen: string | null;
 }
 
 /** A rolled-up entity with its current decayed risk score. */
@@ -2436,6 +2499,12 @@ export interface EntityRiskRecord {
   severity_histogram: Record<AlertSeverity, number>;
   /** Convenience: total alert count in the decay window. */
   alert_count: number;
+  /**
+   * Hosts this entity was seen on, count-ranked (#1950). Empty when no
+   * contributing alert named a host, or when the entity is itself a host;
+   * optional only for responses cached before the field shipped.
+   */
+  hosts?: EntityRiskHost[];
 }
 
 export interface EntityRiskQueueResponse {
@@ -2612,6 +2681,29 @@ export interface CasesResponse {
   total: number;
   page: number;
   pageSize: number;
+}
+
+export interface RelatedCase {
+  id: string;
+  case_number: string | null;
+  title: string;
+  severity: AlertSeverity;
+  status: CaseStatus;
+  created_at: string | null;
+  reason: "shared_alerts" | "shared_observables";
+  shared_alert_count: number;
+  shared_alert_ids: string[];
+  shared_observable_count: number;
+  shared_observables: Array<{
+    kind: "ip" | "user" | "host" | "domain" | "hash" | "file" | "process" | "alert";
+    value: string;
+  }>;
+}
+
+export interface RelatedCasesResponse {
+  related: RelatedCase[];
+  limit: number;
+  has_more: boolean;
 }
 
 // ─── WS-D2 — Per-case auto-summary artifact ─────────────────────────────────
@@ -2855,6 +2947,9 @@ export const casesApi = {
     return normalizeCase(raw);
   },
 
+  getRelated: (id: string) =>
+    request<RelatedCasesResponse>(`/api/v1/cases/${encodeURIComponent(id)}/related`),
+
   create: async (data: Partial<Case>) => {
     // The backend CreateCaseRequest speaks snake_case and does NOT enable
     // populate_by_name, so a raw camelCase Case payload silently drops fields
@@ -2884,10 +2979,17 @@ export const casesApi = {
   },
 
   addComment: (id: string, comment: string) =>
-    request<{ id: string; comment: string; createdAt: string }>(`/api/v1/cases/${id}/comments`, {
-      method: "POST",
-      body: JSON.stringify({ comment }),
-    }),
+    // The API's AddCommentRequest field is `body` — sending `comment` 422'd
+    // on every post while the workspace's optimistic insert made it look
+    // saved (#1932). The server now also aliases `comment`, but the canonical
+    // name is `body`, which works against both old and new API versions.
+    request<{ id: string; case_id: string; author: string; body: string; is_system: boolean; created_at: string }>(
+      `/api/v1/cases/${id}/comments`,
+      {
+        method: "POST",
+        body: JSON.stringify({ body: comment }),
+      }
+    ),
 
   linkAlerts: async (id: string, alertIds: string[]) => {
     // Backend AddAlertsRequest expects snake_case `alert_ids`; sending
@@ -6253,6 +6355,8 @@ export interface PushSubscribeRequest {
   user_agent?: string;
   user_id?: string | null;
   topics?: string[];
+  minimum_alert_severity?: 'critical' | 'high' | 'medium' | 'low';
+  alert_notifications_enabled?: boolean;
 }
 
 export interface PushSubscribeResponse {

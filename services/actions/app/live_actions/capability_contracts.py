@@ -580,24 +580,48 @@ CAPABILITY_CONTRACTS: dict[str, CapabilityContract] = {
         ),
         note="Writes a record into someone else's queue. Noise, not damage.",
     ),
+    "revoke_file_share": CapabilityContract(
+        impact=ActionImpact.MODERATE,
+        approval=ApprovalRequirement.ANALYST,
+        reversal=Reversal.PLATFORM,
+        reverse_capability="revoke_file_share",
+        required_permission=_CONTAIN,
+        # Every arm re-reads the grant list after the revocation and FAILS,
+        # naming what it still sees, if a revoked grant is still present —
+        # a 2xx on the DELETE is the vendor accepting the request, not the
+        # estate changing.
+        has_verification_probe=True,
+        note=(
+            "Removes sharing grants or links from a file on Google Drive, "
+            "OneDrive/SharePoint, Box or Dropbox. Its own reverse: execute() "
+            "captures the prior grants into rollback_data before every write "
+            "(none of these APIs has a recycle bin for permissions), and "
+            "rollback restores them — with one honest limit, recorded per "
+            "vendor in the clients: Graph, Box and Dropbox mint a NEW URL "
+            "when a sharing link is re-created, so a link rollback restores "
+            "access shape, never the circulating URL. ANALYST approval: "
+            "cutting access to a document someone is working in is "
+            "disruption on the same shelf as the other containment verbs."
+        ),
+    ),
     "sync_detection_rule": CapabilityContract(
         impact=ActionImpact.MODERATE,
         approval=ApprovalRequirement.ANALYST,
         reversal=Reversal.PLATFORM,
         reverse_capability="sync_detection_rule",
         required_permission=_CONTAIN,
-        has_verification_probe=False,
-        verification_gap=(
-            "The client writes correlation searches and watchers through "
-            "create-or-update calls and exposes no read of the saved "
-            "definition, so there is nothing to compare the intended content "
-            "against. Confirming the object merely exists would be the wrong "
-            "check anyway: this verb's failure mode is a rule that saved with "
-            "different content, not one that did not save."
-        ),
+        # Both arms read the stored definition back after the write and
+        # compare it with the normalized intended content — existence alone
+        # would be the wrong check, because this verb's failure mode is a
+        # rule that saved with *different* content. A mismatch fails the
+        # action naming the differing fields (the clients gained the
+        # read half: get_saved_search / get_detection_rule).
+        has_verification_probe=True,
         note=(
             "Changing detection content in the customer's SIEM can silence a "
-            "rule as easily as add one. Its own reverse: sync the prior version."
+            "rule as easily as add one. Its own reverse: sync the prior "
+            "version, which execute() captures into rollback_data before "
+            "every write (or deletes the rule when it created it)."
         ),
     ),
     "update_watcher": CapabilityContract(
@@ -800,7 +824,7 @@ CAPABILITY_CONTRACTS: dict[str, CapabilityContract] = {
         note=(
             "Stop future mail from one sender reaching one mailbox: an inbox "
             "message rule on Microsoft, a filter on Gmail. Per-mailbox, not "
-            "tenant-wide — neither vendor exposes its organisation-level "
+            "tenant-wide — neither Microsoft nor Google exposes an organisation-level "
             "block list through the API this platform speaks, and declaring "
             "the broader verb would have an analyst believe the organisation "
             "is covered when one mailbox is."
@@ -814,6 +838,33 @@ CAPABILITY_CONTRACTS: dict[str, CapabilityContract] = {
         required_permission=_CONTAIN,
         has_verification_probe=True,
         note="Remove the rule or filter block_sender created. Its declared reverse.",
+    ),
+    "block_sender_org": CapabilityContract(
+        impact=ActionImpact.MODERATE,
+        approval=ApprovalRequirement.ANALYST,
+        reversal=Reversal.PLATFORM,
+        reverse_capability="unblock_sender_org",
+        required_permission=_CONTAIN,
+        has_verification_probe=True,
+        note=(
+            "Stop future mail from one sender reaching the WHOLE organisation: a "
+            "Mimecast Blocked Senders policy (create-policy, option block_sender, "
+            "to: everyone) — the one connected mail vendor that publishes the verb. "
+            "MODERATE because the blast radius is every mailbox: a mistyped sender "
+            "blocks a legitimate correspondent org-wide, which is why this is a "
+            "distinct capability rather than a parameter on the per-mailbox block. "
+            "Proposals come policy-gated from campaign scoping and nothing "
+            "dispatches without the analyst tier."
+        ),
+    ),
+    "unblock_sender_org": CapabilityContract(
+        impact=ActionImpact.LOW,
+        approval=ApprovalRequirement.ANALYST,
+        reversal=Reversal.PLATFORM,
+        reverse_capability="block_sender_org",
+        required_permission=_CONTAIN,
+        has_verification_probe=True,
+        note="Delete the Blocked Senders policy block_sender_org created, by the id its rollback_data carries.",
     ),
 }
 

@@ -32,8 +32,10 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -422,9 +424,9 @@ def test_upgrade_target_exists_and_is_ordered() -> None:
     text = MAKEFILE.read_text(encoding="utf-8")
     assert re.search(r"^upgrade:", text, re.MULTILINE), "no `make upgrade` target"
     recipe = _recipe("upgrade")
-    for token in ("preflight_upgrade.py", "run_migrations"):
+    for token in ("preflight_upgrade.py", "upgrade_migrations.py"):
         assert token in recipe, f"`make upgrade` never runs {token}:\n{recipe}"
-    assert recipe.index("preflight_upgrade.py") < recipe.index("run_migrations"), (
+    assert recipe.index("preflight_upgrade.py") < recipe.index("upgrade_migrations.py"), (
         "the preflight runs after the migration, which is too late to refuse"
     )
 
@@ -437,6 +439,94 @@ def test_upgrade_is_declared_phony_and_advertised() -> None:
     assert "make upgrade" in text, "`make upgrade` is never named in the help output"
 
 
+def _run_gateway_make(
+    tmp_path: Path, target: str, profile: str = "", *, fail_reload: bool = False
+) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
+    """Execute the real make recipes, recording Compose calls without a daemon.
+
+    Database and readiness steps are replaced with recorders. This checks
+    orchestration and failure propagation, not Docker's mount behaviour or a
+    live provider connection.
+    """
+    recorder = tmp_path / "record.py"
+    recorder.write_text(
+        "import json, os, sys\n"
+        "with open('calls.jsonl', 'a') as output:\n"
+        "    output.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if '--force-recreate' in sys.argv and os.environ.get('FAIL_RELOAD') == '1':\n"
+        "    sys.exit(17)\n",
+        encoding="utf-8",
+    )
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "preflight_upgrade.py").write_text(recorder.read_text(encoding="utf-8"), encoding="utf-8")
+    command = f"{shlex.quote(sys.executable)} {shlex.quote(str(recorder))}"
+    overrides = "\n".join(f"{step}:\n\t@{command} {step}\n" for step in ("_upgrade_backup", "_refresh", "_migrate", "_ports", "_wait"))
+    (tmp_path / "Makefile").write_text(MAKEFILE.read_text(encoding="utf-8") + "\n" + overrides, encoding="utf-8")
+    result = subprocess.run(
+        [
+            "make",
+            "--no-print-directory",
+            target,
+            f"COMPOSE={command} compose -f docker-compose.yml -f provider.yml",
+            f"PYTHON={sys.executable}",
+            f"PROFILE={profile}",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "FAIL_RELOAD": "1" if fail_reload else "0"},
+    )
+    log = tmp_path / "calls.jsonl"
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    return result, calls
+
+
+@pytest.mark.parametrize("profile", ["", "full"])
+def test_upgrade_reloads_gateway_before_waiting(tmp_path: Path, profile: str) -> None:
+    """Mounted config bytes can change while Compose's service hash stays equal."""
+    result, calls = _run_gateway_make(tmp_path, "upgrade", profile)
+    assert result.returncode == 0, result.stdout + result.stderr
+    prefix = ["compose", "-f", "docker-compose.yml", "-f", "provider.yml"]
+    if profile:
+        prefix += ["--profile", profile]
+    compose_calls = [call for call in calls if call and call[0] == "compose"]
+    assert compose_calls == [
+        prefix + ["up", "-d"],
+        prefix + ["up", "-d", "--no-deps", "--force-recreate", "litellm"],
+    ]
+    assert calls.index(["_migrate"]) < calls.index(compose_calls[0])
+    assert calls.index(compose_calls[1]) < calls.index(["_wait"])
+
+
+def test_gateway_reload_targets_only_litellm(tmp_path: Path) -> None:
+    result, calls = _run_gateway_make(tmp_path, "llm-reload")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls == [
+        [
+            "compose",
+            "-f",
+            "docker-compose.yml",
+            "-f",
+            "provider.yml",
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "litellm",
+        ]
+    ]
+
+
+@pytest.mark.parametrize("target", ["upgrade", "llm-reload"])
+def test_gateway_reload_failure_is_not_reported_as_success(tmp_path: Path, target: str) -> None:
+    result, calls = _run_gateway_make(tmp_path, target, fail_reload=True)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert any("--force-recreate" in call for call in calls)
+    assert ["_wait"] not in calls
+    assert "Upgrade complete" not in result.stdout
+
+
 # ── 3. strict mode, everywhere migrations are applied ────────────────────────
 
 
@@ -444,10 +534,23 @@ def test_make_upgrade_sets_strict_mode() -> None:
     """Without it the runner logs the failure and returns: exit 0 over a
     partially-applied schema, which is the worst of both outcomes."""
     recipe = _recipe("upgrade")
-    assert STRICT in recipe, (
-        f"`make upgrade` applies migrations without {STRICT}; a failed migration "
-        f"would exit 0 and the upgrade would report success.\n{recipe}"
-    )
+    assert "scripts/upgrade_migrations.py" in recipe, recipe
+    tree = ast.parse((ROOT / "scripts/upgrade_migrations.py").read_text(encoding="utf-8"))
+    commands = [
+        node.args[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "subprocess"
+        and node.func.attr == "run"
+        and node.args
+        and isinstance(node.args[0], ast.List)
+    ]
+    assert commands, "the upgrade helper does not execute Compose"
+    arguments = [node.value for node in commands[0].elts if isinstance(node, ast.Constant)]
+    assert f"{STRICT}=1" in arguments, "strict mode is not passed to the one-off container"
+    assert arguments.index("-e") < arguments.index(f"{STRICT}=1") < arguments.index("api")
 
 
 def test_cli_db_upgrade_sets_strict_mode_inside_the_container() -> None:

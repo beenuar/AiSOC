@@ -31,11 +31,17 @@ from typing import Any
 import structlog
 
 from app.clients.factories import _entra_client, _gmail_client, _m365_mail_client, _mde_client, _okta_client
+from app.clients.fileshare_clients import (
+    BoxShareClient,
+    DropboxShareClient,
+    GoogleDriveShareClient,
+    GraphDriveClient,
+)
 from app.clients.gmail_client import GmailClient
 from app.clients.m365_mail_client import RECOVERABLE_ITEMS
 from app.core.config import get_settings
 from app.executors.endpoint import AV_SCAN_ACTION, INVESTIGATION_PACKAGE_ACTION, _cs_client
-from app.executors.siem import _ack_vendor, _qradar_client, _splunk_client
+from app.executors.siem import _ack_vendor, _elastic_client, _normalized_spl, _qradar_client, _splunk_client
 from app.models.action import ActionType
 from app.services.disposition_writeback import WritebackAction, plan_writeback
 
@@ -539,6 +545,48 @@ async def _probe_restore_email(target: str, params: dict[str, Any]) -> bool | No
         return None
 
 
+async def _probe_block_sender_org(target: str, params: dict[str, Any]) -> bool | None:
+    """Read the Blocked Senders policies back and confirm ours is among them
+    . The readback is Mimecast's own get-policy — the same vendor
+     answering whether the estate actually changed."""
+    if not get_settings().AISOC_FEATURE_MAILBOX_REMEDIATION:
+        return None
+    from app.executors.mailbox import _mimecast_client
+
+    client = _mimecast_client(params)
+    if client is None:
+        return None
+    policy_id = str(params.get("policy_id") or "")
+    if not policy_id:
+        return None
+    try:
+        policies = await client.get_blocked_sender_policies()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("verification.mimecast_probe_error", error=str(exc)[:300])
+        return None
+    return any(str(p.get("id") or "") == policy_id for p in policies)
+
+
+async def _probe_unblock_sender_org(target: str, params: dict[str, Any]) -> bool | None:
+    """The inverse readback: the policy must be GONE."""
+    if not get_settings().AISOC_FEATURE_MAILBOX_REMEDIATION:
+        return None
+    from app.executors.mailbox import _mimecast_client
+
+    client = _mimecast_client(params)
+    if client is None:
+        return None
+    policy_id = str(params.get("policy_id") or "")
+    if not policy_id:
+        return None
+    try:
+        policies = await client.get_blocked_sender_policies()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("verification.mimecast_probe_error", error=str(exc)[:300])
+        return None
+    return not any(str(p.get("id") or "") == policy_id for p in policies)
+
+
 async def _probe_block_sender(target: str, params: dict[str, Any]) -> bool | None:
     """Confirm the rule or filter exists in the mailbox it was created in."""
     if not get_settings().AISOC_FEATURE_MAILBOX_REMEDIATION:
@@ -563,8 +611,125 @@ async def _probe_unblock_sender(target: str, params: dict[str, Any]) -> bool | N
     return None if present is None else not present
 
 
+async def _probe_sync_detection_rule(target: str, params: dict[str, Any]) -> bool | None:
+    """The stored rule matches the intended content, by independent read-back.
+
+    Existence alone is the wrong check — this verb's failure mode is a rule
+    that saved with *different* content (the contract's own words). The probe
+    re-reads the saved definition through the same vendor client and compares
+    the content-bearing fields with what the request intended. ``None`` when
+    neither vendor's credentials or the intended content are present: an
+    unverifiable claim stays unverified rather than certified.
+    """
+    splunk = _splunk_client(params)
+    if splunk is not None:
+        intended = params.get("query") or params.get("spl") or ""
+        if not intended:
+            return None
+        try:
+            stored = await splunk.get_saved_search(target, app=params.get("app", "SplunkEnterpriseSecuritySuite"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("verification.siem_rule_probe_error", target=target, error=str(exc)[:300])
+            return None
+        if stored is None:
+            return False
+        matches = _normalized_spl(stored.get("search", "")) == _normalized_spl(intended)
+        schedule = params.get("schedule")
+        if schedule is not None:
+            matches = matches and (stored.get("cron_schedule") or "") == schedule
+        return matches
+
+    elastic = _elastic_client(params)
+    if elastic is not None:
+        rule_config = params.get("rule_config") or {}
+        rule_id = rule_config.get("rule_id")
+        if not rule_id:
+            return None
+        try:
+            stored = await elastic.get_detection_rule(rule_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("verification.siem_rule_probe_error", target=target, error=str(exc)[:300])
+            return None
+        if stored is None:
+            return False
+        return all(
+            stored.get(key) == rule_config[key]
+            for key in ("name", "query", "severity", "risk_score", "enabled", "type")
+            if key in rule_config
+        )
+
+    return None
+
+
+async def _probe_revoke_file_share(target: str, params: dict[str, Any]) -> bool | None:
+    """The revoked grant is absent, by independent read-back.
+
+    The executor already read back once inside ``execute()``; this probe is
+    the *independent* second look the contract requires for a verb whose
+    failure mode is a 2xx that changed nothing. It re-lists the grants
+    through the same vendor client family and answers: ``False`` when a
+    grant the request asked to revoke is still visible, ``True`` when it is
+    gone, ``None`` when no vendor credentials (or no target identity) are
+    present — an unverifiable claim stays unverified rather than certified.
+    """
+    mode = str(params.get("revoke") or "grantee")
+    grantee = str(params.get("grantee_email") or "").lower()
+    if mode == "grantee" and not grantee:
+        return None
+
+    try:
+        key, subject = params.get("gws_service_account_key"), params.get("gws_subject_email")
+        if key and subject:
+            drive = GoogleDriveShareClient(key, subject, transport=params.get("_transport"))
+            perms = await drive.list_permissions(target)
+            if mode == "grantee":
+                return not any(str(p.get("emailAddress") or "").lower() == grantee for p in perms)
+            return not any(p.get("type") in ("anyone", "domain") for p in perms)
+
+        if params.get("azure_tenant_id") and params.get("azure_client_id") and params.get("azure_client_secret"):
+            drive_id = str(params.get("drive_id") or "")
+            if not drive_id:
+                return None
+            graph = GraphDriveClient(
+                str(params["azure_tenant_id"]),
+                str(params["azure_client_id"]),
+                str(params["azure_client_secret"]),
+                transport=params.get("_transport"),
+            )
+            perms = await graph.list_permissions(drive_id, target)
+            if mode == "grantee":
+
+                def _emails(p: dict[str, Any]) -> list[str]:
+                    out = [str(((p.get("grantedToV2") or {}).get("user") or {}).get("email") or "")]
+                    out += [str((ident.get("user") or {}).get("email") or "") for ident in p.get("grantedToIdentitiesV2") or []]
+                    return [e.lower() for e in out if e]
+
+                return not any(grantee in _emails(p) for p in perms)
+            return not any("link" in p for p in perms)
+
+        if params.get("box_access_token"):
+            box = BoxShareClient(str(params["box_access_token"]), transport=params.get("_transport"))
+            if mode == "grantee":
+                collabs = await box.list_collaborations(target)
+                return not any(str((c.get("accessible_by") or {}).get("login") or "").lower() == grantee for c in collabs)
+            return await box.get_shared_link(target) is None
+
+        if params.get("dropbox_access_token"):
+            dropbox = DropboxShareClient(str(params["dropbox_access_token"]), transport=params.get("_transport"))
+            if mode == "grantee":
+                members = await dropbox.list_file_members(target)
+                return not any(str(((u.get("user") or {}).get("email")) or "").lower() == grantee for u in members.get("users") or [])
+            return not await dropbox.list_shared_links(target)
+    except Exception as exc:  # noqa: BLE001 — an unreachable vendor is indeterminate, never certified
+        logger.warning("verification.revoke_file_share_probe_error", target=target, error=str(exc)[:300])
+        return None
+
+    return None
+
+
 _DEFAULT_PROBES: dict[ActionType, Probe] = {
     ActionType.ISOLATE_HOST: _probe_isolate,
+    ActionType.REVOKE_FILE_SHARE: _probe_revoke_file_share,
     ActionType.BLOCK_IP: _probe_block_ip,
     ActionType.DISABLE_USER: _probe_disable_user,
     ActionType.ALLOW_IP: _probe_allow_ip,
@@ -586,6 +751,12 @@ _DEFAULT_PROBES: dict[ActionType, Probe] = {
     ActionType.RESTORE_EMAIL: _probe_restore_email,
     ActionType.BLOCK_SENDER: _probe_block_sender,
     ActionType.UNBLOCK_SENDER: _probe_unblock_sender,
+    # The rule write is verified by content read-back, not by existence —
+    ActionType.BLOCK_SENDER_ORG: _probe_block_sender_org,
+    ActionType.UNBLOCK_SENDER_ORG: _probe_unblock_sender_org,
+    # The write is verified by content read-back, not by existence —
+    # a tampered or partially-applied save must fail verification.
+    ActionType.SYNC_DETECTION_RULE: _probe_sync_detection_rule,
 }
 
 

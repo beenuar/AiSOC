@@ -533,9 +533,6 @@ RATCHET: dict[str, str] = {
         "slug-collision probe across all replays; a tenant-scoped check would mint duplicates"
     ),
     # -- no request, so no caller's tenant to filter on ----------------------
-    "services/api/app/main.py::_demo_self_heal_bootstrap::PublishedReplay": (
-        "startup bootstrap, not a request path; runs before any caller exists"
-    ),
     "services/api/app/scripts/bootstrap_admin.py::bootstrap::User": "one-shot CLI bootstrap that creates the first tenant's first admin",
     "services/api/app/scripts/seed_demo.py::_ensure_user::User": "demo seeding CLI, addressed by a fixed deterministic id",
     "services/api/app/scripts/seed_demo.py::_seed_published_replay::PublishedReplay": (
@@ -776,11 +773,69 @@ RATCHET: dict[str, str] = {
         "COUNT(DISTINCT tenant_id) of tenants in shadow mode — a fleet-wide gauge for one log "
         "line. It returns a number, never a tenant's rows"
     ),
+    "services/agents/app/hunt/hypothesis_scheduler.py::<module>::hunt_campaign_policies": (
+        "the hypothesis scheduler's policy enumeration: SELECT every enabled, due "
+        "policy row, after which every selection, campaign and marking is bound to that "
+        "row's own tenant_id — the enumeration-then-scoped-work shape"
+    ),
+    "services/api/app/workers/siem_content_sweep.py::run_once::Connector": (
+        "The SIEM-content inventory sweep: enumerate every enabled content-capable SIEM connector "
+        "across tenants, after which sweep_tenant binds every read and write to that "
+        "connector's own tenant_id — the enumeration-then-scoped-work shape"
+    ),
+    "services/api/app/main.py::_demo_self_heal_bootstrap::PublishedReplay": (
+        "startup bootstrap, not a request path; runs before any caller exists"
+    ),
+    "services/api/app/workers/phishing_report_intake.py::run_once::alerts": (
+        "the vendor-alert door: enumerate the last day of email-security vendor alerts "
+        "across tenants, after which record_report binds every write to the row's own "
+        "tenant_id — the same enumeration-then-scoped-work shape as the sweeps above, and "
+        "the sweep is bounded (24h window, LIMIT 500) with idempotent downstream writes"
+    ),
     "services/api/app/workers/approval_expiry.py::<module>::agent_approvals": (
         "expires every tenant's stale approvals in one statement, bounded by `expires_at < now()`. "
         "This is the UPDATE beside the no-deadline count already recorded above for "
         "approval_expiry.run_once, and it was the clearest instance of the defect this rule "
         "closes: it was credited by `RETURNING id, tenant_id`, a clause that constrains nothing"
+    ),
+    "services/api/app/services/insider_watchlist.py::<module>::user_risk_profiles": (
+        "the watchlist-expiry sweep: flips every tenant's expired rows in one statement, "
+        "bounded by `watchlist_expires_at <= :now` — the same shape and the same reason as "
+        "approval_expiry's UPDATE two entries above. Its RETURNING tenant_id drives the per-tenant "
+        "managed-rule rebuild and constrains nothing"
+    ),
+    "services/api/app/services/insider_watchlist.py::<module>::insider_watchlist_policies": (
+        "the HR-door sweep's tenant enumeration: SELECT the tenants whose policy row "
+        "opted in (`hr_sync_enabled = TRUE`), after which each tenant's workforce rows are read "
+        "under that tenant's own id — the same enumeration-then-scoped-work shape as "
+        "fusion sessions.py's DISTINCT tenant_id entry"
+    ),
+    "services/api/app/workers/lake_archive_sweep.py::<module>::lake_archive_policies": (
+        "the archive sweep's tenant enumeration: SELECT the tenants whose policy row "
+        "opted in, after which each tenant's months export under that tenant's own id and "
+        "credentials — the enumeration-then-scoped-work shape"
+    ),
+    "services/api/app/workers/lake_archive_sweep.py::<module>::lake_archive_partitions": (
+        "two statements: the per-tenant exported-months read is bound to the tenant being "
+        "swept (its WHERE carries :tenant_id; recorded here because the gate attributes "
+        "module-level text() constants to <module>), and the unverified-partitions claim is "
+        "the outbox shape — a bounded cross-tenant LIMIT :cap read whose every row carries the "
+        "tenant it is verified under, joined to that tenant's own policy row for credentials"
+    ),
+    "services/api/app/workers/lake_archive_sweep.py::<module>::lake_rehydrations": (
+        "two statements: the expiry claim (status='ready' AND expires_at <= now()) across "
+        "tenants — a scratch table outliving its job is retention nobody chose, whoever's it "
+        "is — and the per-row UPDATE that marks it expired by primary key"
+    ),
+    "services/api/app/services/shift_handoff.py::<module>::soc_shifts": (
+        "the handoff sweep's shift enumeration: SELECT every enabled shift, after which "
+        "each snapshot query is bound to that shift's own tenant — the enumeration-then-scoped-"
+        "work shape (sessions.py, lake_archive_sweep)"
+    ),
+    "services/api/app/services/escalation_router.py::<module>::escalation_routes": (
+        "the escalation router's route enumeration: SELECT every enabled route, after "
+        "which the overdue-case read, the webhook fan-out and the nag write are each bound to "
+        "that route's own tenant — the same enumeration-then-scoped-work shape"
     ),
     "services/fusion/app/services/sessions.py::<module>::sessions": (
         "SELECT DISTINCT tenant_id of sessions due for expiry — the enumeration that drives the "
@@ -937,7 +992,8 @@ RATCHET: dict[str, str] = {
 # *stricter*: the statement that had to be fixed rather than recorded,
 # `fetch_enabled_connectors` called from a request handler, is absent from the
 # list because the route now uses a sibling that filters in SQL.
-MAX_RATCHET = 80
+MAX_RATCHET = 90
+MAX_RATCHET = 90
 
 
 # ---------------------------------------------------------------------------

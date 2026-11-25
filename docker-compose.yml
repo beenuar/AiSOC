@@ -373,6 +373,11 @@ services:
     build:
       context: ./services/api
       dockerfile: Dockerfile
+      args:
+        # Stamps /health, the OpenAPI info.version and the startup log for
+        # source-built images; make up fills it from the VERSION file, the
+        # same value publish-images.yml passes at release build time.
+        AISOC_VERSION: ${AISOC_BUILD_VERSION:-}
     image: ghcr.io/beenuar/aisoc-core-api:${AISOC_VERSION:-latest}
     pull_policy: ${AISOC_PULL_POLICY:-missing}
     container_name: aisoc-api
@@ -392,6 +397,8 @@ services:
       # the service as the owner is what made all 92 RLS policies inert, since
       # a superuser ignores them even under FORCE ROW LEVEL SECURITY.
       DATABASE_URL: postgresql+asyncpg://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
+      # 21-Nov decision: code default is False; this deployment pins it on via .env.
+      CASE_AUTO_CLOSE_ENABLED: ${CASE_AUTO_CLOSE_ENABLED:-false}
       DATABASE_MIGRATION_URL: postgresql+asyncpg://aisoc:${POSTGRES_PASSWORD:-aisoc_dev_secret}@postgres:5432/aisoc
       # Read by the migration runner to (re)apply the runtime role's password
       # on an existing data volume, where the postgres init hook never fires.
@@ -411,6 +418,13 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_dev_secret}
       OPENSEARCH_URL: http://opensearch:9200
       QDRANT_URL: http://qdrant:6333
+      # Where the /api/v1/fusion/* gateway proxies entity-risk (RBA) reads.
+      # Fusion is a core service listening on 8003, but nothing set this, so
+      # the gateway's "forward if configured" branch never fired and the
+      # console's Alerts → Entities view answered 503 on every stock Compose
+      # install (#1931). The gateway adapts fusion's wire shape to the
+      # console contract; see services/api/app/api/v1/endpoints/fusion.py.
+      FUSION_SERVICE_URL: ${FUSION_SERVICE_URL:-http://fusion:8003}
       # The API owns the vault write path; the connectors service reads with
       # the same key. Passing it to one and not the other means a credential
       # saved in the console can never be decrypted at poll time.
@@ -703,6 +717,11 @@ services:
       SHODAN_API_KEY: ${SHODAN_API_KEY:-}
       URLSCAN_API_KEY: ${URLSCAN_API_KEY:-}
       IPINFO_API_KEY: ${IPINFO_API_KEY:-}
+      # Cyble Vision: config.go gates the provider on CYBLE_API_KEY and the
+      # enricher is built unconditionally, so without these the credential set
+      # in .env never reaches the container and boot logs cyble=false.
+      CYBLE_API_KEY: ${CYBLE_API_KEY:-}
+      CYBLE_BASE_URL: ${CYBLE_BASE_URL:-}
       THREATINTEL_SERVICE_URL: ${THREATINTEL_SERVICE_URL:-http://threatintel:8005}
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
       # /enrich and /enrich/bulk authenticate their callers
@@ -776,6 +795,11 @@ services:
     build:
       context: ./services/agents
       dockerfile: Dockerfile
+      args:
+        # Stamps /health, the OpenAPI info.version and the startup log for
+        # source-built images; make up fills it from the VERSION file, the
+        # same value publish-images.yml passes at release build time.
+        AISOC_VERSION: ${AISOC_BUILD_VERSION:-}
     image: ghcr.io/beenuar/aisoc-agents:${AISOC_VERSION:-latest}
     pull_policy: ${AISOC_PULL_POLICY:-missing}
     container_name: aisoc-agents
@@ -793,6 +817,17 @@ services:
       # of hidden reasoning (thinking-tier models). Unset = provider default.
       AISOC_LLM_THINKING: ${AISOC_LLM_THINKING:-}
       REALTIME_URL: ${REALTIME_URL:-http://realtime:4000}
+      # The investigation agent sends this when it asks threatintel for actor
+      # attribution; threatintel's gate fails closed, so the caller must hold
+      # the same generated value the enforcer holds.
+      AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
+      # Where the context bundle reads per-entity behavioural baselines.
+      # UEBA listens on 8004 inside the network (published as 8007); the
+      # code default used to name :8086 and every lookup failed silently
+      # (#1929). UEBA is a `full`-profile service: on a core-profile
+      # deployment this hostname does not resolve and the bundle logs one
+      # warning, which is the honest state rather than a defect.
+      AISOC_UEBA_URL: ${AISOC_UEBA_URL:-http://ueba:8004}
       AISOC_INVESTIGATION_MAX_SECONDS: ${AISOC_INVESTIGATION_MAX_SECONDS:-120}
       # The agents :15002/metrics gate compares against this token exactly as
       # the api service's does; without it in this environment every scrape
@@ -900,6 +935,22 @@ services:
       CLICKHOUSE_DATABASE: "${CLICKHOUSE_DATABASE:-aisoc}"
       CLICKHOUSE_USER: "${CLICKHOUSE_USER:-aisoc}"
       CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD:-aisoc_dev_secret}"
+    # /readyz goes 503 while the triage subscription is detached (and
+    # recovers on its own once supervision re-attaches, #1930) — this was
+    # the one Kafka-consuming Python service with no healthcheck, so a
+    # dead subscription was invisible to `docker compose ps` and `make
+    # _wait`. Compose does not restart an unhealthy container (the
+    # in-process supervision is what recovers); the healthcheck is the
+    # honest status surface, and on Kubernetes the chart's readiness
+    # probe reads the same endpoint.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "python -c \"import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8084/readyz',timeout=2); sys.exit(0 if r.status==200 else 1)\" || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
     networks:
       - aisoc
     restart: unless-stopped
@@ -909,9 +960,8 @@ services:
   # alias (aisoc-triage, aisoc-investigation, …); the mapping alias → real model
   # lives entirely in infra/litellm/config.yaml, so operators swap local/hosted
   # models without touching AiSOC. Per-task latency/tokens/cost/errors are
-  # exported on /metrics (scraped as job `aisoc-litellm`). Lightweight and inert
-  # unless a service is pointed at it via OPENAI_BASE_URL — see the note on the
-  # `agents` service above.
+  # exported on /metrics (scraped as job `aisoc-litellm`). The api and agents
+  # services use LLM_GATEWAY_URL to route task aliases here by default.
   ollama:
     # CORE — the model behind the gateway.
     #
@@ -1081,9 +1131,11 @@ services:
     # `llmGateway.image.tag` in lockstep when bumping.
     image: ghcr.io/berriai/litellm:v1.102.1
     container_name: aisoc-litellm
+    entrypoint: ["python", "/etc/litellm/start.py"]
     command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
     volumes:
       - ./infra/litellm/config.yaml:/etc/litellm/config.yaml:ro
+      - ./infra/litellm/start.py:/etc/litellm/start.py:ro
     #
     # Deliberately no `depends_on`. This used to read
     #
@@ -1120,14 +1172,39 @@ services:
       # and clear AISOC_LLM_API_BASE — to route to a hosted provider instead.
       AISOC_LLM_MODEL_FAST: ${AISOC_LLM_MODEL_FAST:-ollama_chat/llama3.2:3b-instruct-q4_K_M}
       AISOC_LLM_MODEL_DEEP: ${AISOC_LLM_MODEL_DEEP:-ollama_chat/llama3.2:3b-instruct-q4_K_M}
+      AISOC_LLM_MODEL_TRIAGE: ${AISOC_LLM_MODEL_TRIAGE:-}
+      AISOC_LLM_MODEL_RECON: ${AISOC_LLM_MODEL_RECON:-}
+      AISOC_LLM_MODEL_INVESTIGATION: ${AISOC_LLM_MODEL_INVESTIGATION:-}
+      AISOC_LLM_MODEL_COPILOT: ${AISOC_LLM_MODEL_COPILOT:-}
+      AISOC_LLM_MODEL_SUMMARY: ${AISOC_LLM_MODEL_SUMMARY:-}
+      AISOC_LLM_MODEL_REPORT: ${AISOC_LLM_MODEL_REPORT:-}
+      AISOC_LLM_MODEL_NL: ${AISOC_LLM_MODEL_NL:-}
+      AISOC_LLM_MODEL_HUNT: ${AISOC_LLM_MODEL_HUNT:-}
+      AISOC_LLM_MODEL_DETECTION: ${AISOC_LLM_MODEL_DETECTION:-}
       # `-` and not `:-`, deliberately: an operator moving to a hosted provider
       # sets AISOC_LLM_API_BASE= (empty) in .env, and `:-` would helpfully undo
-      # that by substituting the Ollama address back in.
+      # that by substituting the Ollama address back in. start.py unsets a
+      # blank value so LiteLLM receives None and uses the provider default.
       AISOC_LLM_API_BASE: ${AISOC_LLM_API_BASE-http://ollama:11434}
-      # Upstream provider keys the aliases resolve against (os.environ/... in the
-      # config). Empty is fine — the local model answers instead.
+      # Provider-native credentials. The startup wrapper removes blank AWS
+      # values so the SDK can use its default chain (including an EC2 role).
+      # These are gateway-only; a tenant's BYOK remains separate.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AWS_PROFILE: ${AWS_PROFILE:-}
+      AWS_PROFILE_NAME: ${AWS_PROFILE_NAME:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_REGION_NAME: ${AWS_REGION_NAME:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_CONFIG_FILE: ${AWS_CONFIG_FILE:-}
+      AWS_SHARED_CREDENTIALS_FILE: ${AWS_SHARED_CREDENTIALS_FILE:-}
+      # Leave IMDS enabled for EC2 instance-role authentication. Bearer/profile
+      # users may explicitly disable it without disabling other credentials.
+      AWS_EC2_METADATA_DISABLED: ${AWS_EC2_METADATA_DISABLED:-false}
       # How long the gateway waits on one generation before giving up, in
       # seconds. 60 was a bare literal inside the mounted config, so a
       # deployment whose model needs longer — CPU-only inference on a larger
@@ -1417,8 +1494,10 @@ services:
       # Same credential the API presents when it proxies /threat-intel/indicators.
       SECRET_KEY: ${SECRET_KEY:-dev_secret_key_change_in_production}
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
-      # [SEC-15] The actor-attribution gate reads this; it was never passed
-      # here, so the service ran with the token unset (open, now 503-closed).
+      # The actor-attribution gate fails closed on this value. ensure_env
+      # generates it; this service *enforces* it, so a deployment where the
+      # generated value never reaches this container serves 503 for every
+      # /api/v1/actors/* call — which is exactly what v23.5.0 shipped.
       AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
       AISOC_DEV_MODE: ${AISOC_DEV_MODE:-0}
       # What this deployment published, so the service can refuse the

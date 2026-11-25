@@ -40,14 +40,19 @@ from app.services.scim.resources import error_response as scim_error_response
 from app.workers.approval_expiry import run_forever as run_approval_expiry
 from app.workers.case_auto_close import run_forever as run_case_auto_close
 from app.workers.autonomy_drift import run_forever as run_autonomy_drift
+from app.workers.case_auto_close import run_forever as run_case_auto_close
 from app.workers.hunt_scheduler import run_forever as run_hunt_scheduler
+from app.workers.insider_watchlist_sweep import run_forever as run_insider_watchlist_sweep
+from app.workers.lake_archive_sweep import run_forever as run_lake_archive_sweep
 from app.workers.oauth_refresh import run_forever as run_oauth_refresh
+from app.workers.operating_model_sweep import run_forever as run_operating_model_sweep
 from app.workers.outbound_webhook_delivery import run_forever as run_outbound_webhook_delivery
 from app.workers.phishing_report_intake import run_forever as run_phishing_report_intake
 from app.workers.report_scheduler import run_forever as run_report_scheduler
 from app.workers.retention_purge import run_forever as run_retention_purge
 from app.workers.retro_hunt_consumer import run_forever as run_retro_hunt_consumer
 from app.workers.shadow_reconcile import run_forever as run_shadow_reconcile
+from app.workers.siem_content_sweep import run_forever as run_siem_content_sweep
 from app.workers.war_room_sync import run_forever as run_war_room_sync
 from app.workers.weekly_digest_task import run_forever as run_weekly_digest
 
@@ -78,8 +83,10 @@ _PHISHING_INTAKE_LOCK_TTL_SECONDS = 300
 # held for half an hour after a crashed replica would leave approvals
 # un-expired for far longer than the work takes.
 _APPROVAL_EXPIRY_LOCK_TTL_SECONDS = 300
+_INSIDER_WATCHLIST_LOCK_TTL_SECONDS = 900
+_LAKE_ARCHIVE_LOCK_TTL_SECONDS = 3600
+_OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 
-# Hourly sweep; TTL well under the interval so a crashed replica unblocks fast.
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
 # is bounded by the number of templates, so a lock that outlived the
@@ -441,6 +448,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Retention purge. Default off: retention policies were storable (and
     # documented as enforced) long before anything deleted, so switching this
     # on by default would turn an upgrade into unannounced data loss.
+    # the SIEM content inventory sweep. Hygiene, on by default;
+    # a tenant with no content-capable SIEM connector contributes nothing.
+    siem_content_task: asyncio.Task | None = None
+    if getattr(settings, "SIEM_CONTENT_SWEEP_ENABLED", True):
+        try:
+            siem_content_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="siem_content_sweep",
+                    ttl_seconds=600,
+                    worker=run_siem_content_sweep,
+                ),
+                name="siem_content_sweep_worker",
+            )
+            logger.info("siem_content_sweep worker started")
+        except Exception as exc:
+            logger.warning("siem_content_sweep worker failed to start", error=str(exc))
+
     retention_purge_task: asyncio.Task | None = None
     if settings.RETENTION_WORKER_ENABLED:
         try:
@@ -553,6 +577,71 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.info(
             "approval_expiry worker disabled; approvals with an expires_at will never move to 'expired'. "
             "Set APPROVAL_EXPIRY_ENABLED=true to sweep them"
+        )
+
+    # Insider-watchlist sweep. Expiry hygiene for every tenant
+    # (a watchlist row promised to end; silence would break that promise),
+    # plus the HR door for tenants whose policy row opted in.
+    insider_watchlist_task: asyncio.Task | None = None
+    if settings.INSIDER_WATCHLIST_SWEEP_ENABLED:
+        try:
+            insider_watchlist_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="insider_watchlist_sweep",
+                    ttl_seconds=_INSIDER_WATCHLIST_LOCK_TTL_SECONDS,
+                    worker=run_insider_watchlist_sweep,
+                ),
+                name="insider_watchlist_sweep_worker",
+            )
+            logger.info("insider_watchlist_sweep worker started")
+        except Exception as exc:
+            logger.warning("insider_watchlist_sweep worker failed to start", error=str(exc))
+    else:
+        logger.info(
+            "insider_watchlist_sweep disabled; expired watchlist rows will keep elevating "
+            "and the HR door will not run. Set INSIDER_WATCHLIST_SWEEP_ENABLED=true to sweep"
+        )
+
+    # the archive-tier sweep (per-tenant policy rows gate the exports).
+    lake_archive_task: asyncio.Task | None = None
+    if settings.LAKE_ARCHIVE_SWEEP_ENABLED:
+        try:
+            lake_archive_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="lake_archive_sweep",
+                    ttl_seconds=_LAKE_ARCHIVE_LOCK_TTL_SECONDS,
+                    worker=run_lake_archive_sweep,
+                ),
+                name="lake_archive_sweep_worker",
+            )
+            logger.info("lake_archive_sweep worker started")
+        except Exception as exc:
+            logger.warning("lake_archive_sweep worker failed to start", error=str(exc))
+    else:
+        logger.info(
+            "lake_archive_sweep disabled; no months export, no partitions verify, "
+            "and expired rehydration tables are not dropped. Set LAKE_ARCHIVE_SWEEP_ENABLED=true"
+        )
+
+    # Shift handoffs + per-tenant escalation routing.
+    operating_model_task: asyncio.Task | None = None
+    if settings.OPERATING_MODEL_SWEEP_ENABLED:
+        try:
+            operating_model_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="operating_model_sweep",
+                    ttl_seconds=_OPERATING_MODEL_LOCK_TTL_SECONDS,
+                    worker=run_operating_model_sweep,
+                ),
+                name="operating_model_sweep_worker",
+            )
+            logger.info("operating_model_sweep worker started")
+        except Exception as exc:
+            logger.warning("operating_model_sweep worker failed to start", error=str(exc))
+    else:
+        logger.info(
+            "operating_model_sweep disabled; shift handoffs will not generate and "
+            "per-tenant escalation routes will not fire. Set OPERATING_MODEL_SWEEP_ENABLED=true"
         )
 
     case_auto_close_task: asyncio.Task | None = None
@@ -747,6 +836,40 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.debug("autonomy_drift worker cancelled during shutdown")
         except Exception as exc:
             logger.warning("autonomy_drift worker shutdown error", error=type(exc).__name__)
+
+    if insider_watchlist_task is not None and not insider_watchlist_task.done():
+        insider_watchlist_task.cancel()
+        try:
+            await insider_watchlist_task
+        except asyncio.CancelledError:
+            logger.debug("insider_watchlist_sweep worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("insider_watchlist_sweep worker shutdown error", error=type(exc).__name__)
+    if lake_archive_task is not None and not lake_archive_task.done():
+        lake_archive_task.cancel()
+        try:
+            await lake_archive_task
+        except asyncio.CancelledError:
+            logger.debug("lake_archive_sweep worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("lake_archive_sweep worker shutdown error", error=type(exc).__name__)
+    if operating_model_task is not None and not operating_model_task.done():
+        operating_model_task.cancel()
+        try:
+            await operating_model_task
+        except asyncio.CancelledError:
+            logger.debug("operating_model_sweep worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("operating_model_sweep worker shutdown error", error=type(exc).__name__)
+
+    if siem_content_task is not None and not siem_content_task.done():
+        siem_content_task.cancel()
+        try:
+            await siem_content_task
+        except asyncio.CancelledError:
+            logger.debug("siem_content_sweep worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("siem_content_sweep worker shutdown error", error=type(exc).__name__)
 
     if retention_purge_task is not None and not retention_purge_task.done():
         retention_purge_task.cancel()

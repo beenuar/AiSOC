@@ -32,6 +32,8 @@ PYTHON  ?= python3
 # generated the file correctly and then started compose without it, and
 # failed on exactly the bind it had just resolved.
 COMPOSE ?= docker compose $(shell test -f docker-compose.ports.yml && printf -- '-f docker-compose.yml -f docker-compose.ports.yml')
+# Pass a command string as one shell argument without consuming its own quotes.
+shell_quote = '$(subst ','"'"',$(1))'
 PROFILE ?=
 
 # `--profile full` when PROFILE=full, nothing otherwise.
@@ -80,7 +82,7 @@ console_url = $(if $(strip $(CONSOLE_URL)),$(strip $(CONSOLE_URL)),http://localh
 .PHONY: help install env up up-dev up-full up-gpu up-host-llm _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
         bootstrap ingest-token api-token test test-unit test-integration test-e2e stats papers \
         papers-install demo-script replay-eval replay-eval-verify \
-        upgrade _schema_guard _wait_postgres _upgrade_backup _migrate
+        upgrade llm-reload _schema_guard _wait_postgres _upgrade_backup _migrate
 
 help:
 	@echo ""
@@ -105,6 +107,7 @@ help:
 	@echo "    make pull           Refresh the images (what \`make up\` does on a moving tag)"
 	@echo "    make logs           Follow logs (SERVICE=fusion to narrow)"
 	@echo "    make restart        Restart the stack"
+	@echo "    make llm-reload     Recreate the LLM gateway after changing its environment or config"
 	@echo "    make down           Stop the stack, keep the data"
 	@echo "    make clean          Stop the stack and delete all volumes"
 	@echo "    make demo           Load clearly-labelled synthetic data"
@@ -141,7 +144,7 @@ up: env _ports _refresh _schema_guard
 	@# --rebuild uses it (`make up UP_FLAGS=--build`), which is how that
 	@# flag reaches compose on the Unix side while install.ps1 appends
 	@# --build to its own invocation. Empty by default.
-	$(COMPOSE) up -d $(UP_FLAGS)
+	AISOC_BUILD_VERSION=$$(cat VERSION 2>/dev/null) $(COMPOSE) up -d $(UP_FLAGS)
 	@echo ""
 	@echo "Waiting for services to become healthy…"
 	@$(MAKE) --no-print-directory _wait
@@ -476,11 +479,21 @@ upgrade:
 	@echo "==> Starting"
 	@$(MAKE) --no-print-directory _ports
 	$(COMPOSE) $(PROFILE_ARG) up -d
+	@$(MAKE) --no-print-directory llm-reload
 	@$(MAKE) --no-print-directory _wait
 	@echo ""
 	@echo "  Upgrade complete. Console: $(console_url)"
 	@echo "  The pre-upgrade dump is under ./backups/ — keep it until you have"
 	@echo "  confirmed the new release behaves."
+
+# Compose detects changes to service configuration and environment, but not
+# to the contents of a bind-mounted file. LiteLLM reads its config at startup,
+# so an unchanged image can otherwise keep last release's routing in memory.
+# Recreate rather than restart: this also refreshes environment and file mounts.
+# Keep the same COMPOSE overlays and profile as the caller; leave other services
+# alone. A failed recreation must fail the upgrade before it reports completion.
+llm-reload:
+	$(COMPOSE) $(PROFILE_ARG) up -d --no-deps --force-recreate litellm
 
 # A local dump of the one store whose loss is unrecoverable, taken with the
 # stack still on the old code.
@@ -506,24 +519,18 @@ _upgrade_backup:
 	  echo "pg_dump failed:" >&2; cat backups/.pg_dump.err >&2; rm -f "$$out"; exit 1; \
 	fi
 
-# AISOC_MIGRATIONS_STRICT is the whole point of this target.
-#
-# Without it `run_migrations.main()` logs each failure and returns normally:
-# exit 0 with a partially-applied schema, which is strictly worse than a clean
-# failure because the upgrade then reports success and starts the stack.
-#
-# It has to be set *inside* the container. The operator's shell is a different
-# environment, which is why the warning in the upgrade documentation was
-# unreachable through the documented command.
-#
-# `--no-deps` because this needs Postgres and nothing else; without it compose
-# waits on Kafka's healthcheck before it will run a schema migration.
+# A successful runner only proves that the files it found were applied.
+# An image published before this checkout's newest SQL can find no pending
+# migrations and exit 0 while `_schema_guard` still finds the host behind.
+# Compare names and hashes, then run the strict runner in that same one-off
+# container. Afterwards require every host migration to be recorded before
+# `upgrade` starts services; an empty or unreadable database is not success.
 _migrate:
 	@$(COMPOSE) up -d postgres >/dev/null 2>&1 || true
 	@$(MAKE) --no-print-directory _wait_postgres
-	$(COMPOSE) run --rm --no-deps -T \
-	  -e AISOC_MIGRATIONS_STRICT=1 \
-	  api python -m app.scripts.run_migrations
+	$(PYTHON) scripts/upgrade_migrations.py --compose $(call shell_quote,$(COMPOSE))
+	AISOC_PG_PSQL=$(call shell_quote,$(COMPOSE) exec -T postgres psql -h 127.0.0.1 -U aisoc -d aisoc) \
+	  $(PYTHON) scripts/pending_migrations.py --require-applied
 
 # Names a port conflict before compose hits it. Silent when every port is
 # either free or already held by this deployment's own containers — re-running
