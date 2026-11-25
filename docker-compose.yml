@@ -817,10 +817,6 @@ services:
       # of hidden reasoning (thinking-tier models). Unset = provider default.
       AISOC_LLM_THINKING: ${AISOC_LLM_THINKING:-}
       REALTIME_URL: ${REALTIME_URL:-http://realtime:4000}
-      # The investigation agent sends this when it asks threatintel for actor
-      # attribution; threatintel's gate fails closed, so the caller must hold
-      # the same generated value the enforcer holds.
-      AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
       # Where the context bundle reads per-entity behavioural baselines.
       # UEBA listens on 8004 inside the network (published as 8007); the
       # code default used to name :8086 and every lookup failed silently
