@@ -484,20 +484,19 @@ export function AlertsView({
     if (searchKey === '') return undefined;
     return readAlertDrilldown(new URLSearchParams(searchKey));
   }, [searchKey]);
-  // [HARD LINE - Needs Review is the default queue] The console opens on
-  // what actually needs a human: disposition=needs_review + only still-open
-  // rows (closing moves `status`, never `disposition`, so resolved rows must
-  // not linger in the queue). This default is a product requirement, not a
-  // preference; NeedsReviewDefault.test.tsx fails the build if it drifts.
-  // URL drilldowns below can override it for linked entry points.
-  const [localFilters, setFilters] = useState<AlertFilters>({
+
+  const [localFilters, setFilters] = useState<AlertFilters>(() => ({
     page: 1,
     pageSize: 25,
     sort: 'priority',
-    disposition: 'needs_review',
-    unresolvedOnly: true,
+    // [HARD LINE] The empty query string is the default queue: Needs Review,
+    // open rows only. Any query string at all means URL-driven navigation
+    // (posture drilldowns, dashboard tiles, shared links) — there the URL is
+    // the whole contract and injecting a disposition would silently filter
+    // what the operator explicitly asked to see (AlertsDrilldown.test.tsx).
+    ...(searchKey === '' ? { disposition: 'needs_review', unresolvedOnly: true } : {}),
     ...initialFilters,
-  });
+  }));
   // History can restore cached server props after a chip was removed. Read
   // URL-controlled fields from the live router, keeping local sort, page size,
   // and other saved-view fields when replacing the URL.
