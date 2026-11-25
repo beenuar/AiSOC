@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -217,7 +217,7 @@ function FiltersBar({
   // it spans new + triaged escalated rows via the backend's `disposition`
   // query param. The status chips stay available underneath it; selecting a
   // status narrows within the Needs Review queue, clearing it widens back.
-  const statuses = ['new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
+  const statuses = ['all', 'new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
   const needsReviewActive = filters.disposition === 'needs_review';
   const aiBenignOpen =
     filters.disposition === 'benign' && filters.dispositionSource === 'ai';
@@ -557,59 +557,7 @@ export function AlertsView({
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
-  // Deep links: the dashboard's stat tiles open /alerts?unresolved_only=true
-  // [&severity=critical] so a clicked number lands on the list that produced
-  // it. A query param is authoritative for the keys it sets — the Needs
-  // Review default is a landing state, not a straitjacket — and a bare
-  // /alerts keeps it. Read once at mount; back/forward reloads naturally.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const q = new URLSearchParams(window.location.search);
-    if ([...q.keys()].length === 0) return;
-    setFilters(() => {
-      const next: AlertFilters = { page: 1, pageSize: 25, sort: 'priority' };
-      const page = Number(q.get('page'));
-      if (Number.isFinite(page) && page >= 1) next.page = page;
-      const size = Number(q.get('pageSize') ?? q.get('page_size'));
-      if ([25, 50, 100, 200].includes(size)) next.pageSize = size;
-      for (const key of ['severity', 'status', 'search', 'disposition'] as const) {
-        const value = q.get(key);
-        if (value && value !== 'any') next[key] = value;
-      }
-      if (q.get('unresolved_only') === 'true') next.unresolvedOnly = true;
-      const ds = q.get('disposition_source');
-      if (ds === 'ai' || ds === 'analyst') next.dispositionSource = ds;
-      if (q.get('fast_confirm') === 'true') next.fastConfirm = true;
-      return next;
-    });
-  }, []);
 
-  // Write the queue back into the URL so any filter state is linkable and
-  // survives a refresh. replaceState, not push: paging is not history.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const url = new URL(window.location.href);
-      const entries: Record<string, string | number | undefined> = {
-        page: filters.page,
-        pageSize: filters.pageSize,
-        severity: filters.severity,
-        status: filters.status,
-        disposition: filters.disposition,
-        disposition_source: filters.dispositionSource,
-        search: filters.search,
-        unresolved_only: filters.unresolvedOnly ? 'true' : undefined,
-        fast_confirm: filters.fastConfirm ? 'true' : undefined,
-      };
-      for (const [key, value] of Object.entries(entries)) {
-        if (value === undefined || value === null || value === '') url.searchParams.delete(key);
-        else url.searchParams.set(key, String(value));
-      }
-      window.history.replaceState({}, '', url.toString());
-    } catch {
-      // Best-effort URL sync; state remains the source of truth either way.
-    }
-  }, [filters]);
 
   const alerts = data?.alerts || [];
   const total = data?.total || 0;

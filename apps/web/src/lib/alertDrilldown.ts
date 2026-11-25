@@ -14,6 +14,8 @@ const QUEUE_URL_FILTER_KEYS = [
   'pageSize',
   'search',
   'disposition',
+  'dispositionSource',
+  'fastConfirm',
 ] as const satisfies readonly (keyof AlertFilters)[];
 
 /** Shared validation for server entry, client navigation, and history restore. */
@@ -47,11 +49,17 @@ export function readAlertDrilldown(params: { get: (name: string) => string | nul
       ? dispositionRaw
       : undefined;
 
+  const ds = params.get('disposition_source');
+  const dispositionSource = ds === 'ai' || ds === 'analyst' ? ds : undefined;
+  const fastConfirm = params.get('fast_confirm') === 'true' ? true : undefined;
+
   const filters: Partial<AlertFilters> = {
     ...(page !== undefined ? { page } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
     ...(search !== undefined ? { search } : {}),
     ...(disposition !== undefined ? { disposition } : {}),
+    ...(dispositionSource !== undefined ? { dispositionSource } : {}),
+    ...(fastConfirm !== undefined ? { fastConfirm } : {}),
     ...(severity && /^(critical|high|medium|low|info)$/.test(severity) ? { severity } : {}),
     ...(status && /^[a-z_]{1,40}$/.test(status) ? { status } : {}),
     ...(unresolvedOnly ? { unresolvedOnly: true } : {}),
