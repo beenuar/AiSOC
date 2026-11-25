@@ -48,6 +48,36 @@ try:
     # worker then reports the missing client once instead of the module
     # failing to import. Module-level on purpose: the supervision tests
     # monkeypatch these names the way the fusion worker's do.
+    from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, TopicPartition
+    from aiokafka.errors import (
+        AuthenticationFailedError,
+        ClusterAuthorizationFailedError,
+        GroupAuthorizationFailedError,
+        IllegalSaslStateError,
+        TopicAuthorizationFailedError,
+        UnsupportedSaslMechanismError,
+        UnsupportedVersionError,
+    )
+    from aiokafka.structs import OffsetAndMetadata
+except ImportError:  # pragma: no cover — exercised only without the dep installed
+    AIOKafkaConsumer = None  # type: ignore[assignment,misc]
+    AIOKafkaProducer = None  # type: ignore[assignment,misc]
+    TopicPartition = None  # type: ignore[assignment,misc]
+    OffsetAndMetadata = None  # type: ignore[assignment,misc]
+    AuthenticationFailedError = None  # type: ignore[assignment,misc]
+    ClusterAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    GroupAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    IllegalSaslStateError = None  # type: ignore[assignment,misc]
+    TopicAuthorizationFailedError = None  # type: ignore[assignment,misc]
+    UnsupportedSaslMechanismError = None  # type: ignore[assignment,misc]
+    UnsupportedVersionError = None  # type: ignore[assignment,misc]
+
+try:
+    # Declared dependency of this service (pyproject pins aiokafka); the
+    # guard keeps the module importable in stripped environments, where the
+    # worker then reports the missing client once instead of the module
+    # failing to import. Module-level on purpose: the supervision tests
+    # monkeypatch these names the way the fusion worker's do.
     from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
     from aiokafka.errors import (
         AuthenticationFailedError,
@@ -130,13 +160,70 @@ WORKFLOW_VERSION = "auto-triage-v1"
 
 # Bounded retries before dead-lettering a poison alert (issue #571).
 _MAX_ATTEMPTS = int(os.getenv("AISOC_AGENT_MAX_ATTEMPTS", "3"))
+_RETRY_BACKOFF_S = float(os.getenv("AISOC_AGENT_RETRY_BACKOFF_S", "0.5"))
 
-#: Supervision bounds for :meth:`FusedAlertTriageWorker.start` — same shape
-#: as ``SUPERVISOR_*`` in services/fusion/app/workers/consumer.py.
+#: Backoff bounds for the supervised worker (#1930). Module constants rather
+#: than defaults baked into the signature so a test can drive the real entry
+#: point — ``start()`` — at test speed. Mirrors
+#: ``services/fusion/app/workers/consumer.py``, where this supervision
+#: pattern shipped first and these tuning notes live.
 SUPERVISOR_INITIAL_BACKOFF_SECONDS = 1.0
+
+
+def permanent_failure_action(exc: BaseException) -> str | None:
+    """What an operator must change, or ``None`` when a retry may still work.
+
+    The permanent arm of the same three-class split fusion and the Go
+    consumer's streamhealth apply (#1930): transient faults are retried with
+    backoff, permanent ones stop the loop with the operator action on the
+    final log line, and poison messages never reach here because the consume
+    loop dead-letters them. Returning ``None`` for an unrecognised error is
+    what makes the supervisor default to retrying — an unclassified fault
+    retried is a service that recovers from something nobody anticipated,
+    while an unclassified fault treated as permanent is a service that stays
+    down over a blip.
+    """
+    table: tuple[tuple[type[BaseException] | None, str], ...] = (
+        (
+            AuthenticationFailedError,
+            "fix the Kafka credentials this service presents (AISOC_KAFKA_SASL_USERNAME / _PASSWORD)",
+        ),
+        (
+            UnsupportedSaslMechanismError,
+            "set AISOC_KAFKA_SASL_MECHANISM to a mechanism this broker offers",
+        ),
+        (
+            IllegalSaslStateError,
+            "check the SASL mechanism and security protocol agree with the broker's listener",
+        ),
+        (
+            TopicAuthorizationFailedError,
+            "grant this principal Read on the fused-alert topic and Write on its DLQ",
+        ),
+        (
+            GroupAuthorizationFailedError,
+            "grant this principal Read on the triage consumer group",
+        ),
+        (
+            ClusterAuthorizationFailedError,
+            "grant this principal the cluster permissions the broker requires, or point it at a cluster it may use",
+        ),
+        (
+            UnsupportedVersionError,
+            "the broker is older than this client requires; upgrade the broker or pin an older aiokafka",
+        ),
+    )
+    for error_type, action in table:
+        if error_type is not None and isinstance(exc, error_type):
+            return action
+    return None
 SUPERVISOR_MAX_BACKOFF_SECONDS = 60.0
-#: A DNS/bootstrap streak past this has outlived any reboot race: keep
-#: retrying, but say so with the operator action attached.
+
+#: How long one uninterrupted Kafka failure may keep being called transient
+#: before the log escalates to an error naming the operator action. The same
+#: two minutes fusion and ``services/ingest``'s streamhealth use: longer than
+#: a broker restart or a leader election, far shorter than the "forever" a
+#: bare retry loop implies.
 SUPERVISOR_STUCK_AFTER_SECONDS = 120.0
 
 
@@ -187,7 +274,7 @@ def permanent_failure_action(exc: BaseException) -> str | None:
         if error_type is not None and isinstance(exc, error_type):
             return action
     return None
-_RETRY_BACKOFF_S = float(os.getenv("AISOC_AGENT_RETRY_BACKOFF_S", "0.5"))
+
 
 _METRICS = {
     "triaged": 0,
@@ -511,11 +598,13 @@ class FusedAlertTriageWorker:
         self._running = False
         self._attached = False
         #: Counts successful attaches so the supervisor can tell "this
-        #: failure, uninterrupted" from "a fresh attempt after a working
-        #: stretch".
+        #: failure, uninterrupted" from a new fault after a healthy stretch —
+        #: the stuck-escalation clock resets when an attempt got as far as
+        #: consuming (#1930).
         self._attach_count = 0
         #: Signalled by stop() so supervision's backoff sleeps wake
-        #: immediately when a stop is requested mid-backoff (#1930).
+        #: immediately instead of making shutdown wait out an exponential
+        #: backoff (#1930).
         self._stop_event = asyncio.Event()
         # Phase B4 — environment-specific noise reduction applied post-fusion →
         # pre-triage. None = disabled (no rules file / flag off).
@@ -531,22 +620,26 @@ class FusedAlertTriageWorker:
         self._lanes = EntityLanes(entity_concurrency)
 
     async def start(self) -> None:
-        """Run the consume cycle under supervision until :meth:`stop`.
+        """Run the worker under supervision until :meth:`stop` is called.
 
-        A bootstrap raise — the commonest transient fault being the broker or
-        its DNS name not up yet while the stack races up after a reboot or
-        patch window — used to end auto-triage until an operator restarted
-        the container. Supervision (same contract as ``FusionWorker`` in
-        services/fusion) retries :meth:`_run` with capped exponential
-        backoff; a failure streak past ``SUPERVISOR_STUCK_AFTER_SECONDS``
-        escalates with the operator action but keeps retrying. A consume
-        loop that returns because ``stop()`` was called is final.
+        Reporting a death and healing from it are different properties, and
+        this worker only had the first (#1930): ``app/main.py`` attaches a
+        done-callback and registers :attr:`attached` as a readiness probe, so
+        a consume loop torn out by a broker fault logged
+        ``auto_triage_worker.died`` — once — and nothing ever started it
+        again. A broker that was down for eighteen seconds at boot cost six
+        days of untriaged alerts on the reporting deployment, because
+        aiokafka's own reconnect only applies *after* a successful
+        bootstrap, and the single ``consumer.start()`` was the bootstrap.
 
-        ``auto_offset_reset`` stays ``latest`` by design: draining a
-        multi-hour backlog through the LLM is an operator spend decision,
-        not a silent side effect of a restart.
+        Supervision closes that: a transient Kafka failure is retried with
+        capped exponential backoff, readiness recovers on its own when
+        consumption resumes, and a failure no retry can clear stops the loop
+        with the operator action on the final log line. The consume path
+        itself is unchanged. Same design as
+        ``services/fusion/app/workers/consumer.py``.
         """
-        backoff = max(0.1, SUPERVISOR_INITIAL_BACKOFF_SECONDS)
+        backoff = SUPERVISOR_INITIAL_BACKOFF_SECONDS
         failing_since: float | None = None
         self._stop_event.clear()
         while not self._stop_event.is_set():
@@ -585,25 +678,30 @@ class FusedAlertTriageWorker:
                 if failing_since is None:
                     failing_since = now
                 failing_for = now - failing_since
-                fields = dict(
-                    error=str(exc),
-                    error_type=type(exc).__name__,
-                    failing_for_seconds=round(failing_for, 1),
-                    backoff_seconds=round(backoff, 1),
-                )
+
                 if failing_for >= SUPERVISOR_STUCK_AFTER_SECONDS:
                     logger.error(
                         "auto_triage_worker.not_resolving",
+                        error=str(exc),
+                        error_type=type(exc).__name__,
+                        failing_for_seconds=round(failing_for, 1),
+                        backoff_seconds=backoff,
                         operator_action=(
                             "check that KAFKA_BOOTSTRAP_SERVERS names a broker this "
-                            "container can resolve and reach, and that the topics exist"
+                            "container can resolve and reach, and that the topic exists"
                         ),
                         detail="still retrying, but this has outlived any transient explanation",
                         exc_info=True,
-                        **fields,
                     )
                 else:
-                    logger.warning("auto_triage_worker.crashed_retrying", exc_info=True, **fields)
+                    logger.warning(
+                        "auto_triage_worker.crashed_retrying",
+                        error=str(exc),
+                        error_type=type(exc).__name__,
+                        failing_for_seconds=round(failing_for, 1),
+                        backoff_seconds=backoff,
+                    )
+
                 try:
                     await asyncio.wait_for(self._stop_event.wait(), timeout=backoff)
                     return  # stop() was requested during the backoff
@@ -620,12 +718,8 @@ class FusedAlertTriageWorker:
         attempt reassigns ``self._consumer``, so anything this attempt built
         and did not close would be unreachable and never closed.
         """
-        from aiokafka import TopicPartition  # noqa: PLC0415 — optional dep, runtime only
-        from aiokafka.structs import OffsetAndMetadata  # noqa: PLC0415 — ditto
         if AIOKafkaConsumer is None:
             raise RuntimeError("aiokafka is not installed; the triage worker cannot consume")
-        self._running = True
-
         self._consumer = AIOKafkaConsumer(
             self._topic,
             bootstrap_servers=self._bootstrap,
@@ -637,61 +731,56 @@ class FusedAlertTriageWorker:
             value_deserializer=lambda m: json.loads(m.decode("utf-8")),
             **kafka_client_kwargs(),
         )
+        _commit_task: asyncio.Task | None = None
         try:
             await self._consumer.start()
-        except BaseException:
-            # The next supervised attempt reassigns ``self._consumer``; a
-            # client this attempt built and did not close would be
-            # unreachable and never closed (the commonest raise here is the
-            # broker not being up yet, so "leak one per retry" is a leak per
-            # reconnect interval).
-            with contextlib.suppress(Exception):
-                await self._consumer.stop()
-            raise
-        self._running = True
-        self._attached = True
-        self._attach_count += 1
-        logger.info(
-            "auto_triage_worker.started",
-            topic=self._topic,
-            group=self._group_id,
-            entity_concurrency=self._lanes.limit,
-        )
-        # (partition, offset) per in-flight lane task; the highest offset
-        # seen per partition; the watermark committed per partition.
-        _inflight: set[tuple[int, int]] = set()
-        _highest: dict[int, int] = {}
-        _committed: dict[int, int] = {}
+            self._running = True
+            self._attached = True
+            self._attach_count += 1
+            logger.info(
+                "auto_triage_worker.started",
+                topic=self._topic,
+                group=self._group_id,
+                entity_concurrency=self._lanes.limit,
+            )
+            # (partition, offset) per in-flight lane task; the highest offset
+            # seen per partition; the watermark committed per partition.
+            _inflight: set[tuple[int, int]] = set()
+            _highest: dict[int, int] = {}
+            _committed: dict[int, int] = {}
 
-        async def _commit_watermarks() -> None:
-            # Commits run on a timer, NOT on message arrival: a topic that
-            # goes quiet after a burst would otherwise never commit the
-            # work that finished, and a restart would replay it (observed
-            # 2026-11-19: 104 triages completed, nothing committed, offset
-            # frozen until the next message). An offset is committable
-            # only once every lower offset in this assignment completed —
-            # a bare commit() commits the fetch position instead, ahead of
-            # in-flight work, and a restart then loses alerts that were
-            # never triaged (alert 822a4967, 2026-11-19 16:09).
-            while True:
-                await asyncio.sleep(_COMMIT_WINDOW_SECONDS)
-                offsets: dict = {}
-                parts = set(_highest) | {p for (p, _) in _inflight}
-                for part in parts:
-                    pend = [o for (pp, o) in _inflight if pp == part]
-                    wm = min(pend) if pend else _highest[part] + 1
-                    if wm > _committed.get(part, -1):
-                        _committed[part] = wm
-                        offsets[TopicPartition(self._topic, part)] = OffsetAndMetadata(wm, "")
-                if not offsets:
-                    continue
-                try:
-                    await self._consumer.commit(offsets)
-                except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
-                    logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
+            async def _commit_watermarks() -> None:
+                # Commits run on a timer, NOT on message arrival. The previous
+                # shape evaluated the window only when a new message arrived,
+                # so a topic that went quiet after a burst never committed the
+                # work that had finished (observed in the field: 104 triages
+                # completed, nothing committed, the offset frozen until the
+                # next message arrived). An offset becomes committable only
+                # once every lower offset in this assignment completed — a
+                # bare commit() commits the fetch position instead, ahead of
+                # in-flight work, and a restart then loses alerts that were
+                # never triaged.
+                while True:
+                    await asyncio.sleep(_COMMIT_WINDOW_SECONDS)
+                    offsets: dict = {}
+                    parts = set(_highest) | {p for (p, _) in _inflight}
+                    for part in parts:
+                        pend = [o for (pp, o) in _inflight if pp == part]
+                        wm = min(pend) if pend else _highest[part] + 1
+                        if wm > _committed.get(part, -1):
+                            _committed[part] = wm
+                            offsets[TopicPartition(self._topic, part)] = OffsetAndMetadata(wm, "")
+                    if not offsets:
+                        continue
+                    consumer = self._consumer
+                    if consumer is None:  # stop() tore the client down mid-window
+                        return
+                    try:
+                        await consumer.commit(offsets)
+                    except Exception as commit_exc:  # noqa: BLE001 — reprocess on restart
+                        logger.warning("auto_triage_worker.commit_failed", error=str(commit_exc))
 
-        _commit_task = asyncio.create_task(_commit_watermarks())
-        try:
+            _commit_task = asyncio.create_task(_commit_watermarks())
             async for msg in self._consumer:
                 if not self._running:
                     break
@@ -734,7 +823,9 @@ class FusedAlertTriageWorker:
                         )
 
                 if offset is not None and partition is not None:
-                    # Track in-flight offsets for the watermark committer.
+                    # Track in-flight offsets so the timer can commit the
+                    # watermark; submit stays non-blocking so distinct
+                    # entities actually overlap.
                     key = (partition, offset)
                     _inflight.add(key)
                     _highest[partition] = max(_highest.get(partition, offset), offset)
@@ -749,11 +840,15 @@ class FusedAlertTriageWorker:
                 else:
                     await self._lanes.submit(entity_of(payload), _handle)
         finally:
-            _commit_task.cancel()
+            if _commit_task is not None:
+                _commit_task.cancel()
             # Cleared before the teardown await, which can itself raise on a
-            # broker that has gone away.
+            # broker that has gone away — and suppressed, because a teardown
+            # raise inside this finally would replace the exception the
+            # supervisor needs to classify (#1930).
             self._attached = False
-            await self._consumer.stop()
+            with contextlib.suppress(Exception):
+                await self._consumer.stop()
 
     async def _process_with_retry(self, message: Any) -> bool:
         """Triage one alert with bounded retries; dead-letter on exhaustion.
@@ -799,8 +894,8 @@ class FusedAlertTriageWorker:
         if self._producer is not None:
             return self._producer
         try:
-            from aiokafka import AIOKafkaProducer  # noqa: PLC0415 — optional dep, runtime only
-
+            if AIOKafkaProducer is None:
+                raise RuntimeError("aiokafka is not installed; the DLQ producer cannot start")
             self._producer = AIOKafkaProducer(
                 bootstrap_servers=self._bootstrap,
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
@@ -883,11 +978,15 @@ class FusedAlertTriageWorker:
         return True
 
     async def stop(self) -> None:
+        # First, so supervision's backoff sleep wakes immediately and a retry
+        # loop in flight returns instead of rebuilding a client (#1930).
+        self._stop_event.set()
         self._running = False
         self._attached = False
         self._stop_event.set()
         if self._consumer is not None:
-            await self._consumer.stop()
+            with contextlib.suppress(Exception):
+                await self._consumer.stop()
             self._consumer = None
         if self._producer is not None:
             with contextlib.suppress(Exception):
@@ -1093,15 +1192,17 @@ class FusedAlertTriageWorker:
                     # with whatever `OPENAI_MODEL` held — `gpt-4-turbo-preview`
                     # in the shipped .env.example, which the gateway 400s. An
                     # env default is not a per-tenant override.
-                    # The key needs the same treatment: the env baseline's key
-                    # is a *provider* key, and forcing it here would send it to
-                    # the gateway as a bearer token, which 401s. Left unset,
-                    # make_chat_model resolves the key that pairs with the route
-                    # it actually chose.
+                    # A tenant-selected endpoint must keep the resolver's paired
+                    # key, including an intentionally unauthenticated route. A
+                    # non-secret placeholder keeps the SDK from substituting
+                    # OPENAI_API_KEY. With no tenant endpoint/key override, let
+                    # the factory resolve credentials for its task-role route.
                     with (
                         timer.measure("decide"),
                         llm_override(
-                            api_key=cfg.api_key if getattr(cfg, "api_key_from_tenant", False) else None,
+                            api_key=(cfg.api_key or "aisoc-no-auth")
+                            if getattr(cfg, "base_url_from_tenant", False) or getattr(cfg, "api_key_from_tenant", False)
+                            else None,
                             base_url=cfg.base_url if getattr(cfg, "base_url_from_tenant", False) else None,
                             model=cfg.model if getattr(cfg, "model_from_tenant", False) else None,
                         ),
@@ -1808,7 +1909,7 @@ class FusedAlertTriageWorker:
         # the route it chose, so a deployment doing exactly what the compose
         # file sets up — gateway URL and master key, provider key held by the
         # gateway — reports a usable key here instead of "none configured".
-        return cfg if (cfg.allowed and cfg.api_key) else None
+        return cfg if cfg.allowed else None
 
     async def _llm_triage(self, state: InvestigationState) -> tuple[InvestigationState, str]:
         try:

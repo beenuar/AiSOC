@@ -114,7 +114,7 @@ async def test_transient_bootstrap_failure_is_retried_until_consumption_resumes(
     script["consumers"].extend([{"start_error": KafkaConnectionError("broker is not up yet")}, {}])
 
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(lambda: consumer.attached), "consumer never re-attached after a transient failure"
         assert len(built["consumers"]) >= 2
@@ -128,7 +128,7 @@ async def test_fault_tearing_out_the_running_loop_is_also_retried(fast_backoff, 
     script["consumers"].extend([{"iter_error": RuntimeError("connection reset mid-consume")}, {}])
 
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(lambda: len(built["consumers"]) >= 2 and consumer.attached)
     finally:
@@ -139,7 +139,7 @@ async def test_fault_tearing_out_the_running_loop_is_also_retried(fast_backoff, 
 async def test_a_healthy_consumer_starts_once_and_stays_attached(kafka_doubles) -> None:
     built, _script = kafka_doubles
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(lambda: consumer.attached)
         await asyncio.sleep(0.05)
@@ -160,7 +160,7 @@ async def test_supervision_stops_on_a_permanent_failure_instead_of_churning(fast
     script["consumers"].append({"start_error": AuthenticationFailedError("bad credentials")})
 
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(task.done), "supervision kept retrying a failure no retry can clear"
         assert len(built["consumers"]) == 1
@@ -178,7 +178,7 @@ async def test_a_failed_producer_start_still_stops_the_started_consumer(fast_bac
     script["producers"].extend([{"start_error": KafkaConnectionError("producer refused")}, {}])
 
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(lambda: consumer.attached)
         assert built["consumers"][0].stops >= 1, "consumer from the failed attempt was never stopped"
@@ -194,7 +194,7 @@ async def test_stop_during_a_backoff_window_returns_promptly(kafka_doubles, monk
     script["consumers"].append({"start_error": KafkaConnectionError("broker down")})
 
     consumer = UEBAKafkaConsumer()
-    task = asyncio.create_task(consumer.run_forever())
+    task = asyncio.create_task(consumer.run())
     try:
         assert await run_until(lambda: len(built["consumers"]) == 1)
         consumer.stop()

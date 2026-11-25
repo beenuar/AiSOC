@@ -15,8 +15,10 @@ We do *not* test APScheduler itself — that has its own tests.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -24,6 +26,11 @@ import pytest
 from app.connectors.base import AcknowledgementResult, BaseConnector, ConnectorSchema
 from app.db.connector_repo import ConnectorInstance
 from app.scheduler import ConnectorScheduler, _coerce_poll_interval
+from apscheduler.events import (
+    EVENT_JOB_EXECUTED,
+    EVENT_JOB_MAX_INSTANCES,
+    EVENT_JOB_MISSED,
+)
 
 
 def _make_instance(
@@ -263,6 +270,7 @@ async def test_poll_one_filter_rules_drop_events(monkeypatch):
         events_added: int,
         events_dropped: int = 0,
         schema_fingerprint: str | None = None,
+        schema_fields: list[str] | None = None,
         last_event_at: Any = None,
         last_event_kind: str | None = None,
     ) -> None:
@@ -319,22 +327,25 @@ async def test_poll_one_first_poll_records_fingerprint_no_drift(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_poll_one_detects_schema_drift(monkeypatch):
-    """When the new fingerprint differs from the stored baseline,
-    record_schema_drift should be called with details describing the
-    change before record_poll_success is invoked."""
-    # Synthesize a baseline fingerprint that differs from what the
-    # current poll will produce.
+    """Drift-sentinel v2: drift fires ONLY when a persisted baseline core
+    field disappears from the batch (rename/removal upstream), and
+    record_schema_drift is called with that field in `removed` before
+    record_poll_success is invoked. Pure additions grow the baseline
+    silently — that direction is pinned by
+    test_poll_one_stable_schema_no_drift and test_drift_sentinel_v2.py."""
     from app.pipeline.fingerprint import compute_fingerprint as cf
 
-    stale_fp = cf([{"severity": "high"}])  # baseline: only one field
+    stale_fp = cf([{"severity": "high"}])
     inst = _make_instance(
         connector_type="fake_connector",
         connector_config={"poll_interval_seconds": 60},
     )
     inst.schema_fingerprint = stale_fp
+    # Persisted stable-core baseline: `new_field` is about to vanish.
+    inst.schema_fields = ["host", "new_field", "severity"]
 
     fake_connector = MagicMock()
-    fake_connector.fetch_alerts = AsyncMock(return_value=[{"severity": "high", "host": "h1", "new_field": "x"}])
+    fake_connector.fetch_alerts = AsyncMock(return_value=[{"severity": "high", "host": "h1"}])
     fake_connector.normalize = MagicMock(side_effect=lambda e: e)
 
     monkeypatch.setattr(
@@ -355,15 +366,16 @@ async def test_poll_one_detects_schema_drift(monkeypatch):
     drift = fake_engine.drift_calls[0]
     assert drift["connector_id"] == inst.id
     assert drift["fingerprint"] != stale_fp
-    assert "added" in drift["details"]
+    assert drift["details"]["removed"] == ["new_field"]
     assert "previous_fingerprint" in drift["details"]
     assert drift["details"]["previous_fingerprint"] == stale_fp
 
 
 @pytest.mark.asyncio
 async def test_poll_one_stable_schema_no_drift(monkeypatch):
-    """If the new fingerprint matches the stored baseline, the row's
-    fingerprint is rewritten via success but no drift event fires."""
+    """Drift-sentinel v2: a persisted baseline whose core fields all still
+    appear in the batch fires no drift — the fingerprint is advanced via
+    success, and additions would only grow the baseline silently."""
     from app.pipeline.fingerprint import compute_fingerprint as cf
 
     events = [{"severity": "high", "host": "h1"}]
@@ -373,6 +385,7 @@ async def test_poll_one_stable_schema_no_drift(monkeypatch):
         connector_config={"poll_interval_seconds": 60},
     )
     inst.schema_fingerprint = baseline_fp
+    inst.schema_fields = ["host", "severity"]  # exactly the batch's stable core
 
     fake_connector = MagicMock()
     fake_connector.fetch_alerts = AsyncMock(return_value=events)
@@ -427,11 +440,13 @@ async def test_poll_one_quiet_hour_does_not_clobber_fingerprint(monkeypatch):
         events_added: int,
         events_dropped: int = 0,
         schema_fingerprint: str | None = None,
+        schema_fields: list[str] | None = None,
         last_event_at: Any = None,
         last_event_kind: str | None = None,
     ) -> None:
         conn.engine.success_calls.append(connector_id)
         captured_success["schema_fingerprint"] = schema_fingerprint
+        captured_success["schema_fields"] = schema_fields
 
     monkeypatch.setattr("app.scheduler.record_poll_success", capture_record_poll_success)
 
@@ -1011,6 +1026,7 @@ def _patch_repo_calls(monkeypatch):
         events_added: int,
         events_dropped: int = 0,
         schema_fingerprint: str | None = None,
+        schema_fields: list[str] | None = None,
         last_event_at: Any = None,
         last_event_kind: str | None = None,
     ) -> None:
@@ -1025,6 +1041,7 @@ def _patch_repo_calls(monkeypatch):
         *,
         fingerprint: str,
         details: dict[str, Any],
+        schema_fields: list[str] | None = None,
     ) -> None:
         getattr(conn.engine, "drift_calls", []).append({"connector_id": connector_id, "fingerprint": fingerprint, "details": details})
 
@@ -1507,3 +1524,33 @@ async def test_a_redelivery_after_a_lost_acknowledgement_is_not_a_duplicate(monk
 
     assert (resumed_ingest.last_payload or {})["events"] == [], "the event was already accepted downstream once"
     assert resumed_queue.acked == ["h1"], "and the message still has to leave the queue"
+
+
+# ---------------------------------------------------------------------------
+# #1971: a skipped poll run is recorded, not silent.
+# ---------------------------------------------------------------------------
+
+
+def test_a_skipped_run_is_recorded_not_silent(caplog):
+    """With max_instances=1 a poll that overruns has its next run dropped,
+    and the outage backfill never fires for it because a skip sets no
+    last_outage_at. The listener is what leaves a trace of the skip."""
+    scheduler = ConnectorScheduler()
+    job_id = f"connector:{uuid.uuid4()}"
+    with caplog.at_level(logging.WARNING, logger="aisoc.connectors.scheduler"):
+        scheduler._on_scheduler_event(SimpleNamespace(code=EVENT_JOB_MAX_INSTANCES, job_id=job_id))
+        scheduler._on_scheduler_event(SimpleNamespace(code=EVENT_JOB_MISSED, job_id=job_id))
+
+    assert caplog.text.count("connector.scheduler.poll_skipped") == 2
+    assert job_id in caplog.text
+    assert "max_instances" in caplog.text
+    assert "misfire" in caplog.text
+
+
+def test_an_unrelated_scheduler_event_is_ignored(caplog):
+    """The listener only answers for skipped or missed runs."""
+    scheduler = ConnectorScheduler()
+    with caplog.at_level(logging.WARNING, logger="aisoc.connectors.scheduler"):
+        scheduler._on_scheduler_event(SimpleNamespace(code=EVENT_JOB_EXECUTED, job_id="connector:x"))
+
+    assert "connector.scheduler.poll_skipped" not in caplog.text

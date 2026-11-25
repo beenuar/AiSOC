@@ -45,7 +45,7 @@ from urllib.parse import quote
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import HTMLResponse, PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import select, text
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
@@ -55,7 +55,14 @@ from app.models.investigation import (
     InvestigationEvent,
     InvestigationRun,
 )
-from app.services import alert_status, case_orchestration, case_status, evidence_custody
+from app.services import (
+    alert_status,
+    case_orchestration,
+    case_resolution,
+    case_root_cause,
+    case_status,
+    evidence_custody,
+)
 from app.services.audit import emit_audit
 from app.services.branding.resolver import resolve_branding
 from app.services.case_fanout import (
@@ -67,6 +74,7 @@ from app.services.case_postmortem import build_case_postmortem
 from app.services.case_postmortem_html import render_case_postmortem_html
 from app.services.case_summary import build_case_summary
 from app.services.case_summary_html import render_case_summary_html
+from app.services.related_cases import ObservableKind, RelatedCasesResponse, find_related_cases
 from app.services.semantic_memory import remember_closed_case
 
 logger = logging.getLogger(__name__)
@@ -233,6 +241,16 @@ class UpdateCaseRequest(BaseModel):
     compliance_frameworks: list[str] | None = None
     tags: dict[str, str] | None = None
     sla_due_at: datetime | None = None
+    #: The next-action clock (null clears it) and the agent-run
+    #: owner (null releases it). A person owner stays `assignee`.
+    next_action_due_at: datetime | None = None
+    owner_agent_run_id: uuid.UUID | None = None
+    #: Final summary / root cause / remediation. The column has existed since
+    #: migration 046 (083 on the consolidated table) and the console has
+    #: always rendered a Resolution panel, but nothing could write it: this
+    #: model had no field, so whatever the analyst typed was lost on reload
+    #: (#1932). An empty string is a valid value (clearing the resolution).
+    resolution: str | None = None
 
 
 class AddAlertsRequest(BaseModel):
@@ -241,7 +259,7 @@ class AddAlertsRequest(BaseModel):
 
 class ObservableNode(BaseModel):
     id: str
-    kind: Literal["ip", "user", "host", "domain", "hash", "file", "process", "alert"]
+    kind: ObservableKind
     value: str
     tags: list[str] = Field(default_factory=list)
 
@@ -258,7 +276,14 @@ class UpdateObservablesRequest(BaseModel):
 
 
 class AddCommentRequest(BaseModel):
-    body: str = Field(..., min_length=1)
+    # `comment` is accepted as an alias because the console's
+    # ``casesApi.addComment`` sent ``{"comment": ...}`` for several releases
+    # while this model only read ``body`` — every post 422'd, and the
+    # workspace's optimistic insert made the failure invisible (#1932).
+    # Accepting both names fixes deployed consoles against a new API, while
+    # the console itself now sends ``body``; new callers should prefer
+    # ``body``, which is also what the response and the row column are named.
+    body: str = Field(..., min_length=1, validation_alias=AliasChoices("body", "comment"))
     # `is_system` is no longer accepted from callers (GHSA-9mc5-hqgh-j6wf).
     # It was, and `case_summary` renders such a row as an unattributed
     # "System note" while the post-mortem drops it from the analyst record,
@@ -298,6 +323,9 @@ class CaseResponse(BaseModel):
     updated_at: datetime
     created_by: str | None
     tags: dict[str, Any]
+    #: See ``UpdateCaseRequest.resolution``. ``None`` means never written,
+    #: which is the honest value for rows that predate the write path.
+    resolution: str | None = None
     sla_due_at: datetime | None
     # Workstream 8 — populated only by ``POST /cases`` (create-time
     # fan-out) and ``PATCH /cases/{id}`` when ``status`` is changed.
@@ -453,6 +481,10 @@ def _row_to_case(row: Any) -> CaseResponse:
         created_by=row.created_by,
         tags=_coerce_tags(row.tags),
         sla_due_at=row.sla_due_at,
+        # `getattr` with a default for the same reason as `reopened_at`
+        # above: some callers hand this mapper rows selected with an
+        # explicit column list that predates the column.
+        resolution=getattr(row, "resolution", None),
     )
 
 
@@ -530,7 +562,19 @@ async def list_cases(
         "offset": offset,
         "tenant_id": user.tenant_id,
     }
-    if status_filter:
+    if status_filter == "open":
+        # "open" is not a stored status (the CHECK vocabulary is new/triaged/
+        # investigating/contained/resolved/closed) but the update schema has
+        # always accepted it as a legacy alias, and the console's add-to-case
+        # picker queries it. Honouring the alias on write while string-matching
+        # it on read meant `?status=open` matched zero rows on every
+        # deployment, which silently killed that picker. Expand it through the
+        # same predicate the rest of the product uses (case_status.is_open).
+        placeholders = ", ".join(f":status_{i}" for i in range(len(case_status.OPEN_STATUSES)))
+        where_clauses.append(f"status IN ({placeholders})")
+        for i, value in enumerate(case_status.OPEN_STATUSES):
+            params[f"status_{i}"] = value
+    elif status_filter:
         where_clauses.append("status = :status")
         params["status"] = status_filter
     if severity:
@@ -627,6 +671,119 @@ async def create_case(
             response.fanout_results = []
 
     return response
+
+
+@router.get(
+    "/attention",
+    summary="Open cases that are unowned or past their next-action time",
+)
+async def get_cases_attention(
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> dict[str, Any]:
+    """The operations dashboard's attention feed, and what the shift
+    handoff consumes. ``owner_kind`` is person / agent_run / none;
+    ``overdue_seconds`` is null until the due time has passed — null, never
+    a confident zero, because "not due yet" and "due exactly now" are
+    different facts."""
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT id, case_number, title, status, severity,
+                       assigned_to_id, owner_agent_run_id,
+                       next_action_due_at, updated_at
+                FROM aisoc_cases
+                WHERE tenant_id = :tenant_id
+                  AND status != 'closed'
+                  AND (
+                        (assigned_to_id IS NULL AND owner_agent_run_id IS NULL)
+                        OR next_action_due_at < now()
+                      )
+                ORDER BY next_action_due_at ASC NULLS LAST, updated_at ASC
+                LIMIT 200
+                """
+            ),
+            {"tenant_id": str(user.tenant_id)},
+        )
+    ).fetchall()
+    now = datetime.now(UTC)
+    cases_out: list[dict[str, Any]] = []
+    for row in rows:
+        if row.assigned_to_id is not None:
+            owner_kind = "person"
+        elif row.owner_agent_run_id is not None:
+            owner_kind = "agent_run"
+        else:
+            owner_kind = "none"
+        due = row.next_action_due_at
+        overdue_seconds = None
+        if due is not None and due < now:
+            overdue_seconds = int((now - due).total_seconds())
+        cases_out.append(
+            {
+                "case_id": str(row.id),
+                "case_number": row.case_number,
+                "title": row.title,
+                "status": row.status,
+                "severity": row.severity,
+                "owner_kind": owner_kind,
+                "owner_agent_run_id": str(row.owner_agent_run_id) if row.owner_agent_run_id else None,
+                "next_action_due_at": due.isoformat() if due else None,
+                "overdue_seconds": overdue_seconds,
+            }
+        )
+    return {"cases": cases_out, "count": len(cases_out)}
+
+
+async def _claim_case_for_run(db: DBSession, *, tenant_id: uuid.UUID, case_id: uuid.UUID, run_id: uuid.UUID) -> None:
+    """Claim an UNOWNED case for an investigation run.
+
+    Both ownership columns are in the predicate: an agent must never steal
+    a case a person already holds, and a second run must not displace the
+    first. A claim that matches nothing is a no-op, not an error.
+    """
+    await db.execute(
+        text(
+            """
+            UPDATE aisoc_cases
+            SET owner_agent_run_id = :run_id, updated_at = now()
+            WHERE id = :case_id AND tenant_id = :tenant_id
+              AND assigned_to_id IS NULL
+              AND owner_agent_run_id IS NULL
+            """
+        ),
+        {"run_id": str(run_id), "case_id": str(case_id), "tenant_id": str(tenant_id)},
+    )
+
+
+# Registered BEFORE the parameterized /{case_id} routes on purpose:
+# Starlette matches in registration order, so a literal segment placed
+# after /{case_id} is swallowed as a case id and 404s.
+@router.get("/resolution-policy", summary="This tenant's resolution-contract policy")
+async def get_resolution_policy(
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> dict[str, Any]:
+    policy = await case_resolution.fetch_policy(db, user.tenant_id)
+    return {
+        "configured": policy is not None,
+        "policy": (policy or case_resolution.ResolutionPolicy()).model_dump(),
+    }
+
+
+@router.put("/resolution-policy", summary="Set this tenant's resolution-contract policy")
+async def put_resolution_policy(
+    body: case_resolution.ResolutionPolicy,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    """Enforcement is the tenant's deliberate choice (off by default), so
+    writing the policy takes settings:write rather than cases:write — an
+    analyst records facts; an admin decides whether resolve is gated."""
+    await case_resolution.upsert_policy(db, user.tenant_id, body)
+    await db.commit()
+    return {"recorded": True, "policy": body.model_dump()}
 
 
 @router.get("/{case_id}", response_model=CaseResponse, summary="Get case")
@@ -767,6 +924,30 @@ async def reopen_case(
     return _row_to_case(row)
 
 
+async def _enforce_resolution_contract(*, db: DBSession, user: Any, existing: Any, target_status: str) -> None:
+    """The resolution-contract gate: `resolved` must satisfy the tenant's contract.
+
+    One shared checker (`case_resolution.resolution_gaps`) — the war-room
+    decision and the inbound ITSM mirror consult the same one, so there is
+    no writer the contract does not govern. Off by default per tenant; the
+    422 lists every unmet requirement, written for the analyst who reads it
+    in the console toast.
+    """
+    if target_status != case_status.RESOLVED:
+        return
+    gaps = await case_resolution.resolution_gaps(db, user.tenant_id, existing.id)
+    if gaps:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "This tenant's resolution contract is not satisfied: "
+                + "; ".join(gaps)
+                + ". Record the missing facts on the case's Resolution panel, "
+                "or an admin can adjust the policy."
+            ),
+        )
+
+
 @router.patch("/{case_id}", response_model=CaseResponse, summary="Update case")
 async def update_case(
     case_id: str, body: UpdateCaseRequest, db: DBSession, user: Annotated[AuthUser, Depends(require_permission("cases:write"))]
@@ -794,6 +975,10 @@ async def update_case(
                     "backwards moves require POST /cases/{id}/reopen."
                 ),
             )
+        # The ladder says the move is shaped right; the resolution
+        # contract says `resolved` is earned. Same checker as the war-room
+        # decision and the ITSM mirror.
+        await _enforce_resolution_contract(db=db, user=user, existing=existing, target_status=_normalize_status(body.status))
 
     now = datetime.now(UTC)
     sets = ["updated_at = :now"]
@@ -812,6 +997,12 @@ async def update_case(
     if body.severity is not None:
         sets.append("severity = :severity")
         params["severity"] = body.severity
+    if "next_action_due_at" in body.model_fields_set:
+        sets.append("next_action_due_at = :next_action_due_at")
+        params["next_action_due_at"] = body.next_action_due_at
+    if "owner_agent_run_id" in body.model_fields_set:
+        sets.append("owner_agent_run_id = :owner_agent_run_id")
+        params["owner_agent_run_id"] = str(body.owner_agent_run_id) if body.owner_agent_run_id else None
     if body.assignee is not None:
         sets.append("assignee = :assignee")
         params["assignee"] = body.assignee
@@ -827,6 +1018,9 @@ async def update_case(
     if body.tags is not None:
         sets.append("tags = CAST(:tags AS JSONB)")
         params["tags"] = _json.dumps(body.tags)
+    if body.resolution is not None:
+        sets.append("resolution = :resolution")
+        params["resolution"] = body.resolution
 
     if body.status:
         sets.append("status = :status")
@@ -1741,7 +1935,24 @@ async def case_investigate(
     )
     if resp.status_code >= 400:
         raise HTTPException(status_code=resp.status_code, detail=resp.text)
-    return resp.json()
+    launch = resp.json()
+
+    # The run becomes the case's owner when nobody holds it — a case
+    # under agent investigation has an accountable party, and the attention
+    # feed stops listing it as unowned. Claim-if-unowned only: an agent
+    # never steals a case a person already holds. Never blocks the launch.
+    try:
+        launched_run_id = uuid.UUID(str(launch.get("run_id", "")))
+        await _claim_case_for_run(db, tenant_id=user.tenant_id, case_id=cid, run_id=launched_run_id)
+        await db.commit()
+    except (ValueError, TypeError):
+        # The agents service answered without a parseable run id — there is
+        # nothing to claim with, and the launch result is still the product.
+        logger.debug("investigate.launch.no_run_id_to_claim case_id=%s", cid)
+    except Exception:  # noqa: BLE001 — ownership is bookkeeping, the launch is the product
+        await db.rollback()
+        logger.warning("investigate.launch.claim_failed case_id=%s", cid, exc_info=True)
+    return launch
 
 
 @router.get("/{case_id}/investigations", summary="List investigation runs for a case")
@@ -2255,6 +2466,176 @@ async def case_auto_summary(
     return summary
 
 
+# ---------------------------------------------------------------------------
+# Resolution contract: facts, gaps, policy, summary
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{case_id}/resolution", summary="The case's recorded resolution facts")
+async def get_case_resolution(
+    case_id: str,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> dict[str, Any]:
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    facts = await case_resolution.fetch_facts(db, user.tenant_id, cid)
+    return {"case_id": str(cid), "facts": facts.model_dump() if facts else None}
+
+
+@router.put("/{case_id}/resolution", summary="Record the case's resolution facts")
+async def put_case_resolution(
+    case_id: str,
+    body: case_resolution.ResolutionFactsIn,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
+) -> dict[str, Any]:
+    """Facts with their conditional requirements enforced at write:
+    'verified' names its probe/action reference, 'not_required' names its
+    reason, and a notification is channel-and-time together."""
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    try:
+        case_resolution.validate_facts(body)
+    except case_resolution.ResolutionValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await case_resolution.upsert_facts(db, tenant_id=user.tenant_id, case_id=cid, facts=body, updated_by=getattr(user, "email", None))
+    await db.commit()
+    return {"case_id": str(cid), "recorded": True}
+
+
+@router.get(
+    "/{case_id}/resolution/gaps",
+    summary="What the resolution contract still requires (empty = may resolve)",
+)
+async def get_case_resolution_gaps(
+    case_id: str,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> dict[str, Any]:
+    """The console's pre-flight for the Resolve button: the same checker the
+    PATCH gate runs, so the answer cannot drift from the refusal."""
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    gaps = await case_resolution.resolution_gaps(db, user.tenant_id, cid)
+    policy = await case_resolution.fetch_policy(db, user.tenant_id)
+    return {
+        "case_id": str(cid),
+        "enforced": bool(policy and policy.enforce),
+        "gaps": gaps,
+    }
+
+
+@router.get(
+    "/{case_id}/resolution-summary",
+    summary="The customer-facing resolution summary (markdown, from records only)",
+    response_class=PlainTextResponse,
+)
+async def get_case_resolution_summary(
+    case_id: str,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> str:
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    row = (
+        await db.execute(
+            text("SELECT title FROM aisoc_cases WHERE id = :cid AND tenant_id = :tenant_id"),
+            {"cid": str(cid), "tenant_id": str(user.tenant_id)},
+        )
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    facts = await case_resolution.fetch_facts(db, user.tenant_id, cid)
+    root_cause = await case_root_cause.fetch_record(db, tenant_id=user.tenant_id, case_id=cid)
+    return case_resolution.build_resolution_summary(case_title=str(row.title), facts=facts, root_cause=root_cause)
+
+
+# ---------------------------------------------------------------------------
+# Root cause: the evidence-backed record, not a prose field
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/{case_id}/root-cause",
+    summary="The case's root-cause record (determined / hypothesis / undetermined)",
+)
+async def get_case_root_cause(
+    case_id: str,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:read"))],
+) -> dict[str, Any]:
+    """The record with its ledger citations, or an honest absence.
+
+    ``record: null`` means no root-cause record exists for this case — it is
+    never synthesized from the forensic agent's free-prose hypothesis, which
+    stays what it is until someone promotes it into a record.
+    """
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    record = await case_root_cause.fetch_record(db, tenant_id=user.tenant_id, case_id=cid)
+    return {"case_id": str(cid), "record": record}
+
+
+@router.put(
+    "/{case_id}/root-cause",
+    summary="Create or replace the case's root-cause record",
+)
+async def put_case_root_cause(
+    case_id: str | uuid.UUID,
+    body: case_root_cause.RootCauseRecordIn,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
+) -> dict[str, Any]:
+    """One record per case, held to the contract.
+
+    * ``determined`` requires at least one cited event, and **every citation
+      must resolve to an Investigation Ledger entry** by ``(run_id, seq)`` —
+      a citation that resolves to nothing is decoration, and the refusal
+      names how many resolved.
+    * ``undetermined`` must name the missing telemetry.
+
+    Refusals are 422 with the rule in ``detail``, which the console surfaces
+    verbatim in its toast — written for the analyst reading it.
+    """
+    existing = (
+        await db.execute(
+            text("SELECT id, status FROM aisoc_cases WHERE id = :cid AND tenant_id = :tenant_id"),
+            {"cid": str(case_id), "tenant_id": str(user.tenant_id)},
+        )
+    ).fetchone()
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    try:
+        case_root_cause.validate_record(body)
+    except case_root_cause.RootCauseValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if body.citations:
+        resolved = await case_root_cause.count_resolving_ledger_entries(db, user.tenant_id, body.citations)
+        wanted = len({(str(c.run_id), int(c.seq)) for c in body.citations})
+        if resolved < wanted:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{resolved} of {wanted} citations resolve to Investigation Ledger "
+                    "entries; every citation must name an existing (run_id, seq). "
+                    "A citation that resolves to nothing is decoration, not evidence."
+                ),
+            )
+
+    record_id = await case_root_cause.upsert_record(
+        db,
+        tenant_id=user.tenant_id,
+        case_id=existing.id if isinstance(existing.id, uuid.UUID) else uuid.UUID(str(existing.id)),
+        record=body,
+        created_by=getattr(user, "email", None),
+    )
+    await db.commit()
+    return {
+        "case_id": str(existing.id),
+        "record_id": str(record_id),
+        "status": body.status,
+        "citations": len(body.citations),
+    }
+
+
 @router.get(
     "/{case_id}/postmortem",
     summary="Download the per-case blameless post-mortem (JSON or HTML)",
@@ -2328,63 +2709,15 @@ async def case_investigation_pdf(
     )
 
 
-@router.get("/{case_id}/related", summary="List related cases (by alert/observable overlap)")
+@router.get("/{case_id}/related", response_model=RelatedCasesResponse, summary="List related cases (by alert/observable overlap)")
 async def list_related_cases(
     case_id: str,
     db: DBSession,
     user: CaseReader,
-) -> dict[str, Any]:
-    """Return other cases that share alerts or observables with this case.
-
-    This is intentionally a lightweight heuristic — we look for cases that
-    overlap on `alert_ids` or share an observable IP/host.  It's the smallest
-    thing the case detail page needs to stop 404'ing.
-    """
+) -> RelatedCasesResponse:
+    """Show shared evidence for this tenant's related cases without merging them."""
     cid = await _resolve_case_id(case_id, db, user.tenant_id)
-    row = (
-        await db.execute(
-            text("SELECT alert_ids, observable_graph FROM aisoc_cases WHERE id = :id AND tenant_id = :tenant_id").bindparams(
-                id=cid, tenant_id=user.tenant_id
-            )
-        )
-    ).fetchone()
-    if not row:
+    result = await find_related_cases(db, tenant_id=user.tenant_id, case_id=cid)
+    if result is None:
         raise HTTPException(status_code=404, detail="Case not found.")
-
-    alert_ids = list(row.alert_ids or [])
-    related: list[dict[str, Any]] = []
-
-    if alert_ids:
-        rows = (
-            await db.execute(
-                text(
-                    """
-                    SELECT id, case_number, title, severity, status, created_at
-                    FROM aisoc_cases
-                    WHERE id <> :id
-                      AND tenant_id = :tenant_id
-                      AND alert_ids && CAST(:alerts AS UUID[])
-                    ORDER BY created_at DESC
-                    LIMIT 20
-                    """
-                ).bindparams(
-                    id=cid,
-                    tenant_id=user.tenant_id,
-                    alerts=[str(a) for a in alert_ids],
-                )
-            )
-        ).fetchall()
-        for r in rows:
-            related.append(
-                {
-                    "id": str(r.id),
-                    "case_number": r.case_number,
-                    "title": r.title,
-                    "severity": r.severity or "medium",
-                    "status": r.status or "new",
-                    "created_at": r.created_at.isoformat() if r.created_at else None,
-                    "reason": "shared_alerts",
-                }
-            )
-
-    return {"related": related}
+    return result

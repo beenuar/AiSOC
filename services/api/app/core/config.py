@@ -507,16 +507,64 @@ class Settings(BaseSettings):
     )
     APPROVAL_EXPIRY_INTERVAL_SECONDS: int = 300  # 5m
 
+    # Insider-watchlist sweep: expiry hygiene (all tenants) + the
+    # HR door (only tenants whose policy row opted in). On by default for
+    # the same reason approval expiry is: a recorded deadline that nothing
+    # enforces is a promise the product breaks silently.
+    INSIDER_WATCHLIST_SWEEP_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("INSIDER_WATCHLIST_SWEEP_ENABLED", "AISOC_INSIDER_WATCHLIST_SWEEP_ENABLED"),
+    )
+    INSIDER_WATCHLIST_SWEEP_INTERVAL_SECONDS: int = 900  # 15m
+    # archive-tier sweep: export closed lake months for opted-in
+    # tenants, verify exported partitions by read-back, expire rehydration
+    # scratch tables. Per-tenant policy rows do the real gating (absent or
+    # disabled means nothing exports); the worker is hygiene, on by default.
+    LAKE_ARCHIVE_SWEEP_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("LAKE_ARCHIVE_SWEEP_ENABLED", "AISOC_LAKE_ARCHIVE_SWEEP_ENABLED"),
+    )
+    #: RFC1918/ULA archive endpoints are an operator trust decision
+    #: (GHSA-98q5-87mq-9979): a tenant-supplied s3_endpoint is bound into
+    #: ClickHouse's s3() call, which issues the request from the lake —
+    #: outside the API egress guard. Default off; the operator running an
+    #: in-network MinIO sets this once, deliberately.
+    ARCHIVE_ALLOW_PRIVATE_ENDPOINTS: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("ARCHIVE_ALLOW_PRIVATE_ENDPOINTS", "AISOC_ARCHIVE_ALLOW_PRIVATE_ENDPOINTS"),
+    )
+    LAKE_ARCHIVE_SWEEP_INTERVAL_SECONDS: int = 3600  # 1h
+    # operating-model sweep: shift handoffs from real rows + per-tenant
+    # escalation routing over the outbound webhooks. Per-tenant configuration
+    # gates the behaviour (no shifts -> no handoffs; no routes -> no
+    # escalations); the worker is hygiene, on by default.
+    OPERATING_MODEL_SWEEP_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("OPERATING_MODEL_SWEEP_ENABLED", "AISOC_OPERATING_MODEL_SWEEP_ENABLED"),
+    )
+    OPERATING_MODEL_SWEEP_INTERVAL_SECONDS: int = 300  # 5m
+
+    # the SIEM content inventory sweep (hours, not minutes: the
+    # vendor admin APIs it reads are rate-limited surfaces).
+    SIEM_CONTENT_SWEEP_ENABLED: bool = True
+    SIEM_CONTENT_SWEEP_INTERVAL_SECONDS: int = 21600  # 6h
+
     # Resolved->closed auto-close sweep. A human moves a case to `resolved`;
     # the system closes it after it has stayed resolved for this many days.
-    # `resolved` is only ever set by a human and a reopen clears `resolved_at`,
-    # so the timer never runs on a live investigation.
+    #
+    # Default OFF — deliberately on the retention-purge side of the split
+    # above, not approval-expiry's. Expiry marks an already-abandoned request
+    # abandoned; this sweep moves cases into the terminal state that every
+    # closure metric, MTTR window and case-summary surface reads, so turning
+    # it on changes what a deployment's dashboards report. An upgrade must
+    # not do that silently: the operator turns the janitor on, and the same
+    # knob is its stop control.
     CASE_AUTO_CLOSE_ENABLED: bool = Field(
-        default=True,
+        default=False,
         validation_alias=AliasChoices("CASE_AUTO_CLOSE_ENABLED", "AISOC_CASE_AUTO_CLOSE_ENABLED"),
     )
     CASE_AUTO_CLOSE_AFTER_DAYS: int = 7
-    CASE_AUTO_CLOSE_INTERVAL_SECONDS: int = 3600  # hourly sweep
+    CASE_AUTO_CLOSE_INTERVAL_SECONDS: int = 3600
     CASE_AUTO_CLOSE_BATCH_LIMIT: int = 500
 
     # Shadow-reconciliation sweep (gap-closure Phase 2.1, D15). Polls each

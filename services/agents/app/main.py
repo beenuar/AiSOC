@@ -50,13 +50,20 @@ logger = structlog.get_logger()
 
 
 def _log_triage_worker_exit(task: asyncio.Task) -> None:
-    """Report the auto-triage worker's exit instead of losing it in the task."""
+    """Report the auto-triage worker's exit instead of losing it in the task.
+
+    ``start()`` supervises its own bootstrap since #1930 — a transient Kafka
+    failure is retried with capped backoff — so this callback firing is rarer
+    and more significant than it was: it now means a clean stop, a failure
+    supervision classified as permanent (the operator action is already on
+    the worker's own log line), or supervision itself raising.
+    """
     if task.cancelled():
         logger.info("auto_triage_worker.cancelled")
         return
     exc = task.exception()
     if exc is None:
-        logger.error("auto_triage_worker.exited", detail="consume loop returned; fused alerts are no longer triaged")
+        logger.info("auto_triage_worker.exited", detail="supervision returned; see the worker's final log line for why")
         return
     logger.error("auto_triage_worker.died", error=str(exc), error_type=type(exc).__name__, exc_info=exc)
 
@@ -126,6 +133,31 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await hunt_scheduler.start_scheduler()
         except Exception as exc:  # noqa: BLE001
             logger.warning("hunt.scheduler.start_failed", error=str(exc))
+
+    # the hypothesis scheduler: per-tenant, opt-in campaign
+    # selection (hunt_campaign_policies gates everything; an absent row is
+    # off). The loop itself is hygiene and follows the corpus scheduler's
+    # env gate so dev/CI can silence background jobs the same way.
+    app.state.hypothesis_scheduler_task = None
+    if os.getenv("AISOC_HUNT_SCHEDULER_DISABLE", "").strip() not in ("1", "true", "yes"):
+        from app.hunt import hypothesis_scheduler as _hypo
+
+        async def _hypothesis_loop() -> None:
+            interval = max(int(os.getenv("AISOC_HYPOTHESIS_SCHEDULER_INTERVAL", "900")), 300)
+            while True:
+                try:
+                    await _hypo.run_once()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — next tick retries
+                    logger.warning("hypothesis_scheduler.tick_failed", error=str(exc)[:200])
+                await asyncio.sleep(interval)
+
+        try:
+            app.state.hypothesis_scheduler_task = asyncio.create_task(_hypothesis_loop(), name="hypothesis_scheduler")
+            logger.info("hypothesis_scheduler.started")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("hypothesis_scheduler.start_failed", error=str(exc))
 
     # Phase B1 — auto-triage every fused alert off the Kafka stream (copilot:
     # read-only triage, no response dispatch). Off unless KAFKA_BOOTSTRAP_SERVERS
@@ -205,6 +237,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     if getattr(app.state, "investigation_reaper_task", None) is not None:
         app.state.investigation_reaper_task.cancel()
+
+    hypo_task: asyncio.Task | None = getattr(app.state, "hypothesis_scheduler_task", None)
+    if hypo_task is not None and not hypo_task.done():
+        hypo_task.cancel()
+        try:
+            await hypo_task
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
 
     # Stop the hunt scheduler before draining DB pools so in-flight runs
     # can flush their writes.

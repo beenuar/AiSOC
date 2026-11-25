@@ -84,7 +84,14 @@ def test_register_builtin_executors_returns_full_count() -> None:
     # exposure and nothing could act on it. Plus 2 from wave-2 8.2:
     # ExtraHop's two read-only NDR verbs, `lookup_network_flows` and
     # `lookup_network_device`.
-    assert count == 167
+    # Plus 1: the Elastic `sync_detection_rule` arm, registered
+    # when the Splunk adapter stopped borrowing the Elastic executor.
+    # Plus 4 from `revoke_file_share` across Google Drive,
+    # OneDrive/SharePoint (Graph), Box and Dropbox.
+    # Plus 2: the org-level gateway block pair, `block_sender_org` /
+    # `unblock_sender_org` on Mimecast — the one connected mail vendor
+    # publishing a tenant-wide blocked-senders verb.
+    assert count == 174
 
 
 def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
@@ -121,6 +128,7 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("aws", "restore_role_sessions"),
         ("aws", "revoke_role_sessions"),
         ("aws_security_groups", "allow_ip"),
+        ("box", "revoke_file_share"),
         ("aws_security_groups", "block_ip"),
         ("azure_entra", "disable_service_identity"),
         ("azure_entra", "disable_user"),
@@ -157,8 +165,10 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("defender", "suppress_alert"),
         ("defender", "unisolate_host"),
         ("defender", "update_alert_disposition"),
+        ("dropbox", "revoke_file_share"),
         ("elastic", "ack_alert"),
         ("elastic", "search_siem"),
+        ("elastic", "sync_detection_rule"),
         ("elastic", "suppress_alert"),
         ("elastic", "update_alert_disposition"),
         ("extrahop", "lookup_network_device"),
@@ -190,6 +200,7 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("google_workspace", "get_oauth_grants"),
         ("google_workspace", "get_user_activity"),
         ("google_workspace", "purge_email"),
+        ("google_workspace", "revoke_file_share"),
         ("google_workspace", "reset_password"),
         ("google_workspace", "restore_email"),
         ("google_workspace", "revoke_oauth_grant"),
@@ -199,10 +210,13 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("google_workspace", "unblock_sender"),
         ("jira", "create_ticket"),
         ("m365", "block_sender"),
+        ("m365", "revoke_file_share"),
         ("m365", "purge_email"),
         ("m365", "restore_email"),
         ("m365", "search_mailboxes"),
         ("m365", "unblock_sender"),
+        ("mimecast", "block_sender_org"),
+        ("mimecast", "unblock_sender_org"),
         ("netskope", "allow_domain"),
         ("netskope", "allow_url"),
         ("netskope", "block_domain"),
@@ -296,7 +310,7 @@ def test_register_builtin_executors_is_idempotent_with_overwrite() -> None:
     register_builtin_executors()
     # Second call without overwrite would raise — confirm overwrite works.
     count = register_builtin_executors(overwrite=True)
-    assert count == 167
+    assert count == 174
 
 
 def test_register_builtin_twice_without_overwrite_raises() -> None:

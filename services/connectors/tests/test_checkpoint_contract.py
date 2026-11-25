@@ -154,6 +154,32 @@ class TestAdoptionIsCountedNotAssumed:
         # vocabulary; the connector overrides the row accessors because the
         # indexer nests `@timestamp` under `_source`.
         "wazuh": (("@timestamp",), ("_id",)),
+        # Issue #1890, same mechanism as Wazuh one row up: ESET filters on
+        # occurTime, an offline endpoint uploads its backlog late with the
+        # original stamps, and only a window opened at the cursor ever
+        # requests it. Both fields sit top-level on every detection, so the
+        # base accessors read them without overrides.
+        "eset_protect": (("occurTime",), ("uuid",)),
+        # Same mechanism again. WithSecure's BCD list is read oldest first
+        # by createdTimestamp, so the cursor rests on the newest BCD raised
+        # and the next window opens there: a poll the page bound cut short,
+        # or a run of failed polls, is caught up rather than slid past.
+        "withsecure_elements": (("createdTimestamp",), ("incidentId",)),
+        # Issue #1971, same mechanism again: Huntress, Cisco Secure
+        # Endpoint and Sophos Central each read a clock window with no
+        # persisted cursor, so a poll the scheduler skipped left a gap no
+        # later poll ever requested. All three now declare a cursor on the
+        # row's event time and open their window at it (plus one interval
+        # of overlap for a single skipped run with no cursor yet).
+        "huntress": (("sent_at",), ("id",)),
+        "cisco_secure_endpoint": (("date",), ("id",)),
+        # The audit-report rewrite: ZIA audit rows carry no vendor id, so
+        # the row id is a digest of the identifying columns, and the time is
+        # the report's admin-timezone stamp parsed to UTC where the
+        # abbreviation is unambiguous. The overlap window re-reads are
+        # dropped against this cursor.
+        "zscaler": (("event_time",), ("row_id",)),
+        "sophos_central": (("created_at", "when"), ("id",)),
         "m365_audit": (("CreationTime",), ("Id",)),
         "aws_cloudtrail": (("EventTime",), ("EventId",)),
         "azure_activity": (("eventTimestamp",), ("eventDataId", "id")),

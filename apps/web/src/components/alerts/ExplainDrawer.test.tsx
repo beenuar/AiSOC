@@ -46,7 +46,7 @@ vi.mock('@/lib/api', async () => {
 });
 
 // Import AFTER the mock so the component picks up our stubs.
-import { ExplainDrawer } from './ExplainDrawer';
+import { ExplainDrawer, safeExternalHref } from './ExplainDrawer';
 import {
   ApiError,
   type Alert,

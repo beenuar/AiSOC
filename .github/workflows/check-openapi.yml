@@ -17,7 +17,7 @@ on:
 # generate requirements.txt via `poetry export`.
 env:
   OPENAPI_DEPS: >-
-    "fastapi>=0.117,<0.163" uvicorn pydantic "pydantic[email]" pydantic-settings
+    "fastapi>=0.117,<0.166" uvicorn pydantic "pydantic[email]" pydantic-settings
     "sqlalchemy[asyncio]" asyncpg structlog
     "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]"
     tenacity pyyaml prometheus-client
@@ -27,7 +27,7 @@ env:
     opentelemetry-exporter-otlp-proto-grpc
     "opentelemetry-instrumentation-fastapi"
     "strawberry-graphql[fastapi]" httpx email-validator "PyJWT>=2.8,<3"
-    "sqlglot>=30,<31"
+    "sqlglot>=30,<31" "regex>=2024.5.15"
 
 jobs:
   openapi-check:

@@ -490,9 +490,31 @@
         "type": "string"
       },
       {
+        "help_text": "Leave empty when using a certificate (recommended). Exactly one of secret or certificate is required.",
         "label": "Client Secret",
         "name": "client_secret",
-        "required": true,
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "help_text": "Recommended over a client secret. Paste a PEM containing the PRIVATE KEY (and optionally the CERTIFICATE) for the certificate whose public .cer you uploaded under Entra portal > App registrations > your app > Certificates & secrets.",
+        "label": "Certificate PEM (private key)",
+        "name": "certificate_pem",
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "help_text": "SHA-1 thumbprint shown next to the certificate under App registrations > Certificates & secrets. Optional when the PEM above also contains the certificate.",
+        "label": "Certificate Thumbprint",
+        "name": "certificate_thumbprint",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "help_text": "Only if the private key in the PEM is encrypted.",
+        "label": "Private Key Password",
+        "name": "private_key_password",
+        "required": false,
         "type": "secret"
       }
     ],
@@ -2296,10 +2318,40 @@
         "type": "string"
       },
       {
+        "help_text": "Leave empty when using a certificate (recommended). Exactly one of secret or certificate is required.",
         "label": "Client Secret",
         "name": "client_secret",
-        "required": true,
+        "required": false,
         "type": "secret"
+      },
+      {
+        "help_text": "Recommended over a client secret. Paste a PEM containing the PRIVATE KEY (and optionally the CERTIFICATE) for the certificate whose public .cer you uploaded under Entra portal > App registrations > your app > Certificates & secrets.",
+        "label": "Certificate PEM (private key)",
+        "name": "certificate_pem",
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "help_text": "SHA-1 thumbprint shown next to the certificate under App registrations > Certificates & secrets. Optional when the PEM above also contains the certificate.",
+        "label": "Certificate Thumbprint",
+        "name": "certificate_thumbprint",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "help_text": "Only if the private key in the PEM is encrypted.",
+        "label": "Private Key Password",
+        "name": "private_key_password",
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "default": false,
+        "help_text": "Also subscribe to the DLP.All content type \u2014 Purview DLP rule matches across Exchange, SharePoint/OneDrive and endpoints. Off by default: the stream is high volume, and reading sensitive-data details requires the separate 'Read DLP policy events including sensitive details' permission on the app registration.",
+        "label": "Include DLP events (DLP.All)",
+        "name": "include_dlp",
+        "required": false,
+        "type": "boolean"
       }
     ],
     "oauth": {
@@ -3996,6 +4048,39 @@
   },
   {
     "capabilities": [
+      "pull_alerts"
+    ],
+    "category": "edr",
+    "connector_id": "withsecure_elements",
+    "connector_name": "WithSecure Elements",
+    "description": "WithSecure Elements EDR Broad Context Detections via the Elements API, each raised once with the host, user, process and MITRE ATT&CK techniques of its detections. Read-only.",
+    "docs_url": "/docs/connectors/withsecure-elements",
+    "fields": [
+      {
+        "help_text": "From an API client created in Elements Security Center under Management > Organization Settings > API clients.",
+        "label": "Client ID",
+        "name": "client_id",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "label": "Client secret",
+        "name": "client_secret",
+        "required": true,
+        "type": "secret"
+      },
+      {
+        "help_text": "The UUID of the organization to read. Leave empty to read the API client's own organization; a partner account sets the customer organization here.",
+        "label": "Organization ID",
+        "name": "organization_id",
+        "placeholder": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+        "required": false,
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "capabilities": [
       "pull_alerts",
       "pull_vulnerabilities"
     ],
@@ -4115,7 +4200,7 @@
     "category": "network",
     "connector_id": "zscaler",
     "connector_name": "Zscaler Internet Access",
-    "description": "Zscaler Internet Access web security logs via the ZIA API.",
+    "description": "Zscaler Internet Access admin audit logs \u2014 policy changes, portal sign-ins and API calls \u2014 via the ZIA audit log report API.",
     "docs_url": "/docs/connectors/zscaler",
     "fields": [
       {

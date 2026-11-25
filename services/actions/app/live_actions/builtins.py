@@ -34,6 +34,7 @@ Naming convention for ``vendor_id``:
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 from uuid import uuid4
 
@@ -50,6 +51,7 @@ from app.executors.endpoint import (
     RunAVScanExecutor,
     RunScriptExecutor,
 )
+from app.executors.fileshare import RevokeFileShareExecutor
 from app.executors.identity import (
     DisableUserExecutor,
     ForceMFAExecutor,
@@ -62,9 +64,11 @@ from app.executors.mailbox import (
     M365,
     M365_CLIENT_PARAM_KEYS,
     BlockSenderExecutor,
+    BlockSenderOrgExecutor,
     PurgeEmailExecutor,
     RestoreEmailExecutor,
     UnblockSenderExecutor,
+    UnblockSenderOrgExecutor,
 )
 from app.executors.network import (
     AllowIPExecutor,
@@ -79,13 +83,14 @@ from app.executors.siem import (
     AckAlertExecutor,
     BlockIOCExecutor,
     CreateNotableEventExecutor,
+    ElasticSyncDetectionRuleExecutor,
     SearchSIEMExecutor,
+    SplunkSyncDetectionRuleExecutor,
     SuppressAlertExecutor,
-    SyncDetectionRuleExecutor,
     UpdateAlertDispositionExecutor,
     UpdateWatcherExecutor,
 )
-from app.models.action import ActionRequest, ActionStatus, ActionType
+from app.models.action import ActionRequest, ActionResult, ActionStatus, ActionType, BlastRadius
 
 from . import registry
 from .ai_estate_arms import AI_ESTATE_EXECUTORS
@@ -216,15 +221,46 @@ class _LegacyExecutorAdapter(LiveActionExecutor):
         live_status = _to_live_status(legacy_result.status, legacy_result.output)
 
         summary = self._summarise(legacy_result.output, live_status)
+        details = dict(legacy_result.output)
+        if legacy_result.rollback_data:
+            # Captured prior state (never credentials): what a rollback needs
+            # to restore, carried on the result so the reverse dispatch can
+            # find it after the fact.
+            details["rollback_data"] = legacy_result.rollback_data
         return LiveActionResult(
             request_id=request.request_id,
             status=live_status,
             capability=self.capability,
             vendor_id=self.vendor_id,
             summary=summary,
-            details=dict(legacy_result.output),
+            details=details,
             error=legacy_result.error,
         )
+
+    async def rollback(self, result: LiveActionResult, params: dict[str, Any] | None = None) -> bool:
+        """Reverse through the wrapped executor, with caller-supplied credentials.
+
+        ``rollback_data`` travels on the result's details (prior state only,
+        never secrets); ``params`` carries the connection credentials the way
+        a reverse dispatch would. Executors predating the ``params`` argument
+        are called with the one-argument form.
+        """
+        legacy_result = ActionResult(
+            action_id=result.request_id,
+            status=ActionStatus.COMPLETED,
+            blast_radius=BlastRadius.MEDIUM,
+            output=dict(result.details),
+            rollback_data=dict(result.details.get("rollback_data") or {}),
+            completed_at=result.completed_at,
+        )
+        rollback_fn = self._legacy_executor.rollback
+        if "params" in inspect.signature(rollback_fn).parameters:
+            # The base signature is `(result)`; the vendor arms that need
+            # credentials to reverse widen it to `(result, params=None)`.
+            # The signature check above is what makes this call safe, and it
+            # is a runtime fact the checker cannot see.
+            return bool(await rollback_fn(legacy_result, params=params))  # type: ignore[call-arg]
+        return bool(await rollback_fn(legacy_result))
 
     def _summarise(self, output: dict[str, Any], status: LiveActionStatus) -> str:
         """Produce a one-line human-readable summary for the UI / audit log.
@@ -522,13 +558,29 @@ class SplunkCreateNotable(_LegacyExecutorAdapter):
 
 @apply_contract
 class SplunkSyncDetectionRule(_LegacyExecutorAdapter):
+    # This adapter described creating a Splunk saved search while delegating
+    # to an executor that only ever built an Elastic client — with Splunk
+    # credentials the call could only simulate. It now delegates to
+    # the Splunk arm, which captures the prior definition, verifies the
+    # write by read-back, and restores or deletes on rollback.
     vendor_id = "splunk"
     capability = "sync_detection_rule"
-    description = "Create or update a Splunk saved search from an AiSOC detection."
+    description = "Create or update a Splunk ES correlation search from an AiSOC detection."
     requires_credentials = True
-    _legacy_executor = SyncDetectionRuleExecutor()
+    _legacy_executor = SplunkSyncDetectionRuleExecutor()
     _legacy_action_type = ActionType.SYNC_DETECTION_RULE
     _credential_keys = _SPLUNK_KEYS
+
+
+@apply_contract
+class ElasticSyncDetectionRule(_LegacyExecutorAdapter):
+    vendor_id = "elastic"
+    capability = "sync_detection_rule"
+    description = "Create or update an Elastic Security detection rule from an AiSOC detection."
+    requires_credentials = True
+    _legacy_executor = ElasticSyncDetectionRuleExecutor()
+    _legacy_action_type = ActionType.SYNC_DETECTION_RULE
+    _credential_keys = _ELASTIC_KEYS
 
 
 @apply_contract
@@ -551,6 +603,69 @@ class DefenderBlockIOC(_LegacyExecutorAdapter):
     _legacy_executor = BlockIOCExecutor()
     _legacy_action_type = ActionType.BLOCK_IOC
     _credential_keys = _DEFENDER_IOC_KEYS
+
+
+# ── revoke_file_share — four estates, one executor, four arms ──────
+#
+# One executor instance shared by the four adapters: the vendor arm is
+# selected inside by which credentials appear, and each adapter's
+# ``_credential_keys`` names exactly the set that selects its vendor (which
+# is also what the dry-run credential-strip removes, so a dry run can only
+# ever reach the simulation note).
+
+_REVOKE_FILE_SHARE = RevokeFileShareExecutor()
+
+_GOOGLE_DRIVE_SHARE_KEYS: tuple[str, ...] = ("gws_service_account_key", "gws_subject_email")
+_M365_DRIVE_SHARE_KEYS: tuple[str, ...] = ("azure_tenant_id", "azure_client_id", "azure_client_secret")
+_BOX_SHARE_KEYS: tuple[str, ...] = ("box_access_token",)
+_DROPBOX_SHARE_KEYS: tuple[str, ...] = ("dropbox_access_token",)
+
+
+@apply_contract
+class GoogleDriveRevokeFileShare(_LegacyExecutorAdapter):
+    vendor_id = "google_workspace"
+    capability = "revoke_file_share"
+    description = "Remove a grantee's access or the sharing link(s) from a Google Drive file, with prior grants captured for rollback."
+    requires_credentials = True
+    _legacy_executor = _REVOKE_FILE_SHARE
+    _legacy_action_type = ActionType.REVOKE_FILE_SHARE
+    _credential_keys = _GOOGLE_DRIVE_SHARE_KEYS
+
+
+@apply_contract
+class M365RevokeFileShare(_LegacyExecutorAdapter):
+    vendor_id = "m365"
+    capability = "revoke_file_share"
+    description = (
+        "Remove a grantee's access or the sharing link(s) from a OneDrive/SharePoint "
+        "item via Microsoft Graph, with prior grants captured for rollback."
+    )
+    requires_credentials = True
+    _legacy_executor = _REVOKE_FILE_SHARE
+    _legacy_action_type = ActionType.REVOKE_FILE_SHARE
+    _credential_keys = _M365_DRIVE_SHARE_KEYS
+
+
+@apply_contract
+class BoxRevokeFileShare(_LegacyExecutorAdapter):
+    vendor_id = "box"
+    capability = "revoke_file_share"
+    description = "Remove a collaborator or the shared link from a Box file, with prior grants captured for rollback."
+    requires_credentials = True
+    _legacy_executor = _REVOKE_FILE_SHARE
+    _legacy_action_type = ActionType.REVOKE_FILE_SHARE
+    _credential_keys = _BOX_SHARE_KEYS
+
+
+@apply_contract
+class DropboxRevokeFileShare(_LegacyExecutorAdapter):
+    vendor_id = "dropbox"
+    capability = "revoke_file_share"
+    description = "Remove a file member or revoke the shared link(s) on a Dropbox file, with prior grants captured for rollback."
+    requires_credentials = True
+    _legacy_executor = _REVOKE_FILE_SHARE
+    _legacy_action_type = ActionType.REVOKE_FILE_SHARE
+    _credential_keys = _DROPBOX_SHARE_KEYS
 
 
 # ---------------------------------------------------------------------------
@@ -1087,6 +1202,30 @@ class M365UnblockSender(_MailboxAdapter):
 
 
 @apply_contract
+class MimecastBlockSenderOrg(_MailboxAdapter):
+    vendor_id = "mimecast"
+    capability = "block_sender_org"
+    description = "Create an organisation-wide Blocked Senders policy on the Mimecast gateway — every mailbox, future mail, by policy."
+    requires_credentials = True
+    _legacy_executor = BlockSenderOrgExecutor()
+    _legacy_action_type = ActionType.BLOCK_SENDER_ORG
+    _credential_keys = ("mimecast_client_id", "mimecast_client_secret")
+    _vendor_pin = "mimecast"
+
+
+@apply_contract
+class MimecastUnblockSenderOrg(_MailboxAdapter):
+    vendor_id = "mimecast"
+    capability = "unblock_sender_org"
+    description = "Delete the Blocked Senders policy block_sender_org created."
+    requires_credentials = True
+    _legacy_executor = UnblockSenderOrgExecutor()
+    _legacy_action_type = ActionType.UNBLOCK_SENDER_ORG
+    _credential_keys = ("mimecast_client_id", "mimecast_client_secret")
+    _vendor_pin = "mimecast"
+
+
+@apply_contract
 class GmailPurgeEmail(_MailboxAdapter):
     vendor_id = GOOGLE_WORKSPACE
     capability = "purge_email"
@@ -1140,6 +1279,11 @@ class GmailUnblockSender(_MailboxAdapter):
 
 
 _BUILTIN_ADAPTERS: tuple[type[LiveActionExecutor], ...] = (
+    # share revocation across the four file-sharing estates.
+    GoogleDriveRevokeFileShare,
+    M365RevokeFileShare,
+    BoxRevokeFileShare,
+    DropboxRevokeFileShare,
     # Read-only investigation verbs. Registered first because they are
     # the ones an agent should reach for before anything below them.
     CrowdStrikeGetHost,
@@ -1204,6 +1348,7 @@ _BUILTIN_ADAPTERS: tuple[type[LiveActionExecutor], ...] = (
     ElasticSearchSIEM,
     SplunkCreateNotable,
     SplunkSyncDetectionRule,
+    ElasticSyncDetectionRule,
     ElasticUpdateWatcher,
     DefenderBlockIOC,
     # Two-way SIEM loop
@@ -1253,6 +1398,8 @@ _BUILTIN_ADAPTERS: tuple[type[LiveActionExecutor], ...] = (
     M365RestoreEmail,
     M365BlockSender,
     M365UnblockSender,
+    MimecastBlockSenderOrg,
+    MimecastUnblockSenderOrg,
     GmailPurgeEmail,
     GmailRestoreEmail,
     GmailBlockSender,
