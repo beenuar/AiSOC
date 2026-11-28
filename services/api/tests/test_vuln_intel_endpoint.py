@@ -15,8 +15,8 @@ from __future__ import annotations
 import pytest
 from app.api.v1.endpoints.vuln_intel import (
     MAX_LIMIT,
-    VulnIntelTransparencyResponse,
     VulnIntelListResponse,
+    VulnIntelTransparencyResponse,
     not_computed_for,
     yield_ratio_of,
 )
@@ -76,7 +76,9 @@ def test_an_unavailable_store_is_distinguishable_from_an_empty_one() -> None:
 
 
 def test_an_unavailable_transparency_read_says_so_rather_than_reading_as_an_idle_crawler() -> None:
-    failed = VulnIntelTransparencyResponse(sources=[], recent_fetches=[], outcome_counts={}, available=False, unavailable_reason="no answer")
+    failed = VulnIntelTransparencyResponse(
+        sources=[], recent_fetches=[], outcome_counts={}, available=False, unavailable_reason="no answer"
+    )
     assert failed.available is False
     assert failed.outcome_counts == {}
 
