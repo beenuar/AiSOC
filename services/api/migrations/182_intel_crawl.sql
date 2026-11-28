@@ -191,6 +191,22 @@ CREATE INDEX IF NOT EXISTS ix_intel_references_frontier
     ON intel_references (tenant_id, created_at)
     WHERE fetched_at IS NULL;
 
+-- Ranks exploitation maturity so an upsert can refuse to weaken it. A
+-- document that does not mention exploitation is not evidence that
+-- exploitation stopped, so a later, quieter source must never downgrade a
+-- stronger finding. Defined once in the database rather than repeated in
+-- each statement, because two copies drifting apart is exactly how a
+-- downgrade would slip through.
+CREATE OR REPLACE FUNCTION _maturity_rank(level TEXT) RETURNS INT AS $$
+    SELECT CASE level
+        WHEN 'ransomware' THEN 4
+        WHEN 'exploited_in_wild' THEN 3
+        WHEN 'weaponised' THEN 2
+        WHEN 'public_poc' THEN 1
+        ELSE 0
+    END
+$$ LANGUAGE SQL IMMUTABLE;
+
 -- ── the task store that makes the loop a loop ──────────────────────────────
 
 CREATE TABLE IF NOT EXISTS agent_tasks (
