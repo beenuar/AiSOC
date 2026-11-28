@@ -182,7 +182,12 @@ def _ti_contribution(enrichments: dict | None) -> tuple[float, str]:
         return -0.3, "no TI match"
     hits = 0
     sources: list[str] = []
-    for source in ("misp", "otx", "taxii", "kev", "netapi", "virustotal"):
+    # `vulnintel` is the crawler's correlated view (services/threatintel
+    # crawl/correlate.py). It is listed here because a feed that ingests and
+    # never reaches a verdict is the exists-but-unwired defect, and the
+    # payload sets `hit` only when a document actually supported a field --
+    # a CVE the crawler has merely heard of is not a threat-intel hit.
+    for source in ("misp", "otx", "taxii", "kev", "netapi", "vulnintel", "virustotal"):
         match = enrichments.get(source)
         if isinstance(match, dict) and (match.get("hit") or match.get("matches")):
             hits += 1
