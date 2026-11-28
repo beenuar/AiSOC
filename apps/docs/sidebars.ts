@@ -284,6 +284,7 @@ const sidebars: SidebarsConfig = {
         "integrations/siem-writeback",
         "integrations/misp-push",
         "integrations/netapi-threat-feed",
+        "integrations/vulnerability-intelligence",
         "integrations/github-action",
       ],
     },
