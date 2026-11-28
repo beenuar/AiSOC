@@ -304,7 +304,7 @@ AiSOC to MCP-aware assistants including Claude Desktop, Cursor, Continue.dev and
 Cody. It speaks stdio JSON-RPC and translates tool calls into AiSOC REST calls;
 the API key stays on the machine running the server.
 
-It advertises 19 tools:
+It advertises 21 tools:
 
 - `aisoc_explain_step`
 - `aisoc_get_alert`
@@ -313,6 +313,7 @@ It advertises 19 tools:
 - `aisoc_get_investigation`
 - `aisoc_get_replay_report`
 - `aisoc_get_triage_verdict`
+- `aisoc_intel_crawl_transparency`
 - `aisoc_lake_query`
 - `aisoc_lake_schema`
 - `aisoc_list_actions`
@@ -325,6 +326,7 @@ It advertises 19 tools:
 - `aisoc_replay_decision`
 - `aisoc_run_hunt`
 - `aisoc_run_investigation`
+- `aisoc_vulnerability_intel`
 
 Install it from a source build — see the packaging note below:
 
