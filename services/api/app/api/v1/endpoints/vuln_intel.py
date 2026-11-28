@@ -41,14 +41,19 @@ router = APIRouter(prefix="/vuln-intel", tags=["vulnerability-intelligence"])
 MAX_LIMIT = 200
 
 
-class ExploitSignalOut(BaseModel):
+class VulnIntelExploitSignalOut(BaseModel):
     kind: str
     source: str
     url: str | None = None
     observed_at: str | None = None
 
 
-class VulnerabilityOut(BaseModel):
+#: Named with the `VulnIntel` prefix deliberately. FastAPI derives an
+#: OpenAPI component name from the class name, and `assets.py` already
+#: publishes a `VulnerabilityOut` for scanner findings -- a second class
+#: of that name silently *replaces* it in docs/openapi.yaml, which is a
+#: breaking change to a published schema that no test would catch.
+class VulnIntelFindingOut(BaseModel):
     cve: str
     title: str | None = None
     severity: str | None = None
@@ -58,7 +63,7 @@ class VulnerabilityOut(BaseModel):
     epss_score: float | None = None
     epss_percentile: float | None = None
     exploit_maturity: str = "not_observed"
-    exploit_signals: list[ExploitSignalOut] = Field(default_factory=list)
+    exploit_signals: list[VulnIntelExploitSignalOut] = Field(default_factory=list)
     reference_count: int = 0
     sources: list[str] = Field(default_factory=list)
     affected: list[str] = Field(default_factory=list)
@@ -69,8 +74,8 @@ class VulnerabilityOut(BaseModel):
     not_computed: list[str] = Field(default_factory=list)
 
 
-class VulnerabilityListResponse(BaseModel):
-    items: list[VulnerabilityOut]
+class VulnIntelListResponse(BaseModel):
+    items: list[VulnIntelFindingOut]
     total: int
     shown: int
     #: False when the store could not be read. Distinct from an empty list:
@@ -79,7 +84,7 @@ class VulnerabilityListResponse(BaseModel):
     unavailable_reason: str | None = None
 
 
-class SourceOut(BaseModel):
+class VulnIntelSourceOut(BaseModel):
     host: str
     discovered_via: str
     discovered_from: str | None = None
@@ -97,7 +102,7 @@ class SourceOut(BaseModel):
     last_fetch_at: str | None = None
 
 
-class FetchOut(BaseModel):
+class VulnIntelFetchOut(BaseModel):
     url: str
     final_url: str | None = None
     outcome: str
@@ -107,9 +112,9 @@ class FetchOut(BaseModel):
     fetched_at: str | None = None
 
 
-class TransparencyResponse(BaseModel):
-    sources: list[SourceOut]
-    recent_fetches: list[FetchOut]
+class VulnIntelTransparencyResponse(BaseModel):
+    sources: list[VulnIntelSourceOut]
+    recent_fetches: list[VulnIntelFetchOut]
     #: Counts by outcome, so refusals are visible as a figure rather than
     #: only as rows somebody has to scroll.
     outcome_counts: dict[str, int]
@@ -225,7 +230,7 @@ def _pg_text_array(values: list[str]) -> str:
     return "{" + ",".join(f'"{v}"' for v in escaped) + "}"
 
 
-@router.get("/vulnerabilities", response_model=VulnerabilityListResponse)
+@router.get("/vulnerabilities", response_model=VulnIntelListResponse)
 async def list_vulnerabilities(
     db: TenantDBSession,
     current_user: Annotated[AuthUser, Depends(require_permission("threat_intel:read"))],
@@ -233,7 +238,7 @@ async def list_vulnerabilities(
     min_epss: float | None = Query(default=None, ge=0.0, le=1.0, description="minimum EPSS"),
     exploited_only: bool = Query(default=False, description="only vulnerabilities observed in use"),
     limit: int = Query(default=50, ge=1, le=MAX_LIMIT),
-) -> VulnerabilityListResponse:
+) -> VulnIntelListResponse:
     """What the crawler has learned, most probable first.
 
     Ordering is EPSS then CVSS, both descending with nulls last, so an
@@ -252,12 +257,12 @@ async def list_vulnerabilities(
     try:
         rows = [dict(r) for r in (await db.execute(LIST_VULNERABILITIES, params)).mappings()]
         total = int((await db.execute(COUNT_VULNERABILITIES, params)).scalar() or 0)
-        signals: dict[str, list[ExploitSignalOut]] = {}
+        signals: dict[str, list[VulnIntelExploitSignalOut]] = {}
         if rows:
             signal_params = {"tenant_id": tenant_id, "cves": _pg_text_array([r["cve_id"] for r in rows])}
             for signal in (await db.execute(LIST_SIGNALS, signal_params)).mappings():
                 signals.setdefault(signal["cve_id"], []).append(
-                    ExploitSignalOut(
+                    VulnIntelExploitSignalOut(
                         kind=signal["kind"],
                         source=signal["source"],
                         url=signal["url"],
@@ -266,7 +271,7 @@ async def list_vulnerabilities(
                 )
     except Exception as exc:  # noqa: BLE001 — a read failure must not read as an empty corpus
         logger.warning("vuln_intel read failed: %s", str(exc)[:200])
-        return VulnerabilityListResponse(
+        return VulnIntelListResponse(
             items=[],
             total=0,
             shown=0,
@@ -275,7 +280,7 @@ async def list_vulnerabilities(
         )
 
     items = [
-        VulnerabilityOut(
+        VulnIntelFindingOut(
             cve=row["cve_id"],
             title=row.get("title"),
             severity=row.get("severity"),
@@ -293,15 +298,15 @@ async def list_vulnerabilities(
         )
         for row in rows
     ]
-    return VulnerabilityListResponse(items=items, total=total, shown=len(items))
+    return VulnIntelListResponse(items=items, total=total, shown=len(items))
 
 
-@router.get("/transparency", response_model=TransparencyResponse)
+@router.get("/transparency", response_model=VulnIntelTransparencyResponse)
 async def crawl_transparency(
     db: TenantDBSession,
     current_user: Annotated[AuthUser, Depends(require_permission("threat_intel:read"))],
     limit: int = Query(default=50, ge=1, le=MAX_LIMIT),
-) -> TransparencyResponse:
+) -> VulnIntelTransparencyResponse:
     """Which hosts the crawler read, and which it was refused.
 
     This exists because the capability reaches hosts nobody approved.
@@ -314,7 +319,7 @@ async def crawl_transparency(
         counts = {r["outcome"]: int(r["n"]) for r in (await db.execute(OUTCOME_COUNTS, {"tenant_id": tenant_id})).mappings()}
     except Exception as exc:  # noqa: BLE001
         logger.warning("vuln_intel transparency read failed: %s", str(exc)[:200])
-        return TransparencyResponse(
+        return VulnIntelTransparencyResponse(
             sources=[],
             recent_fetches=[],
             outcome_counts={},
@@ -322,9 +327,9 @@ async def crawl_transparency(
             unavailable_reason="the crawl audit store did not answer; this is a read failure, not an idle crawler",
         )
 
-    return TransparencyResponse(
+    return VulnIntelTransparencyResponse(
         sources=[
-            SourceOut(
+            VulnIntelSourceOut(
                 host=row["host"],
                 discovered_via=row["discovered_via"],
                 discovered_from=row.get("discovered_from"),
@@ -342,7 +347,7 @@ async def crawl_transparency(
             for row in sources
         ],
         recent_fetches=[
-            FetchOut(
+            VulnIntelFetchOut(
                 url=row["url"],
                 final_url=row.get("final_url"),
                 outcome=row["outcome"],
