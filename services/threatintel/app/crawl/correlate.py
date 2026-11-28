@@ -28,6 +28,7 @@ does rank, it ranks on exactly one counted thing at a time and says which.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TypedDict
 
 from app.crawl.extract.vulns import ExploitSignal, Reference, VulnerabilityFact
 
@@ -143,7 +144,26 @@ def correlate(facts: list[VulnerabilityFact]) -> CorrelatedView | None:
     return view
 
 
-def enrichment_payload(view: CorrelatedView) -> dict[str, object]:
+class EnrichmentPayload(TypedDict):
+    """The shape fusion's threat-intel factor reads.
+
+    Declared rather than left as ``dict[str, object]`` because the consumer
+    is in another service that cannot import this module, so the only thing
+    holding the two together is this declaration and the test that drives
+    fusion's real scorer against it.
+    """
+
+    hit: bool
+    cve: str
+    exploit_maturity: str
+    epss: float | None
+    cvss_score: float | None
+    sources: list[str]
+    reference_count: int
+    not_computed: list[str]
+
+
+def enrichment_payload(view: CorrelatedView) -> EnrichmentPayload:
     """The shape fusion's threat-intel factor reads.
 
     `_ti_contribution` in `services/fusion/app/services/confidence.py` counts
@@ -157,16 +177,20 @@ def enrichment_payload(view: CorrelatedView) -> dict[str, object]:
     crawler has merely heard of is not a threat-intel hit.
     """
     supported = [name for name in _TRACKED_FIELDS if name not in view.not_computed]
-    return {
-        "hit": bool(supported),
-        "cve": view.cve,
-        "exploit_maturity": view.exploit_maturity,
-        "epss": view.value("epss"),
-        "cvss_score": view.value("cvss_score"),
-        "sources": list(view.sources_read),
-        "reference_count": len(view.references),
-        "not_computed": list(view.not_computed),
-    }
+    epss = view.value("epss")
+    cvss = view.value("cvss_score")
+    return EnrichmentPayload(
+        **{
+            "hit": bool(supported),
+            "cve": view.cve,
+            "exploit_maturity": view.exploit_maturity,
+            "epss": epss if isinstance(epss, float) else None,
+            "cvss_score": cvss if isinstance(cvss, float) else None,
+            "sources": list(view.sources_read),
+            "reference_count": len(view.references),
+            "not_computed": list(view.not_computed),
+        }
+    )
 
 
 def _first(facts: list[VulnerabilityFact], name: str, *, blank_is_absent: bool = False) -> Claim:
@@ -207,4 +231,4 @@ def _union(facts: list[VulnerabilityFact], name: str) -> Claim:
     return Claim(field=name, value=values or None, sources=tuple(dict.fromkeys(sources)))
 
 
-__all__ = ["Claim", "CorrelatedView", "correlate", "enrichment_payload"]
+__all__ = ["Claim", "CorrelatedView", "EnrichmentPayload", "correlate", "enrichment_payload"]

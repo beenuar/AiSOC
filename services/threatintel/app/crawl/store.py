@@ -35,11 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-import structlog
-
 from app.crawl.extract.vulns import VulnerabilityFact
-
-logger = structlog.get_logger(__name__)
 
 #: Signals that mean the vulnerability is being used, as opposed to merely
 #: being exploitable. Only these set `is_exploited`.

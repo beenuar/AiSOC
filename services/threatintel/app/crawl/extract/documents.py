@@ -34,6 +34,16 @@ from dataclasses import dataclass, field
 from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import urljoin
+
+# Parsed only through `parse_feed`, which calls `guard_xml` to refuse a
+# document-type or entity declaration on the raw bytes before any parser
+# sees them. That is stronger than defusedxml rather than weaker:
+# defusedxml parses a document carrying a DOCTYPE and refuses the
+# expansion, while this refuses the document. xml.etree has no
+# external-entity resolver at all, so with declarations refused there is
+# nothing left to expand. Pinned by real billion-laughs, external-entity
+# and external-DTD payloads in tests/test_crawl_extract.py.
+# nosemgrep: use-defused-xml
 from xml.etree import ElementTree
 
 #: Any of these appearing before the root element means the document declares
