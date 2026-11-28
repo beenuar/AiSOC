@@ -131,6 +131,16 @@ DELIBERATE_DEFAULTS: dict[str, str] = {
     "SPLUNK_VERIFY_SSL": "a boolean, and the secure default",
     "OPENCTI_VERIFY_SSL": "a boolean, and the secure default",
     "OPENCTI_POLL_INTERVAL": "a duration in seconds, matching the other feed poll intervals",
+    "INTEL_CRAWL_ENABLED": (
+        "a boolean, and off is the correct value to ship: the crawler reaches hosts "
+        "nobody approved, walking the reference lists on CVE records rather than any "
+        "configured source, and outbound traffic from a security platform to "
+        "unreviewed hosts is a decision an operator makes rather than inherits"
+    ),
+    "INTEL_CRAWL_POLL_INTERVAL": (
+        "six hours in seconds; vulnerability publication is a daily rhythm, so a "
+        "shorter cycle mostly re-reads documents that have not changed"
+    ),
     "NETAPI_ENABLED": (
         "a boolean, and off is the correct value to ship: a first poll embeds ~169k "
         "indicators and adds roughly a gigabyte of vectors, which is a one-time cost an "

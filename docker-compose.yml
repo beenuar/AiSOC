@@ -1503,6 +1503,8 @@ services:
       NETAPI_IPS_URL: ${NETAPI_IPS_URL:-https://netapi.com/api2/netapi-compromised-ips.txt}
       NETAPI_DOMAINS_URL: ${NETAPI_DOMAINS_URL:-https://netapi.com/api2/netapi-compromised-domains-short.txt}
       NETAPI_POLL_INTERVAL: ${NETAPI_POLL_INTERVAL:-3600}
+      INTEL_CRAWL_ENABLED: ${INTEL_CRAWL_ENABLED:-false}
+      INTEL_CRAWL_POLL_INTERVAL: ${INTEL_CRAWL_POLL_INTERVAL:-21600}
     networks:
       - aisoc
     restart: unless-stopped

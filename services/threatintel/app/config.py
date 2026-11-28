@@ -104,7 +104,15 @@ class Settings(BaseSettings):
     # costs a 304 with no body and no pipeline work, so polling hourly is
     # cheap. See the client docstring for the measured conditional-request
     # behaviour of each list.
-    NETAPI_POLL_INTERVAL: int = 3600  # 1 h
+    NETAPI_POLL_INTERVAL: int = 3600
+
+    #: The intel crawler reaches hosts nobody approved -- it walks the
+    #: reference lists on vulnerability records the platform already holds.
+    #: Off by default because outbound traffic from a security platform to
+    #: unreviewed hosts is a decision an operator makes, not one inherited
+    #: from an upgrade. There is deliberately no source list to configure.
+    INTEL_CRAWL_ENABLED: bool = False
+    INTEL_CRAWL_POLL_INTERVAL: int = 21600  # 6 h
 
     # Air-gap egress policy (Tier 3.1).
     # When enabled, public threat-intel feeds (OTX, CISA KEV, MISP/TAXII/
