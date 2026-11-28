@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Agentic vulnerability intelligence: a crawler that configures no
+  sources.** It starts from the reference lists already carried on the CVEs
+  the platform holds, follows them outward, and expands through links and
+  publisher-advertised feeds. Hosts earn their place from counted yield and
+  are demoted with a recorded reason; a host nobody has fetched has *no*
+  yield rather than a yield of zero.
+- **A real plan-act-observe-replan loop**, with the loop-back edge neither
+  existing LangGraph pipeline has, and a durable task store so work the
+  controller decided to do later survives the process. Every pass ends for a
+  named reason -- frontier empty, iteration/fetch/time/host budget, progress
+  stalled, or an operator cancellation kept distinct from a self-imposed
+  limit -- rather than when a model stops calling tools.
+- **Extraction is deterministic by construction and by gate.** The documents
+  read are adversary-authored, and the published injection-guard figure is
+  7.1% on held-out payloads, so code parses and a model only ever sees fields
+  code produced. `scripts/check_crawl_extraction_is_deterministic.py` walks
+  the crawl package with an AST and fails the build if any module reaches a
+  model, or if anything under `extract/` can fetch.
+- **Three columns that have never had a writer now have one**: `epss_score`,
+  declared in migration 013 and never populated; exploitation as individual
+  signals with provenance rather than a single boolean only CISA KEV ever
+  set; and reference lists, which every vulnerability format publishes and
+  nothing read. Intelligence reaches a tenant's own findings only where that
+  tenant already has a finding for the CVE -- knowing a CVE is exploited is
+  not evidence of exposure to it.
+- Findings and crawl-transparency routes under `/api/v1/vuln-intel`, plus two
+  read-only MCP tools. There is deliberately no tool that tells the crawler
+  what to fetch.
+
+### Security
+
+- The crawler reaches any public host by design, and the perimeter is what
+  stays: the SSRF guard runs on every request **and every redirect hop**,
+  refusing loopback, RFC1918, link-local and cloud-metadata addresses, so a
+  hostile page cannot aim the fetcher at the deployment's own network. XML
+  feeds refuse any document declaring a DOCTYPE or ENTITY before parsing,
+  which removes the billion-laughs family outright rather than mitigating it.
+
+
 ### Removed
 
 - **The RiskIQ PassiveTotal enrichment provider is gone, because the API it

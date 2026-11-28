@@ -112,6 +112,7 @@ from app.api.v1.endpoints import (
     triage_questions,
     usage,
     verification_policies,
+    vuln_intel,
     waitlist,
     war_rooms,
     workload_identities,
@@ -365,6 +366,7 @@ api_router.include_router(knowledge_base.router)
 api_router.include_router(taxii.router)
 api_router.include_router(taxii.admin_router)
 api_router.include_router(threat_intel.router)
+api_router.include_router(vuln_intel.router)
 api_router.include_router(posture.router)
 api_router.include_router(easm.router)
 api_router.include_router(identity_graph.router)

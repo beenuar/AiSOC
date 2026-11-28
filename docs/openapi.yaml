@@ -20426,6 +20426,111 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/vuln-intel/vulnerabilities:
+    get:
+      tags:
+      - vulnerability-intelligence
+      summary: List Vulnerabilities
+      description: 'What the crawler has learned, most probable first.
+
+
+        Ordering is EPSS then CVSS, both descending with nulls last, so an
+
+        unscored vulnerability sorts below the scored ones rather than above
+
+        them: an unscored row is not a zero-risk row.'
+      operationId: list_vulnerabilities_api_v1_vuln_intel_vulnerabilities_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cve
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: exact CVE identifier
+          title: Cve
+        description: exact CVE identifier
+      - name: min_epss
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          description: minimum EPSS
+          title: Min Epss
+        description: minimum EPSS
+      - name: exploited_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: only vulnerabilities observed in use
+          default: false
+          title: Exploited Only
+        description: only vulnerabilities observed in use
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VulnIntelListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/vuln-intel/transparency:
+    get:
+      tags:
+      - vulnerability-intelligence
+      summary: Crawl Transparency
+      description: 'Which hosts the crawler read, and which it was refused.
+
+
+        This exists because the capability reaches hosts nobody approved.'
+      operationId: crawl_transparency_api_v1_vuln_intel_transparency_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VulnIntelTransparencyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/posture/findings:
     get:
       tags:
@@ -46619,6 +46724,260 @@ components:
       - display_name
       - email
       title: VipBody
+    VulnIntelExploitSignalOut:
+      properties:
+        kind:
+          type: string
+          title: Kind
+        source:
+          type: string
+          title: Source
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+        observed_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Observed At
+      type: object
+      required:
+      - kind
+      - source
+      title: VulnIntelExploitSignalOut
+    VulnIntelFetchOut:
+      properties:
+        url:
+          type: string
+          title: Url
+        final_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Final Url
+        outcome:
+          type: string
+          title: Outcome
+        http_status:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Http Status
+        bytes_read:
+          type: integer
+          title: Bytes Read
+          default: 0
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        fetched_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fetched At
+      type: object
+      required:
+      - url
+      - outcome
+      title: VulnIntelFetchOut
+    VulnIntelFindingOut:
+      properties:
+        cve:
+          type: string
+          title: Cve
+        title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Title
+        severity:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Severity
+        cvss_score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Cvss Score
+        epss_score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Epss Score
+        epss_percentile:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Epss Percentile
+        exploit_maturity:
+          type: string
+          title: Exploit Maturity
+          default: not_observed
+        exploit_signals:
+          items:
+            $ref: '#/components/schemas/VulnIntelExploitSignalOut'
+          type: array
+          title: Exploit Signals
+        reference_count:
+          type: integer
+          title: Reference Count
+          default: 0
+        sources:
+          items:
+            type: string
+          type: array
+          title: Sources
+        affected:
+          items:
+            type: string
+          type: array
+          title: Affected
+        first_seen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: First Seen
+        last_seen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Seen
+        not_computed:
+          items:
+            type: string
+          type: array
+          title: Not Computed
+      type: object
+      required:
+      - cve
+      title: VulnIntelFindingOut
+    VulnIntelListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/VulnIntelFindingOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        shown:
+          type: integer
+          title: Shown
+        available:
+          type: boolean
+          title: Available
+          default: true
+        unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unavailable Reason
+      type: object
+      required:
+      - items
+      - total
+      - shown
+      title: VulnIntelListResponse
+    VulnIntelSourceOut:
+      properties:
+        host:
+          type: string
+          title: Host
+        discovered_via:
+          type: string
+          title: Discovered Via
+        discovered_from:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Discovered From
+        fetches_attempted:
+          type: integer
+          title: Fetches Attempted
+          default: 0
+        fetches_succeeded:
+          type: integer
+          title: Fetches Succeeded
+          default: 0
+        documents_parsed:
+          type: integer
+          title: Documents Parsed
+          default: 0
+        facts_extracted:
+          type: integer
+          title: Facts Extracted
+          default: 0
+        indicators_extracted:
+          type: integer
+          title: Indicators Extracted
+          default: 0
+        yield_ratio:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Yield Ratio
+        demoted_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Demoted At
+        demoted_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Demoted Reason
+        operator_blocked:
+          type: boolean
+          title: Operator Blocked
+          default: false
+        last_fetch_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Fetch At
+      type: object
+      required:
+      - host
+      - discovered_via
+      title: VulnIntelSourceOut
+    VulnIntelTransparencyResponse:
+      properties:
+        sources:
+          items:
+            $ref: '#/components/schemas/VulnIntelSourceOut'
+          type: array
+          title: Sources
+        recent_fetches:
+          items:
+            $ref: '#/components/schemas/VulnIntelFetchOut'
+          type: array
+          title: Recent Fetches
+        outcome_counts:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Outcome Counts
+        available:
+          type: boolean
+          title: Available
+          default: true
+        unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unavailable Reason
+      type: object
+      required:
+      - sources
+      - recent_fetches
+      - outcome_counts
+      title: VulnIntelTransparencyResponse
     VulnerabilityCreate:
       properties:
         asset_id:

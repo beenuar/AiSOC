@@ -549,6 +549,10 @@
   "services/threatintel": {
     "app/feeds/pipeline.py": {
       "union-attr": 1
+    },
+    "app/security/ssrf_guard.py": {
+      "attr-defined": 6,
+      "union-attr": 1
     }
   },
   "services/ueba": {
