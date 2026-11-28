@@ -37,6 +37,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_intel_crawl_transparency",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_lake_query",
       "read_only": true,
       "default_enabled": true
@@ -95,6 +100,11 @@
       "name": "aisoc_run_investigation",
       "read_only": false,
       "default_enabled": false
+    },
+    {
+      "name": "aisoc_vulnerability_intel",
+      "read_only": true,
+      "default_enabled": true
     }
   ]
 }
