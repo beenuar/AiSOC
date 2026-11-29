@@ -13,7 +13,7 @@ The guard, and why the obvious one is wrong
 This endpoint dials a URL the tenant supplied. The API's existing
 `destinations.py::_guard_url` rejects every private and loopback address, which
 is right for a webhook and would refuse `local-ollama`, `local-vllm` and
-`local-litellm` -- three of the seven providers migration 038 allows, and the
+`local-litellm` -- three of the ten families migration 038 and 183 allows, and the
 ones most likely to sit on a private address. Using it here would break the
 feature for exactly the deployments it is for.
 

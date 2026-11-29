@@ -36,14 +36,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `console/getting-started.md` said the setup wizard shows four steps while it
   ships five, omitting the model step entirely.
 
+### Added
+
+- **Any hosted model is now selectable from the console, with no `.env` edit
+  and no container recreate.** Three cloud families join the seven that
+  existed: `google-gemini` (one canonical OpenAI-compatible endpoint, so a
+  pasted key is a complete configuration — this is what discussion #1548
+  asked for and had to answer with environment variables), `google-vertex`
+  (per-project and per-region, with a service account exchanged for a
+  short-lived access token, cached and keyed on the key material so a
+  rotation is never served from the old cache) and `aws-bedrock` (per-region,
+  taking either a Bedrock API key or an access-key pair that signs each
+  request with SigV4). Migration 183 widens the provider CHECK additively, so
+  no existing row can be invalidated.
+- **A family is named when it has a distinct wire protocol or authentication
+  mechanism, never because a vendor would like to be listed.** Commercial
+  gateways and model resellers speak OpenAI Chat Completions over a bearer
+  token, which the `custom` provider has served since migration 038.
+- **The setup wizard configures a hosted provider in place.** Its model step
+  reported where the bundled model landed and then linked to a settings page
+  where a first-run operator had to find the same form under a different
+  heading; it now renders that form. `BYOKCard` was lifted out of
+  `SettingsView` rather than copied, so the two surfaces cannot drift. The
+  step stays non-blocking: a local model ships and runs, so a tenant on CPU
+  is configured rather than unfinished.
+
 ### Changed
 
+- SigV4 is implemented in-tree rather than taken from `botocore`, which the
+  agents service does not have — a signing routine present in one image and
+  not the other is how two services come to disagree about whether a tenant's
+  model works. Measured before choosing: **0.6 ms** marginal import against
+  botocore's **22.9 ms** (medians of 7, on top of what the agents service
+  already loads), plus 20.3 MB of botocore on disk, 17.1 MB of it service
+  descriptions the LLM path never reads; signing costs 9.0 us per request.
+  `botocore` is kept as the **test oracle**: four request shapes are graded
+  against its signature byte-for-byte, including a percent-encoded path and a
+  session token.
+- A credential's `settings` is an allowlist per family rather than free-form.
+  The credential projection returns that column to the console verbatim, so
+  an unknown key is refused rather than discouraged — otherwise a pasted
+  secret would be stored in the one column that is neither encrypted nor
+  redacted.
 - Each provider family's credential handling now lives in one place,
   `llm_credential_transport.py`, vendored byte-identical across the API and
   agents services and pinned by a byte-equality test. It answers which headers
   carry a credential, which URL accepts a request, and whether the family can
   be listed at all — so a new family is added once rather than in each of the
   three call sites that previously hardcoded `Authorization: Bearer`.
+- The cost dashboard's BYOK flag follows the tenant rather than the pod. It
+  read the environment-only LLM snapshot, which never consults
+  `tenant_llm_credentials`, so the rows beside it were tenant facts while the
+  provider label was a deployment fact — a tenant on their own model against
+  a hosted-configured deployment had spend attributed correctly per model and
+  was still not flagged BYOK-active.
+- A family's *second* host is air-gap guarded too. Vertex cannot be used
+  without Google's token endpoint, so a deployment that allowlisted the
+  inference host and not that one would have found out as a timeout during
+  triage rather than as a refusal in the settings panel.
 
 ## [23.8.0] - 2026-11-28
 

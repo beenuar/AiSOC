@@ -15,8 +15,8 @@ This makes an outbound request to a URL the tenant supplied, so it needs an
 SSRF guard. The API already has one and it is the wrong shape:
 `destinations.py::_guard_url` rejects every private and loopback address
 outright. That is correct for a webhook and would refuse `local-ollama`,
-`local-vllm` and `local-litellm` -- three of the seven providers migration 038
-explicitly allows, and the ones most likely to be on a private address.
+`local-vllm` and `local-litellm` -- three of the ten families migration 038 and 183
+explicitly allow, and the ones most likely to be on a private address.
 
 `validate_outbound_url(url, allow_private=True)` is the shape that fits: a
 private host is permitted while loopback and link-local are still rejected, so
