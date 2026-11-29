@@ -43,6 +43,7 @@ import structlog
 
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
+from app.services.llm_cloud_auth import external_dependencies
 from app.services.llm_credential_transport import completions_url
 from app.services.llm_safety import safe_chat_completions_request
 from app.services.llm_tenant_routing import PROVIDER_DEFAULTS
@@ -159,6 +160,12 @@ async def probe_credential(
     # the worst kind. `enforce_airgap_for_url` reads the flag at call time.
     try:
         enforce_airgap_for_url(resolved_base)
+        # A family can need a second host. Vertex cannot be used at all
+        # without Google's token endpoint, so an air-gapped deployment that
+        # allowlisted the inference host and not this one would otherwise
+        # find out at triage time rather than here.
+        for dependency in external_dependencies(provider):
+            enforce_airgap_for_url(dependency)
     except AirgapViolation as exc:
         return ProbeResult(
             outcome="unverified",
