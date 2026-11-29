@@ -60,9 +60,13 @@ def completion_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, li
                     "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
                 }
             ).encode()
-            # Both shapes the product can legitimately produce: the
-            # OpenAI-compatible route, and Azure's deployment-in-path route.
-            served = path == "/v1/chat/completions" or (path.startswith("/openai/deployments/") and path.endswith("/chat/completions"))
+            # The shapes the product can legitimately produce: the ordinary
+            # OpenAI-compatible route, Vertex's project route, and Azure's
+            # deployment-in-path route.
+            served = path in {
+                "/v1/chat/completions",
+                "/v1/projects/demo-project/locations/global/endpoints/openapi/chat/completions",
+            } or (path.startswith("/openai/deployments/") and path.endswith("/chat/completions"))
             self.send_response(200 if served else 404)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -98,6 +102,7 @@ class TestProbeUsesRuntimeChatCompletionsTransport:
         [
             ("openai", "tenant-openai-test", "gpt-4o-mini", "tenant-openai-test"),
             ("anthropic", "tenant-anthropic-test", "claude-haiku-4-5-20251001", "tenant-anthropic-test"),
+            ("google-gemini", "tenant-google-test", "gemini-3.5-flash-lite", "tenant-google-test"),
             ("local-ollama", None, "llama3.2:3b-instruct-q4_K_M", "aisoc-no-auth"),
         ],
     )
@@ -137,6 +142,32 @@ class TestProbeUsesRuntimeChatCompletionsTransport:
         assert request["body"] == {"model": expected_model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}
         assert "environment-provider-test" not in str(request)
         assert "environment-gateway-test" not in str(request)
+
+    @pytest.mark.asyncio
+    async def test_google_vertex_uses_project_route_and_default_model(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        completion_server: tuple[str, list[dict[str, Any]]],
+    ) -> None:
+        from app.services import llm_cloud_auth
+        from app.services.llm_credential_probe import probe_credential
+
+        async def access_token(_: str, **_kwargs: Any) -> str:
+            return "vertex-test-token"
+
+        monkeypatch.setattr(llm_cloud_auth, "vertex_access_token", access_token)
+        base, requests = completion_server
+        result = await probe_credential(
+            provider="google-vertex",
+            base_url=base,
+            model=None,
+            api_key="tenant-google-test",
+            settings={"project_id": "demo-project", "region": "global"},
+        )
+
+        assert result.outcome == "ok", result.detail
+        assert requests[0]["path"] == "/v1/projects/demo-project/locations/global/endpoints/openapi/chat/completions"
+        assert requests[0]["body"]["model"] == "google/gemini-3.5-flash-lite"
 
 
 class TestAzureUsesItsOwnTransport:
