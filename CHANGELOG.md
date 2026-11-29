@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Gemini API lists with no shutdown date; on Vertex, Google lists it for
   the `global`, `us` and `eu` locations, so name a model for other regions.
   Reported and fixed by [@leninworld](https://github.com/leninworld).
+- **Vertex and Bedrock were shown Azure's guidance text.** The three families
+  that publish no listable catalogue share a code path, and for one release
+  they shared a *paragraph* too: a Vertex or Bedrock operator was told that
+  "Azure addresses the deployment name you chose". Each now states its own
+  reason and its own remedy — Vertex publishes through a separate Model
+  Garden API and needs `project_id`; Bedrock enumerates on its control plane
+  under different credentials. Found by a live console pass, pinned by a test
+  that asserts no family shows another's text.
 - **The Anthropic default moves to a model whose availability floor has not
   already passed.** The `aisoc` CLI asked for `claude-3-5-haiku-latest`,
   retired 19 February 2026. Its natural replacement, `claude-haiku-4-5-20251001`,
