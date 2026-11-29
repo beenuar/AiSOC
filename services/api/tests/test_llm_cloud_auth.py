@@ -297,9 +297,12 @@ class TestSigV4:
 
 class TestAwsCredentialShapes:
     def test_a_bedrock_api_key_is_read_as_a_bearer(self) -> None:
-        assert parse_aws_credential("ABSKQmVkcm9ja0FQSUtleQ==") == {
+        # `ABSK` is the prefix AWS puts on a Bedrock API key, which is what
+        # makes this fixture worth reading; the rest is deliberately low
+        # entropy so the secret scanner does not have to be told to ignore it.
+        assert parse_aws_credential("ABSKbedrock_api_key_ci_secret") == {
             "kind": "bearer",
-            "token": "ABSKQmVkcm9ja0FQSUtleQ==",
+            "token": "ABSKbedrock_api_key_ci_secret",
         }
 
     def test_an_access_key_pair_is_read_as_sigv4(self) -> None:
