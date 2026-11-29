@@ -32,6 +32,10 @@ class TenantRouteTests(unittest.TestCase):
         for provider, expected in {
             "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
             "anthropic": ("https://api.anthropic.com/v1", "claude-haiku-4-5-20251001"),
+            "google-gemini": (
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                "gemini-3.5-flash-lite",
+            ),
         }.items():
             with self.subTest(provider=provider):
                 route = routing.tenant_route(

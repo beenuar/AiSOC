@@ -15,7 +15,7 @@ PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
     # One canonical endpoint, like the two above, so a key on its own is a
     # complete configuration. The per-project and per-region families
     # deliberately have no entry: there is no endpoint to default.
-    "google-gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
+    "google-gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
 }
 
 

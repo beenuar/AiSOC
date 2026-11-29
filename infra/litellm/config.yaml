@@ -117,7 +117,7 @@ model_list:
   #
   #   self-hosted vLLM   AISOC_LLM_MODEL_DEEP=openai/Qwen2.5-32B-Instruct
   #                      AISOC_LLM_API_BASE=http://vllm:8000/v1
-  #   Anthropic          AISOC_LLM_MODEL_DEEP=anthropic/claude-3-5-sonnet-latest
+  #   Anthropic          AISOC_LLM_MODEL_DEEP=anthropic/claude-sonnet-4-6
   #                      ANTHROPIC_API_KEY=...   (and clear AISOC_LLM_API_BASE)
   #   a bigger local     AISOC_LLM_MODEL_DEEP=ollama_chat/llama3.1:8b
   #                      (pull it first: docker compose exec ollama ollama pull llama3.1:8b)
