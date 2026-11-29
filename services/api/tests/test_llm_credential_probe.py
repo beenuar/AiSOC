@@ -101,7 +101,7 @@ class TestProbeUsesRuntimeChatCompletionsTransport:
         ("provider", "api_key", "expected_model", "expected_bearer"),
         [
             ("openai", "tenant-openai-test", "gpt-4o-mini", "tenant-openai-test"),
-            ("anthropic", "tenant-anthropic-test", "claude-haiku-4-5-20251001", "tenant-anthropic-test"),
+            ("anthropic", "tenant-anthropic-test", "claude-haiku-5-5", "tenant-anthropic-test"),
             ("google-gemini", "tenant-google-test", "gemini-3.5-flash-lite", "tenant-google-test"),
             ("local-ollama", None, "llama3.2:3b-instruct-q4_K_M", "aisoc-no-auth"),
         ],

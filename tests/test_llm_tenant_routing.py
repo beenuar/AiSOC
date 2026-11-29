@@ -31,7 +31,7 @@ class TenantRouteTests(unittest.TestCase):
     def test_hosted_key_only_selects_provider_instead_of_gateway(self) -> None:
         for provider, expected in {
             "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
-            "anthropic": ("https://api.anthropic.com/v1", "claude-haiku-4-5-20251001"),
+            "anthropic": ("https://api.anthropic.com/v1", "claude-haiku-5-5"),
             "google-gemini": (
                 "https://generativelanguage.googleapis.com/v1beta/openai",
                 "gemini-3.5-flash-lite",

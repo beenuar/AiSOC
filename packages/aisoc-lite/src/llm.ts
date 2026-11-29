@@ -28,7 +28,7 @@ export interface LlmProvider {
 
 export function detectProvider(): LlmProvider | null {
   if (process.env.ANTHROPIC_API_KEY) {
-    return { name: "anthropic", model: process.env.AISOC_LLM_MODEL || "claude-haiku-4-5-20251001" };
+    return { name: "anthropic", model: process.env.AISOC_LLM_MODEL || "claude-haiku-5-5" };
   }
   if (process.env.OPENAI_API_KEY) {
     return { name: "openai", model: process.env.AISOC_LLM_MODEL || "gpt-4o-mini" };

@@ -24,7 +24,7 @@ describe("detectProvider — Anthropic model selection", () => {
   it("uses the current Anthropic default", () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
 
-    expect(detectProvider()).toEqual({ name: "anthropic", model: "claude-haiku-4-5-20251001" });
+    expect(detectProvider()).toEqual({ name: "anthropic", model: "claude-haiku-5-5" });
   });
 
   it("honours AISOC_LLM_MODEL", () => {

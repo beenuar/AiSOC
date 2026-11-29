@@ -200,7 +200,7 @@ async def _resolve(fixture):
     ("provider", "base_url", "model"),
     [
         ("openai", "https://api.openai.com/v1", "gpt-4o-mini"),
-        ("anthropic", "https://api.anthropic.com/v1", "claude-haiku-4-5-20251001"),
+        ("anthropic", "https://api.anthropic.com/v1", "claude-haiku-5-5"),
     ],
 )
 async def test_hosted_key_only_row_drives_real_status_and_resolver(live_byok, monkeypatch, provider, base_url, model, allowlisted):
