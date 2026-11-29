@@ -124,9 +124,10 @@ Tenant endpoint, model and credential are resolved together:
 - With no enabled override, the tenant uses the deployment route. A default
   Compose installation uses the bundled gateway and Ollama; a gateway configured
   for Bedrock keeps its native AWS authentication.
-- For `openai` or `anthropic`, blank endpoint/model fields use that provider's
-  hosted defaults. Saving a provider key alone therefore selects the hosted
-  route, rather than sending that key to the bundled gateway.
+- For `openai`, `anthropic` or `google-gemini`, blank endpoint/model fields use
+  that provider's hosted defaults. Saving a provider key alone therefore
+  selects the hosted route, rather than sending that key to the bundled
+  gateway.
 - For a local/custom endpoint, supply its OpenAI-compatible API base and a model
   or alias it serves. A blank model retains the deployment model for Explain
   and the connection test, or the task-role model for automatic triage, so set
@@ -141,6 +142,19 @@ Tenant endpoint, model and credential are resolved together:
   required: it is per-resource, so there is no default anyone could supply,
   and a row saved without one is refused rather than being pointed at the
   deployment's own gateway.
+- For `google-vertex`, supply your regional Vertex AI endpoint, paste a
+  service account JSON key as the credential, and set `project_id` in the
+  row's settings (`region` too, unless your endpoint names one). It is
+  exchanged for a short-lived access token, cached and keyed on the key
+  material so a rotation is never served from the old cache. An air-gapped
+  deployment must allow Google's token endpoint as well as the inference
+  host, or the refusal arrives as a timeout during triage instead of in the
+  settings panel.
+- For `aws-bedrock`, supply your regional Bedrock runtime endpoint. The
+  credential is either a Bedrock API key or an access-key pair supplied as
+  JSON; the pair signs each request with SigV4. Set `region` in settings if
+  the endpoint does not name one. Like Azure and Vertex, the endpoint is
+  required and an endpoint-less row is refused rather than defaulted.
 - A saved tenant key wins. A deployment key is available only for the same
   complete API base, including its scheme, hostname, port, path and query;
   matching only the hostname is insufficient. Scheme/hostname case and trailing
@@ -154,22 +168,28 @@ secret. If there is no matching deployment key, the clients send the non-secret
 The endpoint must accept or ignore that placeholder; this is not a guarantee
 that the request has no Authorization header.
 
-The UI does **not** implement native Bedrock Converse/Invoke requests or AWS
-SigV4 signing. A raw regional Bedrock runtime URL is not an OpenAI Chat
-Completions base. Direct Anthropic BYOK uses Anthropic's OpenAI-compatible API.
-Azure is the one family whose transport differs from the bearer default, and
-it is handled natively; everything else is OpenAI Chat Completions over a
-bearer token whatever name is on the endpoint.
+The UI does **not** implement native Bedrock Converse/Invoke requests. Direct
+Anthropic BYOK uses Anthropic's OpenAI-compatible API. Three families have a
+transport of their own — `azure-openai` (its `api-key` header, the deployment
+in the path, a dated `api-version`), `google-vertex` (a service account
+exchanged for a short-lived access token) and `aws-bedrock` (a Bedrock API key,
+or an access-key pair signed with **AWS SigV4**, implemented in-tree since
+v23.9.0). Everything else is OpenAI Chat Completions over a bearer token
+whatever name is on the endpoint.
 
 **Listing models.** The console's *List models from endpoint* button asks the
 endpoint's `/models` route and offers the chat-capable entries, for every
 family that publishes such a list — not only `custom`. A saved key is sent
 only to the base URL it was saved for and only for the family it was saved
 under; change either in the form and the request goes out keyless rather than
-carrying a credential somewhere it was never configured for. Azure reports
-`not_discoverable` and is never dialled: its data plane lists models while a
-request needs the deployment name you chose, so a list fetched there would be
-wrong rather than merely empty. A typed id always works.
+carrying a credential somewhere it was never configured for. Three families
+report `not_discoverable` and are never dialled, each for its own reason:
+`azure-openai`, because its data plane lists models while a request needs the
+deployment name you chose, so a list fetched there would be wrong rather than
+merely empty; `google-vertex`, because it publishes its catalogue through a
+separate Model Garden API that is not this endpoint; and `aws-bedrock`,
+because it enumerates foundation models on the control plane under different
+credentials from the runtime call. A typed id always works.
 For Anthropic on Bedrock, configure native credentials on LiteLLM and use its
 OpenAI-compatible API.
 

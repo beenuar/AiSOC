@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Four documentation surfaces still described the pre-v23.9.0 world**, found
+  by sweeping tracked prose against the release rather than against the diff
+  that produced it. `operations/llm-gateway.md` stated flatly that "the UI does
+  **not** implement … AWS SigV4 signing" — a sentence that was true the day it
+  was written and is now the opposite of what the product does — and named
+  Azure as the only family answering `not_discoverable` when `models_url()`
+  returns `None` for three. `operations/credentials.md` carried the migration
+  038 provider list without the three families migration 183 added, called
+  `settings` "free-form JSONB" after it became an allowlist whose unknown keys
+  are refused, and omitted the endpoint requirement that now refuses a Vertex
+  or Bedrock row saved without one. `intro.md`'s BYOK bullet predated both the
+  ten families and the wizard's inline form. The per-family facts here were
+  each read back out of the code that enforces them — the provider `Literal`,
+  `_PROVIDERS_REQUIRING_KEY`, `_ALLOWED_SETTINGS`, `_REQUIRED_SETTINGS` and
+  `PROVIDERS_REQUIRING_ENDPOINT` — rather than from the release notes.
+- **The three v23.9.0 console captures say why their footer reads `v23.8.0`.**
+  They were taken from a stack built from this tree before the version-bump
+  commit the tag carries, so the code in them is the code that shipped while
+  the version string had not yet moved. Recording it in
+  `apps/web/public/screenshots/README.md` keeps a reader from reading a
+  current capture as a back-level one.
+
 ## [23.9.0] - 2026-11-29
 
 ### Fixed
