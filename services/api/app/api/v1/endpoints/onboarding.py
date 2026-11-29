@@ -180,7 +180,8 @@ async def onboarding_status(
             why=(
                 "A model ships with AiSOC and runs on CPU, so triage works out of the box. "
                 "It is also the slowest option: a GPU or your own provider is usually "
-                "faster, and both take one step."
+                "faster. The provider half is configurable right here -- any AI lab, "
+                "any cloud-hosted model, or your own endpoint."
             ),
             href=None,
             detail=("Using your own provider" if byok else "Using the bundled local model"),
