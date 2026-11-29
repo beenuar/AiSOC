@@ -70,6 +70,7 @@ from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.audit import emit_audit
 from app.services.llm_credential_probe import ProbeResult, probe_credential
+from app.services.llm_credential_transport import PROVIDERS_REQUIRING_ENDPOINT, models_url
 from app.services.llm_model_discovery import Discovery, discover_chat_models
 from app.services.llm_resolver import _env_baseline
 from app.services.llm_tenant_routing import tenant_route
@@ -88,6 +89,9 @@ LlmProvider = Literal[
     "openai",
     "anthropic",
     "azure-openai",
+    "google-gemini",
+    "google-vertex",
+    "aws-bedrock",
     "local-ollama",
     "local-vllm",
     "local-litellm",
@@ -97,13 +101,24 @@ LlmProvider = Literal[
 # Providers that *require* a non-NULL ``base_url``. Hosted SaaS providers
 # default to a canonical endpoint and reject base-URL spoofing; local +
 # custom providers must tell us where to point.
-_PROVIDERS_REQUIRING_BASE_URL: frozenset[str] = frozenset({"local-ollama", "local-vllm", "local-litellm", "custom"})
+#
+# ``azure-openai`` belongs here even though it is hosted, because its endpoint
+# is per-resource: `https://<your-resource>.openai.azure.com` is not something
+# anyone else can default for you. It was absent from this set and from
+# `PROVIDER_DEFAULTS` at the same time, so a row saved with a key and a blank
+# URL validated, resolved to the *deployment's* endpoint, and sent the
+# tenant's Azure key there. Kept in step with
+# `llm_credential_transport.PROVIDERS_REQUIRING_ENDPOINT`, which is what the
+# resolvers refuse on; a test asserts the two sets agree.
+_PROVIDERS_REQUIRING_BASE_URL: frozenset[str] = PROVIDERS_REQUIRING_ENDPOINT
 
 # Providers that require a non-NULL API key. Local providers without
 # auth (Ollama default install, vLLM behind an internal LB) legitimately
 # have no key. ``custom`` is permissive — operators run all sorts of
 # proxies behind it (LiteLLM with org auth, internal API gateways, etc.).
-_PROVIDERS_REQUIRING_KEY: frozenset[str] = frozenset({"openai", "anthropic", "azure-openai"})
+_PROVIDERS_REQUIRING_KEY: frozenset[str] = frozenset(
+    {"openai", "anthropic", "azure-openai", "google-gemini", "google-vertex", "aws-bedrock"}
+)
 
 
 # --------------------------------------------------------------- request / response models
@@ -230,6 +245,69 @@ def _enforce_provider_invariants(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"provider '{payload.provider}' requires api_key",
             )
+
+    _enforce_settings_invariants(payload, existing=existing)
+
+
+#: What may be stored in `settings`, per family.
+#:
+#: An allowlist rather than free-form, for one reason that is not stylistic:
+#: the credential projection returns `settings` to the console **verbatim**.
+#: A field pasted in here is a field published back out, so an operator who
+#: put a key in it would have stored a secret in the one column that is not
+#: encrypted and not redacted. Refusing an unknown key is how that stops
+#: being possible rather than merely discouraged.
+_ALLOWED_SETTINGS: dict[str, frozenset[str]] = {
+    "azure-openai": frozenset({"api_version"}),
+    "google-vertex": frozenset({"project_id", "region"}),
+    "aws-bedrock": frozenset({"region"}),
+}
+
+#: Settings `google-vertex` cannot work without. Its OpenAI-compatible route
+#: is a path under the project and location, so there is no request to make
+#: without a project id -- and no default anyone could supply.
+_REQUIRED_SETTINGS: dict[str, frozenset[str]] = {"google-vertex": frozenset({"project_id"})}
+
+
+def _enforce_settings_invariants(
+    payload: LlmCredentialUpsert,
+    *,
+    existing: TenantLlmCredential | None,
+) -> None:
+    """Keep `settings` to known, non-secret, per-family fields."""
+    if payload.settings is None:
+        resolved = dict(existing.settings or {}) if existing is not None else {}
+    else:
+        resolved = dict(payload.settings)
+
+    allowed = _ALLOWED_SETTINGS.get(payload.provider, frozenset())
+    unknown = sorted(set(resolved) - allowed)
+    if unknown:
+        detail = (
+            f"provider '{payload.provider}' does not take settings: {', '.join(unknown)}"
+            if allowed
+            else f"provider '{payload.provider}' takes no settings (got {', '.join(unknown)})"
+        )
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+    for name, value in resolved.items():
+        if not isinstance(value, str) or not value.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"setting '{name}' must be a non-empty string",
+            )
+        if len(value) > 200:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"setting '{name}' is too long for a {name}",
+            )
+
+    missing = sorted(_REQUIRED_SETTINGS.get(payload.provider, frozenset()) - set(resolved))
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"provider '{payload.provider}' requires settings: {', '.join(missing)}",
+        )
 
 
 # --------------------------------------------------------------- endpoints
@@ -567,6 +645,9 @@ class LlmModelDiscoveryRequest(BaseModel):
 
     base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=4096)
+    #: Which family's listing convention to use. Defaults to the saved row's,
+    #: so an unsaved form that has not chosen yet behaves as it always did.
+    provider: LlmProvider | None = Field(default=None)
 
     @field_validator("base_url")
     @classmethod
@@ -592,7 +673,7 @@ class LlmModelDiscoveryResult(BaseModel):
     which is the path that always worked; nothing is invented to fill the gap.
     """
 
-    outcome: Literal["ok", "refused", "unreachable", "unverified"]
+    outcome: Literal["ok", "refused", "unreachable", "unverified", "not_discoverable"]
     detail: str
     models: list[DiscoveredModelView]
     listed: int
@@ -607,7 +688,7 @@ def _same_endpoint(a: str | None, b: str | None) -> bool:
 @router.post(
     "/models",
     response_model=LlmModelDiscoveryResult,
-    summary="List the chat models a custom OpenAI-compatible endpoint serves",
+    summary="List the chat models an endpoint serves",
 )
 async def discover_llm_models(
     payload: LlmModelDiscoveryRequest,
@@ -616,20 +697,34 @@ async def discover_llm_models(
 ) -> LlmModelDiscoveryResult:
     """Ask ``GET {base_url}/models`` and return the chat-capable entries.
 
-    For the ``custom`` provider, whose model was otherwise a hand-typed id.
+    Offered for every family that has a listing convention, not only
+    ``custom``. The transport was always vendor-neutral -- it reads an
+    OpenAI-shaped catalogue from whatever base it is given -- and restricting
+    it to one provider meant an operator on a hosted key still hand-typed a
+    model id the endpoint could have named for them.
+
+    A family with no listing convention answers ``not_discoverable`` and is
+    never dialled. Azure is the case: its data plane lists *models* while a
+    request needs the *deployment name* the tenant chose, so a list fetched
+    there would be wrong rather than merely absent.
 
     `settings:write`, like `/test`: this dials an operator-supplied URL with
     private addresses permitted, which is not something a read-only role
     should be able to point at the network.
 
-    The stored key goes only to the stored base URL. A form that has changed
-    the base URL and left the key blank gets a keyless request, not the saved
-    key sent somewhere it was never configured to go; an endpoint that needs a
-    key then answers 401 and the detail says so.
+    The stored key goes only to the stored base URL, for every family. A form
+    that has changed the base URL and left the key blank gets a keyless
+    request, not the saved key sent somewhere it was never configured to go;
+    an endpoint that needs a key then answers 401 and the detail says so.
     """
     res = await db.execute(select(TenantLlmCredential).where(TenantLlmCredential.tenant_id == current_user.tenant_id))
     existing: TenantLlmCredential | None = res.scalar_one_or_none()
-    stored = existing if existing is not None and existing.provider == "custom" else None
+    # Widened past `custom`, with the key-scoping rule below unchanged: it is
+    # `_same_endpoint`, not the provider name, that decides whether the saved
+    # key may be sent. A family mismatch is still refused -- a key saved for
+    # one family is not a credential for another even at the same URL.
+    requested_provider = payload.provider or (existing.provider if existing is not None else None)
+    stored = existing if existing is not None and existing.provider == requested_provider else None
 
     base_url = payload.base_url or (stored.base_url if stored else None)
     if not base_url:
@@ -654,6 +749,19 @@ async def discover_llm_models(
                 excluded=0,
                 truncated=False,
             )
+
+    if requested_provider is not None and models_url(requested_provider, base_url) is None:
+        return LlmModelDiscoveryResult(
+            outcome="not_discoverable",
+            detail=(
+                f"'{requested_provider}' does not publish a list this console can read. "
+                "Enter the deployment or model name you configured with the provider."
+            ),
+            models=[],
+            listed=0,
+            excluded=0,
+            truncated=False,
+        )
 
     result: Discovery = await discover_chat_models(base_url=base_url, api_key=api_key)
     logger.info(

@@ -189,3 +189,48 @@ async def test_implicit_openai_default_obeys_the_same_allowlist(monkeypatch: pyt
 )
 def test_agents_host_policy_matches_canonical_api_egress(host: str, allowlist: list[str]) -> None:
     assert airgap_host_allowed(host, allowlist) == airgap_module.is_host_allowed_for_airgap(host, allowlist)
+
+
+@pytest.mark.asyncio
+async def test_azure_without_an_endpoint_never_reaches_the_deployment_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tenant's Azure key must not be sent to the deployment's own endpoint.
+
+    `azure-openai` passed migration 038's CHECK, was absent from the
+    base-URL-required set, and had no entry in `PROVIDER_DEFAULTS`. So a row
+    saved with a key and a blank URL resolved `tenant_base = ""`, fell through
+    to `env_base`, matched `same_endpoint` against itself, and sent the
+    tenant's Azure credential to the bundled gateway -- a destination they
+    never chose and which was never going to accept it.
+
+    Refusing is the only safe reading: there is no default endpoint for a
+    per-resource family, and substituting the OpenAI one would be worse.
+    """
+    decrypt_as(monkeypatch, "tenant-azure-key")
+    cfg = await llm_resolver.resolve_llm_config(database(credential(provider="azure-openai", base_url=None)), uuid.uuid4())
+    assert not cfg.allowed
+    assert cfg.api_key is None
+    assert "endpoint" in cfg.reason.lower()
+    assert "litellm" not in (cfg.base_url or "")
+
+
+@pytest.mark.asyncio
+async def test_azure_with_an_endpoint_resolves_to_the_tenants_own_resource(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    decrypt_as(monkeypatch, "tenant-azure-key")
+    cfg = await llm_resolver.resolve_llm_config(
+        database(
+            credential(
+                provider="azure-openai",
+                base_url="https://contoso.openai.azure.com",
+                model="gpt4o-prod",
+            )
+        ),
+        uuid.uuid4(),
+    )
+    assert cfg.allowed
+    assert cfg.base_url == "https://contoso.openai.azure.com"
+    assert cfg.model == "gpt4o-prod"
+    assert cfg.api_key == "tenant-azure-key"

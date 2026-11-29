@@ -13,7 +13,7 @@ The guard, and why the obvious one is wrong
 This endpoint dials a URL the tenant supplied. The API's existing
 `destinations.py::_guard_url` rejects every private and loopback address, which
 is right for a webhook and would refuse `local-ollama`, `local-vllm` and
-`local-litellm` -- three of the seven providers migration 038 allows, and the
+`local-litellm` -- three of the ten families migration 038 and 183 allows, and the
 ones most likely to sit on a private address. Using it here would break the
 feature for exactly the deployments it is for.
 
@@ -45,7 +45,12 @@ def completion_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, li
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
+            # Split rather than record `self.path` whole: Azure carries a
+            # required `api-version` in the query string, and a test that
+            # asserts on the path should not have to know whether one is
+            # present. `path` means the same thing it always did.
+            path, _, query = self.path.partition("?")
+            requests.append({"path": path, "query": query, "headers": dict(self.headers), "body": body})
             payload = json.dumps(
                 {
                     "id": "probe-fixture",
@@ -55,7 +60,10 @@ def completion_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, li
                     "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
                 }
             ).encode()
-            self.send_response(200 if self.path == "/v1/chat/completions" else 404)
+            # Both shapes the product can legitimately produce: the
+            # OpenAI-compatible route, and Azure's deployment-in-path route.
+            served = path == "/v1/chat/completions" or (path.startswith("/openai/deployments/") and path.endswith("/chat/completions"))
+            self.send_response(200 if served else 404)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -118,11 +126,79 @@ class TestProbeUsesRuntimeChatCompletionsTransport:
         assert request["path"] == "/v1/chat/completions"
         headers = {name.lower(): value for name, value in request["headers"].items()}
         assert headers["authorization"] == f"Bearer {expected_bearer}"
+        # Direct Anthropic is handled as an OpenAI-compatible dialect, not as
+        # its native transport, so neither of its own headers may appear. This
+        # is the per-family expectation for the bearer families; Azure's is
+        # asserted in TestAzureUsesItsOwnTransport below. Widening the family
+        # set must extend this, never relax it.
         assert "x-api-key" not in headers
         assert "anthropic-version" not in headers
+        assert "api-key" not in headers
         assert request["body"] == {"model": expected_model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}
         assert "environment-provider-test" not in str(request)
         assert "environment-gateway-test" not in str(request)
+
+
+class TestAzureUsesItsOwnTransport:
+    """Azure's per-family expectations, against a real local server.
+
+    Every assertion here fails on the tree before the transport seam landed:
+    the probe sent `Authorization: Bearer` to a URL with no deployment in its
+    path and no `api-version` on it, so an Azure credential could not have
+    been verified by this route even once.
+    """
+
+    @pytest.mark.asyncio
+    async def test_it_sends_api_key_and_never_a_bearer_token(self, completion_server: tuple[str, list[dict[str, Any]]]) -> None:
+        from app.services.llm_credential_probe import probe_credential
+
+        base, requests = completion_server
+        result = await probe_credential(provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret")
+
+        assert result.outcome == "ok", result.detail
+        assert len(requests) == 1
+        headers = {name.lower(): value for name, value in requests[0]["headers"].items()}
+        assert headers["api-key"] == "azure-secret"
+        assert "authorization" not in headers
+
+    @pytest.mark.asyncio
+    async def test_it_addresses_the_deployment_and_carries_an_api_version(
+        self, completion_server: tuple[str, list[dict[str, Any]]]
+    ) -> None:
+        from app.services.llm_credential_probe import probe_credential
+        from app.services.llm_credential_transport import DEFAULT_AZURE_API_VERSION
+
+        base, requests = completion_server
+        await probe_credential(provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret")
+
+        assert requests[0]["path"] == "/openai/deployments/prod-deployment/chat/completions"
+        assert requests[0]["query"] == f"api-version={DEFAULT_AZURE_API_VERSION}"
+
+    @pytest.mark.asyncio
+    async def test_a_tenant_pinned_api_version_reaches_the_wire(self, completion_server: tuple[str, list[dict[str, Any]]]) -> None:
+        from app.services.llm_credential_probe import probe_credential
+
+        base, requests = completion_server
+        await probe_credential(
+            provider="azure-openai",
+            base_url=base,
+            model="d1",
+            api_key="azure-secret",
+            settings={"api_version": "2025-01-01-preview"},
+        )
+
+        assert requests[0]["query"] == "api-version=2025-01-01-preview"
+
+    @pytest.mark.asyncio
+    async def test_a_row_with_no_endpoint_is_refused_rather_than_sent_somewhere(self) -> None:
+        """No endpoint means no request, not a request to a default. The
+        fallback this replaces sent the tenant's key to the deployment's own
+        gateway."""
+        from app.services.llm_credential_probe import probe_credential
+
+        result = await probe_credential(provider="azure-openai", base_url=None, model="d1", api_key="azure-secret")
+        assert result.outcome == "refused"
+        assert "base URL" in result.detail
 
 
 class TestTheGuardAllowsLocalProvidersAndStillBlocksMetadata:

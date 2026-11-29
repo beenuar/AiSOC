@@ -550,8 +550,7 @@ everything while appearing to catch hallucination. `null` means not measured;
 
 ### Using your own provider
 
-Seven providers are supported — `openai`, `anthropic`, `azure-openai`,
-`local-ollama`, `local-vllm`, `local-litellm`, `custom`. Configure one per
+Ten provider families are supported — `openai`, `anthropic`, `azure-openai`, `google-gemini`, `google-vertex`, `aws-bedrock`, `local-ollama`, `local-vllm`, `local-litellm`, `custom`. Configure one per
 tenant in **Settings → Deployment & AI**, or from the first-run wizard. The key
 is encrypted at rest with the credential vault and never returned by the API;
 reads report only `has_api_key`.

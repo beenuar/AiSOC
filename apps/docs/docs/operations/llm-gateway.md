@@ -131,6 +131,16 @@ Tenant endpoint, model and credential are resolved together:
   or alias it serves. A blank model retains the deployment model for Explain
   and the connection test, or the task-role model for automatic triage, so set
   it explicitly when the destination has different model names.
+- For `azure-openai`, supply your resource endpoint
+  (`https://<resource>.openai.azure.com`) and put the **deployment name** you
+  created in the Model field — it is not always the model id, and Azure
+  addresses the deployment in the request path. The credential travels in
+  Azure's own `api-key` header rather than as a bearer token, and a dated
+  `api-version` is sent with every request; set `api_version` in the row's
+  settings to pin one other than the shipped default. The endpoint is
+  required: it is per-resource, so there is no default anyone could supply,
+  and a row saved without one is refused rather than being pointed at the
+  deployment's own gateway.
 - A saved tenant key wins. A deployment key is available only for the same
   complete API base, including its scheme, hostname, port, path and query;
   matching only the hostname is insufficient. Scheme/hostname case and trailing
@@ -147,6 +157,19 @@ that the request has no Authorization header.
 The UI does **not** implement native Bedrock Converse/Invoke requests or AWS
 SigV4 signing. A raw regional Bedrock runtime URL is not an OpenAI Chat
 Completions base. Direct Anthropic BYOK uses Anthropic's OpenAI-compatible API.
+Azure is the one family whose transport differs from the bearer default, and
+it is handled natively; everything else is OpenAI Chat Completions over a
+bearer token whatever name is on the endpoint.
+
+**Listing models.** The console's *List models from endpoint* button asks the
+endpoint's `/models` route and offers the chat-capable entries, for every
+family that publishes such a list — not only `custom`. A saved key is sent
+only to the base URL it was saved for and only for the family it was saved
+under; change either in the form and the request goes out keyless rather than
+carrying a credential somewhere it was never configured for. Azure reports
+`not_discoverable` and is never dialled: its data plane lists models while a
+request needs the deployment name you chose, so a list fetched there would be
+wrong rather than merely empty. A typed id always works.
 For Anthropic on Bedrock, configure native credentials on LiteLLM and use its
 OpenAI-compatible API.
 

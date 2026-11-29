@@ -39,8 +39,16 @@ class _Recorder:
     async def __aexit__(self, *exc):
         return False
 
-    async def post(self, url, headers=None, json=None, timeout=None):
-        self.calls.append({"url": url, "headers": headers, "json": json})
+    async def post(self, url, headers=None, json=None, content=None, timeout=None):
+        # The body is serialised by the caller and sent as `content`, because
+        # one provider family signs those exact bytes. Decode it here so the
+        # assertions below read the same as they always did -- and so they are
+        # now checking what actually went on the wire rather than a dict that
+        # httpx would have re-serialised.
+        import json as _json
+
+        body = json if content is None else _json.loads(content)
+        self.calls.append({"url": url, "headers": headers, "json": body, "raw": content})
         # `raise_for_status` needs a bound request, so build one rather than
         # returning a bare Response.
         return httpx.Response(

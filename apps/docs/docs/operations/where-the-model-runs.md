@@ -105,10 +105,26 @@ docker compose --profile bundled up -d ollama
 ## A hosted provider
 
 Console → **Settings → Deployment & AI**, or the **Choose where the AI runs**
-step in the setup wizard. Seven providers: `openai`, `anthropic`,
-`azure-openai`, `local-ollama`, `local-vllm`, `local-litellm`, `custom`. The key
-is encrypted at rest with the credential vault and never returned by the API —
-reads report only `has_api_key`.
+step in the setup wizard — the wizard renders the same form, so a first run
+does not have to leave it. Ten families: `openai`, `anthropic`,
+`azure-openai`, `google-gemini`, `google-vertex`, `aws-bedrock`,
+`local-ollama`, `local-vllm`, `local-litellm`, `custom`. The key is encrypted
+at rest with the credential vault and never returned by the API — reads report
+only `has_api_key`.
+
+A family is named here when it has a distinct wire protocol or authentication
+mechanism, not because a vendor would like to be listed. Azure names its
+credential header `api-key` and puts the deployment in the path; Vertex
+exchanges a service account for a short-lived token; Bedrock takes either an
+API key or a signed request. Everything else speaks OpenAI Chat Completions
+over a bearer token, which `custom` has served since migration 038 — so a
+gateway or an aggregator needs no new code and gets none.
+
+The three with one canonical endpoint — `openai`, `anthropic`,
+`google-gemini` — need only a key. The per-resource and per-region ones
+require their own endpoint and are **refused** without it rather than falling
+back to the deployment's: every fallback available at that point would send
+the tenant's key somewhere they did not choose.
 
 **Test it before you rely on it.** The *Test* button places one real
 one-token completion and reports what happened:

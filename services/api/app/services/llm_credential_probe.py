@@ -15,8 +15,8 @@ This makes an outbound request to a URL the tenant supplied, so it needs an
 SSRF guard. The API already has one and it is the wrong shape:
 `destinations.py::_guard_url` rejects every private and loopback address
 outright. That is correct for a webhook and would refuse `local-ollama`,
-`local-vllm` and `local-litellm` -- three of the seven providers migration 038
-explicitly allows, and the ones most likely to be on a private address.
+`local-vllm` and `local-litellm` -- three of the ten families migration 038 and 183
+explicitly allow, and the ones most likely to be on a private address.
 
 `validate_outbound_url(url, allow_private=True)` is the shape that fits: a
 private host is permitted while loopback and link-local are still rejected, so
@@ -34,17 +34,19 @@ not a broken credential.
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 import structlog
 
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
+from app.services.llm_cloud_auth import external_dependencies
+from app.services.llm_credential_transport import completions_url
 from app.services.llm_safety import safe_chat_completions_request
 from app.services.llm_tenant_routing import PROVIDER_DEFAULTS
-from app.services.model_aliases import completions_url_for_base
 
 logger = structlog.get_logger(__name__)
 
@@ -67,6 +69,11 @@ _DEFAULT_BASE: dict[str, str] = {provider: defaults[0] for provider, defaults in
 _FALLBACK_MODEL: dict[str, str] = {
     **{provider: defaults[1] for provider, defaults in PROVIDER_DEFAULTS.items()},
     "azure-openai": "gpt-4o-mini",
+    # No default for the two per-project families: a model id there is
+    # account-specific, and guessing one produces a 404 that reads as a
+    # broken credential.
+    "google-vertex": "google/gemini-2.0-flash",
+    "aws-bedrock": "openai.gpt-oss-20b-1:0",
     "local-ollama": "llama3.2:3b-instruct-q4_K_M",
     "local-vllm": "default",
     "local-litellm": "aisoc-triage",
@@ -131,6 +138,7 @@ async def probe_credential(
     base_url: str | None,
     model: str | None,
     api_key: str | None,
+    settings: Mapping[str, Any] | None = None,
 ) -> ProbeResult:
     """One minimal completion. Never raises; every failure is a reported state."""
     resolved_base = _base_url_for(provider, base_url)
@@ -152,6 +160,12 @@ async def probe_credential(
     # the worst kind. `enforce_airgap_for_url` reads the flag at call time.
     try:
         enforce_airgap_for_url(resolved_base)
+        # A family can need a second host. Vertex cannot be used at all
+        # without Google's token endpoint, so an air-gapped deployment that
+        # allowlisted the inference host and not this one would otherwise
+        # find out at triage time rather than here.
+        for dependency in external_dependencies(provider):
+            enforce_airgap_for_url(dependency)
     except AirgapViolation as exc:
         return ProbeResult(
             outcome="unverified",
@@ -172,9 +186,11 @@ async def probe_credential(
             model=resolved_model,
         )
 
-    # Exercise the same OpenAI-compatible transport used by explain and the
-    # agent factory. A native /messages probe can succeed while runtime fails.
-    url = completions_url_for_base(resolved_base)
+    # Exercise the same transport used by explain and the agent factory, for
+    # this family specifically. A probe that is OpenAI-shaped for everyone can
+    # succeed while runtime fails -- and for Azure it could not even succeed,
+    # because the deployment lives in the path and `api-version` is required.
+    url = completions_url(provider, resolved_base, resolved_model, settings=settings)
 
     started = time.monotonic()
     try:
@@ -191,6 +207,8 @@ async def probe_credential(
         # evaluation, and a longer generation bills the tenant for output
         # nobody reads.
         await safe_chat_completions_request(
+            provider=provider,
+            credential_settings=settings,
             api_key=api_key or "aisoc-no-auth",
             model=resolved_model,
             messages=[{"role": "user", "content": "ping"}],
