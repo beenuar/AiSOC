@@ -89,6 +89,9 @@ LlmProvider = Literal[
     "openai",
     "anthropic",
     "azure-openai",
+    "google-gemini",
+    "google-vertex",
+    "aws-bedrock",
     "local-ollama",
     "local-vllm",
     "local-litellm",
@@ -113,7 +116,9 @@ _PROVIDERS_REQUIRING_BASE_URL: frozenset[str] = PROVIDERS_REQUIRING_ENDPOINT
 # auth (Ollama default install, vLLM behind an internal LB) legitimately
 # have no key. ``custom`` is permissive — operators run all sorts of
 # proxies behind it (LiteLLM with org auth, internal API gateways, etc.).
-_PROVIDERS_REQUIRING_KEY: frozenset[str] = frozenset({"openai", "anthropic", "azure-openai"})
+_PROVIDERS_REQUIRING_KEY: frozenset[str] = frozenset(
+    {"openai", "anthropic", "azure-openai", "google-gemini", "google-vertex", "aws-bedrock"}
+)
 
 
 # --------------------------------------------------------------- request / response models
@@ -240,6 +245,69 @@ def _enforce_provider_invariants(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"provider '{payload.provider}' requires api_key",
             )
+
+    _enforce_settings_invariants(payload, existing=existing)
+
+
+#: What may be stored in `settings`, per family.
+#:
+#: An allowlist rather than free-form, for one reason that is not stylistic:
+#: the credential projection returns `settings` to the console **verbatim**.
+#: A field pasted in here is a field published back out, so an operator who
+#: put a key in it would have stored a secret in the one column that is not
+#: encrypted and not redacted. Refusing an unknown key is how that stops
+#: being possible rather than merely discouraged.
+_ALLOWED_SETTINGS: dict[str, frozenset[str]] = {
+    "azure-openai": frozenset({"api_version"}),
+    "google-vertex": frozenset({"project_id", "region"}),
+    "aws-bedrock": frozenset({"region"}),
+}
+
+#: Settings `google-vertex` cannot work without. Its OpenAI-compatible route
+#: is a path under the project and location, so there is no request to make
+#: without a project id -- and no default anyone could supply.
+_REQUIRED_SETTINGS: dict[str, frozenset[str]] = {"google-vertex": frozenset({"project_id"})}
+
+
+def _enforce_settings_invariants(
+    payload: LlmCredentialUpsert,
+    *,
+    existing: TenantLlmCredential | None,
+) -> None:
+    """Keep `settings` to known, non-secret, per-family fields."""
+    if payload.settings is None:
+        resolved = dict(existing.settings or {}) if existing is not None else {}
+    else:
+        resolved = dict(payload.settings)
+
+    allowed = _ALLOWED_SETTINGS.get(payload.provider, frozenset())
+    unknown = sorted(set(resolved) - allowed)
+    if unknown:
+        detail = (
+            f"provider '{payload.provider}' does not take settings: {', '.join(unknown)}"
+            if allowed
+            else f"provider '{payload.provider}' takes no settings (got {', '.join(unknown)})"
+        )
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+    for name, value in resolved.items():
+        if not isinstance(value, str) or not value.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"setting '{name}' must be a non-empty string",
+            )
+        if len(value) > 200:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"setting '{name}' is too long for a {name}",
+            )
+
+    missing = sorted(_REQUIRED_SETTINGS.get(payload.provider, frozenset()) - set(resolved))
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"provider '{payload.provider}' requires settings: {', '.join(missing)}",
+        )
 
 
 # --------------------------------------------------------------- endpoints

@@ -27,14 +27,16 @@ in production this stays on by default.
 
 from __future__ import annotations
 
+import json
 import os
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from langchain_core.messages import AIMessage
 
 from app.core.cost_telemetry import record_llm_call
+from app.llm.cloud_auth import resolve_request_headers
 from app.llm.credential_transport import auth_headers
 from app.llm.response_cache import ResponseCache
 
@@ -283,6 +285,7 @@ async def safe_chat_completions_request(
     url: str = DEFAULT_OPENAI_CHAT_COMPLETIONS_URL,
     timeout: float = 30.0,
     provider: str = "openai",
+    credential_settings: Mapping[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
     **extra_body: Any,
 ) -> dict[str, Any]:
@@ -313,17 +316,32 @@ async def safe_chat_completions_request(
     except ImportError as exc:  # pragma: no cover - httpx is a hard dep
         raise RuntimeError("httpx is required for safe_chat_completions_request") from exc
 
-    # The family decides how its credential is carried, in one place shared
-    # with the API service, so no call site has to remember that Azure names
-    # the header differently. The default keeps every caller on bearer.
-    headers: dict[str, str] = {**auth_headers(provider, api_key), "Content-Type": "application/json"}
-    if extra_headers:
-        headers.update(extra_headers)
-
     body: dict[str, Any] = {"model": model, "messages": materialised}
     body.update(extra_body)
 
+    # Serialised here rather than handed to httpx as `json=`, because one
+    # family signs these exact bytes. A signature over a body that is then
+    # re-serialised differently is invalid, and AWS's rejection does not say
+    # that is why. Every family sends the same bytes, so there is one thing
+    # to reason about rather than two paths.
+    raw = json.dumps(body, separators=(",", ":")).encode("utf-8")
+
+    # The family decides how its credential is carried, in one place shared
+    # with the API service, so no call site has to remember that Azure names
+    # the header differently or that Vertex needs a token exchange first.
+    resolved = await resolve_request_headers(
+        provider=provider,
+        api_key=api_key,
+        url=url,
+        body=raw,
+        default_headers=auth_headers(provider, api_key),
+        settings=credential_settings,
+    )
+    headers: dict[str, str] = {**resolved, "Content-Type": "application/json"}
+    if extra_headers:
+        headers.update(extra_headers)
+
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(url, headers=headers, json=body)
+        resp = await client.post(url, headers=headers, content=raw)
         resp.raise_for_status()
         return resp.json()

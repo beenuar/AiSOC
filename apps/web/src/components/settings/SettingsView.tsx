@@ -1685,6 +1685,9 @@ const PROVIDER_LABEL: Record<LlmProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   'azure-openai': 'Azure OpenAI',
+  'google-gemini': 'Google Gemini',
+  'google-vertex': 'Google Vertex AI',
+  'aws-bedrock': 'AWS Bedrock',
   'local-ollama': 'Local Ollama',
   'local-vllm': 'Local vLLM',
   'local-litellm': 'Local LiteLLM',
@@ -2004,13 +2007,23 @@ const WRITABLE_PROVIDERS: readonly LlmWritableProvider[] = [
   'openai',
   'anthropic',
   'azure-openai',
+  'google-gemini',
+  'google-vertex',
+  'aws-bedrock',
   'local-ollama',
   'local-vllm',
   'local-litellm',
   'custom',
 ] as const;
 
+// Mirrors `llm_credential_transport.PROVIDERS_REQUIRING_ENDPOINT`. These
+// endpoints are per-resource, per-region or per-host, so nobody can default
+// one -- and the server refuses a row without it rather than falling back to
+// the deployment's own gateway.
 const PROVIDERS_REQUIRING_BASE_URL: ReadonlySet<LlmWritableProvider> = new Set([
+  'azure-openai',
+  'google-vertex',
+  'aws-bedrock',
   'local-ollama',
   'local-vllm',
   'local-litellm',
@@ -2021,6 +2034,9 @@ const PROVIDERS_REQUIRING_API_KEY: ReadonlySet<LlmWritableProvider> = new Set([
   'openai',
   'anthropic',
   'azure-openai',
+  'google-gemini',
+  'google-vertex',
+  'aws-bedrock',
 ]);
 
 function providerHintFor(p: LlmWritableProvider): {
@@ -2051,7 +2067,25 @@ function providerHintFor(p: LlmWritableProvider): {
     case 'azure-openai':
       return {
         baseUrlPlaceholder: 'https://my-resource.openai.azure.com',
-        baseUrlHint: 'Optional override for your Azure OpenAI resource.',
+        baseUrlHint:
+          'Your Azure OpenAI resource endpoint. Required — it is per-resource, so there is no default.',
+      };
+    case 'google-vertex':
+      return {
+        baseUrlPlaceholder: 'https://us-central1-aiplatform.googleapis.com',
+        baseUrlHint:
+          'Your regional Vertex AI endpoint. Paste a service account JSON key as the credential, and set project_id in settings.',
+      };
+    case 'aws-bedrock':
+      return {
+        baseUrlPlaceholder: 'https://bedrock-runtime.us-east-1.amazonaws.com',
+        baseUrlHint:
+          'Your regional Bedrock runtime endpoint. The credential is either a Bedrock API key or an access-key pair as JSON.',
+      };
+    case 'google-gemini':
+      return {
+        baseUrlPlaceholder: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        baseUrlHint: 'Optional — Gemini has one endpoint, so a key on its own is enough.',
       };
     default:
       return {
@@ -2231,7 +2265,12 @@ function BYOKCard({
   // does not list, so offering a Discover button there would promise a
   // lookup that cannot answer. Everything else reads an OpenAI-shaped
   // catalogue from whatever base it is given.
-  const canDiscover = provider !== 'azure-openai';
+  // Three families publish no list this console can read: Azure addresses a
+  // deployment the tenant named, Vertex lists through a separate Model
+  // Garden API, and Bedrock enumerates on its control plane under different
+  // credentials. Offering a button there promises a lookup that cannot
+  // answer, and an empty selector reads as a fetch that broke.
+  const canDiscover = !(['azure-openai', 'google-vertex', 'aws-bedrock'] as string[]).includes(provider);
 
   // One real call with the saved credential. Reports four outcomes, and
   // `unverified` is deliberately not an error: an air-gapped deployment

@@ -68,6 +68,11 @@ _DEFAULT_BASE: dict[str, str] = {provider: defaults[0] for provider, defaults in
 _FALLBACK_MODEL: dict[str, str] = {
     **{provider: defaults[1] for provider, defaults in PROVIDER_DEFAULTS.items()},
     "azure-openai": "gpt-4o-mini",
+    # No default for the two per-project families: a model id there is
+    # account-specific, and guessing one produces a 404 that reads as a
+    # broken credential.
+    "google-vertex": "google/gemini-2.0-flash",
+    "aws-bedrock": "openai.gpt-oss-20b-1:0",
     "local-ollama": "llama3.2:3b-instruct-q4_K_M",
     "local-vllm": "default",
     "local-litellm": "aisoc-triage",
@@ -196,6 +201,7 @@ async def probe_credential(
         # nobody reads.
         await safe_chat_completions_request(
             provider=provider,
+            credential_settings=settings,
             api_key=api_key or "aisoc-no-auth",
             model=resolved_model,
             messages=[{"role": "user", "content": "ping"}],

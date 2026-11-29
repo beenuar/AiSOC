@@ -7173,6 +7173,9 @@ export type LlmProvider =
   | "openai"
   | "anthropic"
   | "azure-openai"
+  | "google-gemini"
+  | "google-vertex"
+  | "aws-bedrock"
   | "local-ollama"
   | "local-vllm"
   | "local-litellm"
@@ -7251,6 +7254,9 @@ export type LlmWritableProvider =
   | "openai"
   | "anthropic"
   | "azure-openai"
+  | "google-gemini"
+  | "google-vertex"
+  | "aws-bedrock"
   | "local-ollama"
   | "local-vllm"
   | "local-litellm"
@@ -7258,7 +7264,11 @@ export type LlmWritableProvider =
 
 export interface LlmCredentialUpsert {
   provider: LlmWritableProvider;
-  /** Required for local + custom providers. Optional for hosted SaaS. */
+  /**
+   * Required for the per-resource, per-region and self-hosted families --
+   * Azure, Vertex, Bedrock, the three `local-*` runtimes and `custom`.
+   * Optional for the three with one canonical endpoint.
+   */
   base_url?: string | null;
   /** Optional model override (e.g. "gpt-4o-mini"). */
   model?: string | null;

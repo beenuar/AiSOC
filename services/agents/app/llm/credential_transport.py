@@ -54,7 +54,34 @@ DEFAULT_AZURE_API_VERSION = "2024-10-21"
 #: no base URL used to fall through to the deployment's own endpoint, so the
 #: tenant's provider key was sent to a destination they never chose. Refusing
 #: is the only safe reading of "configured for a provider, pointed nowhere".
-PROVIDERS_REQUIRING_ENDPOINT = frozenset({"azure-openai", "local-ollama", "local-vllm", "local-litellm", "custom"})
+PROVIDERS_REQUIRING_ENDPOINT = frozenset(
+    {
+        "azure-openai",
+        "google-vertex",
+        "aws-bedrock",
+        "local-ollama",
+        "local-vllm",
+        "local-litellm",
+        "custom",
+    }
+)
+
+#: Google's own OpenAI-compatible surface. Named for the reason ``anthropic``
+#: is named: a first-party model provider with one canonical endpoint, so a
+#: tenant pastes a key and nothing else. A reseller of other people's models
+#: speaking the same protocol does not earn an entry -- ``custom`` has served
+#: that case since migration 038, and naming one would be a positioning
+#: decision rather than a capability.
+GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+#: Families whose stored credential cannot be sent as-is.
+#:
+#: ``google-vertex`` stores a service account and must exchange a signed
+#: assertion for a short-lived access token; ``aws-bedrock`` may store an
+#: access-key pair that signs each request individually. Both are resolved in
+#: :mod:`llm_cloud_auth`, which needs the network or a per-request
+#: computation -- everything in this module is pure and stays that way.
+PROVIDERS_WITH_DERIVED_CREDENTIALS = frozenset({"google-vertex", "aws-bedrock"})
 
 
 def is_unroutable(provider: str, base_url: str | None) -> bool:
@@ -79,16 +106,31 @@ def auth_headers(provider: str, api_key: str | None) -> dict[str, str]:
     key = api_key or ""
     if provider == "azure-openai":
         return {"api-key": key}
+    # Vertex and Bedrock arrive here already resolved: `llm_cloud_auth` has
+    # exchanged the service account for an access token, or minted a Bedrock
+    # bearer. Both carry it the ordinary way. SigV4 is the exception and does
+    # not pass through this function at all -- it signs a whole request,
+    # headers and body together, so it cannot be expressed as a header map
+    # computed from the key alone.
     return {"Authorization": f"Bearer {key}"}
+
+
+def _setting(settings: Mapping[str, Any] | None, name: str) -> str:
+    """One non-secret string field, or ``""``.
+
+    Anything that is not a non-empty string reads as absent. These values are
+    interpolated into URLs, and a number or a ``None`` that survived as far as
+    the path would produce a destination nobody configured.
+    """
+    if not settings:
+        return ""
+    value = settings.get(name)
+    return value.strip() if isinstance(value, str) and value.strip() else ""
 
 
 def _azure_api_version(settings: Mapping[str, Any] | None) -> str:
     """The tenant's pinned ``api-version``, or the GA default."""
-    if settings:
-        value = settings.get("api_version")
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return DEFAULT_AZURE_API_VERSION
+    return _setting(settings, "api_version") or DEFAULT_AZURE_API_VERSION
 
 
 def _with_query(url: str, params: dict[str, str]) -> str:
@@ -113,8 +155,56 @@ def completions_url(
     returns the same URL whatever it is set to.
     """
     base = (base_url or "").strip().rstrip("/")
+    if not base and provider == "google-gemini":
+        # One canonical endpoint, so a key on its own is a complete
+        # configuration. A tenant pointing somewhere else sets a base URL and
+        # that wins, exactly as it does for `openai` and `anthropic`.
+        base = GEMINI_OPENAI_BASE
     if not base:
         return DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
+
+    if provider == "aws-bedrock":
+        # Bedrock's OpenAI-compatible surface lives under `/openai/v1` on the
+        # regional runtime host. Accept the bare runtime root, the `/openai`
+        # prefix, the full compatible base, or the completions URL itself --
+        # all four are things an operator reasonably pastes, and guessing
+        # wrong produces a 404 they cannot diagnose from the console.
+        #
+        # Bedrock's *native* Converse protocol is a different request shape
+        # and is deliberately not reachable from here; a deployment wanting
+        # it configures the gateway, which speaks it.
+        if base.endswith("/chat/completions"):
+            return base
+        if base.endswith("/openai"):
+            return f"{base}/v1/chat/completions"
+        if _VERSION_SUFFIX.search(base):
+            return f"{base}/chat/completions"
+        return f"{base}/openai/v1/chat/completions"
+
+    if provider == "google-gemini" and base.endswith("/openai"):
+        # Google's compatible root carries its version *mid*-path
+        # (`/v1beta/openai`), so the generic "no version suffix" rule would
+        # append another one and produce `/v1beta/openai/v1/chat/completions`.
+        # The root is already complete; only the verb is missing.
+        return f"{base}/chat/completions"
+
+    if provider == "google-vertex":
+        # Vertex addresses a project and a region, and its OpenAI-compatible
+        # route is a long path under both. Build it when the tenant gave the
+        # regional host and named the pieces in settings; honour a full path
+        # when they pasted one, because a tenant on a private endpoint or a
+        # newer route shape should not be overridden by this function's idea
+        # of the URL.
+        if base.endswith("/chat/completions"):
+            return base
+        project = _setting(settings, "project_id")
+        location = _setting(settings, "region") or "global"
+        if project:
+            return f"{base}/v1/projects/{quote(project, safe='')}/locations/{quote(location, safe='')}/endpoints/openapi/chat/completions"
+        # No project: fall through to the ordinary convention rather than
+        # inventing one. The row is refused at save time for exactly this,
+        # so reaching here means something bypassed validation.
+        return f"{base}/chat/completions" if _VERSION_SUFFIX.search(base) else f"{base}/v1/chat/completions"
 
     if provider == "azure-openai":
         # Azure addresses the *deployment*, which is a name the tenant chose
@@ -155,9 +245,19 @@ def models_url(
     is worse than a field that says to type the name in.
     """
     base = (base_url or "").strip().rstrip("/")
+    if not base and provider == "google-gemini":
+        base = GEMINI_OPENAI_BASE
     if not base:
         return None
-    if provider == "azure-openai":
+    # Three families publish no list this console can read, each for its own
+    # reason, and all three must say so rather than return an empty one:
+    #
+    #   azure-openai   lists models; a request needs the deployment name.
+    #   google-vertex  publishes models through a separate Model Garden API
+    #                  that is not this endpoint and is shaped differently.
+    #   aws-bedrock    enumerates foundation models on the control plane,
+    #                  under different credentials from the runtime call.
+    if provider in {"azure-openai", "google-vertex", "aws-bedrock"}:
         return None
 
     completions = completions_url(provider, base, "")

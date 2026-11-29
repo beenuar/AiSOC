@@ -35979,6 +35979,9 @@ components:
           - openai
           - anthropic
           - azure-openai
+          - google-gemini
+          - google-vertex
+          - aws-bedrock
           - local-ollama
           - local-vllm
           - local-litellm
@@ -36038,6 +36041,9 @@ components:
           - openai
           - anthropic
           - azure-openai
+          - google-gemini
+          - google-vertex
+          - aws-bedrock
           - local-ollama
           - local-vllm
           - local-litellm
@@ -36118,6 +36124,9 @@ components:
             - openai
             - anthropic
             - azure-openai
+            - google-gemini
+            - google-vertex
+            - aws-bedrock
             - local-ollama
             - local-vllm
             - local-litellm

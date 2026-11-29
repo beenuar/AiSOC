@@ -13,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "services/agents/app/llm/credential_transport.py"
 API = ROOT / "services/api/app/services/llm_credential_transport.py"
+AGENTS_CLOUD = ROOT / "services/agents/app/llm/cloud_auth.py"
+API_CLOUD = ROOT / "services/api/app/services/llm_cloud_auth.py"
 spec = importlib.util.spec_from_file_location("credential_transport", AGENTS)
 assert spec and spec.loader
 transport = importlib.util.module_from_spec(spec)
@@ -25,6 +27,31 @@ class VendoredCopiesTests(unittest.TestCase):
         a tenant whose triage and whose Explain disagree about how to
         authenticate."""
         self.assertEqual(AGENTS.read_bytes(), API.read_bytes())
+
+    def test_services_sign_and_exchange_credentials_identically(self) -> None:
+        """The same contract for the module that resolves cloud credentials.
+
+        Drift here is worse than in the pure rules: one service would sign
+        with a different canonical request, or exchange against a different
+        token endpoint, and only one of a tenant's two call paths would work.
+        """
+        self.assertEqual(AGENTS_CLOUD.read_bytes(), API_CLOUD.read_bytes())
+
+    def test_the_cloud_module_imports_nothing_first_party(self) -> None:
+        """It is vendored into a service whose package layout differs, so a
+        first-party import would resolve in one image and not the other."""
+        import ast
+
+        tree = ast.parse(API_CLOUD.read_text())
+        roots = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                roots.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                roots.add((node.module or "").split(".")[0])
+                if node.level:
+                    self.fail("a relative import cannot resolve in both services")
+        self.assertNotIn("app", roots)
 
 
 class AuthHeaderTests(unittest.TestCase):
@@ -131,6 +158,66 @@ class CompletionsUrlTests(unittest.TestCase):
         self.assertIn("api-version=2024-02-01", url)
 
 
+class CloudFamilyUrlTests(unittest.TestCase):
+    def test_gemini_needs_only_a_key(self) -> None:
+        """One canonical endpoint, like openai and anthropic, so a pasted key
+        is a complete configuration. This is what discussion #1548 asked for
+        and had to answer with environment variables."""
+        self.assertEqual(
+            transport.completions_url("google-gemini", "", "gemini-2.0-flash"),
+            f"{transport.GEMINI_OPENAI_BASE}/chat/completions",
+        )
+
+    def test_gemini_still_honours_an_explicit_endpoint(self) -> None:
+        self.assertEqual(
+            transport.completions_url("google-gemini", "https://proxy.example/v1", "m"),
+            "https://proxy.example/v1/chat/completions",
+        )
+
+    def test_bedrock_accepts_every_base_an_operator_reasonably_pastes(self) -> None:
+        root = "https://bedrock-runtime.us-east-1.amazonaws.com"
+        expected = f"{root}/openai/v1/chat/completions"
+        for base in (root, f"{root}/openai", f"{root}/openai/v1", expected, f"{root}/openai/v1/"):
+            with self.subTest(base=base):
+                self.assertEqual(transport.completions_url("aws-bedrock", base, "m"), expected)
+
+    def test_vertex_builds_the_project_and_location_path(self) -> None:
+        url = transport.completions_url(
+            "google-vertex",
+            "https://us-central1-aiplatform.googleapis.com",
+            "google/gemini-2.0-flash",
+            settings={"project_id": "demo-project", "region": "us-central1"},
+        )
+        self.assertEqual(
+            url,
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/demo-project"
+            "/locations/us-central1/endpoints/openapi/chat/completions",
+        )
+
+    def test_vertex_defaults_its_location_but_never_its_project(self) -> None:
+        url = transport.completions_url(
+            "google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "p"}
+        )
+        self.assertIn("/locations/global/", url)
+
+    def test_vertex_does_not_override_a_full_path_a_tenant_pasted(self) -> None:
+        base = "https://private.example/v1/projects/p/locations/l/endpoints/openapi/chat/completions"
+        self.assertEqual(transport.completions_url("google-vertex", base, "m", settings={"project_id": "other"}), base)
+
+    def test_a_project_id_cannot_escape_its_path_segment(self) -> None:
+        url = transport.completions_url(
+            "google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "../../evil"}
+        )
+        self.assertIn("/projects/..%2F..%2Fevil/", url)
+
+    def test_the_cloud_families_all_require_their_own_endpoint(self) -> None:
+        for provider in ("google-vertex", "aws-bedrock"):
+            with self.subTest(provider=provider):
+                self.assertTrue(transport.is_unroutable(provider, None))
+        # Gemini has a canonical endpoint, so it is routable on a key alone.
+        self.assertFalse(transport.is_unroutable("google-gemini", None))
+
+
 class ModelsUrlTests(unittest.TestCase):
     def test_openai_compatible_families_list_beside_their_completions_route(self) -> None:
         self.assertEqual(transport.models_url("custom", "http://litellm:4000/v1"), "http://litellm:4000/v1/models")
@@ -144,6 +231,15 @@ class ModelsUrlTests(unittest.TestCase):
 
     def test_no_base_is_not_discoverable(self) -> None:
         self.assertIsNone(transport.models_url("custom", ""))
+
+    def test_gemini_lists_from_its_canonical_endpoint(self) -> None:
+        self.assertEqual(transport.models_url("google-gemini", ""), f"{transport.GEMINI_OPENAI_BASE}/models")
+
+    def test_the_per_project_cloud_families_report_that_they_cannot_be_listed(self) -> None:
+        """Each for its own reason, and all three must say so rather than
+        return an empty list that reads as a broken fetch."""
+        self.assertIsNone(transport.models_url("google-vertex", "https://aiplatform.googleapis.com"))
+        self.assertIsNone(transport.models_url("aws-bedrock", "https://bedrock-runtime.us-east-1.amazonaws.com"))
 
 
 if __name__ == "__main__":
