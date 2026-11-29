@@ -2,8 +2,8 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.9"
-date: "2026-11-26"
+version: "v1.10"
+date: "2026-11-28"
 license: "MIT (same as the AiSOC project)"
 abstract: |
   A complete operator's guide to AiSOC: installing it on a laptop and on a
@@ -696,6 +696,65 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v23.8.0
+
+Vulnerability intelligence is now collected rather than configured. The
+platform reads the open internet for itself, starting from the reference
+lists the CVE records it already holds carry — a vendor advisory, a patch
+note, often a proof-of-concept repository — and walking outward through
+links and publisher-advertised feeds. Hosts earn their place from counted
+yield and are demoted with a recorded reason; a host nobody has fetched has
+*no* yield rather than a yield of zero. There is no source list to maintain,
+and `/api/v1/vuln-intel` exposes both the findings and a crawl-transparency
+surface naming every host read and every refusal with its reason.
+
+Three columns the schema has declared for years finally have a writer:
+`asset_vulnerabilities.epss_score`, unpopulated since migration 013;
+exploitation, which was a single boolean only CISA KEV ever set and is now
+individual signals carrying their provenance; and reference lists, which
+every vulnerability format publishes and nothing read. Intelligence reaches
+a tenant's own findings **only where that tenant already has a finding for
+that CVE** — knowing a CVE is exploited is not evidence of exposure to it —
+and `is_exploited` flips on in-the-wild evidence, never on a public proof of
+concept, because that column feeds the alert-priority multiplier.
+
+Two properties matter operationally. **Extraction never uses a model**: the
+documents read here are written by the people being read about, so code
+parses and a model only ever sees fields code produced, enforced by an AST
+gate that fails the build if any module in the crawl package reaches a model
+or if anything under `extract/` can fetch. And **the perimeter holds while
+reachability stays open**: there is deliberately no allow-list, any public
+host is reachable, and the SSRF guard runs on every request *and every
+redirect hop*, so a hostile page cannot aim the fetcher at the deployment's
+own network. XML feeds refuse a document declaring a DOCTYPE or ENTITY
+before parsing rather than mitigating the billion-laughs family afterwards.
+
+The capability is **off by default** — it reaches hosts nobody approved, so
+`INTEL_CRAWL_ENABLED=true` is a deliberate operator decision rather than
+something an upgrade inherits.
+
+Alongside it: a keyless public IP and domain feed gives a deployment with no
+API keys at all a source for the two IOC types alerts carry most (also off by
+default, because the first poll embeds about 169k indicators and roughly a
+gigabyte of vectors); a case renders **one** chronology of the incident,
+interleaving every linked alert at its own event time with the raw lake
+events that produced it; the detection matcher gained dotted field paths,
+case-sensitive `|re` and `|cidr`, shipping 53, 7 and **0** rules respectively
+— the zero is published as loudly as the 53, because the family behind
+`|cidr` was mislabelled as waiting on an operator it was not waiting on; and
+a Cisco Meraki connector reads MX appliance security events across every
+network in an organization.
+
+Two retirements worth knowing at upgrade time. The RiskIQ PassiveTotal
+enrichment provider is **gone**, because `api.passivetotal.org` now presents
+a certificate valid for a different name and every request dies in the TLS
+handshake before credentials are sent; a service started with
+`RISKIQ_USERNAME` or `RISKIQ_API_KEY` still set logs a warning naming the
+retirement, so the change cannot turn a loud per-request failure into an
+absence that reads like a clean indicator. And two enrichment providers that
+carried their API key in a query string stopped writing it into any log line
+that printed a connection failure.
 
 ### Updates in v23.7.1 and v23.7.2
 
