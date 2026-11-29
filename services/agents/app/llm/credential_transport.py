@@ -74,15 +74,6 @@ PROVIDERS_REQUIRING_ENDPOINT = frozenset(
 #: decision rather than a capability.
 GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
 
-#: Families whose stored credential cannot be sent as-is.
-#:
-#: ``google-vertex`` stores a service account and must exchange a signed
-#: assertion for a short-lived access token; ``aws-bedrock`` may store an
-#: access-key pair that signs each request individually. Both are resolved in
-#: :mod:`llm_cloud_auth`, which needs the network or a per-request
-#: computation -- everything in this module is pure and stays that way.
-PROVIDERS_WITH_DERIVED_CREDENTIALS = frozenset({"google-vertex", "aws-bedrock"})
-
 
 def is_unroutable(provider: str, base_url: str | None) -> bool:
     """True when this family needs an endpoint and the row does not carry one.

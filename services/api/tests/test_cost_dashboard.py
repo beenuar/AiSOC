@@ -493,9 +493,7 @@ class TestTheByokFlagFollowsTheTenantNotThePod:
         source = Path(__file__).resolve().parents[1] / "app/api/v1/endpoints/costs.py"
         text = source.read_text(encoding="utf-8")
 
-        assert "tenant_llm_status(db, current_user.tenant_id)" in text, (
-            "the dashboard must resolve the tenant's own route"
-        )
+        assert "tenant_llm_status(db, current_user.tenant_id)" in text, "the dashboard must resolve the tenant's own route"
         # The env-only helper must not be what decides the label. Checked by
         # name because importing the route would need the whole app.
         assert "import llm_status" not in text

@@ -43,7 +43,7 @@ class VendoredCopiesTests(unittest.TestCase):
         import ast
 
         tree = ast.parse(API_CLOUD.read_text())
-        roots = set()
+        roots: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 roots.update(alias.name.split(".")[0] for alias in node.names)
@@ -124,14 +124,11 @@ class CompletionsUrlTests(unittest.TestCase):
         `/openai`. Appending blindly produced `/openai/openai/deployments/...`."""
         self.assertEqual(
             transport.completions_url("azure-openai", "https://r.openai.azure.com/openai", "d1"),
-            "https://r.openai.azure.com/openai/deployments/d1/chat/completions"
-            f"?api-version={transport.DEFAULT_AZURE_API_VERSION}",
+            f"https://r.openai.azure.com/openai/deployments/d1/chat/completions?api-version={transport.DEFAULT_AZURE_API_VERSION}",
         )
 
     def test_azure_honours_a_tenant_pinned_api_version(self) -> None:
-        url = transport.completions_url(
-            "azure-openai", "https://r.openai.azure.com", "d1", settings={"api_version": "2025-01-01-preview"}
-        )
+        url = transport.completions_url("azure-openai", "https://r.openai.azure.com", "d1", settings={"api_version": "2025-01-01-preview"})
         self.assertTrue(url.endswith("?api-version=2025-01-01-preview"))
 
     def test_a_non_string_api_version_falls_back_instead_of_corrupting_the_url(self) -> None:
@@ -195,9 +192,7 @@ class CloudFamilyUrlTests(unittest.TestCase):
         )
 
     def test_vertex_defaults_its_location_but_never_its_project(self) -> None:
-        url = transport.completions_url(
-            "google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "p"}
-        )
+        url = transport.completions_url("google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "p"})
         self.assertIn("/locations/global/", url)
 
     def test_vertex_does_not_override_a_full_path_a_tenant_pasted(self) -> None:
@@ -205,9 +200,7 @@ class CloudFamilyUrlTests(unittest.TestCase):
         self.assertEqual(transport.completions_url("google-vertex", base, "m", settings={"project_id": "other"}), base)
 
     def test_a_project_id_cannot_escape_its_path_segment(self) -> None:
-        url = transport.completions_url(
-            "google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "../../evil"}
-        )
+        url = transport.completions_url("google-vertex", "https://aiplatform.googleapis.com", "m", settings={"project_id": "../../evil"})
         self.assertIn("/projects/..%2F..%2Fevil/", url)
 
     def test_the_cloud_families_all_require_their_own_endpoint(self) -> None:

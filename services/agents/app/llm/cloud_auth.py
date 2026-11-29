@@ -41,6 +41,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+import secrets
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -90,9 +91,22 @@ class _CachedToken:
     expires_at: float
 
 
-#: Keyed by the service account's client email plus the hash of its private
+#: Keyed by the service account's client email plus a digest of its private
 #: key, so a rotated key is never served from the cache of the old one.
 _TOKEN_CACHE: dict[str, _CachedToken] = {}
+
+#: Minted per process and never persisted. The cache key digests private-key
+#: material, and a bare hash of a secret is reversible by anyone who can both
+#: read the key and guess the input -- so it is HMAC'd under a value that only
+#: exists in this process's memory, the same way the MFA throttle keys its
+#: principal digest. Restarting the process empties the cache, which is
+#: correct: the tokens it held are not valid across one anyway.
+_CACHE_HMAC_KEY = secrets.token_bytes(32)
+
+
+def _account_fingerprint(private_key: str) -> str:
+    """A stable in-process identifier for one key, revealing nothing."""
+    return hmac.new(_CACHE_HMAC_KEY, private_key.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _b64url(raw: bytes) -> str:
@@ -170,7 +184,7 @@ async def vertex_access_token(
     key material, so rotating the key does not keep serving the old token.
     """
     account = parse_service_account(service_account_json)
-    cache_key = f"{account['client_email']}:{hashlib.sha256(account['private_key'].encode()).hexdigest()}"
+    cache_key = f"{account['client_email']}:{_account_fingerprint(account['private_key'])}"
     clock = time.time() if now is None else now
 
     cached = _TOKEN_CACHE.get(cache_key)

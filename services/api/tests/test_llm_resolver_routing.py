@@ -208,9 +208,7 @@ async def test_azure_without_an_endpoint_never_reaches_the_deployment_gateway(
     per-resource family, and substituting the OpenAI one would be worse.
     """
     decrypt_as(monkeypatch, "tenant-azure-key")
-    cfg = await llm_resolver.resolve_llm_config(
-        database(credential(provider="azure-openai", base_url=None)), uuid.uuid4()
-    )
+    cfg = await llm_resolver.resolve_llm_config(database(credential(provider="azure-openai", base_url=None)), uuid.uuid4())
     assert not cfg.allowed
     assert cfg.api_key is None
     assert "endpoint" in cfg.reason.lower()

@@ -623,9 +623,7 @@ async def test_put_records_provider_transition_in_audit_changes() -> None:
     db = _mock_db_with_existing(existing)
     request = _build_request()
 
-    payload = LlmCredentialUpsert(
-        provider="azure-openai", base_url="https://contoso.openai.azure.com", api_key="sk-azure"
-    )
+    payload = LlmCredentialUpsert(provider="azure-openai", base_url="https://contoso.openai.azure.com", api_key="sk-azure")
 
     with patch(
         "app.api.v1.endpoints.llm_credentials.emit_audit",

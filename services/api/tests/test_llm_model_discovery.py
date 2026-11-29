@@ -466,9 +466,7 @@ class TestTheRoute:
         client, wire, state = route
         state["row"] = _stored(provider="local-litellm")
 
-        response = client.post(
-            "/api/v1/llm/credentials/models", json={"base_url": PRIVATE_BASE, "provider": "custom"}
-        )
+        response = client.post("/api/v1/llm/credentials/models", json={"base_url": PRIVATE_BASE, "provider": "custom"})
 
         assert response.status_code == 200, response.text
         assert "authorization" not in wire.requests[0].headers

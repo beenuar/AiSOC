@@ -62,9 +62,7 @@ def completion_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, li
             ).encode()
             # Both shapes the product can legitimately produce: the
             # OpenAI-compatible route, and Azure's deployment-in-path route.
-            served = path == "/v1/chat/completions" or (
-                path.startswith("/openai/deployments/") and path.endswith("/chat/completions")
-            )
+            served = path == "/v1/chat/completions" or (path.startswith("/openai/deployments/") and path.endswith("/chat/completions"))
             self.send_response(200 if served else 404)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -151,15 +149,11 @@ class TestAzureUsesItsOwnTransport:
     """
 
     @pytest.mark.asyncio
-    async def test_it_sends_api_key_and_never_a_bearer_token(
-        self, completion_server: tuple[str, list[dict[str, Any]]]
-    ) -> None:
+    async def test_it_sends_api_key_and_never_a_bearer_token(self, completion_server: tuple[str, list[dict[str, Any]]]) -> None:
         from app.services.llm_credential_probe import probe_credential
 
         base, requests = completion_server
-        result = await probe_credential(
-            provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret"
-        )
+        result = await probe_credential(provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret")
 
         assert result.outcome == "ok", result.detail
         assert len(requests) == 1
@@ -175,17 +169,13 @@ class TestAzureUsesItsOwnTransport:
         from app.services.llm_credential_transport import DEFAULT_AZURE_API_VERSION
 
         base, requests = completion_server
-        await probe_credential(
-            provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret"
-        )
+        await probe_credential(provider="azure-openai", base_url=base, model="prod-deployment", api_key="azure-secret")
 
         assert requests[0]["path"] == "/openai/deployments/prod-deployment/chat/completions"
         assert requests[0]["query"] == f"api-version={DEFAULT_AZURE_API_VERSION}"
 
     @pytest.mark.asyncio
-    async def test_a_tenant_pinned_api_version_reaches_the_wire(
-        self, completion_server: tuple[str, list[dict[str, Any]]]
-    ) -> None:
+    async def test_a_tenant_pinned_api_version_reaches_the_wire(self, completion_server: tuple[str, list[dict[str, Any]]]) -> None:
         from app.services.llm_credential_probe import probe_credential
 
         base, requests = completion_server

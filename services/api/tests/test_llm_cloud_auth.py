@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -85,7 +86,7 @@ class TestVertexTokenExchange:
 
     @pytest.mark.asyncio
     async def test_the_assertion_is_scoped_and_short_lived(self, service_account: str) -> None:
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
             raw = dict(p.split("=", 1) for p in request.content.decode().split("&"))
@@ -132,11 +133,15 @@ class TestVertexTokenExchange:
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         await vertex_access_token(service_account, client=client, now=1_000.0)
 
-        rotated_key = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        ).decode()
+        rotated_key = (
+            rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            .private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.PKCS8,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            .decode()
+        )
         rotated = json.loads(service_account)
         rotated["private_key"] = rotated_key
 
@@ -196,7 +201,10 @@ class TestSigV4:
 
         A signature test written from the code it tests passes for any
         algorithm at all, so this is graded against `botocore`, which is a
-        dependency of this service. It is deliberately not *used* in the
+        dependency of this service. The key material is arbitrary -- only
+        that both sides sign with the same value matters -- so it uses the
+        repository's fixture-credential shape rather than the example key
+        AWS publishes, which secret scanners match on sight. It is deliberately not *used* in the
         product: the agents service does not have it, and a signing routine
         that exists in one image and not the other is how two services come
         to disagree about whether a tenant's model works.
@@ -208,7 +216,7 @@ class TestSigV4:
         when = dt.datetime(2026, 3, 4, 5, 6, 7, tzinfo=dt.UTC)
         ours = sigv4_headers(
             access_key_id="AKIDEXAMPLE",
-            secret_access_key="wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+            secret_access_key="aws_sigv4_differential_ci_secret",
             session_token=token,
             region=region,
             service="bedrock",
@@ -226,7 +234,7 @@ class TestSigV4:
         if token:
             request.headers["X-Amz-Security-Token"] = token
         signer = botocore_auth.SigV4Auth(
-            botocore_credentials.Credentials("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", token),
+            botocore_credentials.Credentials("AKIDEXAMPLE", "aws_sigv4_differential_ci_secret", token),
             "bedrock",
             region,
         )

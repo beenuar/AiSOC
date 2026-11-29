@@ -187,10 +187,21 @@ test("Settings clicks, reload, and Back/Forward keep URL and section aligned", a
   await expectSettingsSection(page, "Deployment & AI");
 });
 
-test("the onboarding provider link opens Deployment & AI", async ({ page }) => {
+test("the onboarding step configures a provider in place", async ({ page }) => {
+  // This used to click a "Use my own provider" link and assert it navigated
+  // to Settings. The wizard now renders the same BYOK form the settings page
+  // does, so the provider is chosen without leaving the step -- the link was
+  // the symptom of the gap, not the feature.
   await mockBackend(page);
   await page.goto("/onboarding");
-  await page.getByRole("link", { name: "Use my own provider", exact: true }).click();
+  await page.getByRole("button", { name: /configure byok/i }).click();
+  await expect(page.getByRole("combobox", { name: /provider/i })).toBeVisible();
+});
+
+test("the onboarding step still offers Deployment & AI for later", async ({ page }) => {
+  await mockBackend(page);
+  await page.goto("/onboarding");
+  await page.getByRole("link", { name: "Manage this later in Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?tab=deployment$/);
   await expectSettingsSection(page, "Deployment & AI");
 });

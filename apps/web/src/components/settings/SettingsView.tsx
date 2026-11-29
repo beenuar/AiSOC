@@ -60,7 +60,7 @@ import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { useUrlTab } from '@/hooks/useUrlTab';
 
-import { BYOKCard, extractApiDetail } from './BYOKCard';
+import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
 import { canUseDemoData } from '@/lib/demoFallback';
 import {
