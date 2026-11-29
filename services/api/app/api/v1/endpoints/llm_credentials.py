@@ -70,6 +70,7 @@ from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.audit import emit_audit
 from app.services.llm_credential_probe import ProbeResult, probe_credential
+from app.services.llm_credential_transport import PROVIDERS_REQUIRING_ENDPOINT
 from app.services.llm_model_discovery import Discovery, discover_chat_models
 from app.services.llm_resolver import _env_baseline
 from app.services.llm_tenant_routing import tenant_route
@@ -97,7 +98,16 @@ LlmProvider = Literal[
 # Providers that *require* a non-NULL ``base_url``. Hosted SaaS providers
 # default to a canonical endpoint and reject base-URL spoofing; local +
 # custom providers must tell us where to point.
-_PROVIDERS_REQUIRING_BASE_URL: frozenset[str] = frozenset({"local-ollama", "local-vllm", "local-litellm", "custom"})
+#
+# ``azure-openai`` belongs here even though it is hosted, because its endpoint
+# is per-resource: `https://<your-resource>.openai.azure.com` is not something
+# anyone else can default for you. It was absent from this set and from
+# `PROVIDER_DEFAULTS` at the same time, so a row saved with a key and a blank
+# URL validated, resolved to the *deployment's* endpoint, and sent the
+# tenant's Azure key there. Kept in step with
+# `llm_credential_transport.PROVIDERS_REQUIRING_ENDPOINT`, which is what the
+# resolvers refuse on; a test asserts the two sets agree.
+_PROVIDERS_REQUIRING_BASE_URL: frozenset[str] = PROVIDERS_REQUIRING_ENDPOINT
 
 # Providers that require a non-NULL API key. Local providers without
 # auth (Ollama default install, vLLM behind an internal LB) legitimately

@@ -35,16 +35,17 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Literal
+from collections.abc import Mapping
+from typing import Any, Literal
 
 import httpx
 import structlog
 
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
+from app.services.llm_credential_transport import completions_url
 from app.services.llm_safety import safe_chat_completions_request
 from app.services.llm_tenant_routing import PROVIDER_DEFAULTS
-from app.services.model_aliases import completions_url_for_base
 
 logger = structlog.get_logger(__name__)
 
@@ -131,6 +132,7 @@ async def probe_credential(
     base_url: str | None,
     model: str | None,
     api_key: str | None,
+    settings: Mapping[str, Any] | None = None,
 ) -> ProbeResult:
     """One minimal completion. Never raises; every failure is a reported state."""
     resolved_base = _base_url_for(provider, base_url)
@@ -172,9 +174,11 @@ async def probe_credential(
             model=resolved_model,
         )
 
-    # Exercise the same OpenAI-compatible transport used by explain and the
-    # agent factory. A native /messages probe can succeed while runtime fails.
-    url = completions_url_for_base(resolved_base)
+    # Exercise the same transport used by explain and the agent factory, for
+    # this family specifically. A probe that is OpenAI-shaped for everyone can
+    # succeed while runtime fails -- and for Azure it could not even succeed,
+    # because the deployment lives in the path and `api-version` is required.
+    url = completions_url(provider, resolved_base, resolved_model, settings=settings)
 
     started = time.monotonic()
     try:
@@ -191,6 +195,7 @@ async def probe_credential(
         # evaluation, and a longer generation bills the tenant for output
         # nobody reads.
         await safe_chat_completions_request(
+            provider=provider,
             api_key=api_key or "aisoc-no-auth",
             model=resolved_model,
             messages=[{"role": "user", "content": "ping"}],

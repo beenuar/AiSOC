@@ -35,6 +35,7 @@ from typing import Any
 from langchain_core.messages import AIMessage
 
 from app.core.cost_telemetry import record_llm_call
+from app.llm.credential_transport import auth_headers
 from app.llm.response_cache import ResponseCache
 
 # Wave 1 — content-addressed response cache in the LLM hot path. Identical
@@ -281,6 +282,7 @@ async def safe_chat_completions_request(
     messages: Iterable[Any],
     url: str = DEFAULT_OPENAI_CHAT_COMPLETIONS_URL,
     timeout: float = 30.0,
+    provider: str = "openai",
     extra_headers: dict[str, str] | None = None,
     **extra_body: Any,
 ) -> dict[str, Any]:
@@ -311,10 +313,10 @@ async def safe_chat_completions_request(
     except ImportError as exc:  # pragma: no cover - httpx is a hard dep
         raise RuntimeError("httpx is required for safe_chat_completions_request") from exc
 
-    headers: dict[str, str] = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
+    # The family decides how its credential is carried, in one place shared
+    # with the API service, so no call site has to remember that Azure names
+    # the header differently. The default keeps every caller on bearer.
+    headers: dict[str, str] = {**auth_headers(provider, api_key), "Content-Type": "application/json"}
     if extra_headers:
         headers.update(extra_headers)
 

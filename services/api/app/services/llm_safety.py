@@ -67,6 +67,7 @@ from app._vendor.llm_contract_rules import (
     validate_messages as validate_messages,
 )
 from app.services import llm_health
+from app.services.llm_credential_transport import auth_headers
 
 # These names are re-exports: callers do
 # `from app.services.llm_safety import LLMContractViolation`, and the rules
@@ -96,6 +97,7 @@ async def safe_chat_completions_request(
     messages: Iterable[Any],
     url: str = DEFAULT_COMPLETIONS_URL,
     timeout: float = 30.0,
+    provider: str = "openai",
     extra_headers: dict[str, str] | None = None,
     client: httpx.AsyncClient | None = None,
     **extra_body: Any,
@@ -122,7 +124,10 @@ async def safe_chat_completions_request(
     """
     validated = LLMInputContract.validate(messages)
 
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    # The family decides how its credential is carried, in one place, so no
+    # call site has to remember that Azure names the header differently. The
+    # default keeps every existing caller on `Authorization: Bearer`.
+    headers = {**auth_headers(provider, api_key), "Content-Type": "application/json"}
     if extra_headers:
         headers.update(extra_headers)
     payload: dict[str, Any] = {"model": model, "messages": validated, **extra_body}

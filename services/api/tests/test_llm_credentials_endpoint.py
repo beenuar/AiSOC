@@ -329,16 +329,27 @@ def test_enforce_invariants_requires_base_url_for_local_and_custom(
     assert "requires base_url" in exc.value.detail
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic", "azure-openai"])
+@pytest.mark.parametrize(
+    ("provider", "base_url"),
+    [
+        ("openai", None),
+        ("anthropic", None),
+        # Azure needs an endpoint *and* a key, and the endpoint check runs
+        # first. Supply one so this test keeps asserting what it is named
+        # for rather than tripping over the other invariant.
+        ("azure-openai", "https://contoso.openai.azure.com"),
+    ],
+)
 def test_enforce_invariants_requires_api_key_for_hosted_when_no_existing(
     provider: str,
+    base_url: str | None,
 ) -> None:
     """Hosted SaaS providers require a key on the *first* write.
 
     A subsequent rotation-only PUT (``api_key=None`` on an existing
     row that already has a ciphertext) is fine — see the next test.
     """
-    payload = LlmCredentialUpsert(provider=provider, api_key=None)
+    payload = LlmCredentialUpsert(provider=provider, base_url=base_url, api_key=None)
     with pytest.raises(HTTPException) as exc:
         _enforce_provider_invariants(payload, existing=None)
     assert exc.value.status_code == 422
@@ -612,7 +623,9 @@ async def test_put_records_provider_transition_in_audit_changes() -> None:
     db = _mock_db_with_existing(existing)
     request = _build_request()
 
-    payload = LlmCredentialUpsert(provider="azure-openai", api_key="sk-azure")
+    payload = LlmCredentialUpsert(
+        provider="azure-openai", base_url="https://contoso.openai.azure.com", api_key="sk-azure"
+    )
 
     with patch(
         "app.api.v1.endpoints.llm_credentials.emit_audit",
