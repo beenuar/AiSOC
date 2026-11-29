@@ -1,7 +1,7 @@
 # AiSOC v8 — progress tracker
 
 **Last updated:** 2026-11-28
-**Current release:** `v23.8.0` (2026-11-28) · **Next:** unscheduled.
+**Current release:** `v23.9.0` (2026-11-29) · **Next:** unscheduled.
 Packaging is no longer named against a version: it slipped v8.0 to v8.1 to
 v8.2 for the same reason each time, and the blocker is registry credentials
 rather than code. Each major since v10.0 has been a major for the same kind of

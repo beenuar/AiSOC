@@ -6,7 +6,7 @@
 
 **An open-source, self-hostable AI Security Operations Center.** It ingests your security telemetry, detects and correlates threats, investigates them with AI agents whose reasoning is fully auditable, and proposes responses a human approves.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.8.0-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.9.0-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/codeql.yml?branch=main&label=CodeQL&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/beenuar/AiSOC/badge)](https://securityscorecards.dev/viewer/?uri=github.com/beenuar/AiSOC) [![Technical Guide](https://img.shields.io/badge/Technical%20Guide-28%20page%20PDF-dc2626?style=flat-square)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)
 
 **[Technical Guide (PDF)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)** · [Docs](https://beenuar.github.io/AiSOC/) · [Architecture](docs/architecture/README.md) · [What actually works](docs/audit/REPOSITORY_REALITY.md) · [Discussions](https://github.com/beenuar/AiSOC/discussions)
@@ -17,20 +17,17 @@
 
 ## What AiSOC does
 
-Telemetry arrives from your security tools. AiSOC normalizes it, runs the 3026 executable rules of
-its 7408-rule library, groups what fires into incidents, investigates each one with an AI agent whose
-every prompt and tool call is recorded, and proposes an action. New threat intelligence re-sweeps the
-history you already collected, and a human approves before anything reaches a vendor.
+Telemetry arrives from your security tools. AiSOC normalizes it, runs the 3026 executable rules of its 7408-rule library, groups
+what fires into incidents, investigates each one with an AI agent whose every prompt and tool call is recorded, and proposes an
+action. New threat intelligence re-sweeps the history you already collected, and a human approves before anything reaches a
+vendor.
 
 ## Star History
 
-<a href="https://www.star-history.com:2096/?repos=beenuar%2FAiSOC&type=date&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=beenuar/AiSOC&type=date&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=beenuar/AiSOC&type=date&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=beenuar/AiSOC&type=date&legend=bottom-right" />
- </picture>
-</a>
+<a href="https://www.star-history.com:2096/?repos=beenuar%2FAiSOC&type=date&legend=bottom-right"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=beenuar/AiSOC&type=date&theme=dark&legend=bottom-right" />
+  <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=beenuar/AiSOC&type=date&legend=bottom-right" />
+</picture></a>
 
 ## What it looks like running
 
@@ -60,18 +57,16 @@ The [Technical Guide](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/
 
 Needs Docker Compose v2 with **8 GB memory and 20 GB free disk in the Docker VM**, plus `python3` (3.9+) and `bash`; `make doctor` checks all of it and [Installation](https://beenuar.github.io/AiSOC/docs/installation#requirements) says what each number was measured against. The first run downloads a ~2 GB model into a volume only `make clean` clears.
 
-`make up` also creates `.env` and generates the **sixteen** secrets in it — the credential vault, the
-session signing key, five service-to-service credentials and four datastore passwords — then creates an
-administrator and prints its password, generated on your machine, shown once and stored nowhere. Lost
-it? `make bootstrap ARGS=--reset-password` mints another.
+`make up` also creates `.env` and generates the **sixteen** secrets in it — the credential vault, the session signing key, five
+service-to-service credentials and four datastore passwords — then creates an administrator and prints its password, generated
+on your machine, shown once and stored nowhere. Lost it? `make bootstrap ARGS=--reset-password` mints another.
 
 **A port already in use does not stop the install.** AiSOC publishes on a free one, names what held the
-old one, and moves the console address with it: 64 seconds to a signed-in console on a bare clone with
-5432 and 11434 both taken.
+old one, and moves the console address with it: 64 seconds to a signed-in console on a bare clone with 5432 and 11434 both
+taken.
 
-Then **prove it works**. `make smoke` posts one real event to the ingest API and follows it through
-Kafka, detection, correlation and Postgres, then reads the alert back out of the public API. Every
-stage reports PASS or FAIL:
+Then **prove it works**. `make smoke` posts one real event to the ingest API and follows it through Kafka, detection,
+correlation and Postgres, then reads the alert back out of the public API. Every stage reports PASS or FAIL:
 
 ```
 $ make smoke
@@ -80,11 +75,10 @@ $ make smoke
 PASS: 10/10 stages
 ```
 
-Sign in at the address `make up` printed. A tenant with nothing connected lands on a **setup
-wizard** rather than an all-zero dashboard, and its state is read from your own data so it stays
-right if you connect a source through the API. The spec is
-[`docs/openapi.yaml`](docs/openapi.yaml) — interactive docs are off in this production-class stack.
-Stuck? `make doctor`, which on a host where you have not run `make up` yet says exactly that.
+Sign in at the address `make up` printed. A tenant with nothing connected lands on a **setup wizard** rather than an all-zero
+dashboard, and its state is read from your own data so it stays right if you connect a source through the API. The spec is
+[`docs/openapi.yaml`](docs/openapi.yaml) — interactive docs are off in this production-class stack. Stuck? `make doctor`, which
+on a host where you have not run `make up` yet says exactly that.
 
 Press **Load sample data** in the wizard. Five scenarios take the same ingest path a real connector uses — not inserted rows — so watching them become alerts means watching the pipeline work. They span low to critical on purpose, because a first run where everything is a crisis teaches you nothing about how triage separates signal from routine. They are attributed to `AiSOC` in the source column, refuse to load into a tenant that already has real alerts, and do **not** mark setup complete. ([what each step proves](https://beenuar.github.io/AiSOC/docs/console/getting-started)) For the larger fixed corpus used by demos and evals, `make demo` loads a **synthetic** dataset — the pipeline shape, never a benchmark, a customer or an incident. Every row is `is_synthetic = true` and labelled in the console.
 
@@ -101,12 +95,12 @@ curl -X POST http://localhost:8081/v1/ingest/batch \
 
 Or pull, by configuring one of **98 click-and-connect data connectors** in **Settings → Connectors** — Splunk, Sentinel,
 Elastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with vendor-specific normalization and setup docs
-([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile a connector still
-ingests through a generic mapping resolving host, user and source IP.
+([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile a connector still ingests
+through a generic mapping resolving host, user and source IP.
 
 **A real cloud estate does not hand you its logs over a REST call.** Four collectors read the surfaces one
-actually emits to: a CloudTrail organisation trail on **S3 notified over SQS** (management events, data events
-and VPC flow logs), a **GCP Pub/Sub** subscription on a Cloud Logging sink, an **Azure Event Hubs** capture, and
+actually emits to: a CloudTrail organisation trail on **S3 notified over SQS** (management events, data events and VPC flow
+logs), a **GCP Pub/Sub** subscription on a Cloud Logging sink, an **Azure Event Hubs** capture, and
 a **syslog/CEF** listener. Each keeps a resumable cursor and a bounded per-poll budget, so a backlog applies backpressure.
 
 **Vulnerability intelligence collects itself — no sources to configure.** A CVE names its advisory, patch note and often a
@@ -125,18 +119,16 @@ Then fusion runs 3026 executable detection rules, of 7408 on disk, plus 90 slidi
 Correlation groups related alerts, an agent investigates and writes its reasoning to the Investigation Ledger, and a playbook may start from the result. Separately, new threat intelligence sweeps the lake for sightings you already collected, and a hypothesis becomes a hunt without anyone writing a query — the model fills a closed schema and every value is bound as a parameter, so it cannot express a query at all.
 
 **A playbook triggered by an alert previews before it acts.** Three switches must agree — the
-deployment, the tenant, the playbook — and every default is off; anything less runs in preview with
-its plan attached to the alert. An approval step is a durable pause: the run suspends to Postgres,
-survives a restart, resumes after the approval, and expires with a recorded outcome rather than
-hanging.
+deployment, the tenant, the playbook — and every default is off; anything less runs in preview with its plan attached to the
+alert. An approval step is a durable pause: the run suspends to Postgres, survives a restart, resumes after the approval, and
+expires with a recorded outcome rather than hanging.
 
 **Executable is earned, not declared.** A rule joins the compiled ruleset only after a vendor-shaped
-event is replayed through the real connector and engine and that rule is *watched to fire* — never
-inferred from a directory or an `enabled:` flag. The proof can fail: `--prove-gate` reverts the
-Windows connector and requires all 1,687 Windows rules to go silent. It means reachable, not that it
-detects an attack. **Two** rules still cannot fire — down from 119, because a rule that could not fire
-stopped being counted as executable — and both are waiting on a behavioural baseline. The ratchet
-only moves down. ([why 1,362 were refused](docs/detections/sigma-compilation.md))
+event is replayed through the real connector and engine and that rule is *watched to fire* — never inferred from a directory or
+an `enabled:` flag. The proof can fail: `--prove-gate` reverts the Windows connector and requires all 1,687 Windows rules to go
+silent. It means reachable, not that it detects an attack. **Two** rules still cannot fire — down from 119, because a rule that
+could not fire stopped being counted as executable — and both are waiting on a behavioural baseline. The ratchet only moves
+down. ([why 1,362 were refused](docs/detections/sigma-compilation.md))
 
 **Every answer carries its receipts.** The copilot cites each checkable claim to the ledger entry behind it and labels the rest *uncited*, and any investigation exports as a **signed evidence bundle** — byte-identical, prompts as digests, OCSF 1.9.0. ([how](docs/architecture/evidence-bundles.md))
 
@@ -158,18 +150,15 @@ eleven steps, five diagrams, every box linking to the code — and [mirrors to t
 | **full** | `make up-full` | 22 | ~12 GB | Core plus event lake, entity graph, full-text search, enrichment |
 | **demo** | `make up && make demo` | 16 | ~8 GB | Core plus labelled synthetic data |
 
-CORE is the smallest deployment that takes a real event and produces a real alert, and **it needs no
-credentials to do either.**
+CORE is the smallest deployment that takes a real event and produces a real alert, and **it needs no credentials to do either.**
 
 **The model ships with the gateway.** Ollama runs a pinned ~2 GB `llama3.2:3b-instruct-q4_K_M`
-sized for CPU-only inference, so `make up` produces real triage verdicts with real token counts in
-the Investigation Ledger — not a stub. It is not a frontier model: over 50 alerts it gave triage
-usable output 44 times before the reply was constrained to JSON and 50 after
-([method](scripts/measure_triage_reliability.py)), and the rail labels which path answered. Run it
-faster with `make up-gpu`, `make up-host-llm`, or your own provider from the console
-([all four](apps/docs/docs/operations/where-the-model-runs.md)). **No hosted provider has ever been
-exercised here** — there is no funded key, so per-model rows read *not measured* rather than zero.
-([ADR-0006](docs/decisions/0006-llm-gateway-in-core.md))
+sized for CPU-only inference, so `make up` produces real triage verdicts with real token counts in the Investigation Ledger —
+not a stub. It is not a frontier model: over 50 alerts it gave triage usable output 44 times before the reply was constrained to
+JSON and 50 after ([method](scripts/measure_triage_reliability.py)), and the rail labels which path answered. Run it faster with
+`make up-gpu`, `make up-host-llm`, or your own provider from the console ([all
+four](apps/docs/docs/operations/where-the-model-runs.md)). **No hosted provider has ever been exercised here** — there is no
+funded key, so per-model rows read *not measured* rather than zero. ([ADR-0006](docs/decisions/0006-llm-gateway-in-core.md))
 
 **One real external feed ships on by default**: `services/threatintel` polls the public CISA Known Exploited
 Vulnerabilities catalog — the one thing in a fresh install that is neither synthetic nor yours.
@@ -237,9 +226,8 @@ Secrets are generated per deployment and never committed; connector credentials 
 
 SAML and OIDC sign-in with per-connection tenant and group mapping, SCIM provisioning, and console
 **MFA** — TOTP with recovery codes, enforceable per tenant. Attribute conditions, time-boxed
-elevation and workload identities run inside the one permission path, where a condition can only
-narrow a permission and never grant one. ([SSO](apps/docs/docs/operations/enterprise-sso.md) ·
-[access governance](docs/security/access-governance.md))
+elevation and workload identities run inside the one permission path, where a condition can only narrow a permission and never
+grant one. ([SSO](apps/docs/docs/operations/enterprise-sso.md) · [access governance](docs/security/access-governance.md))
 
 **A service with no credential refuses to serve rather than serving unauthenticated.** The [changelog](CHANGELOG.md) records each fix; report via [SECURITY.md](SECURITY.md).
 
