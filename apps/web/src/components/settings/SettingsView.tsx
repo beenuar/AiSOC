@@ -25,7 +25,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { format, formatDistanceToNow } from 'date-fns';
 import toast from 'react-hot-toast';
 import {
-  ApiError,
   apiKeysApi,
   connectorsApi,
   deploymentApi,
