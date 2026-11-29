@@ -4,7 +4,7 @@
   "description": "Run triage, replay decisions, and explain agent reasoning from inside your IDE.",
   "version": "0.1.0",
   "publisher": "aisoc",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/beenuar/AiSOC.git",

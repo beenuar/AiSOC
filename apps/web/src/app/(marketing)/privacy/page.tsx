@@ -29,7 +29,7 @@ const SECTIONS: Array<{ heading: string; body: string[] }> = [
   {
     heading: 'Self-hosted distribution',
     body: [
-      'The MIT-licensed AiSOC distribution runs entirely inside your environment. There is no phone-home, no telemetry endpoint, no opt-in analytics SDK, and no anonymous usage report shipped from your cluster back to us. When `AISOC_AIRGAPPED=true` the platform refuses to make outbound calls of any kind — including to LLM providers — so an air-gapped deployment can demonstrate the no-egress property by inspecting its own network.',
+      'The AGPL-3.0-licensed AiSOC distribution runs entirely inside your environment. There is no phone-home, no telemetry endpoint, no opt-in analytics SDK, and no anonymous usage report shipped from your cluster back to us. When `AISOC_AIRGAPPED=true` the platform refuses to make outbound calls of any kind — including to LLM providers — so an air-gapped deployment can demonstrate the no-egress property by inspecting its own network.',
       'You configure your own LLM provider (OpenAI, Anthropic, Azure, Bedrock, or a private gateway). Their privacy policy governs the prompts you choose to send them — we are not a party to that traffic.',
     ],
   },

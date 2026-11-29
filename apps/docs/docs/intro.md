@@ -5,7 +5,7 @@ sidebar_position: 1
 # Introduction
 
 AiSOC is an open-source AI Security Operations Center maintained by
-the AiSOC community. The agent itself is MIT-licensed, self-hostable, and
+the AiSOC community. The agent itself is AGPL-3.0-licensed, self-hostable, and
 auditable: every LLM prompt, tool call, evidence citation, and decision is
 recorded in a replayable Investigation Ledger, and the substrate is gated by a
 public, reproducible eval harness on every PR targeting `main` / `develop`.

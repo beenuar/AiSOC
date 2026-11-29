@@ -13,7 +13,7 @@ description: >
   through on raw_event for downstream rules.
 homepage: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html
 docs_url: /docs/connectors/aws-vpc-flow
-license: MIT
+license: AGPL-3.0-only
 capabilities:
   - pull_alerts
   - pull_logs

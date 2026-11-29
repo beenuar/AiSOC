@@ -11,7 +11,7 @@ description: >
 author: AiSOC Core Team
 tags: [saas, oncall, paging, incidents, audit, pagerduty]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/pagerduty.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "4.0.0"
 config_schema:
   type: object

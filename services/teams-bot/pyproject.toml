@@ -3,7 +3,7 @@ name = "aisoc-teams-bot"
 version = "0.1.0"
 description = "AiSOC Teams bot — Adaptive Card approval flows for ChatOps-driven SOC operations"
 authors = ["AiSOC Contributors"]
-license = "MIT"
+license = "AGPL-3.0-only"
 packages = [{ include = "app" }]
 
 [tool.poetry.dependencies]

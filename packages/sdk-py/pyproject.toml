@@ -8,8 +8,11 @@ version = "4.0.0"
 description = "Python client SDK for AiSOC — typed httpx client"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-only" }
 keywords = ["aisoc", "soc", "security", "client", "sdk"]
+classifiers = [
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+]
 authors = [{ name = "AiSOC Contributors", email = "oss@aisoc.io" }]
 dependencies = [
     "httpx>=0.27.0",

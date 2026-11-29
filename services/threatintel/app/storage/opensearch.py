@@ -1,7 +1,7 @@
 """
 OpenSearch storage layer for threat intelligence IOCs and actors.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

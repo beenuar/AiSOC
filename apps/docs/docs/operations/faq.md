@@ -28,7 +28,7 @@ First, **the agent is auditable**. Every prompt, response, tool call, evidence c
 
 Second, **the substrate is gated by a public, reproducible eval harness on every PR**. Most "AI SIEMs" claim accuracy without a way to verify it. We publish the dataset, the suites, the gates, and run them in CI on every commit. See [Benchmark](../benchmark).
 
-Third, **everything is open source under MIT**. Self-host it, fork it, audit the code, embed it in an air-gapped network. There is no rug-pull because the only license is permissive.
+Third, **everything is open source under AGPL-3.0**. Self-host it, fork it, audit the code, embed it in an air-gapped network. There is no rug-pull because the only license is permissive.
 
 ### Is AiSOC a SIEM, a SOAR, or an XDR?
 
@@ -61,7 +61,7 @@ Yes. The air-gap deployment pre-stages every container image, every dependency, 
 
 ### What does it cost to run?
 
-The AiSOC code is free (MIT). Real costs are:
+The AiSOC code is free (AGPL-3.0). Real costs are:
 
 | Component | Driver |
 |---|---|
@@ -251,7 +251,7 @@ Yes. We treat ITSM as a *projection* of AiSOC, not the source of truth — the a
 
 ### Is AiSOC really free?
 
-The agent and the platform are MIT-licensed. There are no enterprise-edition feature flags. Hosted OAuth (planned) and a managed Cloud offering may have a paid tier in future, but the self-host package will continue to be free under MIT.
+The agent and the platform are AGPL-3.0-licensed. There are no enterprise-edition feature flags. Hosted OAuth (planned) and a managed Cloud offering may have a paid tier in future, but the self-host package will continue to be free under AGPL-3.0.
 
 ### Who maintains it?
 

@@ -1,6 +1,6 @@
 # AiSOC Governance
 
-AiSOC is an open-source, community-maintained project under the MIT license.
+AiSOC is an open-source, community-maintained project under the AGPL-3.0 license.
 This document describes how the project is governed: who makes decisions, how
 someone becomes a maintainer, and how the project intends to stay a neutral,
 long-lived home for its community.
@@ -60,13 +60,13 @@ Participation is governed by [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 ## Contributions + DCO
 
-All contributions are made under the project license (MIT) and must carry a
+All contributions are made under the project license (AGPL-3.0) and must carry a
 Developer Certificate of Origin sign-off (`Signed-off-by:`). See
 [`CONTRIBUTING.md`](CONTRIBUTING.md#developer-certificate-of-origin-dco).
 
 ## Trademark
 
-The MIT license covers the code; the AiSOC name and marks are governed
+The AGPL-3.0 license covers the code; the AiSOC name and marks are governed
 separately — see [`TRADEMARK.md`](TRADEMARK.md).
 
 ## Neutral home

@@ -37,7 +37,7 @@
 // the alert rows. Nothing here measures latency: this end knows only when it
 // sent, and the other end of the clock lives in the database.
 //
-// Part of the AiSOC platform (MIT License).
+// Part of the AiSOC platform (AGPL-3.0 License).
 package main
 
 import (

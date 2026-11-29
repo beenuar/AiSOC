@@ -34,7 +34,7 @@
 // The graph writer still upserts the underlying :Resource node, so the
 // ingest pipeline NEVER stalls on a bad config lookup.
 //
-// AiSOC — open-source AI Security Operations Center (MIT License)
+// AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 package config_snapshot
 
 import (

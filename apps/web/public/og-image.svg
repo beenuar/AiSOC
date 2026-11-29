@@ -8,7 +8,7 @@
     * name the commercial parent ("Built by Cyble"). This is the open-source
       project's card; a self-hoster sharing a link to their own deployment
       must not advertise somebody else's company.
-    * promise "Free forever". MIT is a licence, not a pricing commitment, and
+    * promise "Free forever". AGPL-3.0 is a licence, not a pricing commitment, and
       the repository forbids marketing claims nothing supports.
     * carry a version or milestone ("v3 milestone"). Crawlers cache a card for
       a long time and no gate can regenerate it, so anything datable rots.
@@ -70,7 +70,7 @@
   <!-- Wordmark + tagline -->
   <g font-family="Inter, system-ui, sans-serif" fill="#f8fafc">
     <text x="430" y="248" font-size="116" font-weight="800" letter-spacing="-3.5">AiSOC</text>
-    <text x="432" y="298" font-size="22" font-weight="500" fill="#94a3b8" letter-spacing="3.6">OPEN SOURCE &#183; MIT LICENSED</text>
+    <text x="432" y="298" font-size="22" font-weight="500" fill="#94a3b8" letter-spacing="3.6">OPEN SOURCE &#183; AGPL-3.0 LICENSED</text>
     <text x="432" y="372" font-size="34" font-weight="600" fill="#cbd5f5">AI Security Operations Center</text>
     <text x="432" y="414" font-size="22" font-weight="400" fill="#94a3b8">Alert fusion &#183; agent triage &#183; replayable investigation ledger</text>
   </g>

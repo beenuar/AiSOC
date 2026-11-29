@@ -44,7 +44,7 @@
 
   <!-- footer -->
   <text x="92" y="524" font-family="Helvetica, Arial, sans-serif" font-size="25"
-        fill="#8fa0bb">MIT licensed &#183; self-hostable</text>
+        fill="#8fa0bb">AGPL-3.0 licensed &#183; self-hostable</text>
   <text x="1108" y="524" text-anchor="end" font-family="Helvetica, Arial, sans-serif"
         font-size="25" fill="#8fa0bb">github.com/beenuar/AiSOC</text>
 </svg>

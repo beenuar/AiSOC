@@ -32,7 +32,7 @@ Run modes
 * ``python scripts/sync_vendored_ai_instruction_rules.py``          — regenerate.
 * ``python scripts/sync_vendored_ai_instruction_rules.py --check``  — fail if stale.
 
-AiSOC — open-source AI Security Operations Center (MIT License).
+AiSOC — open-source AI Security Operations Center (AGPL-3.0).
 """
 
 from __future__ import annotations

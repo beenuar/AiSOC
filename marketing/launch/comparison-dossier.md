@@ -19,7 +19,7 @@ may be a fine choice.
 
 | Dimension | AiSOC | Closed-source AI SOC (category) |
 |---|---|---|
-| License | MIT (agent + substrate + console) | Proprietary |
+| License | AGPL-3.0 (agent + substrate + console) | Proprietary |
 | Deployment | Self-host anywhere; data stays in your perimeter | Vendor cloud (typically) |
 | Agent decision trail | Public Investigation Ledger: prompt, tool call, evidence, rationale, per step; replayable | Not published |
 | Eval transparency | Public harness gates every PR; synthetic-vs-measured labelled | Not published |

@@ -15,7 +15,7 @@ description: >
 author: AiSOC Core Team
 tags: [ai, ai-spm, llm, agents, mcp, guardrails, runtime, connector]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/ai_gateway.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "8.0.0"
 config_schema:
   type: object

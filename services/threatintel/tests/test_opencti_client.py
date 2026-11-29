@@ -6,7 +6,7 @@ Replays a fixture captured from a live OpenCTI platform (7.261008.0) on
 `POST /graphql` with the FilterGroup incremental query. Synthetic
 indicators (RFC5737/RFC2606 ranges) seeded during platform validation.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

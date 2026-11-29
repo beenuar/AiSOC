@@ -1,7 +1,7 @@
 /**
  * @aisoc/ui - AiSOC React UI Component Library
  * AiSOC — open-source AI Security Operations Center
- * MIT License
+ * AGPL-3.0 License
  */
 
 export { SeverityBadge } from './components/SeverityBadge';

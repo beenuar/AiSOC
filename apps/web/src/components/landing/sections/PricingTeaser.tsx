@@ -34,7 +34,7 @@ const TIERS: ReadonlyArray<Tier> = [
     price: 'Free',
     tagline: 'Self-host the full stack.',
     includes: [
-      'MIT-licensed code',
+      'AGPL-3.0-licensed code',
       `All ${CONNECTOR_COUNT} connectors`,
       'Marketplace',
       'Public benchmark harness',

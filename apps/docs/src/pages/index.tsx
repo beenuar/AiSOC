@@ -44,7 +44,7 @@ const FEATURES = [
       '200-incident, CI-gated regression harness over the AiSOC substrate (extractors, fusion, templates, judges). Reproducible on a laptop in seconds. The page describes what each metric measures and what it does not.',
   },
   {
-    title: 'MIT-licensed, self-hostable',
+    title: 'AGPL-3.0-licensed, self-hostable',
     description:
       'The code, prompts, and templates are in the repo. No CLA, no telemetry, no calls home.',
   },
@@ -124,9 +124,9 @@ const COMPARE_HEADERS = [
 
 const COMPARE_ROWS: ReadonlyArray<{ feature: string; cells: CompareCell[] }> = [
   {
-    feature: 'Open-source (MIT) and self-hostable',
+    feature: 'Open-source (AGPL-3.0) and self-hostable',
     cells: [
-      { kind: 'yes', label: 'Yes — MIT' },
+      { kind: 'yes', label: 'Yes — AGPL-3.0' },
       { kind: 'yes', label: 'Yes — GPLv2' },
       { kind: 'no', label: 'No' },
       { kind: 'no', label: 'Cloud-only' },
@@ -171,7 +171,7 @@ const COMPARE_ROWS: ReadonlyArray<{ feature: string; cells: CompareCell[] }> = [
   {
     feature: 'Plugin SDK (Python + Go) + community marketplace',
     cells: [
-      { kind: 'yes', label: 'Both SDKs, MIT' },
+      { kind: 'yes', label: 'Both SDKs, AGPL-3.0' },
       { kind: 'caveat', label: 'Collector modules only' },
       { kind: 'yes', label: 'Vendor app marketplace' },
       { kind: 'no', label: 'Vendor-only' },
@@ -255,7 +255,7 @@ export default function Home(): React.JSX.Element {
   return (
     <Layout
       title={siteConfig.title}
-      description="An open-source AI SOC platform. Agent decisions are recorded in an investigation ledger and a public eval harness is run on every PR targeting main / develop. MIT-licensed and self-hostable, with built-in UEBA, honeytokens, purple-team emulation, and SOC 2 / ISO 27001 / NIST CSF compliance reporting.">
+      description="An open-source AI SOC platform. Agent decisions are recorded in an investigation ledger and a public eval harness is run on every PR targeting main / develop. AGPL-3.0-licensed and self-hostable, with built-in UEBA, honeytokens, purple-team emulation, and SOC 2 / ISO 27001 / NIST CSF compliance reporting.">
       <HomepageHeader />
       <main>
         <ComparisonTable />

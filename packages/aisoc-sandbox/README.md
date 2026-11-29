@@ -2,7 +2,7 @@
 
 > Run an AiSOC agent investigation **offline in under 30 seconds**. No Docker, no API key, no network.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](https://github.com/beenuar/AiSOC/blob/main/LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-22c55e.svg)](https://github.com/beenuar/AiSOC/blob/main/LICENSE)
 [![PyPI release](https://img.shields.io/pypi/v/aisoc-sandbox?color=22c55e)](https://pypi.org/project/aisoc-sandbox/)
 
 `aisoc-sandbox` is the quickest possible on-ramp to [AiSOC](https://github.com/beenuar/AiSOC). It walks one alert fixture through a four-stage agent funnel — **Detect → Triage → Hunt → Respond** — and prints the resulting Investigation Ledger to your terminal, offline, with no model behind it.
@@ -178,4 +178,4 @@ This is on purpose. The sandbox is the **on-ramp**, not a replacement: it gives 
 
 ## License
 
-MIT — see the [repo LICENSE](https://github.com/beenuar/AiSOC/blob/main/LICENSE).
+AGPL-3.0 — see the [repo LICENSE](https://github.com/beenuar/AiSOC/blob/main/LICENSE).

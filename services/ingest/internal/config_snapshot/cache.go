@@ -23,7 +23,7 @@
 // to the cache TTL so two events 30 seconds apart against the same resource
 // hit the same cache slot — that's the whole point of the cache.
 //
-// AiSOC — open-source AI Security Operations Center (MIT License)
+// AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 package config_snapshot
 
 import (

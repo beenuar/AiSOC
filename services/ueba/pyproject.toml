@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "aisoc-ueba"
 version = "0.1.0"
 description = "AiSOC UEBA — User & Entity Behaviour Analytics microservice"
+license = "AGPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = [
     # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's

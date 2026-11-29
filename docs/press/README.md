@@ -10,11 +10,11 @@ accurately. Please keep quotes and stats consistent with the
 
 > AiSOC is an open-source, self-hostable AI security operations center whose
 > agent decisions are logged step-by-step and replayable, gated by a public
-> eval harness, and MIT-licensed.
+> eval harness, and AGPL-3.0-licensed.
 
 **One paragraph:**
 
-> AiSOC is an open-source (MIT) AI SOC that ingests security events, correlates
+> AiSOC is an open-source (AGPL-3.0) AI SOC that ingests security events, correlates
 > them, runs AI-driven investigation, and surfaces the result in a SOC console.
 > Unlike closed-source AI SOC products, the agent and the substrate are open:
 > every prompt, tool call, piece of evidence, and rationale is stored in an
@@ -27,7 +27,7 @@ accurately. Please keep quotes and stats consistent with the
 
 ## Fast facts
 
-- **License:** MIT
+- **License:** AGPL-3.0
 - **Try it:** `npx aisoc triage --demo` (deterministic, offline, <1s) — **not
   yet on npm**; from a clone, `pnpm --filter aisoc build && node packages/aisoc-lite/dist/cli.js triage --demo`
 - **Live demo:** https://tryaisoc.com

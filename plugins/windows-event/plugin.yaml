@@ -11,7 +11,7 @@ description: >
 author: AiSOC Core Team
 tags: [edr, windows, sysmon, wef, connector]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/windows_event.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "7.0.0"
 config_schema:
   type: object

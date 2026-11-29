@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/shimmer-button
-// Licensed under MIT. Vendored implementation. A brand-tinted button that
+// Licensed under AGPL-3.0. Vendored implementation. A brand-tinted button that
 // loops a soft sheen across its surface on hover only — never on mount —
 // so the conversion target never competes with the H1 reveal for
 // attention. Reduces to a solid brand-500 button under

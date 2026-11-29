@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/marquee
-// Licensed under MIT. Vendored implementation. Renders an infinitely
+// Licensed under AGPL-3.0. Vendored implementation. Renders an infinitely
 // scrolling row by duplicating its children once and using a CSS keyframe
 // (`animate-marquee` in `globals.css`) for the translate. Pauses on hover
 // via the `marquee-pausable` wrapper class.

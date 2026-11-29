@@ -6,7 +6,7 @@ import { docs } from '@/lib/docs';
 
 const PILLARS = [
   {
-    title: 'MIT licensed',
+    title: 'AGPL-3.0 licensed',
     body: 'Use it, fork it, build services around it. No CLA, no telemetry, no calls home.',
   },
   {
@@ -40,7 +40,7 @@ export function OpenSource() {
               transition={{ duration: 0.5 }}
             >
               <span className="text-xs font-semibold uppercase tracking-wider text-velvet-emerald-mint">
-                Open source · MIT
+                Open source · AGPL-3.0
               </span>
               <h2 className="font-velvet-display font-normal mt-3 text-3xl tracking-tight text-velvet-content-primary md:text-5xl">
                 Built in the open.

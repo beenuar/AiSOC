@@ -3,7 +3,7 @@ name = "aisoc-fusion"
 version = "0.1.0"
 description = "AiSOC Alert Fusion Service - deduplication, correlation and incident grouping"
 authors = ["Beenu Arora <beenu@cyble.com>"]
-license = "MIT"
+license = "AGPL-3.0-only"
 # No `readme` key: these services are installed with `--no-root` and are not
 # published as packages. The key used to name a README.md that has never
 # existed in this tree, which made `poetry check` fail on a manifest error

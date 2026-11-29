@@ -189,7 +189,7 @@ COVER_HTML = """
       AiSOC project · {version} · Released {date}
     </div>
     <div style="margin-top: 4mm; font-size: 10pt; color: #94a3b8;">
-      MIT licensed · github.com/beenuar/AiSOC
+      AGPL-3.0 licensed · github.com/beenuar/AiSOC
     </div>
   </div>
 </div>

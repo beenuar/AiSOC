@@ -2,7 +2,7 @@
  * AiSOC Shared Types - Main Entry Point
  *
  * AiSOC — open-source AI Security Operations Center platform
- * MIT License
+ * AGPL-3.0 License
  */
 
 // OCSF (Open Cybersecurity Schema Framework) types

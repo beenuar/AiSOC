@@ -171,7 +171,7 @@ def _render_manifest(
         "author: AiSOC Core Team",
         f"tags: {tags_yaml}",
         f"homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/{homepage_suffix}",
-        "license: MIT",
+        "license: AGPL-3.0-only",
         'min_aisoc_version: "4.0.0"',
         "config_schema:",
         "  type: object",

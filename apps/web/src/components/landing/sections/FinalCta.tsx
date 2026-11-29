@@ -81,7 +81,7 @@ export function FinalCta() {
           </Link>
         </motion.div>
         <p className="mt-6 text-xs text-velvet-content-tertiary">
-          MIT-licensed · No account · No API key
+          AGPL-3.0-licensed · No account · No API key
         </p>
       </div>
     </section>

@@ -46,7 +46,7 @@ const FAQS: ReadonlyArray<QA> = [
   {
     q: 'Is AiSOC really open source?',
     a:
-      'Yes — the agent, the connectors, the detection rules, the benchmark dataset, and every piece of infrastructure code are MIT-licensed. There is no private fork.',
+      'Yes — the agent, the connectors, the detection rules, the benchmark dataset, and every piece of infrastructure code are AGPL-3.0-licensed. There is no private fork.',
   },
   {
     q: 'Do I need an API key to try it?',

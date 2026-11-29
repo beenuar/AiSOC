@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/meteors
-// Licensed under MIT. Vendored implementation. Renders a configurable
+// Licensed under AGPL-3.0. Vendored implementation. Renders a configurable
 // number of meteor streaks across the parent. Each meteor uses the
 // shared `animate-meteor` keyframe in `globals.css`; the JS layer only
 // computes initial start positions and a per-meteor delay. Hidden under

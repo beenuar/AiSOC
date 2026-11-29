@@ -14,7 +14,7 @@ description: >
 author: AiSOC Core Team
 tags: [edr, xdr, endpoint, withsecure, withsecure-elements, broad-context-detections]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/withsecure_elements.py
-license: MIT
+license: AGPL-3.0-only
 # The first release that contains this connector. The next release's PR
 # confirms or corrects this value, the same way it does for eset_protect.
 min_aisoc_version: "23.5.0"

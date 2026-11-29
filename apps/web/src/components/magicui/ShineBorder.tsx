@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/shine-border
-// Licensed under MIT. Vendored implementation. Adds a soft tri-stop
+// Licensed under AGPL-3.0. Vendored implementation. Adds a soft tri-stop
 // conic-gradient border to the parent (must be `position: relative`)
 // that animates around its perimeter. Cheaper than `BorderBeam` for the
 // cases where a constant, low-energy frame is all we need (deploy-

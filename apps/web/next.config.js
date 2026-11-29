@@ -134,7 +134,7 @@ const nextConfig = {
   // route should live under apps/web/src/app/.
   async redirects() {
     return [
-      // /signup is intentionally not a page. AiSOC is MIT-licensed and
+      // /signup is intentionally not a page. AiSOC is AGPL-3.0-licensed and
       // self-hostable, so the public entry point is the interactive
       // demo at /dashboard (anonymous, demo-tenant, no account needed).
       // The /signup URL still appears in cached search results, old

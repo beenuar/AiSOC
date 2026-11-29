@@ -104,11 +104,11 @@ export const metadata: Metadata = {
   // append a redundant " | AiSOC" to a title that already leads with the
   // brand.
   title: { absolute: 'AiSOC — open-source AI Security Operations Center' },
-  description: `AiSOC is an MIT-licensed, agentic SOC: four specialised agents (Detect, Triage, Hunt, Respond), ${CONNECTOR_COUNT} first-party connectors, ${EXECUTABLE_DETECTION_COUNT} executable detection rules and a replayable decision ledger. One command brings up the whole pipeline with a local model and a live CISA feed — no API keys of any kind.`,
+  description: `AiSOC is an AGPL-3.0-licensed, agentic SOC: four specialised agents (Detect, Triage, Hunt, Respond), ${CONNECTOR_COUNT} first-party connectors, ${EXECUTABLE_DETECTION_COUNT} executable detection rules and a replayable decision ledger. One command brings up the whole pipeline with a local model and a live CISA feed — no API keys of any kind.`,
   alternates: { canonical: '/' },
   openGraph: {
     title: 'AiSOC — open-source AI Security Operations Center',
-    description: `Four agents, ${CONNECTOR_COUNT} connectors, ${EXECUTABLE_DETECTION_COUNT} executable detections and a replayable ledger. Runs the whole pipeline with no API keys. MIT-licensed, self-hosted.`,
+    description: `Four agents, ${CONNECTOR_COUNT} connectors, ${EXECUTABLE_DETECTION_COUNT} executable detections and a replayable ledger. Runs the whole pipeline with no API keys. AGPL-3.0-licensed, self-hosted.`,
     url: siteUrl,
     siteName: 'AiSOC',
     type: 'website',
@@ -125,7 +125,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'AiSOC — open-source AI Security Operations Center',
-    description: `Four agents. ${CONNECTOR_COUNT} connectors. ${EXECUTABLE_DETECTION_COUNT} executable detections. A replayable decision ledger. No API keys required. MIT-licensed.`,
+    description: `Four agents. ${CONNECTOR_COUNT} connectors. ${EXECUTABLE_DETECTION_COUNT} executable detections. A replayable decision ledger. No API keys required. AGPL-3.0-licensed.`,
     images: ['/og-image.png'],
   },
 };
@@ -143,7 +143,7 @@ const productJsonLd = {
   downloadUrl: 'https://github.com/beenuar/AiSOC',
   installUrl: docs('quickstart'),
   releaseNotes: 'https://github.com/beenuar/AiSOC/releases',
-  description: `AiSOC is an MIT-licensed agentic Security Operations Center: four specialised agents (Detect, Triage, Hunt, Respond), ${CONNECTOR_COUNT} first-party connectors, ${EXECUTABLE_DETECTION_COUNT} executable detection rules, and a core profile that brings the whole pipeline up with no credentials of any kind.`,
+  description: `AiSOC is an AGPL-3.0-licensed agentic Security Operations Center: four specialised agents (Detect, Triage, Hunt, Respond), ${CONNECTOR_COUNT} first-party connectors, ${EXECUTABLE_DETECTION_COUNT} executable detection rules, and a core profile that brings the whole pipeline up with no credentials of any kind.`,
   featureList: [
     'Four specialised agents: Detect, Triage, Hunt, Respond',
     `${CONNECTOR_COUNT} first-party connectors across EDR, SIEM, cloud, IAM, SaaS, VCS, network`,
@@ -161,7 +161,7 @@ const productJsonLd = {
     '@type': 'Offer',
     price: '0',
     priceCurrency: 'USD',
-    description: 'Free, MIT-licensed, self-hostable. Paid managed tier on waitlist.',
+    description: 'Free, AGPL-3.0-licensed, self-hostable. Paid managed tier on waitlist.',
   },
 };
 
@@ -175,7 +175,7 @@ const faqJsonLd = {
       acceptedAnswer: {
         '@type': 'Answer',
         text:
-          'Yes — the agent, the connectors, the detection rules, the benchmark dataset, and every piece of infrastructure code are MIT-licensed. There is no private fork.',
+          'Yes — the agent, the connectors, the detection rules, the benchmark dataset, and every piece of infrastructure code are AGPL-3.0-licensed. There is no private fork.',
       },
     },
     {

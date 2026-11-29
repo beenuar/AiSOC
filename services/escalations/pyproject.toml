@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "aisoc-escalations"
 version = "0.1.0"
 description = "Ack-clock escalation bridge: Teams escalations for unacknowledged CRITICAL/HIGH cases while the native outbound-webhook emitters are unwired."
+license = "AGPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = [
     # The service's only dependency. Sync psycopg on purpose: one query burst

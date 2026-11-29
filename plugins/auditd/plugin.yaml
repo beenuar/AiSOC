@@ -17,7 +17,7 @@ description: >
   AiSOC's four-tier severity ladder.
 homepage: https://github.com/linux-audit/audit-userspace
 docs_url: /docs/connectors/auditd
-license: MIT
+license: AGPL-3.0-only
 capabilities:
   - pull_audit
   - pull_alerts

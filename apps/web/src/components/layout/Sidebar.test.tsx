@@ -52,10 +52,10 @@ describe('Sidebar', () => {
     expect(compliance).toHaveAttribute('href', '/compliance');
   });
 
-  it('renders the MIT license attribution in the footer', () => {
+  it('renders the AGPL-3.0 license attribution in the footer', () => {
     render(<Sidebar />);
 
-    const license = screen.getByRole('link', { name: /MIT License/i });
+    const license = screen.getByRole('link', { name: /AGPL-3\.0 License/i });
     expect(license).toHaveAttribute('href', 'https://github.com/beenuar/AiSOC');
   });
 });

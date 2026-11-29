@@ -371,7 +371,7 @@ export default async function BenchmarkPage() {
             <ComparisonTable />
           </div>
           <p className="mt-6 max-w-3xl text-sm text-gray-500">
-            A self-hostable, MIT-licensed agent with a published regression
+            A self-hostable, AGPL-3.0-licensed agent with a published regression
             harness can be reviewed directly by an auditor. Vendor cloud
             agents typically cannot be reviewed at the same level.
           </p>

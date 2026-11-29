@@ -4,7 +4,7 @@ subtitle: "A pragmatic framework for graduating autonomous response, with audit 
 author: "AiSOC project"
 version: "v1.0"
 date: "2026-05-13"
-license: "MIT (same as the AiSOC project)"
+license: "AGPL-3.0 (same as the AiSOC project)"
 abstract: |
   Security Operations Centers are caught between two failure modes. Run all
   response through a human queue and the median time-to-respond is bounded
@@ -609,7 +609,7 @@ always on. The operator owns the trust posture; AiSOC owns the gate.
 
 ---
 
-_The AiSOC project is MIT-licensed and community-maintained. The code
+_The AiSOC project is AGPL-3.0-licensed and community-maintained. The code
 underlying this paper is at <https://github.com/beenuar/AiSOC>;
 contributions to the maturity model — new action types, tier-aware
 playbook syntax, marketplace metadata — are welcome._

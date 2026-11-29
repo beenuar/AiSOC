@@ -76,7 +76,7 @@
   {
    "competitor": "Wazuh",
    "path": "apps/docs/docs/example.md",
-   "text": "| Open-source (MIT) | yes | Wazuh: yes (GPLv2) | no |"
+   "text": "| Open-source (AGPL-3.0) | yes | Wazuh: yes (GPLv2) | no |"
   },
   {
    "competitor": "Daylight Security",

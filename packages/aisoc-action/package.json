@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "GitHub Action that triages a repo's own security signals (Dependabot, CodeQL, secret scanning) with the AiSOC deterministic verdict engine.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

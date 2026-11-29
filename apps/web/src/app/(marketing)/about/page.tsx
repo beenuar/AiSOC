@@ -17,12 +17,12 @@ import { CONNECTOR_COUNT } from '@/data/connectorCount';
 export const metadata: Metadata = {
   title: 'About — AiSOC',
   description:
-    'AiSOC is an MIT-licensed open-source AI Security Operations Center maintained by an independent community. Self-host the full stack or join the managed waitlist.',
+    'AiSOC is an AGPL-3.0-licensed open-source AI Security Operations Center maintained by an independent community. Self-host the full stack or join the managed waitlist.',
   alternates: { canonical: '/about' },
   openGraph: {
     title: 'About AiSOC — open-source AI SOC',
     description:
-      'Independent, MIT-licensed, community-maintained. No private fork, no enterprise binary, no closed components.',
+      'Independent, AGPL-3.0-licensed, community-maintained. No private fork, no enterprise binary, no closed components.',
     type: 'article',
   },
 };
@@ -79,7 +79,7 @@ export default function AboutPage() {
                 space whether or not we reflow the paragraph later. */}{' '}
             connectors, the detection rules, the benchmark dataset, the
             marketplace, and every piece of infrastructure code are
-            released under the MIT licence — there is no closed-source
+            released under the AGPL-3.0 licence — there is no closed-source
             &ldquo;Enterprise edition&rdquo; that the community version
             lags behind.
           </p>

@@ -316,7 +316,7 @@ capability contract with an approval tier.
 positives still at 0.00. Those are the flattering ones. The one that matters
 is that **held-out payloads moved only 3.6% to 7.1%** — the hardening fitted
 the corpus far more than it closed the threat, and it is published *because*
-it is unflattering. An MIT-licensed guard in a public repository
+it is unflattering. An AGPL-3.0-licensed guard in a public repository
 means white box is the correct threat model. Per-family flip rates are
 published too, including `fake_tool_output` at 1.0 flip and 0.0 catch,
 recorded at that value rather than patched.

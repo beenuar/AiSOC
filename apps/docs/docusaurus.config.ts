@@ -17,7 +17,7 @@ const DOCS_URL = process.env.DOCS_URL || "https://beenuar.github.io";
 const DOCS_BASE_URL = process.env.DOCS_BASE_URL || "/AiSOC/";
 
 const SITE_DESCRIPTION =
-  "AiSOC is an open-source, self-hostable AI Security Operations Center: alert fusion, agent-assisted triage, MITRE ATT&CK investigation, and a replayable decision ledger. MIT licensed.";
+  "AiSOC is an open-source, self-hostable AI Security Operations Center: alert fusion, agent-assisted triage, MITRE ATT&CK investigation, and a replayable decision ledger. AGPL-3.0 licensed.";
 
 /** Absolute URL for an asset under `static/`, for tags that require one. */
 const absoluteUrl = (assetPath: string): string =>
@@ -26,7 +26,7 @@ const absoluteUrl = (assetPath: string): string =>
 const config: Config = {
   title: "AiSOC",
   tagline:
-    "Open-source AI SOC platform. Agent decisions are recorded in an investigation ledger and a public eval harness runs in CI. MIT-licensed and self-hostable.",
+    "Open-source AI SOC platform. Agent decisions are recorded in an investigation ledger and a public eval harness runs in CI. AGPL-3.0-licensed and self-hostable.",
   // Was `img/favicon.ico`, which held SVG bytes — a browser asking for an ICO
   // got a document it could not decode. The PNG is rendered from `logo.svg`
   // by `apps/web/scripts/render-og-images.mjs`.
@@ -90,7 +90,7 @@ const config: Config = {
      * body, so it goes through the plugin `injectHtmlTags` hook instead.
      *
      * Every assertion here has to be independently true, because structured
-     * data is consumed without a human in the loop: the licence is MIT, the
+     * data is consumed without a human in the loop: the licence is AGPL-3.0, the
      * price is genuinely zero because the whole platform is self-hostable
      * under that licence, and there is no `aggregateRating` or `review`
      * because no such data exists and inventing one would be fabrication
@@ -111,13 +111,13 @@ const config: Config = {
                 applicationSubCategory: "Security Operations Center",
                 operatingSystem: "Linux, macOS, Docker",
                 description: SITE_DESCRIPTION,
-                license: "https://opensource.org/licenses/MIT",
+                license: "https://www.gnu.org/licenses/agpl-3.0.html",
                 isAccessibleForFree: true,
                 offers: {
                   "@type": "Offer",
                   price: "0",
                   priceCurrency: "USD",
-                  description: "Free and open source under the MIT licence; self-hostable.",
+                  description: "Free and open source under the AGPL-3.0 licence; self-hostable.",
                 },
                 url: `${DOCS_URL}${DOCS_BASE_URL}`,
                 downloadUrl: "https://github.com/beenuar/AiSOC",
@@ -137,7 +137,7 @@ const config: Config = {
                 url: `${DOCS_URL}${DOCS_BASE_URL}`,
                 description: SITE_DESCRIPTION,
                 inLanguage: "en",
-                license: "https://opensource.org/licenses/MIT",
+                license: "https://www.gnu.org/licenses/agpl-3.0.html",
               },
             ],
           };
@@ -237,7 +237,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} AiSOC Contributors. MIT License. Development funded and supported by <a href="https://cyble.com">Cyble</a>.`,
+      copyright: `Copyright © ${new Date().getFullYear()} AiSOC Contributors. AGPL-3.0 License. Development funded and supported by <a href="https://cyble.com">Cyble</a>.`,
     },
     prism: {
       theme: prismThemes.github,

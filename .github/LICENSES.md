@@ -1,6 +1,6 @@
 # Third-Party Content Licenses
 
-AiSOC ships under the [MIT License](../LICENSE). Some content under [`detections/`](../detections/) is **imported** from upstream open-source detection corpora and is redistributed under each upstream project's own license. Every imported rule carries a `provenance` block documenting its source, upstream id, commit SHA, and license, so you can always trace a rule back to its origin.
+AiSOC ships under the [GNU Affero General Public License v3.0](../LICENSE). Releases up to and including v23.9.0 were published under the MIT License and remain available under it; see [`LICENSE.MIT`](../LICENSE.MIT). Some content under [`detections/`](../detections/) is **imported** from upstream open-source detection corpora and is redistributed under each upstream project's own license. Every imported rule carries a `provenance` block documenting its source, upstream id, commit SHA, and license, so you can always trace a rule back to its origin.
 
 This file is the canonical attribution registry. It is maintained by hand: nothing in the tree writes it, so an importer added to [`tools/detection_import/`](../tools/detection_import/) must be accompanied by an entry here in the same change.
 
@@ -61,15 +61,15 @@ DRL-1.1 summary: you may use, modify, and redistribute Sigma rules provided you 
 
 ## Native AiSOC content
 
-Everything under `detections/cloud/`, `detections/identity/`, `detections/endpoint/`, `detections/network/`, `detections/application/`, and `detections/data-exfil/` is **native AiSOC content** authored against AiSOC's own normalized event schema. Native rules are licensed under the [MIT License](../LICENSE) and carry a `provenance.source: native` marker.
+Everything under `detections/cloud/`, `detections/identity/`, `detections/endpoint/`, `detections/network/`, `detections/application/`, and `detections/data-exfil/` is **native AiSOC content** authored against AiSOC's own normalized event schema. Native rules are licensed under the [AGPL-3.0](../LICENSE) and carry a `provenance.source: native` marker.
 
-`detections/community/` carries community contributions, also under MIT with the contributor named in the provenance block.
+`detections/community/` carries community contributions, also under AGPL-3.0 with the contributor named in the provenance block.
 
 ---
 
 ## Plugins
 
-Each plugin under [`plugins/`](../plugins/) declares its own license in `plugin.yaml`. Plugins shipped with AiSOC core are MIT or Apache-2.0; community plugins under `plugins/community/` may declare any OSI-approved license.
+Each plugin under [`plugins/`](../plugins/) declares its own license in `plugin.yaml`. Plugins shipped with AiSOC core are AGPL-3.0 or Apache-2.0; community plugins under `plugins/community/` may declare any OSI-approved license.
 
 ---
 

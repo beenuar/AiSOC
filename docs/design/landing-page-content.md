@@ -18,7 +18,7 @@
 
 ## `hero` — Hero
 
-- **Eyebrow:** `Open-source · MIT · self-hostable`
+- **Eyebrow:** `Open-source · AGPL-3.0 · self-hostable`
 - **H1:** `Detect. Triage. Hunt. Respond.`
 - **Sub-head:**
   `AiSOC is the open agentic Security Operations Center. Four named
@@ -122,7 +122,7 @@
 - **H2:** `Four promises we hold ourselves to.`
 
 - **Card P1 — Open source and transparent**
-  - **Body:** `MIT-licensed agent, public detection corpus, reproducible
+  - **Body:** `AGPL-3.0-licensed agent, public detection corpus, reproducible
     benchmark — every claim on this page maps to a file in the repo.`
   - **Stat:** `2,511 executable detection rules`
   - **Link:** `Read the LICENSE →`
@@ -297,7 +297,7 @@
   on the same metrics we publish, and we ship the dataset that produced
   them. There is no private fork.`
 - **Repo card label:** `github.com/beenuar/AiSOC`
-- **Repo card body:** `★ {star count} · MIT · TypeScript / Python / Go`
+- **Repo card body:** `★ {star count} · AGPL-3.0 · TypeScript / Python / Go`
 - **Primary CTA:** `Star on GitHub`
 - **Secondary CTA:** `Read CONTRIBUTING.md`
 - **Code snippet caption:** `Clone, demo, and inspect a live case in
@@ -337,7 +337,7 @@
 - **Card — Community**
   - **Price:** `Free`
   - **Tagline:** `Self-host the full stack.`
-  - **Includes:** `MIT-licensed code · all 84 connectors · marketplace
+  - **Includes:** `AGPL-3.0-licensed code · all 84 connectors · marketplace
     · public benchmark harness · community Discord.`
 - **Card — Team (managed)**
   - **Price:** `Contact us — waitlist`
@@ -358,7 +358,7 @@
 1. **Q.** `Is AiSOC really open source?`
    **A.** `Yes — the agent, the connectors, the detection rules, the
    benchmark dataset, and every piece of infrastructure code are
-   MIT-licensed. There is no private fork.`
+   AGPL-3.0-licensed. There is no private fork.`
 2. **Q.** `What does the agent need to call out to?`
    **A.** `By default the Triage and Hunt agents call an LLM provider
    you configure (OpenAI, Anthropic, Azure, Bedrock, or a private
@@ -405,7 +405,7 @@
   `Either path lands you on a working SOC, not a blank dashboard.`
 - **Primary CTA:** `Try managed`
 - **Secondary CTA:** `Self-host on GitHub`
-- **Microcopy:** `MIT-licensed · No credit card · Air-gap on a flag`
+- **Microcopy:** `AGPL-3.0-licensed · No credit card · Air-gap on a flag`
 
 ---
 
@@ -418,11 +418,11 @@
 - **Column 3 — Company:**
   `About` · `Sovereign` · `Customers` · `Contact` · `Press`
 - **Column 4 — Legal:**
-  `License (MIT)` · `Privacy` · `Terms` · `Security`
+  `License (AGPL-3.0)` · `Privacy` · `Terms` · `Security`
 - **Column 5 — Status & GitHub:**
   `Status page` · `GitHub repo` · `Discord` · `RSS`
 - **Bottom row:**
-  `© 2024–present AiSOC contributors · MIT-licensed · v7.3.1` ·
+  `© 2024–present AiSOC contributors · AGPL-3.0-licensed · v7.3.1` ·
   social icons (GitHub, Discord, X) · language switcher (English
   default).
 

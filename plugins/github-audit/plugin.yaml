@@ -9,7 +9,7 @@ description: >
 author: AiSOC Core Team
 tags: [vcs, github, audit, identity, supply-chain]
 homepage: https://github.com/beenuar/AiSOC/tree/main/plugins/github-audit
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "4.0.0"
 config_schema:
   type: object

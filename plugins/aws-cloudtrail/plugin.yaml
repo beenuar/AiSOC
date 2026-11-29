@@ -13,7 +13,7 @@ description: >
   is overridable via the ``event_names`` config field.
 homepage: https://aws.amazon.com/cloudtrail/
 docs_url: /docs/connectors/aws-cloudtrail
-license: MIT
+license: AGPL-3.0-only
 capabilities:
   - pull_alerts
 config_schema:

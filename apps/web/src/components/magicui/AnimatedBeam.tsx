@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/animated-beam
-// Licensed under MIT. Vendored implementation. Draws a curved SVG path
+// Licensed under AGPL-3.0. Vendored implementation. Draws a curved SVG path
 // between two ref'd DOM nodes (e.g. two agent cards) and animates a
 // brand-tinted comet along it. Falls back to a static path under
 // `prefers-reduced-motion` per `landing-page-motion-spec.md` §2.5.

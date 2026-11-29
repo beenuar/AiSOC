@@ -13,7 +13,7 @@ description: >
 author: AiSOC Core Team
 tags: [cloud, gcp, pubsub, log-sink, audit, connector]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/gcp_pubsub.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "17.0.0"
 config_schema:
   type: object

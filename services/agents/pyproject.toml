@@ -3,7 +3,7 @@ name = "aisoc-agents"
 version = "0.1.0"
 description = "AiSOC AI Agent Orchestrator - LangGraph-based autonomous investigation and response"
 authors = ["Beenu Arora <beenu@cyble.com>"]
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [tool.poetry.dependencies]
 python = "^3.11"

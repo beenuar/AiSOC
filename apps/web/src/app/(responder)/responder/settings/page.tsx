@@ -758,7 +758,7 @@ export default function ResponderSettingsPage() {
           Sign out
         </button>
         <p className="mt-3 text-[10px] uppercase tracking-widest text-zinc-700 text-center">
-          AiSOC · MIT-licensed AI SOC ·{' '}
+          AiSOC · AGPL-3.0-licensed AI SOC ·{' '}
           <Link
             href="/responder/triage"
             className="hover:text-zinc-500 underline-offset-2 hover:underline"

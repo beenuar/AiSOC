@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     template: '%s | AiSOC',
   },
   description:
-    'AiSOC is a free, self-hostable AI-powered Security Operations Center (SOC). Real-time threat detection, alert fusion, purple-team exercises, MITRE ATT&CK-aware autonomous investigation, and detection-as-code — MIT-licensed and community-driven.',
+    'AiSOC is a free, self-hostable AI-powered Security Operations Center (SOC). Real-time threat detection, alert fusion, purple-team exercises, MITRE ATT&CK-aware autonomous investigation, and detection-as-code — AGPL-3.0-licensed and community-driven.',
   keywords: [...DISCOVERY_KEYWORDS],
   authors: [{ name: 'AiSOC Community', url: 'https://github.com/beenuar/AiSOC' }],
   creator: 'AiSOC Community',
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'AiSOC — Free, Open-Source AI Security Operations Center',
     description:
-      'Self-hostable AI SOC with real-time threat detection, alert fusion, purple-team drills, MITRE ATT&CK investigation, and detection-as-code. MIT-licensed.',
+      'Self-hostable AI SOC with real-time threat detection, alert fusion, purple-team drills, MITRE ATT&CK investigation, and detection-as-code. AGPL-3.0-licensed.',
     type: 'website',
     siteName: 'AiSOC',
     url: siteUrl,
@@ -89,7 +89,7 @@ const jsonLd = {
       url: siteUrl,
       logo: `${siteUrl}/favicon.svg`,
       description:
-        'Community-driven, MIT-licensed AI security operations platform with a public demo and self-host path.',
+        'Community-driven, AGPL-3.0-licensed AI security operations platform with a public demo and self-host path.',
       sameAs: ['https://github.com/beenuar/AiSOC'],
       contactPoint: {
         '@type': 'ContactPoint',

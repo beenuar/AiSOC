@@ -35,7 +35,7 @@ A client that only knew about ``If-None-Match`` would therefore re-download
 it on every single poll, which is exactly the cost the conditional request
 exists to avoid. Both validators are sent whenever both are known.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

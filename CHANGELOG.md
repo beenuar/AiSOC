@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **AiSOC is now licensed under the GNU Affero General Public License v3.0.**
+  Releases up to and including v23.9.0 were published under the MIT License and
+  remain available under it; the change is not retroactive and nothing is
+  withdrawn from anyone who already has a copy. Contributions were received
+  under MIT up to this point, from 36 contributors, and that permission notice
+  is retained verbatim in `LICENSE.MIT` — MIT permits sublicensing, which is
+  what makes the change possible, and requires the notice be kept, which is why
+  that file exists. Contributions from here on are under the AGPL-3.0; see
+  `CONTRIBUTING.md`. Third-party content keeps its own terms: the 3,132
+  SigmaHQ rules stay DRL-1.1, the 2,981 imported MITRE CAR, Splunk and
+  Chronicle rules stay Apache-2.0, and the vendored Aceternity UI components
+  keep their upstream MIT notice. The five packages already published to PyPI
+  carry MIT in their registry metadata until a release re-publishes them.
+
 ### Fixed
 
 - **Four documentation surfaces still described the pre-v23.9.0 world**, found

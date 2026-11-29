@@ -26,7 +26,7 @@ These tests pin three layers:
 If these tests break, the founder-flow demo silently regresses and the
 quickstart video desyncs from reality.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 
