@@ -6,7 +6,7 @@
 
 **An open-source, self-hostable AI Security Operations Center.** It ingests your security telemetry, detects and correlates threats, investigates them with AI agents whose reasoning is fully auditable, and proposes responses a human approves.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.7.2-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.8.0-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/codeql.yml?branch=main&label=CodeQL&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/beenuar/AiSOC/badge)](https://securityscorecards.dev/viewer/?uri=github.com/beenuar/AiSOC) [![Technical Guide](https://img.shields.io/badge/Technical%20Guide-28%20page%20PDF-dc2626?style=flat-square)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)
 
 **[Technical Guide (PDF)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)** · [Docs](https://beenuar.github.io/AiSOC/) · [Architecture](docs/architecture/README.md) · [What actually works](docs/audit/REPOSITORY_REALITY.md) · [Discussions](https://github.com/beenuar/AiSOC/discussions)
@@ -89,22 +89,24 @@ curl -X POST http://localhost:8081/v1/ingest/batch \
        "title":"Encoded PowerShell from Office","host":"WIN-FIN-01"}]}'
 ```
 
-Or pull, by configuring one of **98 click-and-connect data connectors** in **Settings → Connectors**
-— Splunk, Sentinel, Elastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with
-vendor-specific normalization and setup docs
-([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile
-a connector still ingests through a generic mapping that resolves host, user and source IP.
+Or pull, by configuring one of **98 click-and-connect data connectors** in **Settings → Connectors** — Splunk, Sentinel,
+Elastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with vendor-specific normalization and setup docs
+([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile a connector still
+ingests through a generic mapping resolving host, user and source IP.
 
-**A real cloud estate does not hand you its logs over a REST call.** Four collectors read the
-surfaces one actually emits to: a CloudTrail organisation trail on **S3 notified over SQS**
-(management events, data events and VPC flow logs), a **GCP Pub/Sub** subscription on a Cloud Logging
-sink, an **Azure Event Hubs** capture, and a **syslog/CEF** listener. Each keeps a resumable cursor
-and a bounded per-poll budget, so a backlog applies backpressure instead of flooding ingest.
+**A real cloud estate does not hand you its logs over a REST call.** Four collectors read the surfaces one
+actually emits to: a CloudTrail organisation trail on **S3 notified over SQS** (management events, data events
+and VPC flow logs), a **GCP Pub/Sub** subscription on a Cloud Logging sink, an **Azure Event Hubs** capture, and
+a **syslog/CEF** listener. Each keeps a resumable cursor and a bounded per-poll budget, so a backlog applies backpressure.
 
-Bringing existing detections? `packages/aisoc-migrate` translates Splunk SPL, Sentinel KQL and
-Elastic EQL and **refuses rather than approximating** what it cannot carry, because an almost-right
-rule is harder to find than a missing one: of the 2,005 Splunk rules bundled here 1,734 translate and
-1,711 of those are partial ([what that means](apps/docs/docs/migration/from-splunk.md)).
+**Vulnerability intelligence collects itself — no sources to configure.** A CVE names its advisory, patch note and often a
+proof-of-concept repo; those references are the seed and the crawler walks outward, scoring each host by what it yields.
+Extraction is deterministic code, never a model, because an exploit write-up is adversary-authored. Any public host, never
+your own network; off by default ([how](https://beenuar.github.io/AiSOC/docs/integrations/vulnerability-intelligence)).
+
+Bringing existing detections? `packages/aisoc-migrate` translates Splunk SPL, Sentinel KQL and Elastic EQL and **refuses
+rather than approximating** what it cannot carry, because an almost-right rule is harder to find than a missing one: of the
+2,005 Splunk rules bundled here 1,734 translate and 1,711 of those are partial ([what that means](apps/docs/docs/migration/from-splunk.md)).
 
 ## How it works
 
@@ -159,9 +161,8 @@ faster with `make up-gpu`, `make up-host-llm`, or your own provider from the con
 exercised here** — there is no funded key, so per-model rows read *not measured* rather than zero.
 ([ADR-0006](docs/decisions/0006-llm-gateway-in-core.md))
 
-**One real external feed ships too.** `services/threatintel` polls the CISA Known Exploited
-Vulnerabilities catalog — public, no API key — into the console's Threat Intelligence page: the one
-thing in a fresh install that is neither synthetic nor yours.
+**One real external feed ships on by default**: `services/threatintel` polls the public CISA Known Exploited
+Vulnerabilities catalog — the one thing in a fresh install that is neither synthetic nor yours.
 
 ## Evaluation, reflex and replay
 
