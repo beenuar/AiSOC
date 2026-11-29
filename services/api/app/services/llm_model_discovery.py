@@ -103,7 +103,12 @@ from app.services.model_aliases import completions_url_for_base
 
 logger = structlog.get_logger(__name__)
 
-Outcome = Literal["ok", "refused", "unreachable", "unverified"]
+#: ``not_discoverable`` is a real answer, not a failure. A family can be
+#: perfectly reachable and still have nothing to list: Azure's data plane
+#: enumerates models while a request needs the *deployment name* the tenant
+#: chose, so a list fetched there would be confidently wrong. Saying so beats
+#: an empty selector, which reads to an operator as a fetch that broke.
+Outcome = Literal["ok", "refused", "unreachable", "unverified", "not_discoverable"]
 Verdict = Literal["chat", "not_chat", "unknown"]
 
 #: A human is waiting on this in a settings panel.

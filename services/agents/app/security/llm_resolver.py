@@ -83,6 +83,7 @@ from urllib.parse import urlparse
 import asyncpg
 import structlog
 
+from app.llm.credential_transport import is_unroutable
 from app.llm.routing import gateway_url, is_gateway_alias, resolve_api_key
 from app.llm.tenant_routing import airgap_host_allowed, allows_unauthenticated, tenant_route
 from app.security.credential_vault import CredentialVaultError, get_vault
@@ -357,6 +358,25 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
 
         if pool is not None:
             row = await _fetch_tenant_credential(pool, tenant_ref)
+            if row is not None and is_unroutable(row.get("provider", ""), row.get("base_url")):
+                # A per-resource family pointed nowhere. Mirrors the API
+                # service's refusal: every fallback reachable from here sends
+                # this tenant's provider key to a destination they did not
+                # pick, starting with the deployment's own gateway.
+                return LlmConfig(
+                    allowed=False,
+                    base_url="",
+                    model=row.get("model") or "",
+                    api_key=None,
+                    source="tenant",
+                    reason=(
+                        f"provider '{row.get('provider', '')}' needs its own endpoint and this tenant has none "
+                        "configured. Set the endpoint in Settings -> Deployment & AI; it has no default."
+                    ),
+                    model_from_tenant=bool(row.get("model")),
+                    base_url_from_tenant=False,
+                    api_key_from_tenant=False,
+                )
             if row is not None:
                 base_url, model, tenant_contributed_base_url, tenant_contributed_model, inherit_env_key = tenant_route(
                     provider=row.get("provider", ""),

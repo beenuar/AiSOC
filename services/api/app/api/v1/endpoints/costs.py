@@ -34,7 +34,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.v1.deps import AuthUser, require_permission
-from app.api.v1.endpoints.llm_status import llm_status
+from app.api.v1.endpoints.llm_status import tenant_llm_status
 from app.db.rls import TenantDBSession
 from app.services.cost_dashboard import CostDashboard, build_cost_dashboard
 
@@ -96,10 +96,16 @@ async def get_cost_dashboard(
             detail=(f"window_days must be between {_MIN_WINDOW_DAYS} and {_MAX_WINDOW_DAYS}"),
         )
 
-    # Pull the live LLM provider snapshot from the same code path the
-    # /llm/status endpoint uses, so the BYOK panel cannot drift from the
-    # provider indicator the operator sees in Settings.
-    llm = llm_status()
+    # The tenant's own route, not the pod's.
+    #
+    # This read `llm_status()`, which is the **environment-only** snapshot and
+    # never consults `tenant_llm_credentials`. So the rows below were tenant
+    # facts while the provider label beside them was a deployment fact: a
+    # tenant running their own model against a hosted-configured deployment
+    # had their spend attributed correctly per model and was still not shown
+    # as BYOK-active. `tenant_llm_status` layers the tenant's row over the
+    # same baseline, so the two halves now describe the same thing.
+    llm = await tenant_llm_status(db, current_user.tenant_id)
 
     return await build_cost_dashboard(
         db,

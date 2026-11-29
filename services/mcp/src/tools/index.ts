@@ -29,6 +29,7 @@ import { lakeQueryTool, lakeSchemaTool } from "./lake.js";
 import { getReplayReportTool, listReplayReportsTool } from "./replay.js";
 import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
+import { crawlTransparencyTool, listVulnerabilityIntelTool } from "./vulnintel.js";
 import type { ToolDefinition } from "./types.js";
 
 export const ALL_TOOLS: ToolDefinition[] = [
@@ -38,6 +39,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   queryDetectionsTool,
   listInvestigationsTool,
   listReplayReportsTool,
+  listVulnerabilityIntelTool,
   listActionsTool,
   lakeSchemaTool,
   // Deep-dive
@@ -46,6 +48,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getDetectionRuleTool,
   getInvestigationTool,
   getTriageVerdictTool,
+  crawlTransparencyTool,
   getReplayReportTool,
   // Lake query (warm tier — gated by lake:query permission server-side).
   // Listed near the bottom because it's the most expensive surface and

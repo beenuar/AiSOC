@@ -2,8 +2,8 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.6"
-date: "2026-11-24"
+version: "v1.10"
+date: "2026-11-28"
 license: "MIT (same as the AiSOC project)"
 abstract: |
   A complete operator's guide to AiSOC: installing it on a laptop and on a
@@ -57,7 +57,7 @@ connector / ingest API
         ├──────────► graph writer ──► Neo4j       (entity graph)
         │
         ▼
-    fusion  ──────── 2,966 executable detection rules, your tenant's tuning,
+    fusion  ──────── 3,026 executable detection rules, your tenant's tuning,
         │            correlation into alerts
         ▼
    Postgres ──────── the alert, the case, the audit chain
@@ -486,6 +486,36 @@ mapped … that is a gap in the detection's metadata rather than a statement
 about the activity." The product distinguishes what it does not know from what
 is not there.*
 
+### One chronology for an incident
+
+An alert is a moment; an incident is a sequence. Three things in the product
+turn one into the other, and they are separate on purpose.
+
+**Staged detection rules** fire on *A then B (then C) by the same entity
+inside a window* rather than on any single event — CloudTrail logging stopped
+and then IAM changed by the same principal, a Windows account created and
+then added to administrators, an Okta factor reset and then re-enrolled.
+Fusion loads 15 of these beside 78 rules that count events over a window. A
+staged rule is the only kind that can say "the order is the finding", which
+is why two of them are rated `high` while most are `medium`: either half
+alone is something an administrator legitimately does.
+
+**Incident and chain identity are written onto the alert row.** The
+correlator groups alerts by entity and tactic, and the attack-chain grouper
+orders them across 14 MITRE kill-chain stages. Both used to live only in
+Redis with a one-hour expiry, so the grouping evaporated; the alert now
+carries its `incident_id`, `chain_id`, position and stage, and an alert that
+belongs to no incident honestly carries none rather than a placeholder.
+
+**The case workspace renders the whole chronology**, interleaving the case's
+alerts with the raw lake events behind them in event-time order, grouped by
+kill-chain stage. Two honest states are built into it rather than hidden:
+a deployment with no event lake configured is told exactly that instead of
+being shown an empty timeline, and an alert that hit the 200-event provenance
+ceiling publishes the count of events omitted. The response carries its own
+disclaimer — these are times taken from the source records, a chronology of
+what was observed rather than a confirmed account of what caused what.
+
 ### AI triage
 
 ![A real local-model triage verdict](apps/web/public/screenshots/ai-triage-verdict.png)
@@ -520,8 +550,7 @@ everything while appearing to catch hallucination. `null` means not measured;
 
 ### Using your own provider
 
-Seven providers are supported — `openai`, `anthropic`, `azure-openai`,
-`local-ollama`, `local-vllm`, `local-litellm`, `custom`. Configure one per
+Ten provider families are supported — `openai`, `anthropic`, `azure-openai`, `google-gemini`, `google-vertex`, `aws-bedrock`, `local-ollama`, `local-vllm`, `local-litellm`, `custom`. Configure one per
 tenant in **Settings → Deployment & AI**, or from the first-run wizard. The key
 is encrypted at rest with the credential vault and never returned by the API;
 reads report only `has_api_key`.
@@ -666,6 +695,84 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v23.8.0
+
+Vulnerability intelligence is now collected rather than configured. The
+platform reads the open internet for itself, starting from the reference
+lists the CVE records it already holds carry — a vendor advisory, a patch
+note, often a proof-of-concept repository — and walking outward through
+links and publisher-advertised feeds. Hosts earn their place from counted
+yield and are demoted with a recorded reason; a host nobody has fetched has
+*no* yield rather than a yield of zero. There is no source list to maintain,
+and `/api/v1/vuln-intel` exposes both the findings and a crawl-transparency
+surface naming every host read and every refusal with its reason.
+
+Three columns the schema has declared for years finally have a writer:
+`asset_vulnerabilities.epss_score`, unpopulated since migration 013;
+exploitation, which was a single boolean only CISA KEV ever set and is now
+individual signals carrying their provenance; and reference lists, which
+every vulnerability format publishes and nothing read. Intelligence reaches
+a tenant's own findings **only where that tenant already has a finding for
+that CVE** — knowing a CVE is exploited is not evidence of exposure to it —
+and `is_exploited` flips on in-the-wild evidence, never on a public proof of
+concept, because that column feeds the alert-priority multiplier.
+
+Two properties matter operationally. **Extraction never uses a model**: the
+documents read here are written by the people being read about, so code
+parses and a model only ever sees fields code produced, enforced by an AST
+gate that fails the build if any module in the crawl package reaches a model
+or if anything under `extract/` can fetch. And **the perimeter holds while
+reachability stays open**: there is deliberately no allow-list, any public
+host is reachable, and the SSRF guard runs on every request *and every
+redirect hop*, so a hostile page cannot aim the fetcher at the deployment's
+own network. XML feeds refuse a document declaring a DOCTYPE or ENTITY
+before parsing rather than mitigating the billion-laughs family afterwards.
+
+The capability is **off by default** — it reaches hosts nobody approved, so
+`INTEL_CRAWL_ENABLED=true` is a deliberate operator decision rather than
+something an upgrade inherits.
+
+Alongside it: a keyless public IP and domain feed gives a deployment with no
+API keys at all a source for the two IOC types alerts carry most (also off by
+default, because the first poll embeds about 169k indicators and roughly a
+gigabyte of vectors); a case renders **one** chronology of the incident,
+interleaving every linked alert at its own event time with the raw lake
+events that produced it; the detection matcher gained dotted field paths,
+case-sensitive `|re` and `|cidr`, shipping 53, 7 and **0** rules respectively
+— the zero is published as loudly as the 53, because the family behind
+`|cidr` was mislabelled as waiting on an operator it was not waiting on; and
+a Cisco Meraki connector reads MX appliance security events across every
+network in an organization.
+
+Two retirements worth knowing at upgrade time. The RiskIQ PassiveTotal
+enrichment provider is **gone**, because `api.passivetotal.org` now presents
+a certificate valid for a different name and every request dies in the TLS
+handshake before credentials are sent; a service started with
+`RISKIQ_USERNAME` or `RISKIQ_API_KEY` still set logs a warning naming the
+retirement, so the change cannot turn a loud per-request failure into an
+absence that reads like a clean indicator. And two enrichment providers that
+carried their API key in a query string stopped writing it into any log line
+that printed a connection failure.
+
+### Updates in v23.7.1 and v23.7.2
+
+Two same-day security patches followed the capability release, both from
+community reports and both verified live in each direction before
+publishing: the archive tier's tenant-supplied S3 endpoint is now
+resolve-and-classified before ClickHouse dials it (link-local, loopback
+and reserved ranges always refused; RFC1918 behind the operator's
+`AISOC_ARCHIVE_ALLOW_PRIVATE_ENDPOINTS`), and the osctrl/FleetDM action
+clients refuse HTTP redirects outright — a redirect is a second URL the
+dispatcher's SSRF guard never validated.
+
+Investigation reports now export to PDF **from persisted artifacts**: a
+completed run's report survives an agents restart, the export verifies
+the run belongs to the case in the authenticated tenant, and the
+renderer loads no external resources — images and iframes in evidence
+cannot turn an export into a network request or file read. The agents
+image ships WeasyPrint's native libraries, which its PDF routes had
+always needed.
 
 ### New capability surfaces (v23.7.0)
 

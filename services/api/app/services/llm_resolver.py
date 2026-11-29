@@ -49,6 +49,7 @@ from app.core.airgap import is_host_allowed_for_airgap
 from app.core.config import settings
 from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
+from app.services.llm_credential_transport import is_unroutable
 from app.services.llm_tenant_routing import allows_unauthenticated, tenant_route
 from app.services.model_aliases import gateway_url, is_gateway_alias, resolve_api_key
 
@@ -227,6 +228,25 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
     except Exception as exc:  # noqa: BLE001
         logger.warning("explain.llm_resolve_db_failed tenant=%s error=%s", tenant_id, exc)
         cred = None
+
+    if cred is not None and cred.enabled and is_unroutable(cred.provider, cred.base_url):
+        # A per-resource family pointed nowhere. Every fallback available here
+        # is wrong: the deployment's own base would receive this tenant's
+        # provider key, and the OpenAI default would send it further still.
+        return LlmConfig(
+            allowed=False,
+            base_url="",
+            model=cred.model or "",
+            api_key=None,
+            source="tenant",
+            reason=(
+                f"provider '{cred.provider}' needs its own endpoint and this tenant has none configured. "
+                "Set the endpoint in Settings -> Deployment & AI; it has no default."
+            ),
+            model_from_tenant=bool(cred.model),
+            base_url_from_tenant=False,
+            api_key_from_tenant=False,
+        )
 
     if cred is not None and cred.enabled:
         base_url, model, tenant_contributed_base_url, tenant_contributed_model, inherit_env_key = tenant_route(

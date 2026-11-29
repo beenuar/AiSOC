@@ -530,24 +530,52 @@ describe('BYOKCard: model discovery for the custom provider', () => {
     await userEvent.type(screen.getByLabelText(/api key/i), 'typed-key');
   }
 
-  it('is offered for the custom provider only', async () => {
+  it('is offered for every family that publishes a list', async () => {
+    // Was `custom` only. The transport reads an OpenAI-shaped catalogue from
+    // whatever base it is given, so restricting the button meant an operator
+    // on a hosted key hand-typed a model id the endpoint could have named.
     await renderDeploymentTab({ credential: null });
     await userEvent.click(
       await screen.findByRole('button', { name: /configure byok/i }),
     );
 
-    expect(
-      screen.queryByRole('button', { name: /list models from endpoint/i }),
-    ).not.toBeInTheDocument();
+    for (const provider of [
+      'openai',
+      'anthropic',
+      'local-ollama',
+      'local-vllm',
+      'local-litellm',
+      'custom',
+    ]) {
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: /provider/i }),
+        provider,
+      );
+      expect(
+        screen.getByRole('button', { name: /list models from endpoint/i }),
+      ).toBeInTheDocument();
+    }
+  });
 
+  it('tells Azure users to enter a deployment name instead of offering a lookup', async () => {
+    // Azure's data plane lists models; a request needs the deployment name
+    // the tenant chose. A button there would promise a lookup that cannot
+    // answer, and an empty selector reads as a fetch that broke.
+    await renderDeploymentTab({ credential: null });
+    await userEvent.click(
+      await screen.findByRole('button', { name: /configure byok/i }),
+    );
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: /provider/i }),
-      'custom',
+      'azure-openai',
     );
 
     expect(
-      screen.getByRole('button', { name: /list models from endpoint/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /list models from endpoint/i }),
+    ).not.toBeInTheDocument();
+    // The Model field's own hint also says "deployment name", so match the
+    // Azure-specific guidance by the part only it carries.
+    expect(screen.getByText(/which is not always the model id/i)).toBeInTheDocument();
   });
 
   it('lists what the server returned and saves the chosen id', async () => {
@@ -568,6 +596,9 @@ describe('BYOKCard: model discovery for the custom provider', () => {
     expect(mockDiscoverLlmModels).toHaveBeenCalledWith({
       base_url: 'https://gw.example.com/v1',
       api_key: 'typed-key',
+      // The family rides along so the server can answer `not_discoverable`
+      // without dialling anything.
+      provider: 'custom',
     });
     const picker = await screen.findByRole('combobox', {
       name: /discovered chat models/i,

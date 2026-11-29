@@ -6,7 +6,7 @@
 
 **An open-source, self-hostable AI Security Operations Center.** It ingests your security telemetry, detects and correlates threats, investigates them with AI agents whose reasoning is fully auditable, and proposes responses a human approves.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.7.1-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg?style=flat-square)](https://opensource.org/licenses/MIT) [![Version](https://img.shields.io/badge/version-23.8.0-f59e0b?style=flat-square)](CHANGELOG.md) [![CI](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/beenuar/AiSOC/codeql.yml?branch=main&label=CodeQL&style=flat-square)](https://github.com/beenuar/AiSOC/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/beenuar/AiSOC/badge)](https://securityscorecards.dev/viewer/?uri=github.com/beenuar/AiSOC) [![Technical Guide](https://img.shields.io/badge/Technical%20Guide-28%20page%20PDF-dc2626?style=flat-square)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)
 
 **[Technical Guide (PDF)](https://raw.githubusercontent.com/beenuar/AiSOC/main/apps/web/public/papers/aisoc-technical-guide.pdf)** · [Docs](https://beenuar.github.io/AiSOC/) · [Architecture](docs/architecture/README.md) · [What actually works](docs/audit/REPOSITORY_REALITY.md) · [Discussions](https://github.com/beenuar/AiSOC/discussions)
@@ -17,7 +17,7 @@
 
 ## What AiSOC does
 
-Telemetry arrives from your security tools. AiSOC normalizes it, runs the 2966 executable rules of
+Telemetry arrives from your security tools. AiSOC normalizes it, runs the 3026 executable rules of
 its 7408-rule library, groups what fires into incidents, investigates each one with an AI agent whose
 every prompt and tool call is recorded, and proposes an action. New threat intelligence re-sweeps the
 history you already collected, and a human approves before anything reaches a vendor.
@@ -89,27 +89,29 @@ curl -X POST http://localhost:8081/v1/ingest/batch \
        "title":"Encoded PowerShell from Office","host":"WIN-FIN-01"}]}'
 ```
 
-Or pull, by configuring one of **97 click-and-connect data connectors** in **Settings → Connectors**
-— Splunk, Sentinel, Elastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with
-vendor-specific normalization and setup docs
-([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile
-a connector still ingests through a generic mapping that resolves host, user and source IP.
+Or pull, by configuring one of **98 click-and-connect data connectors** in **Settings → Connectors** — Splunk, Sentinel,
+Elastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with vendor-specific normalization and setup docs
+([coverage](https://beenuar.github.io/AiSOC/docs/connectors/api-coverage)). Without a vendor profile a connector still
+ingests through a generic mapping resolving host, user and source IP.
 
-**A real cloud estate does not hand you its logs over a REST call.** Four collectors read the
-surfaces one actually emits to: a CloudTrail organisation trail on **S3 notified over SQS**
-(management events, data events and VPC flow logs), a **GCP Pub/Sub** subscription on a Cloud Logging
-sink, an **Azure Event Hubs** capture, and a **syslog/CEF** listener. Each keeps a resumable cursor
-and a bounded per-poll budget, so a backlog applies backpressure instead of flooding ingest.
+**A real cloud estate does not hand you its logs over a REST call.** Four collectors read the surfaces one
+actually emits to: a CloudTrail organisation trail on **S3 notified over SQS** (management events, data events
+and VPC flow logs), a **GCP Pub/Sub** subscription on a Cloud Logging sink, an **Azure Event Hubs** capture, and
+a **syslog/CEF** listener. Each keeps a resumable cursor and a bounded per-poll budget, so a backlog applies backpressure.
 
-Bringing existing detections? `packages/aisoc-migrate` translates Splunk SPL, Sentinel KQL and
-Elastic EQL and **refuses rather than approximating** what it cannot carry, because an almost-right
-rule is harder to find than a missing one: of the 2,005 Splunk rules bundled here 1,734 translate and
-1,711 of those are partial ([what that means](apps/docs/docs/migration/from-splunk.md)).
+**Vulnerability intelligence collects itself — no sources to configure.** A CVE names its advisory, patch note and often a
+proof-of-concept repo; those references are the seed and the crawler walks outward, scoring each host by what it yields.
+Extraction is deterministic code, never a model, because an exploit write-up is adversary-authored. Any public host, never
+your own network; off by default ([how](https://beenuar.github.io/AiSOC/docs/integrations/vulnerability-intelligence)).
+
+Bringing existing detections? `packages/aisoc-migrate` translates Splunk SPL, Sentinel KQL and Elastic EQL and **refuses
+rather than approximating** what it cannot carry, because an almost-right rule is harder to find than a missing one: of the
+2,005 Splunk rules bundled here 1,734 translate and 1,711 of those are partial ([what that means](apps/docs/docs/migration/from-splunk.md)).
 
 ## How it works
 
 Ingest normalizes to a common shape and stamps an **activity projection** on every event — actor, action, resource, location, outcome, with `actor.kind` read from each vendor's own documented field rather than inferred — then Kafka carries it.
-Then fusion runs 2966 executable detection rules, of 7408 on disk, plus 79 sliding-window rules (73 count across events; 3 match an ordered sequence), applies **your tenant's own tuning** on top — the disables, floors and suppressions the console writes, so a rule you turned off actually stops firing — and decides what becomes an alert.
+Then fusion runs 3026 executable detection rules, of 7408 on disk, plus 90 sliding-window rules (75 count across events; 15 match a staged chain — A then B then C by the same entity, in event-time order) and three more counters fusion declares in its own Python, applies **your tenant's own tuning** on top — the disables, floors and suppressions the console writes, so a rule you turned off actually stops firing — and decides what becomes an alert.
 Correlation groups related alerts, an agent investigates and writes its reasoning to the Investigation Ledger, and a playbook may start from the result. Separately, new threat intelligence sweeps the lake for sightings you already collected, and a hypothesis becomes a hunt without anyone writing a query — the model fills a closed schema and every value is bound as a parameter, so it cannot express a query at all.
 
 **A playbook triggered by an alert previews before it acts.** Three switches must agree — the
@@ -126,9 +128,10 @@ detects an attack. **Two** rules still cannot fire — down from 119, because a 
 stopped being counted as executable — and both are waiting on a behavioural baseline. The ratchet
 only moves down. ([why 1,362 were refused](docs/detections/sigma-compilation.md))
 
-**Every answer carries its receipts.** The copilot cites each checkable claim to the ledger entry behind
-it and labels the rest *uncited* rather than dropping them, and any investigation exports as a **signed
-evidence bundle** — byte-identical, prompts as digests, OCSF 1.9.0. ([how](docs/architecture/evidence-bundles.md))
+**Every answer carries its receipts.** The copilot cites each checkable claim to the ledger entry behind it and labels the rest *uncited*, and any investigation exports as a **signed evidence bundle** — byte-identical, prompts as digests, OCSF 1.9.0. ([how](docs/architecture/evidence-bundles.md))
+
+**Beyond detection: the whole operating loop (new in v23.7).** Eight capability programs, each gated by tests with recorded negative controls: **your SIEM's own detection content managed from here** (versioned inventory, drift hashes, outcome-attributed rule health with honest denominators, governed tuning) · **a long-term archive tier** (open-format Parquet, rehydration, portability, scoped legal holds) · **phishing operations** (vendor alerts and user reports in one campaign model, strict three-outcome recipient scoping, BEC signals as evidence never verdicts) · **DLP and insider risk** (vendor-neutral findings, an expiring watchlist, governed share-revocation across four estates) · **AI-runtime security** (session sequences, runaway sessions, MCP drift, shadow AI) · **bounded hunting campaigns** (closed-schema plans; the model never writes query text) · **resolution over escalation** (owners, next-action clocks, policy-gated `resolved`) · **a co-managed operating model** (shift handoffs, a narrow-only responsibility matrix, escalation routing).
+Completed actions **undo** through a governed mirror of forward dispatch, and investigation PDFs export from **persisted artifacts**, surviving restarts. Index: [docs/roadmap/capability-program.md](docs/roadmap/capability-program.md).
 
 **Where state lives.** Twenty service trees (14 Python, 4 Go, 2 TypeScript) behind the Next.js console. Kafka is the
 spine; Postgres holds the alerts, cases and the tamper-evident audit chain; Redis and Qdrant are in CORE too, and
@@ -158,19 +161,17 @@ faster with `make up-gpu`, `make up-host-llm`, or your own provider from the con
 exercised here** — there is no funded key, so per-model rows read *not measured* rather than zero.
 ([ADR-0006](docs/decisions/0006-llm-gateway-in-core.md))
 
-**One real external feed ships too.** `services/threatintel` polls the CISA Known Exploited
-Vulnerabilities catalog — public, no API key — into the console's Threat Intelligence page: the one
-thing in a fresh install that is neither synthetic nor yours.
+**One real external feed ships on by default**: `services/threatintel` polls the public CISA Known Exploited
+Vulnerabilities catalog — the one thing in a fresh install that is neither synthetic nor yours.
 
 ## Evaluation, reflex and replay
 
 The published numbers carry their own provenance. ([methodology](https://beenuar.github.io/AiSOC/docs/benchmark) · [real vs synthetic data](apps/docs/docs/concepts/real-vs-synthetic.md))
 
-- **Every verdict scorecard names the model that actually served it** — gateway-attested or self-reported, with an explicit provenance status. A run with missing attribution, zero real calls or a deterministic fallback cannot be advertised as a named model's performance, and a measurement that cannot be bound to an attributed call cannot authorize closures.
-- **Denominators are published, and the uncomfortable direction wins.** Full-cohort recall keeps abstentions and failures in the malicious denominator; closure claims ship with their contamination rate; alert reduction has three labelled figures (75.3% legacy grouping, 33.3% production key, 24.5% on a detection-shaped cohort after a missing identifier was fixed to *narrow* the group instead of widening it). Unmeasured reads *not measured*, never `0`.
-- **The reflex path is observable** — nine named stages from queue delay to verification, and a decision contract carrying supporting evidence, contradictory evidence, missing prerequisites and the escalation reason.
-- **Replay is time-frozen; re-hunting is labelled.** Historical replay enforces evidence cutoffs in the retrieval queries (never by prompt), discloses the model-knowledge limit, and cannot execute real actions — the mutation boundary is the write adapter. Applying new intelligence to old telemetry is a distinct, rehearsable mode, and its discoveries are never counted as predictions at the original event time.
-- **Model suitability is per task.** The matrix grades each configured model on the same locked evidence against a deterministic baseline floor (balanced accuracy exactly 0.250); unfunded rows read *not measured*, with one-command reproduction against any local OpenAI-compatible endpoint.
+- **Every verdict scorecard names the model that actually served it** — gateway-attested, with an explicit provenance status; zero real calls or a deterministic fallback can never read as a model's performance.
+- **Denominators are published, and the uncomfortable direction wins** — full-cohort recall keeps abstentions in the malicious denominator; alert reduction ships three labelled figures; unmeasured reads *not measured*, never `0`.
+- **Replay is time-frozen; re-hunting is labelled** — evidence cutoffs enforced in the retrieval queries, the mutation boundary at the write adapter, and new-intel discoveries never counted as predictions at the original event time.
+- **Model suitability is per task** — each configured model graded on locked evidence against a deterministic floor, with one-command reproduction against any local OpenAI-compatible endpoint.
 
 ## AI agents
 
@@ -190,7 +191,7 @@ Agents triage alerts and investigate incidents. What they can and cannot do:
 | Capability | Status | Tested | Production ready |
 |---|---|---|---|
 | Ingest → detect → correlate → alert | Stable | E2E + unit | Yes |
-| Detection engine (2966 executable rules) of 7408 | Stable | Replay proof | Yes |
+| Detection engine (3026 executable rules) of 7408 | Stable | Replay proof | Yes |
 | Alert correlation into incidents | Stable | Unit | Yes |
 | REST API + web console | Stable | Unit + integration | Yes |
 | AI triage + Investigation Ledger | Stable | Live Postgres ledger + a PR-gated local-model agent run. No hosted provider has been exercised | Yes, copilot mode |

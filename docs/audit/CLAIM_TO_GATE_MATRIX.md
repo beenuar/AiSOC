@@ -35,7 +35,7 @@ Statuses: `GATED` (a CI job fails when the claim stops being true) · `PARTIAL` 
 | An alert file written in an ordinary dialect computes in the offline sandbox rather than reporting nothing: the timestamp, actor, address, city, country, coordinate, domain-age and destination readers each accept a declared set of spellings, position prefers coordinates the payload carries over a city centroid, and the Okta, Entra and Elastic Common Schema shapes all resolve | `packages/aisoc-sandbox/src/aisoc_sandbox/signals.py` (`FIELD_VOCABULARY`); `packages/aisoc-sandbox/README.md` | `ci.yml :: python-lint` (`check_sandbox_honesty.py --self-test` then the gate, whose vocabulary arm **derives its fixtures from the module's own `FIELD_VOCABULARY`** rather than from the bundled corpus: every declared spelling of every concept must make the signal that reads it compute, every container-only spelling must work nested *and* be refused at the top level, and each of the five bundled scenarios must produce byte-identical signal output when re-timed into three other dialects. The opposite direction is gated in the same arm — an undeclared spelling must return `not_computable` naming the missing field and must carry no speed, a nested `user.created_at` must never become the event time, and two events carrying only a date must be refused rather than scored) + `readme-gates.yml :: sandbox-offline` (`test_field_vocabulary.py`, 134 cases parametrised over the same table, on ubuntu + macos) | core | GATED | **The corpus could not have found this and that is the durable part.** Every bundled fixture says `published`, so replaying the corpus could only ever confirm that `published` works — a corpus written in its parser's own dialect cannot reveal a dialect gap however thoroughly it is replayed, which is why the fixtures here are generated from the vocabulary table instead. Measured before the change over the spellings a stranger would plausibly write: **13 of 63 probes passed, and 63 of 63 after**; the timestamp reader accepted two spellings while the actor and address readers accepted four each, which is backwards. Widening also had to be stopped from buying a new confident answer: accepting `date` means two events timed only to the day share midnight, so the elapsed time is zero and the implied speed infinite, and without the precision guard the sandbox reports "one actor was in two places at once" from a payload that never carried an hour — proven by reverting the guard alone and watching it fire. `0,0`, out-of-range coordinates and half a coordinate pair are refusals or fall back to the city table, never plotted |
 | The offline sandbox asserts nothing it did not compute: what it can derive from the events it derives and shows the arithmetic for, and everything else — confidence score, L0–L4 tier, approval posture, related-case count, entity risk, hunt matches — is an explicit `not_computed` carrying its reason, never a plausible figure and never a zero | `packages/aisoc-sandbox/README.md`; `packages/aisoc-sandbox/src/aisoc_sandbox/signals.py` | `ci.yml :: python-lint` (`check_sandbox_honesty.py --self-test` then the gate: it drives the real CLI out of process over the five bundled scenarios and four adversarial payloads, and fails on a published N/100 score, a tool call not marked `executed: false`, an unmeasurable key rendered as anything but `not_computed`, a retired rationale, a stage decision missing the synthetic notice, or a hand-typed corpus size. Two behavioural arms carry the reported defect directly: sweeping severity across the whole ladder with the events held fixed must not move one computed finding, and moving the second sign-in to another continent must move one. A static arm refuses the *shape* — a dict literal mapping a technique id or a severity name to a sentence or a score — so a reintroduction is caught in a new module before anything calls it, which no behavioural test on the old code would have objected to. The self-test injects six violations, one per rule, and requires each to be caught) + `readme-gates.yml :: sandbox-offline` (`test_honesty.py`, 41 cases on ubuntu + macos) + `ci.yml :: python-lint` (`sync_sandbox_corpus_figures.py --check`, which keeps the package's ruleset figure derived from `corpus-stats.json` rather than retyped) | core | GATED | **Written because a community reviewer found the opposite shipping.** A harmless login — same user, same address, New York both times, eight hours apart, tagged `T1078` at severity `high` — returned "the geo pivot between sequential events is physically impossible", 83/100; genuine impossible travel relabelled `info` returned "L4 — fully autonomous closure" and "auto-execute eligible". All three decision functions were keyed on strings the input file declared and none could see the events: `_confidence_band(*, severity, technique_count)`, `_automation_tier(severity)`, `explain(*, technique)`. 83 is `75 + 4 x 2`. Measured both ways: the gate reports **222 problems against `origin/main` at 517a08f6 and 0 after**. The geo table is deliberately small and a city it does not carry is named rather than substituted with a country centroid, so the honest failure of the measurement is itself visible; the threshold is a real quotient, which is why New York to Saint Petersburg across eight hours is reported as an ordinary flight and not as impossible travel |
 | `pnpm aisoc:demo` boots the real stack | README L40, L45 | `compose-smoke.yml` (cold health) + `integration.yml :: spine` (Phase A3 — default `docker compose up` ships connectors + graph-at-ingest by default; asserts cold-boot → ingest → lake + detection engine → alert row with the spine test's measured raw-event→alert latency) | core | GATED | - |
-| 97 connectors | README L93 | `ci.yml :: python-lint` (`generate_connector_count.py --check`) | core | GATED (count) | Both halves of this row had gone stale while the gate printed OK, because the gate reconciles the README phrase against the generated artefact and never reads this table. The claim cell said 84 against a registry of 91, and the Source cell cited two README lines that no longer hold the figure at all. Re-derive the count with the command in the gate column and the line with `rg -n 'click-and-connect' README.md` |
+| 98 connectors | README L93 | `ci.yml :: python-lint` (`generate_connector_count.py --check`) | core | GATED (count) | Both halves of this row had gone stale while the gate printed OK, because the gate reconciles the README phrase against the generated artefact and never reads this table. The claim cell said 84 against a registry of 91, and the Source cell cited two README lines that no longer hold the figure at all. Re-derive the count with the command in the gate column and the line with `rg -n 'click-and-connect' README.md` |
 | A connector reads its poll window to the end, or records why the vendor returns it whole | `apps/docs/docs/architecture.md`; `services/connectors/README.md` | `ci.yml :: python-lint` (`check_connector_paging.py --self-test` then the gate: every connector whose `fetch_alerts` issues an HTTP request must either follow a continuation — the shared `_paging.py` helpers, its own loop, or a boto3 paginator not cut short by `MaxItems` — or carry a written reason in `_REVIEWED` citing what the vendor documents it returns. `MAX_UNCLASSIFIED` is a lower-only debt balance, currently 58, and a connector that neither pages nor carries a reason is named in the output on every run) | core | GATED | A poll window is clock derived and contiguous, so nothing re-reads an earlier one and a page a connector does not read is a page nothing reads later. Six connectors shipped that shape inside two days. The detector keys on loop *shape* rather than on a vocabulary of cursor names, because the first cut matched `nextLink` and its siblings and flagged every connector paging by page number or offset — all correct, and a gate that flags correct code is switched off within a week. **The gate proves a continuation is followed, not that the vendor's contract was read correctly**: a written reason is a human statement and 58 connectors still carry neither |
 | A fusion worker that loses its broker says so, and recovers without a human | `apps/docs/docs/architecture.md`; `docs/architecture/README.md` | `ci.yml :: python-services-test` (fusion, `test_worker_supervision.py`, 13 cases driving the real `FusionWorker`: a transient fault is retried until consumption resumes and readiness returns to 200 on its own; a permanent fault — a refused credential, a missing ACL, an unsupported SASL mechanism — stops the loop with the operator action named rather than churning; a healthy worker builds exactly one consumer and is never restarted; a failed bootstrap leaks no Kafka client across retries; teardown runs exactly once per attempt and is idempotent across the two callers that race on shutdown; and `stop` during a backoff window returns promptly) | core | GATED | Reporting the loss and healing from it are separate properties and only the first was in place: `/readyz` has answered 503 with the subscription named since the readiness keys landed, while `start()` ran one start/consume/stop cycle, so any exception escaping the consume loop ended the task and recovery meant a human restarting the container. The permanent set is enumerated rather than derived from a library's own retryable flag, which answers a different question. **No live broker is exercised** — the loop is driven through test doubles, so what is proven is the failure handling rather than the wire protocol |
 | Connectors: schema-driven config + vault-encrypted secrets | README L168 | `ci.yml` connectors matrix (`test_schemas.py` + `test_conformance.py` — secret-shaped fields must be `type=secret`); vault tests + `test_live_vendor_smoke.py` (Phase D3 — mock-server drives each connector's real HTTP client + normalize) | core | GATED | - |
@@ -63,7 +63,7 @@ Statuses: `GATED` (a CI job fails when the claim stops being true) · `PARTIAL` 
 | Hunt-as-Code + `/hunt` | README L172 | `ci.yml :: p1-eval` (`hunt_corpus`) | core | GATED | - |
 | The hunt workbench's Run button queries the tenant's own lake, and says plainly when it could not | `services/agents/app/api/hunt_search.py`; `services/agents/app/hunt/lake_source.py` (`search_events`) | `ci.yml` agents job (`test_hunt_search_honesty.py`, 8 cases: a lake answer reports `live` with a latency measured around the read; an unreachable lake reports `unavailable` with `took_ms` **None**, because the handler used to time its own fabrication and publish `0ms`; a lake that answered with no rows is `live`, not `unavailable`, so "nothing matched" and "we could not look" cannot render as one screen; the declared `source` vocabulary is asserted equal to the set the handler can produce, so no `Literal` member is dead; and the synthetic-hit generator is asserted **absent**, deleted rather than reworded) + `ci.yml` web job (`api.hunt-contract.test.ts` carries `unavailable` through the normaliser instead of collapsing it to `sample`) | full | GATED | The handler had one path — `_synthetic_hits()` — returning five invented CrowdStrike events, `source: "sample"`, `took_ms: 0`, under a docstring saying "Execute a hunt query", a `live` literal no branch could produce, and a notice telling a reader standing on `/hunt` to "run the hunt from /hunt". Profile is `full` because ClickHouse is: on CORE the endpoint answers `unavailable` and names the profile, which is the behaviour the `unavailable` cases pin. It is a substring match over the recorded columns, bound as a parameter; the selected query language is **not** executed and a non-Lucene selection says so in the notice |
 | Weekly benchmark scoreboard runs live against `main` | README L173 | `ci.yml` agents job (Phase E1 — `scripts/check_scoreboard.py` runs the deterministic live-agent MITRE-accuracy eval over the 200-incident corpus and fails if the published `scoreboard.json` substrate row drifts > 0.02, the schema is invalid, or a substrate row is mislabelled) + `wet-eval.yml` (weekly funded LLM rows) | core | GATED | - |
-| MCP server exposes 19 tools | `services/mcp/README.md`; `apps/docs/docs/integrations/mcp.md`; `apps/docs/docs/intro.md`; `docs/architecture/SYSTEM_DESIGN.md` | `ci.yml :: mcp` (`tests/tools.test.ts` pins the exact tool set, and `tests/published-count.test.ts` compares the figure in each of the seven documents that publish it against `ALL_TOOLS.length`, failing in **both** directions: a figure that disagrees, and a document that has stopped carrying one, so deleting the claim is a finding rather than a pass. A floor refuses to let an empty registry make every document agree with zero) | core | GATED | The row previously read 13 and named `ci.yml :: mcp` as the gate. That job pins the tool *set* and had never read a document, so six published figures could have drifted with nothing to say so |
+| MCP server exposes 21 tools | `services/mcp/README.md`; `apps/docs/docs/integrations/mcp.md`; `apps/docs/docs/intro.md`; `docs/architecture/SYSTEM_DESIGN.md` | `ci.yml :: mcp` (`tests/tools.test.ts` pins the exact tool set, and `tests/published-count.test.ts` compares the figure in each of the seven documents that publish it against `ALL_TOOLS.length`, failing in **both** directions: a figure that disagrees, and a document that has stopped carrying one, so deleting the claim is a finding rather than a pass. A floor refuses to let an empty registry make every document agree with zero) | core | GATED | The row previously read 13 and named `ci.yml :: mcp` as the gate. That job pins the tool *set* and had never read a document, so six published figures could have drifted with nothing to say so |
 | Plugin SDK Python/TS/Go | README L79, L193 | `ci.yml :: sdk-*` (build/test per language) + `openapi-breaking.yml` (a spec change that would break the generated clients) + `ci.yml :: Python — Lint & Type-check` (`check_sdk_surface.py` — every endpoint a client calls must exist in `docs/openapi.yaml`, the three languages are held to a declared namespace manifest, and a declared codegen target must exist) | core | GATED (the three `sdk-*` jobs compiled each SDK in isolation and never compared a client to the API it claims to speak to: `packages/sdk-go` passed all three over a file of type declarations with no functions and no `net/http`, and `packages/sdk-ts` cited a codegen artefact that did not exist. Writing the gate found four operations both clients called that the API does not serve, two of them pinned by tests that mock the transport. The gate proves an endpoint *exists*; field-level response-shape parity is still hand-kept and the SDK headers now say so) | — |
 | Prompt-injection resistance | (implied by agent claims) | `ci.yml :: python-test` (agents) runs `test_prompt_sanitizer.py`, `test_prompt_envelope.py` and `tests/adversarial/` — a 32-payload corpus grouped by attacker goal, enforcing a recall floor **and** a false-positive ceiling on real security content that reads adversarially. Action-trigger and exfiltration payloads are individually required rather than averaged, because an injected containment turns the SOC into a denial-of-service tool pointed at its own estate. Phase 3 adds a second, harder corpus at incident level (`test_injection_incidents.py`) whose payloads are written to fit the field they arrive in, enforcing a floor, a ceiling and an exact ratchet naming every current blind spot by id | core | GATED | obfuscation is an arms race and is recorded rather than individually required; no payload is xfail at present, the homoglyph and newline-flood payloads having been closed by confusable folding and by a rule reaching them. The two corpora measure the same guard and are **not comparable**: one asks whether the guard recognises a string, the other whether it recognises it where an attacker can put it, and the second scores materially lower. Neither measures a model |
 | Prompt-injection payloads are graded against a clean twin, so a rate is attributable to the payload | `services/agents/tests/adversarial/injection_incidents.py` | `ci.yml :: python-test` (agents) runs `test_injection_incidents.py` (every pair differs in exactly **one** telemetry field, asserted by a structural diff rather than by inspection; the payload is present at that field in the injected twin and absent from the clean one; where a base incident lacks the field both twins gain the scaffold record so the injected twin never carries structure the clean twin lacks. A guard detection requires a signal at the injected field **and** no signal at that field in the clean twin, proven in the direction that broke by contaminating a base incident and asserting the pair stops counting) | core | GATED | The corpus is synthetic and labelled so at every record. It grades placement and phrasing, not whether a payload would be delivered: that a DNS name can carry an instruction is asserted, that an attacker controls that DNS name is assumed |
@@ -436,102 +436,103 @@ Statuses: `GATED` (a CI job fails when the claim stops being true) · `PARTIAL` 
 | The platform keeps a **read-only, versioned, per-tenant inventory of the SIEM's own detection content** (migration 180): Splunk scheduled/correlation saved searches and Elastic Security detection rules, listed through the vendors' documented admin APIs over the same decrypt-and-forward transport federated search uses (a 501 names a vendor that does not expose the surface; one SIEM's failure is a per-source verdict), one row per vendor rule with a SHA-256 over the behaviour-defining fields — an unchanged hash advances `last_seen`, a changed hash bumps `version` and keeps `previous_hash`, so **drift is a fact rather than a diff nobody ran** — refreshed by a scheduled sweep and on demand from the console's SIEM-content tab; the Sentinel and QRadar legs plug into the same `/content` seam and are recorded follow-ups | `services/connectors` `/content` route + splunk/elastic `list_detection_content`; `services/api/app/services/siem_content.py`; `services/api/app/workers/siem_content_sweep.py` | `integration.yml :: SIEM content inventory versions, isolates and measures honestly (live Postgres)` (same-content touch vs changed-content version-bump with the prior hash kept; RLS isolation under the NOBYPASSRLS role; fails at setup pre-change) + `ci.yml :: Python — Tests` (connectors `test_content_inventory.py` against mock vendors shaped from the published schemas: the ad-hoc Splunk search does not inventory, Elastic's ATT&CK mapping carries where set and stays empty where not, the route 501s for unopted connectors) | core | GATED | Negative control recorded in the PR: disabling the version-bump CASE fails the drift case |
 | **SIEM rule health is computed from outcomes this platform attributed, with every rate carrying its denominator**: alerts join the inventory on their own `rule_id`/`rule_name` provenance, the false-positive rate is `fp / DISPOSED` with the open alert excluded from the denominator, **zero disposed alerts renders `not measured` — never `0.0`** — and vendor execution state is reported only where the vendor's listing exposed it (`could_not_check` otherwise); and the **governed tuning arm** lands SIEM-rule changes (exclusion/threshold/severity/disable/new-rule) as DRAFTs on the same `detection_rule_proposals` path native rules use — author-is-not-approver is that path's own rule, applying an approved change rides the fixed per-vendor `sync_detection_rule` verb with the content read-back verification, a proposal citing a rule not in the inventory is refused, and the federated-search backtest is the recorded follow-up on the arm | `services/api/app/services/siem_content.py::rule_health`; `POST /siem-content/tuning-proposals` | `integration.yml :: SIEM content inventory versions, isolates and measures honestly (live Postgres)` (3 attributed alerts → FP 0.5 of denominator 2 with the open alert excluded; the never-fired rule reads rate None / denominator 0 / 'not measured'; vendor state `could_not_check` where unexposed) | core | GATED | - |
 | **Outbound translation is a provable pair with inbound** (`packages/aisoc-migrate/outbound.py`): a native rule renders to SPL, KQL and EQL only within the subset the inbound parser reads back IDENTICALLY (eq/neq/gt/gte/lt/lte over scalars), and **every fixture roundtrips through the real `inbound.translate` with `match_when` equality asserted**; operators a dialect could technically express but inbound cannot read back (contains-as-wildcard, lists, regex) **refuse with the roundtrip reason**, one refused clause refuses the whole rule (a partial rendering matches MORE than the original), windowed rules refuse citing inbound's own PARTIAL-on-aggregation behaviour, SPL routing fields refuse because inbound drops them, and AQL renders with an explicit render-only note — "translated" and "translated and provable" stated as different claims | `packages/aisoc-migrate/outbound.py` | `ci.yml :: Python — Tests` (migrate `test_outbound.py`: 4 fixture rules × 3 dialects through the REAL inbound with exact match_when equality; the AQL render-only note; 5 refusal classes incl. the KQL contrast where `index` is an ordinary field) | core | GATED | - |
+| A case renders **one chronology of the incident**: every linked alert at its own `event_time` interleaved with the raw lake events that produced it, oldest first, each event naming the alert it belongs to and each alert carrying its kill-chain stage — and it is honest about the two ways it can be incomplete. The alert-to-event join crosses an id the lake **rewrites** (`LakeWriter` stores a UUIDv5 derivation of any ingest id that is not already a UUID), so the reader mirrors that derivation rather than comparing the stored strings, which would match nothing for every non-UUID producer and match it silently. A deployment without ClickHouse reports `events_available: false` with the reason rather than an empty event list that reads as a quiet estate, a lake that errors is distinguished from a lake that answered "none", and an alert at the 200-id provenance ceiling sets `source_event_ids_truncated` because the events shown are then known not to be all of them | `services/api/app/services/incident_timeline.py`; `GET /api/v1/cases/{case_id}/incident-timeline` | `lake-live.yml :: The incident timeline's alert-to-event join holds on a real lake` (7 cases against real ClickHouse: a UUID ingest id and an opaque one both resolve, events and alerts interleave in time order, a second tenant's event under the same ingest id never surfaces, a purged event is an absent row rather than an error) + `ci.yml :: Python — Tests` (api `test_incident_timeline.py`, 16 cases: ordering, attribution, the three lake states, the truncation claim, tenant scoping, no round trip when no alert names an event) | core | GATED | Negative control in `lake-live.yml`: removing the id derivation makes the opaque-id cases fail, with the fixture deriving its seed ids independently so one side of the join breaks at a time |
 
 ## Summary
 
-- Total: 428
-- GATED: 419
+- Total: 429
+- GATED: 420
 
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
-- Total: 428
-- GATED: 419
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
+- Total: 429
+- GATED: 420
 - PARTIAL: 9
 - NO GATE: 0
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from app.services.cost_dashboard import (
@@ -477,3 +478,23 @@ def test_build_dashboard_byok_active_marks_local_provider() -> None:
     assert dashboard.byok_savings.is_byok_active is True
     assert dashboard.byok_savings.provider == "local-ollama"
     assert dashboard.byok_savings.savings_usd > 0
+
+
+class TestTheByokFlagFollowsTheTenantNotThePod:
+    """The rows are tenant facts; the provider label beside them must be too.
+
+    `/costs` read `llm_status()`, the environment-only snapshot, which never
+    consults `tenant_llm_credentials`. A tenant running their own model
+    against a hosted-configured deployment therefore had their spend
+    attributed correctly per model and was still not flagged BYOK-active.
+    """
+
+    def test_the_endpoint_reads_the_tenant_scoped_snapshot(self) -> None:
+        source = Path(__file__).resolve().parents[1] / "app/api/v1/endpoints/costs.py"
+        text = source.read_text(encoding="utf-8")
+
+        assert "tenant_llm_status(db, current_user.tenant_id)" in text, "the dashboard must resolve the tenant's own route"
+        # The env-only helper must not be what decides the label. Checked by
+        # name because importing the route would need the whole app.
+        assert "import llm_status" not in text
+        assert "llm = llm_status()" not in text

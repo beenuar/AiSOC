@@ -84,7 +84,9 @@ from detection_specs_index import CATEGORIES  # noqa: E402  (after sys.path twea
 
 OPERATORS: list[tuple[str, str, str]] = sorted(
     [
+        ("_pattern_match_any_cs", "pattern_match_any_cs", "PATTERN_MATCH_ANY_CS"),
         ("_pattern_match_any", "pattern_match_any", "PATTERN_MATCH_ANY"),
+        ("_in_cidr_any", "in_cidr_any", "IN_CIDR_ANY"),
         ("_not_startswith_any", "not_startswith_any", "NOT STARTSWITH_ANY"),
         ("_not_endswith_any", "not_endswith_any", "NOT ENDSWITH_ANY"),
         ("_not_contains_any", "not_contains_any", "NOT CONTAINS_ANY"),
@@ -197,8 +199,34 @@ def _to_lc_str(value: Any) -> str:
     return str(value).lower() if value is not None else ""
 
 
+def _resolve(field: str, event: dict[str, Any]) -> Any:
+    """The event's value for a field name, traversing a dotted path.
+
+    A **literal key wins**, always and at every depth. Several connectors
+    emit flattened keys that contain a dot (`aws.region`), and those rules
+    shipped against a plain lookup — so traversal is what happens when the
+    literal key is absent, never instead of it. Without that ordering this
+    change would quietly alter what already-shipped rules match.
+
+    A path that runs into a non-object, or a key that is not there, yields
+    None: "this event does not carry that field" rather than an error.
+    """
+    if field in event:
+        return event[field]
+    if "." not in field:
+        return None
+    current: Any = event
+    for part in field.split("."):
+        if not isinstance(current, dict):
+            return None
+        if part not in current:
+            return None
+        current = current[part]
+    return current
+
+
 def _check(field: str, op: str, expected: Any, event: dict[str, Any]) -> bool:
-    actual = event.get(field)
+    actual = _resolve(field, event)
 
     if op == "eq":
         if expected is None:
@@ -272,6 +300,42 @@ def _check(field: str, op: str, expected: Any, event: dict[str, Any]) -> bool:
             except re.error:
                 # Treat as literal substring on regex compile error.
                 if str(pat).lower() in actual_str.lower():
+                    return True
+        return False
+
+    # Case-sensitive twin, the target of Sigma's `|re`. Must stay identical
+    # to `detection_matcher.pattern_match_any_cs`: this file is the replay
+    # side of the same contract and a rule is only shipped after firing
+    # through both.
+    # Sigma's `|cidr`. Must stay identical to
+    # `detection_matcher.in_cidr_any`: the networks are compile-validated,
+    # the address side comes from a real event and every unparseable shape is
+    # "no match" rather than an error.
+    if op == "in_cidr_any":
+        if not isinstance(expected, list) or not isinstance(actual, str):
+            return False
+        try:
+            addr = ipaddress.ip_address(actual.strip())
+        except ValueError:
+            return False
+        for net in expected:
+            try:
+                if addr in ipaddress.ip_network(str(net), strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    if op == "pattern_match_any_cs":
+        if not isinstance(expected, list) or actual is None:
+            return False
+        actual_str = str(actual)
+        for pat in expected:
+            try:
+                if re.search(str(pat), actual_str):
+                    return True
+            except re.error:
+                if str(pat) in actual_str:
                     return True
         return False
 

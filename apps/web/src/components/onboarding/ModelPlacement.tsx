@@ -10,14 +10,21 @@
  * the Docker socket -- which is a container-escape path, not a feature.
  *
  * The hosted-provider option *is* configurable from here, because that is a
- * database row rather than a container restart. It links to the existing BYOK
- * form rather than duplicating it.
+ * database row rather than a container restart. It renders the same
+ * `BYOKCard` Settings does -- the component was lifted out of `SettingsView`
+ * for this -- rather than linking away or keeping a second copy of the form.
+ * A first-run operator should not have to find a settings page with a
+ * different mental model to answer "which model serves me".
+ *
+ * The step stays non-blocking either way: a local model ships and runs, so a
+ * tenant on CPU is configured rather than unfinished.
  */
 
 import Link from 'next/link';
 import useSWR from 'swr';
 
-import { llmApi, type LlmRuntime } from '@/lib/api';
+import { BYOKCard } from '@/components/settings/BYOKCard';
+import { deploymentApi, llmApi, type LlmCredentialView, type LlmRuntime } from '@/lib/api';
 
 /** How each placement reads to someone deciding what to do about it. */
 const TONE: Record<string, { label: string; className: string }> = {
@@ -34,6 +41,16 @@ const TONE: Record<string, { label: string; className: string }> = {
 };
 
 export function ModelPlacement() {
+  const {
+    data: credential,
+    error: credentialError,
+    isLoading: credentialLoading,
+    mutate: refreshCredential,
+  } = useSWR<LlmCredentialView | null>(
+    'onboarding:llm-credential',
+    () => deploymentApi.getLlmCredential(),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  );
   const { data, error, isLoading } = useSWR<LlmRuntime>(
     'onboarding:llm-runtime',
     () => llmApi.runtime(),
@@ -85,11 +102,23 @@ export function ModelPlacement() {
         </ul>
       )}
 
-      <Link
-        href="/settings?tab=deployment"
-        className="mt-1 inline-block rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-200 transition hover:border-slate-400 hover:bg-slate-800"
-      >
-        Use my own provider
+      {/* The card carries its own empty state and its own button, so
+          rendering it directly is one click to the form. Wrapping it in a
+          second "connect" button of our own just made the operator press
+          two things to reach the same place. */}
+      <div className="mt-3">
+        <BYOKCard
+          credential={credential ?? null}
+          isLoading={credentialLoading}
+          error={credentialError}
+          onChanged={() => {
+            void refreshCredential();
+          }}
+        />
+      </div>
+
+      <Link href="/settings?tab=deployment" className="text-xs text-slate-500 underline hover:text-slate-300">
+        Manage this later in Settings
       </Link>
     </div>
   );

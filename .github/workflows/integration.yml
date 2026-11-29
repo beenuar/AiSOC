@@ -122,7 +122,7 @@ jobs:
           migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_lake_archive_live.py services/api/app/services/lake_archive.py services/api/app/workers/retention_purge.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py'
           migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py services/fusion/tests/test_ai_asset_recorder_live.py services/fusion/app/services/ai_asset_recorder.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py'
           migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_siem_content_live.py services/api/app/services/siem_content.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py'
-          migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_operating_model_live.py services/api/app/services/shift_handoff.py services/api/app/services/escalation_router.py services/api/app/services/responsibility.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py'
+          migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_operating_model_live.py services/api/app/services/shift_handoff.py services/api/app/services/escalation_router.py services/api/app/services/responsibility.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py services/api/app/services/alert_entity_filter.py services/api/app/models/alert.py services/api/tests/test_alert_entity_filter_live.py services/api/app/services/investigation_pdf.py services/api/tests/test_case_investigation_pdf_live.py services/api/pyproject.toml services/api/poetry.lock'
           # backup_crypt.py was missing from the old filter, and it is where
           # every byte of the AES-256-GCM implementation lives — so a change
           # to the encryption itself did not run the gate that proves the
@@ -851,6 +851,12 @@ jobs:
             exit 1
           fi
 
+      - name: Alert entity filters through the production app (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_entity_filter_live.py -v --tb=short'
+
       - name: SOC Insights aggregates, query budget and tenant scope (live Postgres)
         working-directory: services/api
         env:
@@ -858,6 +864,17 @@ jobs:
         # The production app factory needs the full locked API environment
         # created above, including its authentication and middleware imports.
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_insights_live.py -v --tb=short'
+
+      - name: Case investigation PDFs, persisted reports and ownership (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: |
+          set -euo pipefail
+          SYSTEM="$(python3 ../../scripts/service_requirements.py api --system)"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ${SYSTEM} poppler-utils
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_case_investigation_pdf_live.py -v --tb=short -rs
 
       - name: BYOK gate rejects the former probe credential mismatch
         working-directory: services/api
@@ -1195,20 +1212,28 @@ jobs:
         run: |
           set -euo pipefail
           docker network create archive-net || true
-          # MinIO's image lives on quay with a hub mirror, and BOTH registries
-          # have answered transient denials on hosted runners (quay a 401 on
-          # the manifest HEAD, hub a rate-limit shaped "repository does not
-          # exist"). Try each, three times, before concluding anything.
-          # The S3 store is LocalStack from AWS's own public ECR: MinIO's
+          # The S3 store is LocalStack, which stands in for MinIO: MinIO's
           # public images vanished from quay (401) and hub (not-found) in the
-          # same week, and public.ecr.aws is the registry hosted runners pull
-          # without rate limits — the same reasoning the postgres steps use.
+          # same week. It was pulled from AWS's public ECR alone on the
+          # reasoning that hosted runners reach that registry without rate
+          # limits — which is not true. ECR Public answered "Data limit
+          # exceeded" here and reddened `main` twice in two days, while the
+          # postgres pull in this same job survived the identical error
+          # because it goes through the retry-and-fallback helper. So both of
+          # LocalStack's registries are named and both pulls go through that
+          # helper. ClickHouse publishes to Docker Hub only — it gets the
+          # retries, with nowhere to fall back to.
+          s3_image="$("${GITHUB_WORKSPACE}/scripts/ci/pull_image.sh" \
+            public.ecr.aws/localstack/localstack:3 \
+            docker.io/localstack/localstack:3)"
+          ch_image="$("${GITHUB_WORKSPACE}/scripts/ci/pull_image.sh" \
+            docker.io/clickhouse/clickhouse-server:23.8)"
           docker run -d --name archive-s3 --network archive-net -p 59000:4566 \
             -e SERVICES=s3 -e EAGER_SERVICE_LOADING=1 \
-            public.ecr.aws/localstack/localstack:3
+            "$s3_image"
           docker run -d --name archive-ch --network archive-net -p 59124:9000 \
             -e CLICKHOUSE_USER=aisoc -e CLICKHOUSE_PASSWORD=clickhouse_ci_secret -e CLICKHOUSE_DB=aisoc \
-            clickhouse/clickhouse-server:23.8
+            "$ch_image"
           for i in $(seq 1 30); do
             docker exec archive-ch clickhouse-client --user aisoc --password clickhouse_ci_secret -q 'SELECT 1' >/dev/null 2>&1 && break
             sleep 2
@@ -1809,10 +1834,16 @@ jobs:
           # The posix backend chdirs into its root, so the directory has to
           # exist before the server starts; a named volume creates it.
           docker volume create aisoc-dr-s3 >/dev/null
+          # No second coordinate to fall back to — versitygw is published to
+          # GHCR and nowhere else — so this buys the retries only. A required
+          # check should not lose a disaster-recovery rehearsal to one
+          # registry hiccup.
+          s3_image="$("${GITHUB_WORKSPACE}/scripts/ci/pull_image.sh" \
+            ghcr.io/versity/versitygw@sha256:30292fc2eeacc67a36993b01f7a7a5e3361a19cced0e80c1d71cfa2a4b0a2499)"
           docker run -d --name s3 -p 9000:7070 -v aisoc-dr-s3:/data \
             -e ROOT_ACCESS_KEY="${AWS_ACCESS_KEY_ID}" \
             -e ROOT_SECRET_KEY="${AWS_SECRET_ACCESS_KEY}" \
-            ghcr.io/versity/versitygw@sha256:30292fc2eeacc67a36993b01f7a7a5e3361a19cced0e80c1d71cfa2a4b0a2499 \
+            "$s3_image" \
             --port 0.0.0.0:7070 posix /data
 
       # `docker run -d` succeeding only means the container was created. If the

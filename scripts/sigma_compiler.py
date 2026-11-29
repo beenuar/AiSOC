@@ -38,6 +38,7 @@ real connector and the real engine to decide whether it actually fires.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -47,9 +48,12 @@ from typing import Any
 # reader can see the taxonomy without reading the code.
 # --------------------------------------------------------------------------
 R_NO_EMITTER = "no connector emits this log source"
+#: No longer raised: the matcher resolves a dotted path by traversing it,
+#: preferring a literal key of that name when the event carries one. Kept
+#: so the historical refusal taxonomy still reads.
 R_NESTED_FIELD = "field is a dotted path and the matcher has no path traversal"
-R_MOD_RE = "|re is case-sensitive upstream and the matcher forces IGNORECASE"
-R_MOD_CIDR = "|cidr has no matcher operator"
+R_MOD_RE = "the |re pattern does not compile, so it would silently become a substring test"
+R_MOD_CIDR = "the |cidr value is not a network Python can parse"
 R_MOD_BASE64 = "|base64/|base64offset has no matcher operator"
 R_MOD_FIELDREF = "|fieldref compares two fields and has no matcher operator"
 R_MOD_UNKNOWN = "unsupported Sigma modifier"
@@ -163,10 +167,8 @@ def _scalar(value: Any) -> str | None:
     raise Refusal(R_VALUE_TYPE, type(value).__name__)
 
 
-_SUPPORTED_MODS = {"contains", "startswith", "endswith", "all", "windash"}
+_SUPPORTED_MODS = {"contains", "startswith", "endswith", "all", "windash", "re", "cidr"}
 _REFUSED_MODS = {
-    "re": R_MOD_RE,
-    "cidr": R_MOD_CIDR,
     "base64": R_MOD_BASE64,
     "base64offset": R_MOD_BASE64,
     "fieldref": R_MOD_FIELDREF,
@@ -210,11 +212,6 @@ def compile_field(raw_key: str, value: Any) -> Leaf:
     name = parts[0]
     mods = [m.lower() for m in parts[1:]]
 
-    if "." in name:
-        # The matcher does a plain event.get(); `properties.message` would be
-        # read as a field whose name contains a dot, which nothing emits.
-        raise Refusal(R_NESTED_FIELD, name)
-
     for mod in mods:
         if mod in _REFUSED_MODS:
             raise Refusal(_REFUSED_MODS[mod], f"{name}|{mod}")
@@ -223,6 +220,54 @@ def compile_field(raw_key: str, value: Any) -> Leaf:
 
     want_all = "all" in mods
     values = _as_list(value)
+
+    if "cidr" in mods:
+        # Sigma `|cidr` asks whether the field's address falls inside a
+        # network. The networks are validated here rather than at match time:
+        # a rule naming a network Python cannot parse would otherwise be
+        # silently skipped on every event, which reads exactly like a quiet
+        # estate. Combining it with a modifier that rewrites the value would
+        # compile something the rule did not say.
+        other = [m for m in mods if m != "cidr"]
+        if other:
+            raise Refusal(R_MOD_UNKNOWN, f"{name}|cidr with {'|'.join(other)}")
+        networks: list[str] = []
+        for item in values:
+            s_val = _scalar(item)
+            if s_val is None:
+                raise Refusal(R_VALUE_TYPE, "null mixed into a |cidr value list")
+            try:
+                ipaddress.ip_network(s_val, strict=False)
+            except ValueError as exc:
+                raise Refusal(R_MOD_CIDR, f"{name}|cidr: {exc}") from exc
+            networks.append(s_val)
+        return Leaf(f"{name}_in_cidr_any", networks, name, faithfully_negatable=False)
+
+    if "re" in mods:
+        # `|re` values are regular expressions already — they are not Sigma
+        # wildcard values, so they are passed through verbatim rather than
+        # run through `sigma_value_to_regex`, and they are not anchored:
+        # upstream `|re` is an unanchored, case-SENSITIVE search, which is
+        # exactly `pattern_match_any_cs`. Combining it with a modifier that
+        # rewrites the value would mean compiling something the rule did not
+        # say, so that is refused rather than guessed at.
+        other = [m for m in mods if m != "re"]
+        if other:
+            raise Refusal(R_MOD_UNKNOWN, f"{name}|re with {'|'.join(other)}")
+        patterns: list[str] = []
+        for item in values:
+            s = _scalar(item)
+            if s is None:
+                raise Refusal(R_VALUE_TYPE, "null mixed into a |re value list")
+            try:
+                re.compile(s)
+            except re.error as exc:
+                # A pattern Python cannot compile would fall back to a literal
+                # substring at match time, which is a different rule than the
+                # one written. Refuse it instead of shipping the difference.
+                raise Refusal(R_MOD_RE, f"{name}|re: {exc}") from exc
+            patterns.append(s)
+        return Leaf(f"{name}_pattern_match_any_cs", patterns, name, faithfully_negatable=False)
 
     # `field: null` is Sigma's "field is absent", which is the matcher's bare
     # equality against None.

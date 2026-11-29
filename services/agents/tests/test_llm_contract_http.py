@@ -70,10 +70,12 @@ async def test_safe_chat_completions_request_success(contract_enforced) -> None:
         )
 
     assert result == expected_response
-    # body forwarded with all expected fields
+    # body forwarded with all expected fields. Read back from the serialised
+    # bytes rather than a `json=` kwarg: one family signs the body it sends,
+    # so the helper serialises once and posts those exact bytes.
     call_kwargs = client.post.call_args
     assert call_kwargs.args[0] == DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
-    body = call_kwargs.kwargs["json"]
+    body = json.loads(call_kwargs.kwargs["content"])
     assert body["model"] == "gpt-4o-mini"
     assert body["max_tokens"] == 128
     assert body["messages"][0]["role"] == "system"
@@ -141,7 +143,7 @@ async def test_safe_chat_completions_request_forwards_extra_body(
             temperature=0,
         )
 
-    body = client.post.call_args.kwargs["json"]
+    body = json.loads(client.post.call_args.kwargs["content"])
     assert body["response_format"] == {"type": "json_object"}
     assert body["temperature"] == 0
 

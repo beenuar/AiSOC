@@ -17,6 +17,7 @@ and re-sync (the parity test will fail until they match).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Any
 
@@ -24,7 +25,9 @@ from typing import Any
 # is not eaten by `_in`. Kept identical to scripts/generate_detections.py.
 OPERATORS: list[tuple[str, str, str]] = sorted(
     [
+        ("_pattern_match_any_cs", "pattern_match_any_cs", "PATTERN_MATCH_ANY_CS"),
         ("_pattern_match_any", "pattern_match_any", "PATTERN_MATCH_ANY"),
+        ("_in_cidr_any", "in_cidr_any", "IN_CIDR_ANY"),
         ("_not_startswith_any", "not_startswith_any", "NOT STARTSWITH_ANY"),
         ("_not_endswith_any", "not_endswith_any", "NOT ENDSWITH_ANY"),
         ("_not_contains_any", "not_contains_any", "NOT CONTAINS_ANY"),
@@ -72,8 +75,34 @@ def _to_lc_str(value: Any) -> str:
     return str(value).lower() if value is not None else ""
 
 
+def _resolve(field: str, event: dict[str, Any]) -> Any:
+    """The event's value for a field name, traversing a dotted path.
+
+    A **literal key wins**, always and at every depth. Several connectors
+    emit flattened keys that contain a dot (`aws.region`), and those rules
+    shipped against a plain lookup — so traversal is what happens when the
+    literal key is absent, never instead of it. Without that ordering this
+    change would quietly alter what already-shipped rules match.
+
+    A path that runs into a non-object, or a key that is not there, yields
+    None: "this event does not carry that field" rather than an error.
+    """
+    if field in event:
+        return event[field]
+    if "." not in field:
+        return None
+    current: Any = event
+    for part in field.split("."):
+        if not isinstance(current, dict):
+            return None
+        if part not in current:
+            return None
+        current = current[part]
+    return current
+
+
 def _check(field: str, op: str, expected: Any, event: dict[str, Any]) -> bool:
-    actual = event.get(field)
+    actual = _resolve(field, event)
 
     if op == "eq":
         if expected is None:
@@ -143,6 +172,49 @@ def _check(field: str, op: str, expected: Any, event: dict[str, Any]) -> bool:
                     return True
             except re.error:
                 if str(pat).lower() in actual_str.lower():
+                    return True
+        return False
+
+    # The case-sensitive twin of the operator above, and the only one Sigma's
+    # `|re` can compile to. Upstream `|re` is case-sensitive, so folding it
+    # into `pattern_match_any` would silently widen every such rule — which
+    # is why 71 of them were refused rather than translated. Case here is the
+    # author's stated intent about a value, not a spelling of a Windows path,
+    # so it is honoured exactly. A pattern that does not compile falls back to
+    # a literal substring test with its case intact, mirroring the sibling
+    # rather than quietly matching nothing.
+    # Sigma's `|cidr`. The networks are validated when the rule is compiled,
+    # so an unparseable one never reaches here; the address is the side that
+    # arrives from a real event, where it can be absent, empty, padded, an
+    # `ip:port` pair or simply not an address. Every one of those is "no
+    # match" rather than an error — a containment question about something
+    # that is not an address has no true answer. A v4 address is never inside
+    # a v6 network, which `ipaddress` enforces for us.
+    if op == "in_cidr_any":
+        if not isinstance(expected, list) or not isinstance(actual, str):
+            return False
+        try:
+            addr = ipaddress.ip_address(actual.strip())
+        except ValueError:
+            return False
+        for net in expected:
+            try:
+                if addr in ipaddress.ip_network(str(net), strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    if op == "pattern_match_any_cs":
+        if not isinstance(expected, list) or actual is None:
+            return False
+        actual_str = str(actual)
+        for pat in expected:
+            try:
+                if re.search(str(pat), actual_str):
+                    return True
+            except re.error:
+                if str(pat) in actual_str:
                     return True
         return False
 

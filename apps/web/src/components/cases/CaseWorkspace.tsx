@@ -28,6 +28,7 @@ import {
   apiFetch,
   type AttackChainTimeline,
   type AttackChainWindow,
+  type IncidentTimeline,
   type Case,
   type CaseAttackPath,
   casesApi,
@@ -38,9 +39,14 @@ import {
   graphApi,
   realtimeApi,
 } from "@/lib/api";
+import {
+  orderChainChronologically,
+  seedRelativeLabel,
+} from "@/lib/attackChainChronology";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { IncidentTimelineView } from "./IncidentTimeline";
 import { InvestigationLedger } from "./InvestigationLedger";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { RelatedCasesPanel } from "./RelatedCasesPanel";
@@ -49,13 +55,20 @@ import { canUseDemoData } from "@/lib/demoFallback";
 import { useUrlTab } from "@/hooks/useUrlTab";
 
 type WorkspaceTab =
-  "overview" | "investigation" | "attack-path" | "attack-chain" | "ledger" | "report";
+  | "overview"
+  | "investigation"
+  | "attack-path"
+  | "attack-chain"
+  | "incident-timeline"
+  | "ledger"
+  | "report";
 
 const VALID_TABS: readonly WorkspaceTab[] = [
   "overview",
   "investigation",
   "attack-path",
   "attack-chain",
+  "incident-timeline",
   "ledger",
   "report",
 ];
@@ -968,6 +981,16 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
                   graph
                 </span>
               </span>
+            ) : tab === "incident-timeline" ? (
+              <span className="inline-flex items-center gap-1">
+                Timeline
+                <span
+                  className="rounded bg-sky-500/15 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wider text-sky-300 ring-1 ring-sky-500/30"
+                  title="Every linked alert at its own event time, with the raw events behind it"
+                >
+                  chronology
+                </span>
+              </span>
             ) : tab === "attack-chain" ? (
               <span className="inline-flex items-center gap-1">
                 Attack chain
@@ -1006,6 +1029,13 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
 
       {/* Attack-chain tab — ranked temporal timeline of related alerts */}
       {activeTab === "attack-chain" && <AttackChainPanel caseId={caseRecord.id || caseId} />}
+
+      {/* Incident timeline — the case's alerts and the events behind them,
+          in the order they actually happened. Distinct from the attack-chain
+          tab above, which ranks related alerts by relevance to a seed. */}
+      {activeTab === "incident-timeline" && (
+        <IncidentTimelinePanel caseId={caseRecord.id || caseId} />
+      )}
 
       {/* Ledger tab — persistent, replayable agent decision log */}
       {activeTab === "ledger" && (
@@ -1790,28 +1820,37 @@ function AttackChainPanel({ caseId }: { caseId: string }) {
         </div>
       </div>
 
-      {/* Vertical timeline. Steps are already sorted by event_time on the
-          backend (oldest → newest); we render in that order so the analyst
-          reads the chain the same way the campaign actually unfolded. */}
+      {/* Vertical timeline. The API ranks these links by relevance and
+          truncates to the most relevant — that chooses *which* alerts are
+          here. Reading order is ours, so we sort oldest-first and label
+          each link with its signed distance from the seed. The seed itself
+          is never one of these rows: the backend scores every *non-seed*
+          candidate, which is why row 0 must not be labelled "seed". */}
+      <p className="mb-3 text-xs text-slate-500">
+        Ranked by relevance to the seed alert, read oldest-first. Deltas are
+        measured from the seed
+        {data.seedEventTime ? (
+          <>
+            {" "}
+            at{" "}
+            <span className="font-mono text-slate-400">
+              {new Date(data.seedEventTime).toLocaleString()}
+            </span>
+          </>
+        ) : null}
+        , which is not itself a step below.
+      </p>
       <ol className="relative space-y-3 border-l border-slate-800/60 pl-5">
-        {data.chain.map((link, index) => {
+        {orderChainChronologically(data.chain).map((link) => {
           const sevClass = severityChipClass(link.severity);
-          const isFirst = index === 0;
-          const dtMinutes = Math.round(link.dtSeconds / 60);
-          const dtLabel = isFirst
-            ? "seed"
-            : dtMinutes <= 0
-              ? `+${Math.max(1, Math.round(link.dtSeconds))}s`
-              : dtMinutes < 60
-                ? `+${dtMinutes}m`
-                : `+${(dtMinutes / 60).toFixed(1)}h`;
+          const dtLabel = seedRelativeLabel(link, data.seedEventTime);
           return (
             <li key={link.alertId} className="relative">
               {/* Dot anchored to the spine */}
               <span
                 className={clsx(
                   "absolute -left-[26px] top-2 inline-block h-2.5 w-2.5 rounded-full ring-2 ring-slate-950",
-                  isFirst ? "bg-rose-400" : "bg-slate-500"
+                  "bg-slate-500"
                 )}
               />
               <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
@@ -1826,11 +1865,6 @@ function AttackChainPanel({ caseId }: { caseId: string }) {
                       >
                         {link.severity}
                       </span>
-                      {isFirst && (
-                        <span className="inline-flex items-center rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300 ring-1 ring-rose-500/30">
-                          seed
-                        </span>
-                      )}
                       {link.connectorType && (
                         <span className="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400 ring-1 ring-slate-700/60">
                           {link.connectorType}
@@ -1838,7 +1872,7 @@ function AttackChainPanel({ caseId }: { caseId: string }) {
                       )}
                       <span
                         className="text-[10px] font-mono text-slate-500"
-                        title="time since previous link"
+                        title="offset from the seed alert, not from the row above"
                       >
                         Δt {dtLabel}
                       </span>
@@ -2211,4 +2245,52 @@ function Panel({
       <div className="p-3">{children}</div>
     </div>
   );
+}
+
+/**
+ * The incident timeline tab.
+ *
+ * Fetches once per case and hands the payload straight to the view, which
+ * owns every honest state in it. There is deliberately no window selector
+ * here: the attack-chain tab ranks *related* alerts inside a window, while
+ * this one shows the alerts the case actually links, and narrowing that by
+ * time would hide evidence an analyst explicitly attached.
+ */
+function IncidentTimelinePanel({ caseId }: { caseId: string }) {
+  const hasCaseId = Boolean(caseId);
+  const { data, error, isLoading } = useSWR<IncidentTimeline>(
+    hasCaseId ? ["case:incident-timeline", caseId] : null,
+    () => casesApi.getIncidentTimeline(caseId),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+
+  if (!hasCaseId || isLoading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <ErrorState
+        title="Failed to load the incident timeline"
+        error={error}
+      />
+    );
+  }
+
+  if (!data) {
+    return (
+      <EmptyState
+        title="No timeline yet"
+        description="This case has no chronology to show."
+      />
+    );
+  }
+
+  return <IncidentTimelineView data={data} />;
 }
