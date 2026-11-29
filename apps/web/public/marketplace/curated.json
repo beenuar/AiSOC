@@ -1,7 +1,7 @@
 {
   "$schema": "https://aisoc.example.com/schemas/curated/v1.json",
   "version": "1.0.0",
-  "generated": "2026-11-26T07:08:33Z",
+  "generated": "2026-11-29T02:37:55Z",
   "stats": {
     "considered": 3002,
     "eligible": 2990,
