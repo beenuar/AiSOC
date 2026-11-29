@@ -83,8 +83,8 @@ from urllib.parse import urlparse
 import asyncpg
 import structlog
 
-from app.llm.routing import gateway_url, is_gateway_alias, resolve_api_key
 from app.llm.credential_transport import is_unroutable
+from app.llm.routing import gateway_url, is_gateway_alias, resolve_api_key
 from app.llm.tenant_routing import airgap_host_allowed, allows_unauthenticated, tenant_route
 from app.security.credential_vault import CredentialVaultError, get_vault
 

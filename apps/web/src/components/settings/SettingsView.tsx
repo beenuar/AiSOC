@@ -2107,6 +2107,7 @@ function BYOKCard({
   // URL is still the one in the form.
   const [discovery, setDiscovery] = useState<{
     baseUrl: string;
+    provider: LlmWritableProvider;
     result: LlmModelDiscoveryResult;
   } | null>(null);
 
@@ -2196,11 +2197,13 @@ function BYOKCard({
       const result = await deploymentApi.discoverLlmModels({
         base_url: target ? target : null,
         api_key: apiKey.trim() ? apiKey.trim() : null,
+        provider,
       });
-      setDiscovery({ baseUrl: target, result });
+      setDiscovery({ baseUrl: target, provider, result });
     } catch (err) {
       setDiscovery({
         baseUrl: target,
+        provider,
         result: {
           outcome: 'refused',
           detail: extractApiDetail(err, 'Could not list models.'),
@@ -2215,11 +2218,20 @@ function BYOKCard({
     }
   };
 
+  // A listing is only shown for the base URL it was fetched for, so
+  // changing the endpoint drops a stale list rather than offering models
+  // the new endpoint may not serve. The provider is checked the same way.
   const shownDiscovery =
-    provider === 'custom' && discovery && discovery.baseUrl === baseUrl.trim()
+    discovery && discovery.baseUrl === baseUrl.trim() && discovery.provider === provider
       ? discovery.result
       : null;
   const discoveredModels = shownDiscovery?.models ?? [];
+
+  // Azure addresses a *deployment* the tenant named, which its data plane
+  // does not list, so offering a Discover button there would promise a
+  // lookup that cannot answer. Everything else reads an OpenAI-shaped
+  // catalogue from whatever base it is given.
+  const canDiscover = provider !== 'azure-openai';
 
   // One real call with the saved credential. Reports four outcomes, and
   // `unverified` is deliberately not an error: an air-gapped deployment
@@ -2537,7 +2549,7 @@ function BYOKCard({
           />
         </Field>
       </div>
-      {provider === 'custom' ? (
+      {canDiscover ? (
         <div className="mt-4 flex flex-col gap-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <button
@@ -2597,7 +2609,15 @@ function BYOKCard({
             </p>
           )}
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-4 text-xs text-gray-500">
+          Azure addresses the <strong>deployment name</strong> you chose when you
+          created it, which is not always the model id and is not something this
+          console can list for you. Enter it in the Model field, and set{' '}
+          <code className="font-mono">api_version</code> in settings if your
+          resource needs one other than the default.
+        </p>
+      )}
       <div className="mt-4">
         <Toggle
           checked={enabled}

@@ -70,7 +70,7 @@ from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.audit import emit_audit
 from app.services.llm_credential_probe import ProbeResult, probe_credential
-from app.services.llm_credential_transport import PROVIDERS_REQUIRING_ENDPOINT
+from app.services.llm_credential_transport import PROVIDERS_REQUIRING_ENDPOINT, models_url
 from app.services.llm_model_discovery import Discovery, discover_chat_models
 from app.services.llm_resolver import _env_baseline
 from app.services.llm_tenant_routing import tenant_route
@@ -577,6 +577,9 @@ class LlmModelDiscoveryRequest(BaseModel):
 
     base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=4096)
+    #: Which family's listing convention to use. Defaults to the saved row's,
+    #: so an unsaved form that has not chosen yet behaves as it always did.
+    provider: LlmProvider | None = Field(default=None)
 
     @field_validator("base_url")
     @classmethod
@@ -602,7 +605,7 @@ class LlmModelDiscoveryResult(BaseModel):
     which is the path that always worked; nothing is invented to fill the gap.
     """
 
-    outcome: Literal["ok", "refused", "unreachable", "unverified"]
+    outcome: Literal["ok", "refused", "unreachable", "unverified", "not_discoverable"]
     detail: str
     models: list[DiscoveredModelView]
     listed: int
@@ -617,7 +620,7 @@ def _same_endpoint(a: str | None, b: str | None) -> bool:
 @router.post(
     "/models",
     response_model=LlmModelDiscoveryResult,
-    summary="List the chat models a custom OpenAI-compatible endpoint serves",
+    summary="List the chat models an endpoint serves",
 )
 async def discover_llm_models(
     payload: LlmModelDiscoveryRequest,
@@ -626,20 +629,34 @@ async def discover_llm_models(
 ) -> LlmModelDiscoveryResult:
     """Ask ``GET {base_url}/models`` and return the chat-capable entries.
 
-    For the ``custom`` provider, whose model was otherwise a hand-typed id.
+    Offered for every family that has a listing convention, not only
+    ``custom``. The transport was always vendor-neutral -- it reads an
+    OpenAI-shaped catalogue from whatever base it is given -- and restricting
+    it to one provider meant an operator on a hosted key still hand-typed a
+    model id the endpoint could have named for them.
+
+    A family with no listing convention answers ``not_discoverable`` and is
+    never dialled. Azure is the case: its data plane lists *models* while a
+    request needs the *deployment name* the tenant chose, so a list fetched
+    there would be wrong rather than merely absent.
 
     `settings:write`, like `/test`: this dials an operator-supplied URL with
     private addresses permitted, which is not something a read-only role
     should be able to point at the network.
 
-    The stored key goes only to the stored base URL. A form that has changed
-    the base URL and left the key blank gets a keyless request, not the saved
-    key sent somewhere it was never configured to go; an endpoint that needs a
-    key then answers 401 and the detail says so.
+    The stored key goes only to the stored base URL, for every family. A form
+    that has changed the base URL and left the key blank gets a keyless
+    request, not the saved key sent somewhere it was never configured to go;
+    an endpoint that needs a key then answers 401 and the detail says so.
     """
     res = await db.execute(select(TenantLlmCredential).where(TenantLlmCredential.tenant_id == current_user.tenant_id))
     existing: TenantLlmCredential | None = res.scalar_one_or_none()
-    stored = existing if existing is not None and existing.provider == "custom" else None
+    # Widened past `custom`, with the key-scoping rule below unchanged: it is
+    # `_same_endpoint`, not the provider name, that decides whether the saved
+    # key may be sent. A family mismatch is still refused -- a key saved for
+    # one family is not a credential for another even at the same URL.
+    requested_provider = payload.provider or (existing.provider if existing is not None else None)
+    stored = existing if existing is not None and existing.provider == requested_provider else None
 
     base_url = payload.base_url or (stored.base_url if stored else None)
     if not base_url:
@@ -664,6 +681,19 @@ async def discover_llm_models(
                 excluded=0,
                 truncated=False,
             )
+
+    if requested_provider is not None and models_url(requested_provider, base_url) is None:
+        return LlmModelDiscoveryResult(
+            outcome="not_discoverable",
+            detail=(
+                f"'{requested_provider}' does not publish a list this console can read. "
+                "Enter the deployment or model name you configured with the provider."
+            ),
+            models=[],
+            listed=0,
+            excluded=0,
+            truncated=False,
+        )
 
     result: Discovery = await discover_chat_models(base_url=base_url, api_key=api_key)
     logger.info(

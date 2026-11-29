@@ -54,9 +54,7 @@ DEFAULT_AZURE_API_VERSION = "2024-10-21"
 #: no base URL used to fall through to the deployment's own endpoint, so the
 #: tenant's provider key was sent to a destination they never chose. Refusing
 #: is the only safe reading of "configured for a provider, pointed nowhere".
-PROVIDERS_REQUIRING_ENDPOINT = frozenset(
-    {"azure-openai", "local-ollama", "local-vllm", "local-litellm", "custom"}
-)
+PROVIDERS_REQUIRING_ENDPOINT = frozenset({"azure-openai", "local-ollama", "local-vllm", "local-litellm", "custom"})
 
 
 def is_unroutable(provider: str, base_url: str | None) -> bool:
@@ -98,9 +96,7 @@ def _with_query(url: str, params: dict[str, str]) -> str:
     parts = urlsplit(url)
     existing = parts.query
     added = urlencode(params)
-    return urlunsplit(
-        (parts.scheme, parts.netloc, parts.path, f"{existing}&{added}" if existing else added, parts.fragment)
-    )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, f"{existing}&{added}" if existing else added, parts.fragment))
 
 
 def completions_url(

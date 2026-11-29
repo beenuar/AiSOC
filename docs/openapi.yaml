@@ -22194,11 +22194,28 @@ paths:
     post:
       tags:
       - llm
-      summary: List the chat models a custom OpenAI-compatible endpoint serves
+      summary: List the chat models an endpoint serves
       description: 'Ask ``GET {base_url}/models`` and return the chat-capable entries.
 
 
-        For the ``custom`` provider, whose model was otherwise a hand-typed id.
+        Offered for every family that has a listing convention, not only
+
+        ``custom``. The transport was always vendor-neutral -- it reads an
+
+        OpenAI-shaped catalogue from whatever base it is given -- and restricting
+
+        it to one provider meant an operator on a hosted key still hand-typed a
+
+        model id the endpoint could have named for them.
+
+
+        A family with no listing convention answers ``not_discoverable`` and is
+
+        never dialled. Azure is the case: its data plane lists *models* while a
+
+        request needs the *deployment name* the tenant chose, so a list fetched
+
+        there would be wrong rather than merely absent.
 
 
         `settings:write`, like `/test`: this dials an operator-supplied URL with
@@ -22208,13 +22225,13 @@ paths:
         should be able to point at the network.
 
 
-        The stored key goes only to the stored base URL. A form that has changed
+        The stored key goes only to the stored base URL, for every family. A form
 
-        the base URL and left the key blank gets a keyless request, not the saved
+        that has changed the base URL and left the key blank gets a keyless
 
-        key sent somewhere it was never configured to go; an endpoint that needs a
+        request, not the saved key sent somewhere it was never configured to go;
 
-        key then answers 401 and the detail says so.'
+        an endpoint that needs a key then answers 401 and the detail says so.'
       operationId: discover_llm_models_api_v1_llm_credentials_models_post
       requestBody:
         content:
@@ -36094,6 +36111,19 @@ components:
             maxLength: 4096
           - type: 'null'
           title: Api Key
+        provider:
+          anyOf:
+          - type: string
+            enum:
+            - openai
+            - anthropic
+            - azure-openai
+            - local-ollama
+            - local-vllm
+            - local-litellm
+            - custom
+          - type: 'null'
+          title: Provider
       type: object
       title: LlmModelDiscoveryRequest
       description: 'Where to list models from, for a form that may not be saved yet.
@@ -36115,6 +36145,7 @@ components:
           - refused
           - unreachable
           - unverified
+          - not_discoverable
           title: Outcome
         detail:
           type: string

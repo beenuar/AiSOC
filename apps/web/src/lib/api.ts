@@ -7328,7 +7328,12 @@ export interface LlmCredentialTestResult {
  * with an empty ``models``: the hand-typed id is the fallback, never a guess.
  */
 export interface LlmModelDiscoveryResult {
-  outcome: "ok" | "refused" | "unreachable" | "unverified";
+  /**
+   * ``not_discoverable`` is a real answer and not a failure: the family was
+   * never dialled because it publishes no list this console can read. Azure
+   * is the case -- a request needs the deployment name the tenant chose.
+   */
+  outcome: "ok" | "refused" | "unreachable" | "unverified" | "not_discoverable";
   detail: string;
   models: { id: string; name?: string | null }[];
   listed: number;
@@ -7379,7 +7384,11 @@ export const deploymentApi = {
    * this one request and never stored. Omit ``api_key`` to use the stored key,
    * which the server sends only to the stored base URL.
    */
-  discoverLlmModels: (payload: { base_url?: string | null; api_key?: string | null }) =>
+  discoverLlmModels: (payload: {
+    base_url?: string | null;
+    api_key?: string | null;
+    provider?: LlmWritableProvider | null;
+  }) =>
     request<LlmModelDiscoveryResult>("/api/v1/llm/credentials/models", {
       method: "POST",
       body: JSON.stringify(payload),

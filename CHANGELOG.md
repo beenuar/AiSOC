@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`azure-openai` could not reach an Azure deployment on any deployment, and
+  sent the tenant's key to the wrong place trying.** The provider passed
+  migration 038's CHECK, was absent from the base-URL-required set, and had no
+  `PROVIDER_DEFAULTS` entry — so a row saved with a key and a blank URL
+  validated, resolved `tenant_base` to `""`, fell through to `env_base`,
+  matched `same_endpoint` against itself, and sent the tenant's Azure
+  credential to the bundled gateway. Azure now has its own transport: the
+  credential travels in Azure's `api-key` header rather than as a bearer
+  token, the deployment is addressed in the request path, and a dated
+  `api-version` is sent with every request (overridable per tenant through the
+  credential's `settings`). An endpoint is required at save time, and both
+  resolvers refuse an endpoint-less row rather than substituting a default —
+  every fallback available at that point sends the key somewhere the tenant
+  did not choose.
+- **Model discovery is offered for every family that publishes a list**, not
+  only `custom`. The transport was always vendor-neutral; only the console
+  restricted it, so an operator on a hosted key hand-typed a model id the
+  endpoint could have named for them. A saved key is still sent only to the
+  base URL it was saved for and only under the family it was saved for. Azure
+  answers `not_discoverable` and is never dialled, because its data plane
+  lists models while a request needs the deployment name the tenant chose.
+- **Three documentation claims that described a product this is not**:
+  `operations/credentials.md` documented an `openai-compatible` provider that
+  does not exist and an `app.tenant_id` RLS GUC renamed in 2026-09, and
+  `console/getting-started.md` said the setup wizard shows four steps while it
+  ships five, omitting the model step entirely.
+
+### Changed
+
+- Each provider family's credential handling now lives in one place,
+  `llm_credential_transport.py`, vendored byte-identical across the API and
+  agents services and pinned by a byte-equality test. It answers which headers
+  carry a credential, which URL accepts a request, and whether the family can
+  be listed at all — so a new family is added once rather than in each of the
+  three call sites that previously hardcoded `Authorization: Bearer`.
+
 ## [23.8.0] - 2026-11-28
 
 ### Added

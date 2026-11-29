@@ -69,13 +69,14 @@ Open the address `make up` printed. A tenant with nothing connected lands
 on the **setup wizard** rather than on an empty dashboard — a dashboard of
 zeroes is accurate and tells you nothing about what to do next.
 
-The wizard shows four things and what each one is worth:
+The wizard shows five things and what each one is worth:
 
 | Step | What it proves |
 |---|---|
 | Administrator account | You are signed in, so this is already true |
 | Connect a data source | AiSOC triages what your tools already see |
 | Receive your first alert | The whole path end to end — a connector that saves but never polls looks identical until an alert arrives |
+| Choose where the AI runs | Which model is serving you, and on what hardware. Never blocking: a local model ships and runs, so a tenant on CPU is configured rather than unfinished |
 | Or try it with sample data | That triage works, before you have credentials for anything |
 
 Its state is read from your tenant's own data every time, not from a
