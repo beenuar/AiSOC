@@ -106,7 +106,16 @@ _CACHE_HMAC_KEY = secrets.token_bytes(32)
 
 def _account_fingerprint(private_key: str) -> str:
     """A stable in-process identifier for one key, revealing nothing."""
-    return hmac.new(_CACHE_HMAC_KEY, private_key.encode("utf-8"), hashlib.sha256).hexdigest()
+    # CodeQL's `py/weak-sensitive-data-hashing` reports the key reaching
+    # SHA-256 and asks for a slow password hash. That query is about secrets
+    # at rest, where an attacker holding the digest can brute-force the input.
+    # This is not that: HMAC under a 32-byte process-random key is a PRF, so
+    # the digest cannot be reversed by guessing the key without also reading
+    # `_CACHE_HMAC_KEY` out of this process's memory -- and anyone who can do
+    # that can read the private key itself. The value is a dict key that never
+    # leaves the process and never outlives it. Same disposition, and the same
+    # marker, as the Cortex XDR request signature.
+    return hmac.new(_CACHE_HMAC_KEY, private_key.encode("utf-8"), hashlib.sha256).hexdigest()  # lgtm[py/weak-sensitive-data-hashing]
 
 
 def _b64url(raw: bytes) -> str:
