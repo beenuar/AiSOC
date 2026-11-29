@@ -63,6 +63,9 @@ produced honestly.
 
 | File | Surface | What is worth seeing |
 |---|---|---|
+| `byok-vertex.png` | `/settings?tab=deployment` | **New in v23.9.0.** The provider picker on **Google Vertex AI**, one of ten families. Its guidance is Vertex's own — a separate Model Garden API, `project_id` in settings — not another vendor's, which it was for one release. |
+| `byok-bedrock.png` | `/settings?tab=deployment` | **New in v23.9.0.** The same picker on **AWS Bedrock**, with its own reason for not being listable: foundation models are enumerated on the control plane under different credentials from the runtime call. |
+| `onboarding-model.png` | `/onboarding` | **New in v23.9.0.** The setup wizard's *Choose where the AI runs* step with the BYOK form open **inline**. It previously linked out to Settings; the same component now renders in place. The step is `done` out of the box because a local model ships and runs. |
 | `dashboard.png` | `/dashboard` | Operations funnel over real counts. `MTTD` and `MTTR` read *not measured* rather than `0`; signal/noise is a real 80%. |
 | `alerts-queue.png` | `/alerts` → Alerts tab | The five alerts the pipeline produced, each attributed to the `aisoc_sample` source that fed it, every one `triaged` by the local model. |
 | `entity-risk-queue.png` | `/alerts` → Entities tab | **New in v23.5.0.** The risk-based queue rolls each alert up to the entity it touched and shows, under every row, the hosts that entity was *seen on* — `j.doe@example.com` on `WS-FINANCE-04`, `sso-gateway-01` carrying two alerts — the feature this release added. |
@@ -101,3 +104,27 @@ been missed once:
    `scripts/render_white_paper.py --check` now digests each paper's markdown
    *and the figures it embeds*, so it will tell you — it could not before, and
    that is how a published PDF kept showing a console two releases old.
+
+## The v23.9.0 additions
+
+Three captures were added for v23.9.0 and were taken differently from the rest,
+which is recorded here rather than left for a reader to infer.
+
+They were driven by [`apps/web/e2e/capture-model-families.mjs`](../../e2e/capture-model-families.mjs)
+— Playwright at 1440x900, signed in as the administrator, against a console
+built from this tree and running against the live API, Postgres, Kafka and
+Ollama of a `make up` stack. The script prints the provider list and the
+guidance paragraph it finds on each page, so the captions above were written
+from what the page said rather than from the source.
+
+**What is not claimed.** These three show *configuration surfaces*, not a model
+answering. No Google or AWS credential exists on this machine, so no Vertex,
+Gemini or Bedrock endpoint was contacted and none of these images shows one
+of those providers serving a request. The LLM-provider card visible above the
+form reports the pod's real state at capture time: `Local LiteLLM`, model
+`aisoc-summary`, and *"No LLM call has been observed by this pod recently, so
+whether the provider answers is unmeasured."* That sentence is the product
+being honest, and it is in the screenshot.
+
+No credential was saved during capture; the card read *"No tenant override
+configured"* before and after.

@@ -347,7 +347,7 @@ including Bedrock configured behind the bundled LiteLLM gateway.
 | UI selection | Endpoint and model when left blank | Credential |
 | --- | --- | --- |
 | OpenAI | OpenAI API and `gpt-4o-mini` | Tenant OpenAI key |
-| Anthropic | Anthropic API and `claude-haiku-4-5-20251001` | Tenant Anthropic key |
+| Anthropic | Anthropic API and `claude-haiku-5-5` | Tenant Anthropic key |
 | Local / custom / LiteLLM-compatible | Set the endpoint and its model or gateway alias | Endpoint-issued key, or leave blank for an endpoint that permits unauthenticated requests |
 
 A provider selection, endpoint, model and credential form one route. An

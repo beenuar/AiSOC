@@ -557,6 +557,43 @@ describe('BYOKCard: model discovery for the custom provider', () => {
     }
   });
 
+  // Each reason is unique to its family; the remedies are not, because the
+  // field hints mention the same settings. Asserting the reason is present
+  // and the other two are absent is the property that matters.
+  const NOT_LISTABLE: Record<string, RegExp> = {
+    'azure-openai': /azure addresses the/i,
+    'google-vertex': /model garden/i,
+    'aws-bedrock': /control plane/i,
+  };
+
+  it.each(Object.keys(NOT_LISTABLE))(
+    'gives %s its own reason for not being listable, not another vendor\'s',
+    async (provider) => {
+      // All three share a code path -- none publishes a catalogue this console
+      // can read -- and for a while they shared a paragraph too, so Vertex and
+      // Bedrock operators were told about Azure deployment names.
+      await renderDeploymentTab({ credential: null });
+      await userEvent.click(await screen.findByRole('button', { name: /configure byok/i }));
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: /provider/i }), provider);
+
+      expect(
+        screen.queryByRole('button', { name: /list models from endpoint/i }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(NOT_LISTABLE[provider])).toBeInTheDocument();
+      for (const [other, pattern] of Object.entries(NOT_LISTABLE)) {
+        if (other !== provider) expect(screen.queryByText(pattern)).not.toBeInTheDocument();
+      }
+    },
+  );
+
+  it('does not show one family\'s guidance on another', async () => {
+    await renderDeploymentTab({ credential: null });
+    await userEvent.click(await screen.findByRole('button', { name: /configure byok/i }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /provider/i }), 'google-vertex');
+
+    expect(screen.queryByText(/azure addresses the/i)).not.toBeInTheDocument();
+  });
+
   it('tells Azure users to enter a deployment name instead of offering a lookup', async () => {
     // Azure's data plane lists models; a request needs the deployment name
     // the tenant chose. A button there would promise a lookup that cannot

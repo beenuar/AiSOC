@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A blank model field no longer selects a retired model.** Google shut down
+  `gemini-2.0-flash` on 1 June 2026, and it was still the `google-gemini`
+  default and the `google-vertex` connection-test fallback. Both now use
+  `gemini-3.5-flash-lite`, which Vertex names as that model's replacement and
+  the Gemini API lists with no shutdown date; on Vertex, Google lists it for
+  the `global`, `us` and `eu` locations, so name a model for other regions.
+  Reported and fixed by [@leninworld](https://github.com/leninworld).
+- **Vertex and Bedrock were shown Azure's guidance text.** The three families
+  that publish no listable catalogue share a code path, and for one release
+  they shared a *paragraph* too: a Vertex or Bedrock operator was told that
+  "Azure addresses the deployment name you chose". Each now states its own
+  reason and its own remedy — Vertex publishes through a separate Model
+  Garden API and needs `project_id`; Bedrock enumerates on its control plane
+  under different credentials. Found by a live console pass, pinned by a test
+  that asserts no family shows another's text.
+- **The Anthropic default moves to a model whose availability floor has not
+  already passed.** The `aisoc` CLI asked for `claude-3-5-haiku-latest`,
+  retired 19 February 2026. Its natural replacement, `claude-haiku-4-5-20251001`,
+  was already this project's server-side default — but Anthropic's own table
+  gives that model a tentative retirement of *"not sooner than 15 October
+  2026"*, a floor that has now passed, so it can be deprecated on 60 days'
+  notice at any time. `claude-haiku-5-5` is Active with a floor of 7 October
+  2027, and both the CLI and the server-side `PROVIDER_DEFAULTS` now use it.
+  This is not a claim that `claude-haiku-4-5-20251001` is retired; it is not.
+  It is a claim that defaulting to the oldest Active model is the same bug one
+  deprecation notice later.
 - **`azure-openai` could not reach an Azure deployment on any deployment, and
   sent the tenant's key to the wrong place trying.** The provider passed
   migration 038's CHECK, was absent from the base-URL-required set, and had no

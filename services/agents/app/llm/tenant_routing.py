@@ -11,11 +11,11 @@ from urllib.parse import urlsplit
 
 PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
-    "anthropic": ("https://api.anthropic.com/v1", "claude-haiku-4-5-20251001"),
+    "anthropic": ("https://api.anthropic.com/v1", "claude-haiku-5-5"),
     # One canonical endpoint, like the two above, so a key on its own is a
     # complete configuration. The per-project and per-region families
     # deliberately have no entry: there is no endpoint to default.
-    "google-gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
+    "google-gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
 }
 
 

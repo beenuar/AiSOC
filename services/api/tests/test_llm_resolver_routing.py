@@ -66,7 +66,7 @@ def decrypt_as(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
     ("provider", "expected_base", "expected_model"),
     [
         ("openai", "https://api.openai.com/v1", "gpt-4o-mini"),
-        ("anthropic", "https://api.anthropic.com/v1", "claude-haiku-4-5-20251001"),
+        ("anthropic", "https://api.anthropic.com/v1", "claude-haiku-5-5"),
     ],
 )
 async def test_hosted_key_only_uses_provider_defaults(

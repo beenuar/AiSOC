@@ -72,7 +72,7 @@ _FALLBACK_MODEL: dict[str, str] = {
     # No default for the two per-project families: a model id there is
     # account-specific, and guessing one produces a 404 that reads as a
     # broken credential.
-    "google-vertex": "google/gemini-2.0-flash",
+    "google-vertex": "google/gemini-3.5-flash-lite",
     "aws-bedrock": "openai.gpt-oss-20b-1:0",
     "local-ollama": "llama3.2:3b-instruct-q4_K_M",
     "local-vllm": "default",

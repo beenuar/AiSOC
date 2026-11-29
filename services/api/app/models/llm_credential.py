@@ -75,7 +75,7 @@ class TenantLlmCredential(Base):
     # canonical endpoint".
     base_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Optional model override. NULL means "use the platform default
-    # (gpt-4o-mini for openai, claude-3-5-sonnet for anthropic, etc.)".
+    # (gpt-4o-mini for openai, claude-haiku-5-5 for anthropic, etc.)".
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Vault-encrypted API key. Format: vault:v1:<base64>. Nullable because
     # local-* providers without auth legitimately have no key.

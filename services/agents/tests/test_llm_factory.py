@@ -252,7 +252,7 @@ async def test_direct_anthropic_uses_compatible_request_parameters(monkeypatch, 
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        with llm_override(api_key="tenant-anthropic-key", base_url=base, model="claude-haiku-4-5-20251001"):
+        with llm_override(api_key="tenant-anthropic-key", base_url=base, model="claude-haiku-5-5"):
             model = make_chat_model("triage", json_output=True, temperature=0.0, max_tokens=256, http_async_client=client, max_retries=0)
             response = await model.ainvoke("Return a JSON verdict.")
 

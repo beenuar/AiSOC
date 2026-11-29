@@ -14,6 +14,7 @@
  */
 
 import clsx from 'clsx';
+import type React from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -29,6 +30,43 @@ import {
   type LlmModelDiscoveryResult,
   type LlmWritableProvider,
 } from '@/lib/api';
+
+/**
+ * Why each non-discoverable family cannot be listed, in its own words.
+ *
+ * These three share a code path -- none publishes a catalogue this console
+ * can read -- and for a while they shared a *paragraph* too, so a Vertex or
+ * Bedrock operator was told about Azure deployment names. The reasons are
+ * genuinely different, and the remedy the reader needs differs with them.
+ */
+const NOT_DISCOVERABLE_HINT: Partial<Record<LlmWritableProvider, React.ReactNode>> = {
+  'azure-openai': (
+    <>
+      Azure addresses the <strong>deployment name</strong> you chose when you created it, which is
+      not always the model id and is not something this console can list for you. Enter it in the
+      Model field, and set <code className="font-mono">api_version</code> in settings if your
+      resource needs one other than the default.
+    </>
+  ),
+  'google-vertex': (
+    <>
+      Vertex publishes its catalogue through a separate Model Garden API rather than this endpoint,
+      so the console cannot list it for you. Enter the model id in the Model field (for example{' '}
+      <code className="font-mono">google/gemini-3.5-flash-lite</code>), and set{' '}
+      <code className="font-mono">project_id</code> in settings — and{' '}
+      <code className="font-mono">region</code> if your project is not in{' '}
+      <code className="font-mono">global</code>.
+    </>
+  ),
+  'aws-bedrock': (
+    <>
+      Bedrock enumerates foundation models on its control plane, under different credentials from
+      the runtime call, so the console cannot list them here. Enter the model id in the Model field,
+      and set <code className="font-mono">region</code> in settings if your endpoint does not name
+      one.
+    </>
+  ),
+};
 
 /** How each writable family is named in the picker. */
 const PROVIDER_LABEL: Record<LlmWritableProvider, string> = {
@@ -690,13 +728,7 @@ export function BYOKCard({
           )}
         </div>
       ) : (
-        <p className="mt-4 text-xs text-gray-500">
-          Azure addresses the <strong>deployment name</strong> you chose when you
-          created it, which is not always the model id and is not something this
-          console can list for you. Enter it in the Model field, and set{' '}
-          <code className="font-mono">api_version</code> in settings if your
-          resource needs one other than the default.
-        </p>
+        <p className="mt-4 text-xs text-gray-500">{NOT_DISCOVERABLE_HINT[provider]}</p>
       )}
       <div className="mt-4">
         <Toggle
