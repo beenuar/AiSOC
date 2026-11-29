@@ -2,7 +2,7 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.10"
+version: "v1.11"
 date: "2026-11-28"
 license: "MIT (same as the AiSOC project)"
 abstract: |
@@ -695,6 +695,40 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v23.9.0
+
+Any hosted model is now selectable from the console, with no `.env` edit and
+no container recreate. Three cloud families join the seven that existed:
+**Google Gemini**, which has one canonical OpenAI-compatible endpoint so a
+pasted key is a complete configuration; **Google Vertex AI**, per-project and
+per-region, whose credential is a service account exchanged for a short-lived
+token; and **AWS Bedrock**, taking either a Bedrock API key or an access-key
+pair that signs each request with SigV4. Ten families in total.
+
+A family is named here when it has a distinct wire protocol or authentication
+mechanism, never because a vendor would like to be listed. Everything that
+speaks OpenAI Chat Completions over a bearer token is one family however many
+companies sell it, which is why a commercial gateway needs no entry — the
+`custom` provider has served that since migration 038.
+
+The three with one canonical endpoint — `openai`, `anthropic`, `google-gemini`
+— need only a key. The per-resource and per-region ones require their own
+endpoint and are **refused** without it rather than falling back to the
+deployment's, because every fallback available at that point would send the
+tenant's key somewhere they did not choose.
+
+The setup wizard configures a provider in place. Its *Choose where the AI
+runs* step previously linked to Settings, where a first-run operator had to
+find the same form under a different heading; it now renders that form inline.
+The step stays non-blocking: a local model ships and runs, so a tenant on CPU
+is configured rather than unfinished.
+
+Model discovery is offered wherever a list exists, not only on `custom`. A
+saved key is sent only to the base URL it was saved for and only under the
+family it was saved under. Azure, Vertex and Bedrock answer `not_discoverable`
+and are never dialled — each publishes no catalogue this console can read, for
+its own reason, and each now says so in its own words.
 
 ### Updates in v23.8.0
 
