@@ -1,7 +1,7 @@
 """
 MISP client for fetching threat intelligence events and attributes.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

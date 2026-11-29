@@ -26,7 +26,7 @@ Alternatives:
 ```
 AiSOC is an open-source, self-hostable AI security operations center. Triage a
 batch of alerts to verdicts in 60s with `npx aisoc triage --demo` — no key, no
-Docker. Every agent decision is logged and replayable. MIT-licensed: read,
+Docker. Every agent decision is logged and replayable. AGPL-3.0-licensed: read,
 fork, or replace the agent.
 ```
 
@@ -48,7 +48,7 @@ AiSOC is the opposite:
   measurement vs. a synthetic self-consistency check.
 • Free browser tools (rule translator, ATT&CK coverage grader) with no login.
 
-It's MIT-licensed and self-hostable — your data never leaves your perimeter
+It's AGPL-3.0-licensed and self-hostable — your data never leaves your perimeter
 (hosted-LLM evidence is pseudonymized by default; a local-model path is fully
 air-gapped).
 

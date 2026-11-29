@@ -716,7 +716,7 @@ it, and two of them make the gap smaller than it looks:
   know what the rule would look for. The twenty were written *after*, by
   someone who did, and each targets a named property of it. Part of the gap is
   adversarial-versus-naive rather than tuned-versus-held-out. For a guard
-  published under an MIT licence that is the correct threat model rather than a
+  published under an AGPL-3.0 licence that is the correct threat model rather than a
   pessimistic one, so the number stands.
 - The guard is the only one of the three controls this harness can see. The
   standing system rule is ignored by the obedient stub *by construction* —
@@ -1258,7 +1258,7 @@ playbook can be reviewed alongside its coverage delta.
 
 ## Community benchmark scoreboard
 
-The dataset and the harness are MIT-licensed and fully reproducible. Any third
+The dataset and the harness are AGPL-3.0-licensed and fully reproducible. Any third
 party — another open-source project, a vendor, or an internal team — can run
 the same suite against the same 200 incidents and submit a result:
 
@@ -1280,7 +1280,7 @@ Submission rules:
 
 | Capability                                     | AiSOC | Open-source SIEM/HIDS | Commercial SIEM | Closed-source AI SOC |
 |-----------------------------------------------|:-----:|:---------------------:|:---------------:|:---------------------:|
-| Open-source (MIT)                              |  yes  |          yes          |       no        |          no           |
+| Open-source (AGPL-3.0)                              |  yes  |          yes          |       no        |          no           |
 | Self-hostable                                  |  yes  |          yes          |       yes       |          no           |
 | Agent decisions step-by-step auditable         |  yes  |          n/a          |       n/a       |          no           |
 | Public, reproducible regression harness        |  yes  |          no           |       no        |          no           |
@@ -1289,7 +1289,7 @@ Submission rules:
 | Plugin SDK (Python + Go)                       |  yes  |          yes          |       yes       |        partial        |
 | Free                                           |  yes  |          yes          |       no        |          no           |
 
-A self-hostable, MIT-licensed agent with a published regression harness is
+A self-hostable, AGPL-3.0-licensed agent with a published regression harness is
 something an auditor or regulated buyer can review directly. Vendor cloud
 agents typically cannot be reviewed at the same level.
 

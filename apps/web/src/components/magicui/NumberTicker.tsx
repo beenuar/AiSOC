@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/number-ticker
-// Licensed under MIT. Vendored implementation. Counts a number up (or
+// Licensed under AGPL-3.0. Vendored implementation. Counts a number up (or
 // down) to its target value once the element scrolls into view; uses a
 // framer-motion `motionValue` so the count is composited on the GPU.
 // Falls back to the final value immediately under `prefers-reduced-motion`.

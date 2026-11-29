@@ -44,7 +44,7 @@ const PILLARS: ReadonlyArray<Pillar> = [
     icon: ScrollText,
     title: 'Open source and transparent',
     body:
-      'MIT-licensed agent, public detection corpus, reproducible benchmark — every claim on this page maps to a file in the repo.',
+      'AGPL-3.0-licensed agent, public detection corpus, reproducible benchmark — every claim on this page maps to a file in the repo.',
     stat: String(EXECUTABLE_DETECTION_COUNT),
     statLabel: 'executable detection rules',
     href: 'https://github.com/beenuar/AiSOC/blob/main/LICENSE',

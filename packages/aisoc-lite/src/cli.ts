@@ -89,7 +89,7 @@ ${pc.bold("EXAMPLES")}
   cat rule.yml | npx aisoc translate --from sigma --to spl,kql
   npx aisoc up
 
-Open source · MIT · https://github.com/beenuar/AiSOC
+Open source · AGPL-3.0 · https://github.com/beenuar/AiSOC
 `;
 
 async function main(): Promise<number> {

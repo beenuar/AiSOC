@@ -11,7 +11,7 @@ alphabetized within each group.
 ## Core platform
 
 **AiSOC** — Open-source AI Security Operations Center. The agent itself is
-MIT-licensed and self-hostable, with a public eval harness gating every PR
+AGPL-3.0-licensed and self-hostable, with a public eval harness gating every PR
 that touches the substrate.
 
 **Ambient Copilot** — Context-aware suggestion strip that appears on every

@@ -1,5 +1,5 @@
 """
 HTTP API routers for the threat intelligence service.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """

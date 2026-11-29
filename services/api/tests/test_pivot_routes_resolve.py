@@ -13,7 +13,7 @@ app directory on disk and checks it against what ``build_related_entities``
 over the producer's source. A pivot that stops resolving fails here whether
 the producer moved or the route did.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

@@ -13,7 +13,7 @@ description: >
 author: AiSOC Core Team
 tags: [cloud, cnapp, cspm, cwpp, ciem, vulnerability, runtime, wiz]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/wiz.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "7.1.0"
 config_schema:
   type: object

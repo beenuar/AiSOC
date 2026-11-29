@@ -418,7 +418,7 @@ because this is the kind of statement that goes stale:
         https://raw.githubusercontent.com/X4BNet/lists_vpn/main/LICENSE
     404
 
-An MIT-licensed repository cannot redistribute data whose terms nobody can
+An AGPL-3.0-licensed repository cannot redistribute data whose terms nobody can
 read. Commercial anonymizer feeds exist and are licensed per deployment,
 which makes them a per-tenant credential rather than something to commit.
 

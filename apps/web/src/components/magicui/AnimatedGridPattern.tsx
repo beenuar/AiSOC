@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/animated-grid-pattern
-// Licensed under MIT. Vendored implementation. Renders a subtle grid of
+// Licensed under AGPL-3.0. Vendored implementation. Renders a subtle grid of
 // equally-sized squares; a handful of randomly-chosen squares fade in and
 // out on a stagger so the hero never feels static. Disabled entirely
 // under `prefers-reduced-motion` — a flat grid still tells the same story.

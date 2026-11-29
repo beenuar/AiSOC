@@ -14,7 +14,7 @@ description: >
 author: AiSOC Core Team
 tags: [edr, endpoint, cisco, secure-endpoint, amp, detections]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cisco_secure_endpoint.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "23.3.0"
 config_schema:
   type: object

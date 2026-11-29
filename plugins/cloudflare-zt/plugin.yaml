@@ -19,7 +19,7 @@ description: >
 author: AiSOC Core Team
 tags: [edge, cloudflare, waf, zero-trust, access, connector]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cloudflare_zt.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "4.0.0"
 config_schema:
   type: object

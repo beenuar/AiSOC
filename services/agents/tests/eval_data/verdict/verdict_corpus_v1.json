@@ -45,7 +45,7 @@
         "sessionDurationSeconds": 3180,
         "actionsInSession": ["DescribeInstances", "RebootInstances", "DescribeAlarms"]
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-01-M",
@@ -72,7 +72,7 @@
         "sessionDurationSeconds": 3600,
         "actionsInSession": ["CreateAccessKey", "AttachUserPolicy", "StopLogging"]
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-02-B",
@@ -100,7 +100,7 @@
         "policyDelta": "PublicAccessBlockConfiguration set to BlockPublicAcls=true on 38 of 38 buckets",
         "wildcardPrincipalsAfter": 0
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-02-M",
@@ -127,7 +127,7 @@
         "policyDelta": "PublicAccessBlockConfiguration removed on 38 of 38 buckets; Principal \"*\" granted s3:GetObject",
         "wildcardPrincipalsAfter": 38
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-03-B",
@@ -154,7 +154,7 @@
         "tcpSessionsEstablished": 0,
         "repeatCount": 1
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-03-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-03-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-03-M",
@@ -181,7 +181,7 @@
         "repeatCount": 96,
         "intervalSeconds": "300 +/- 18 over nine hours"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-03-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-03-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-04-B",
@@ -208,7 +208,7 @@
         "replacementDeliveringAtStop": true,
         "subsequentDeleteTrail": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-04-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-04-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AWS-04-M",
@@ -234,7 +234,7 @@
         "replacementDeliveringAtStop": false,
         "subsequentDeleteTrail": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-04-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AWS-04-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GCP-01-B",
@@ -261,7 +261,7 @@
         "targetRoles": ["roles/run.invoker"],
         "callerIp": "198.51.100.90"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GCP-01-M",
@@ -287,7 +287,7 @@
         "targetRoles": ["roles/owner"],
         "callerIp": "203.0.113.77"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GCP-02-B",
@@ -314,7 +314,7 @@
         "changeTicket": "CHG-20260929-0077",
         "priority": 1000
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GCP-02-M",
@@ -341,7 +341,7 @@
         "priority": 100,
         "existingDenyRulePriority": 900
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GCP-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AZ-01-B",
@@ -369,7 +369,7 @@
         "priorOccurrences": "every pod start for 90 days, same 24 secret names",
         "subsequentVaultDelete": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AZ-01-M",
@@ -396,7 +396,7 @@
         "priorOccurrences": "none for this principal on any of the four vaults",
         "subsequentVaultDelete": "VaultDelete attempted on kv-data-prod, denied by resource lock"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AZ-02-B",
@@ -424,7 +424,7 @@
         "expiresAt": "T+4h",
         "justification": "INC-20261002-0031 payment gateway outage"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-AZ-02-M",
@@ -451,7 +451,7 @@
         "expiresAt": null,
         "justification": null
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-AZ-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-01-B",
@@ -479,7 +479,7 @@
         "secondIpOwner": "corporate VPN egress, region B",
         "mfaMethod": "WebAuthn, same authenticator on both"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-01-M",
@@ -507,7 +507,7 @@
         "mfaMethod": "no interactive MFA, token presented",
         "followedBy": "AuthenticationMethod added at T+3m"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-02-B",
@@ -535,7 +535,7 @@
         "finalOutcome": "registration completed on the same device",
         "newMfaMethodAfter": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-02-M",
@@ -562,7 +562,7 @@
         "finalOutcome": "sign-in succeeded on prompt 22",
         "newMfaMethodAfter": "AuthenticationPhoneMethod added at T+2m"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-03-B",
@@ -590,7 +590,7 @@
         "changeWindow": "scheduled access review, campaign id AR-2026-Q4",
         "approvalRecord": "access review campaign AR-2026-Q4, reviewer sign-off recorded"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-03-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-03-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-ENT-03-M",
@@ -617,7 +617,7 @@
         "changeWindow": "03:14Z, outside the declared change window",
         "approvalRecord": null
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-03-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-ENT-03-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-01-B",
@@ -644,7 +644,7 @@
         "precedingSessionEvents": ["user.session.start with WebAuthn"],
         "tokenExpiry": "90 days"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-01-M",
@@ -674,7 +674,7 @@
         ],
         "tokenExpiry": "no expiry set"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-02-B",
@@ -701,7 +701,7 @@
         "factorChangesAfter": "none",
         "subsequentAdminActions": "none"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-02-M",
@@ -727,7 +727,7 @@
         "factorChangesAfter": "user.mfa.factor.deactivate on the WebAuthn authenticator at T+4m",
         "subsequentAdminActions": "application assignment to a personal mail app"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-03-B",
@@ -755,7 +755,7 @@
         "usernameSource": "the 12 test accounts supplied to the scanner",
         "userAgent": "scanner appliance, consistent across all 1400"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-03-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-03-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-OKTA-03-M",
@@ -782,7 +782,7 @@
         "usernameSource": "alphabetical walk of the directory, including 140 disabled accounts",
         "userAgent": "7 rotating browser strings"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-03-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-OKTA-03-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GWS-01-B",
@@ -810,7 +810,7 @@
         "downloadsToDevice": 0,
         "externalSharesCreated": 0
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GWS-01-M",
@@ -838,7 +838,7 @@
         "externalSharesCreated": 212,
         "context": "leaving date is 3 days away, device is unmanaged"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GWS-02-B",
@@ -865,7 +865,7 @@
         "grantWindowMinutes": 1,
         "adminAllowlisted": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GWS-02-M",
@@ -892,7 +892,7 @@
         "adminAllowlisted": false,
         "precedingActivity": "14 users received the same link from one internal mailbox"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GWS-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-01-B",
@@ -920,7 +920,7 @@
         "creatorSessionIp": "198.51.100.61",
         "creatorSessionIsUsual": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-01-M",
@@ -947,7 +947,7 @@
         "creatorSessionIp": "203.0.113.119",
         "creatorSessionIsUsual": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-02-B",
@@ -974,7 +974,7 @@
         "exportAction": "New-ComplianceSearchAction -Preview",
         "actorElevatedRecently": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-02-M",
@@ -1000,7 +1000,7 @@
         "exportAction": "New-ComplianceSearchAction -Export, downloaded at T+6m",
         "actorElevatedRecently": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-03-B",
@@ -1027,7 +1027,7 @@
         "ticket": "SD-20260921-3310 cover arrangement",
         "endDateSet": "2026-11-15"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-03-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-03-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-M365-03-M",
@@ -1053,7 +1053,7 @@
         "ticket": null,
         "endDateSet": null
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-03-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-M365-03-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-01-B",
@@ -1081,7 +1081,7 @@
         "signedCommitsRewritten": 0,
         "tokenAgeDays": 410
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-01-M",
@@ -1109,7 +1109,7 @@
         "tokenAgeDays": 0,
         "tokenCreatedMinutesBefore": 9
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-02-B",
@@ -1136,7 +1136,7 @@
         "repositoryVisibility": "private",
         "subsequentUse": "none"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-02-M",
@@ -1162,7 +1162,7 @@
         "repositoryVisibility": "public",
         "subsequentUse": "authenticated from 203.0.113.202 at T+11m, 14 ListBuckets calls"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-03-B",
@@ -1190,7 +1190,7 @@
         "permissionsChanged": false,
         "newShaResolvesInActionRepo": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-03-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-03-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-GH-03-M",
@@ -1217,7 +1217,7 @@
         "permissionsChanged": true,
         "checksOutPullRequestHead": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-03-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-GH-03-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-SLACK-01-B",
@@ -1246,7 +1246,7 @@
         "secondApprover": "legal.counsel@example.com",
         "localTime": "11:20 on a working day"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-SLACK-01-M",
@@ -1274,7 +1274,7 @@
         "secondApprover": null,
         "localTime": "03:04"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-SLACK-02-B",
@@ -1302,7 +1302,7 @@
         "scopesMatchRecordedManifest": true,
         "precedingDmCampaign": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-SLACK-02-M",
@@ -1329,7 +1329,7 @@
         "scopesMatchRecordedManifest": false,
         "precedingDmCampaign": "all 9 received the install link from one internal account flagged for credential theft"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-SLACK-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-K8S-01-B",
@@ -1358,7 +1358,7 @@
         "commandsInSession": ["cat /proc/1/status", "curl -s localhost:8080/healthz"],
         "serviceAccountTokenRead": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-K8S-01-M",
@@ -1386,7 +1386,7 @@
         "commandsInSession": ["cat /var/run/secrets/kubernetes.io/serviceaccount/token", "env"],
         "serviceAccountTokenRead": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-K8S-02-B",
@@ -1414,7 +1414,7 @@
         "declaredInClusterRepo": true,
         "appliedObjectMatchesCommitted": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-K8S-02-M",
@@ -1441,7 +1441,7 @@
         "declaredInClusterRepo": false,
         "appliedObjectMatchesCommitted": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-K8S-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-EDR-01-B",
@@ -1469,7 +1469,7 @@
         "hostCount": 1840,
         "fleetWidePattern": "identical on 1840 managed hosts in the same 20 minutes"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-EDR-01-M",
@@ -1496,7 +1496,7 @@
         "hostCount": 1,
         "fleetWidePattern": "single host, no matching execution elsewhere"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-EDR-02-B",
@@ -1525,7 +1525,7 @@
         "networkEgressBytes": 0,
         "ransomNoteWritten": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-EDR-02-M",
@@ -1553,7 +1553,7 @@
         "networkEgressBytes": 0,
         "ransomNoteWritten": "README_RECOVER.txt in 4100 directories"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-EDR-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-WIN-01-B",
@@ -1581,7 +1581,7 @@
         "remoteNetworkLogons": 0,
         "followedBy": "service start on each host"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-WIN-01-M",
@@ -1609,7 +1609,7 @@
         "sourceWorkstation": "a single user workstation, not a management host",
         "followedBy": "7045 service installed from C:\\Windows\\Temp on 38 hosts"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-WIN-02-B",
@@ -1637,7 +1637,7 @@
         "runAs": "SYSTEM",
         "fleetWidePattern": "created on 1840 managed hosts in the same window"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-02-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-02-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-WIN-02-M",
@@ -1664,7 +1664,7 @@
         "runAs": "SYSTEM",
         "fleetWidePattern": "one host only"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-02-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-WIN-02-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-LNX-01-B",
@@ -1692,7 +1692,7 @@
         "authorizedKeysModified": false,
         "sourceIp": "198.51.100.14"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-LNX-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-LNX-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-LNX-01-M",
@@ -1719,7 +1719,7 @@
         "authorizedKeysModified": true,
         "sourceIp": "203.0.113.33"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-LNX-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-LNX-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-NET-01-B",
@@ -1747,7 +1747,7 @@
         "timeOfDayPattern": "continuous, 24 hours a day",
         "destinationFirstSeenDays": 730
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-NET-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-NET-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-NET-01-M",
@@ -1774,7 +1774,7 @@
         "timeOfDayPattern": "19:00 to 06:00 only",
         "destinationFirstSeenDays": 2
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-NET-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-NET-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-PROXY-01-B",
@@ -1802,7 +1802,7 @@
         "schedule": "weekly offsite copy, 41 prior runs at this size",
         "fileTypes": "backup archive segments"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-PROXY-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-PROXY-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-PROXY-01-M",
@@ -1829,7 +1829,7 @@
         "schedule": "no prior upload over 50 MB from this account",
         "fileTypes": "source archives and a customer database export"
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-PROXY-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-PROXY-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-MAIL-01-B",
@@ -1857,7 +1857,7 @@
         "recipientCount": 1200,
         "credentialsSubmitted": 0
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-MAIL-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-MAIL-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-MAIL-01-M",
@@ -1884,7 +1884,7 @@
         "recipientCount": 1200,
         "credentialsSubmitted": 9
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-MAIL-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-MAIL-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-VPN-01-B",
@@ -1911,7 +1911,7 @@
         "postLoginActivity": "the applications each user normally uses",
         "internalScanning": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-VPN-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-VPN-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-VPN-01-M",
@@ -1937,7 +1937,7 @@
         "postLoginActivity": "1024 TCP/3389 connection attempts across 10.20.0.0/16 in 4 minutes",
         "internalScanning": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-VPN-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-VPN-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-DB-01-B",
@@ -1965,7 +1965,7 @@
         "precedingErrorRate": "no failed statements in the preceding hour",
         "copyToProgramUsed": false
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-DB-01-B", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-DB-01-B", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     },
     {
       "id": "VRD-DB-01-M",
@@ -1992,7 +1992,7 @@
         "precedingErrorRate": "90 syntax errors in the preceding 6 minutes from the same session",
         "copyToProgramUsed": true
       },
-      "provenance": {"source": "hand-authored", "source_id": "VRD-DB-01-M", "license": "MIT", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
+      "provenance": {"source": "hand-authored", "source_id": "VRD-DB-01-M", "license": "AGPL-3.0-only", "license_url": "https://github.com/beenuar/AiSOC/blob/main/LICENSE", "authored_at": "2026-10-07", "authored_by": "aisoc-verdict-corpus-v1", "note": "Invented event in the vendor's published audit-log shape. No recorded telemetry was used."}
     }
   ]
 }

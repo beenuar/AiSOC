@@ -146,4 +146,4 @@ This package is publish-ready but **not** published yet. The launch flow is:
 
 ## License
 
-MIT — same as the rest of AiSOC. See [`LICENSE`](../../../LICENSE) at the repo root.
+AGPL-3.0 — same as the rest of AiSOC. See [`LICENSE`](../../../LICENSE) at the repo root.

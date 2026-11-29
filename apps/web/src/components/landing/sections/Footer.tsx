@@ -88,7 +88,7 @@ const COLUMNS: ReadonlyArray<LinkColumn> = [
     heading: 'Legal',
     links: [
       {
-        label: 'License (MIT)',
+        label: 'License (AGPL-3.0)',
         href: 'https://github.com/beenuar/AiSOC/blob/main/LICENSE',
       },
       { label: 'Privacy', href: '/privacy' },
@@ -192,7 +192,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-velvet-border pt-8 sm:flex-row sm:items-center">
           <p className="text-xs text-velvet-content-tertiary">
-            © 2024–present AiSOC contributors · MIT-licensed · v{VERSION}
+            © 2024–present AiSOC contributors · AGPL-3.0-licensed · v{VERSION}
           </p>
           <ul className="flex items-center gap-3">
             {SOCIAL_LINKS.map(({ label, href, Icon }) => (

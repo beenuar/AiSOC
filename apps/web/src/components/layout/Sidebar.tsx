@@ -544,7 +544,7 @@ export function Sidebar() {
             rel="noopener noreferrer"
             className="hover:text-fg-muted transition-colors"
           >
-            MIT License
+            AGPL-3.0 License
           </a>
         </div>
       </div>

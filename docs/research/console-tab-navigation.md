@@ -28,7 +28,7 @@ The upstream implementation was read at the published `v16.4.5` tag:
   `useSearchParams`, blob `95e6d439a15bf6a14ebf01b02a46e9600636fe9f`.
 - [app-router.tsx](https://github.com/vercel/next.js/blob/v16.4.5/packages/next/src/client/components/app-router.tsx):
   History integration, blob `19711d43a4a1ce2e5794d364ead9426049a7115b`.
-- [License](https://github.com/vercel/next.js/blob/v16.4.5/license.md): MIT.
+- [License](https://github.com/vercel/next.js/blob/v16.4.5/license.md): AGPL-3.0.
 
 This uses framework APIs and references their behavior; it does not copy
 upstream implementation code. A tab click adds a history entry without a

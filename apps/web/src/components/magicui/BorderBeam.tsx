@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/border-beam
-// Licensed under MIT. Vendored implementation. A brand-tinted comet
+// Licensed under AGPL-3.0. Vendored implementation. A brand-tinted comet
 // traces the border of the parent (which must be `position: relative`
 // and have a non-zero border-radius). Driven by a single CSS keyframe
 // (`border-beam` in `globals.css`) using the new `offset-path` API.

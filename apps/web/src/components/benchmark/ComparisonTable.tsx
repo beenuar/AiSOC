@@ -31,7 +31,7 @@ const VENDORS: Vendor[] = [
     reduction: '33.3% (real correlation key, fixed noisy stream)',
     mitre: '97% (substrate regression gate)',
     audit: 'Per-step ledger',
-    selfHost: 'Yes (MIT)',
+    selfHost: 'Yes (AGPL-3.0)',
     reproducible: 'Yes — every PR to main / develop',
   },
   {

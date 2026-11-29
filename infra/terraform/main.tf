@@ -1,7 +1,7 @@
 /**
  * AiSOC - AI Security Operations Center
  * Terraform Infrastructure - Main Configuration
- * AiSOC — open-source under MIT License
+ * AiSOC — open-source under AGPL-3.0
  */
 
 terraform {

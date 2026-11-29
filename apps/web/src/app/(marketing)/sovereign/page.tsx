@@ -220,7 +220,7 @@ export default function SovereignPage() {
             <span className="text-brand-300">Sovereign by default.</span>
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-gray-400">
-            Deploy the same MIT-licensed agent loop into an air-gapped network,
+            Deploy the same AGPL-3.0-licensed agent loop into an air-gapped network,
             an on-prem Kubernetes cluster, your VPC on any major cloud, or a
             sovereign-cloud region. Pick the LLM trust boundary that fits your
             policy — including a fully local one — and pin data residency to a

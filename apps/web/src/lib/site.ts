@@ -25,7 +25,7 @@ export const DISCOVERY_KEYWORDS: readonly string[] = [
   "open-source security operations center",
   "self-hosted SOC",
   "free SOC platform",
-  "MIT license",
+  "AGPL-3.0 license",
   "SIEM alternative",
   "open source SIEM",
   // Platform capabilities

@@ -25,7 +25,7 @@ Also covers operator-facing safety: env-driven caps clamp to hard maxima
 so a misconfigured ``AISOC_SUBMIT_MAX_TOTAL_BYTES=999999999999`` can't
 disable the protection.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 

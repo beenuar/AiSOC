@@ -1,7 +1,7 @@
 """
 AiSOC API Configuration
 AiSOC — open-source AI Security Operations Center
-MIT License
+AGPL-3.0 License
 """
 
 import ipaddress

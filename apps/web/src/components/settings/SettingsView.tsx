@@ -2013,7 +2013,7 @@ function AboutPanel() {
     <div>
       <PanelHeader
         title="About AiSOC"
-        description="Open-source SOC platform — community-built, MIT licensed."
+        description="Open-source SOC platform — community-built, AGPL-3.0 licensed."
       />
       <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
         <InfoTile
@@ -2021,7 +2021,7 @@ function AboutPanel() {
           value={version === null ? 'Loading…' : version === 'unknown' ? 'Unknown' : `v${version}`}
         />
         <InfoTile label="Build" value="Self-hosted • Docker Compose" />
-        <InfoTile label="License" value="MIT" />
+        <InfoTile label="License" value="AGPL-3.0" />
         <InfoTile label="Source" value="github.com/beenuar/AiSOC" mono />
       </div>
       <div className="border-t border-gray-800 px-6 py-5 text-sm text-gray-400">

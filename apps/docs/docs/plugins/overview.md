@@ -75,7 +75,7 @@ type: enricher
 version: 1.2.0
 author: My Org <security@myorg.com>
 description: Enriches IP indicators with Shodan host data
-license: MIT
+license: AGPL-3.0-only
 
 inputs:
   - name: ip

@@ -38,7 +38,7 @@ Postgres. The endpoint module is a thin orchestration layer; the
 service layer here is what carries the business rules. Mocking the
 session keeps the suite fast (<1s) and deterministic.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 

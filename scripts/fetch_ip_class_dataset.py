@@ -29,7 +29,7 @@ claims otherwise: `vpn`, `public_proxy` and `residential_proxy`.  No source
 for them survived the licence check.  The widely-cited community VPN and
 datacentre lists carry **no licence file at all** (verified: the obvious
 candidate answers 404 for `LICENSE` on its default branch), and a dataset
-this repository redistributes under MIT cannot depend on one whose terms
+this repository redistributes under AGPL-3.0 cannot depend on one whose terms
 nobody can read.  Those three classes are tenant-supplied only; the docs say
 so plainly and the alert renders `unknown`, never a confident "not a VPN".
 

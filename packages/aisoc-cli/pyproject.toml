@@ -7,7 +7,7 @@ name = "aisoc-cli"
 version = "0.1.0"
 description = "AiSOC Developer CLI — scaffold, validate, and publish plugins and detections"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-only" }
 authors = [
   { name = "Beenu Arora", email = "beenu@cyble.com" },
 ]
@@ -15,7 +15,7 @@ keywords = ["aisoc", "soc", "security", "cli", "plugin"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: GNU Affero General Public License v3",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",

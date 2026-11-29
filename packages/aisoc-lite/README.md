@@ -91,4 +91,4 @@ console.log(summary.headline);
 
 ## License
 
-MIT — part of the [AiSOC](https://github.com/beenuar/AiSOC) project.
+AGPL-3.0 — part of the [AiSOC](https://github.com/beenuar/AiSOC) project.

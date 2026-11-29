@@ -15,7 +15,7 @@ description: >
   events instead of routine apiserver chatter.
 homepage: https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/
 docs_url: /docs/connectors/kubernetes-audit
-license: MIT
+license: AGPL-3.0-only
 capabilities:
   - pull_audit
   - pull_alerts

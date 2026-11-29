@@ -122,7 +122,7 @@ verification must be reported separately from these isolated checks.
 ## Provenance
 
 The inspected LiteLLM files are outside `enterprise/` and covered by the
-pinned [MIT license][R11]. This change uses the existing dependency and
+pinned [AGPL-3.0 license][R11]. This change uses the existing dependency and
 references its behavior; it does not vendor upstream implementation code.
 The external sources below were inspected on the research date. Runtime test results belong in the verification record for the
 actual tested commit.

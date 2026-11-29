@@ -282,4 +282,4 @@ It deliberately declares **no `packages` entry**. That field is optional in the 
 
 ## License
 
-MIT — see [LICENSE](https://github.com/beenuar/AiSOC/blob/main/LICENSE). Bug reports and PRs welcome at [github.com/beenuar/AiSOC](https://github.com/beenuar/AiSOC).
+AGPL-3.0 — see [LICENSE](https://github.com/beenuar/AiSOC/blob/main/LICENSE). Bug reports and PRs welcome at [github.com/beenuar/AiSOC](https://github.com/beenuar/AiSOC).

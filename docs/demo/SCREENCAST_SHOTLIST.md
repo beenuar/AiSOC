@@ -74,7 +74,7 @@
 ## Outro (1:20 — 1:30)
 
 * **Visual:** fade to the AiSOC wordmark on dark with
-  "MIT licensed · github.com/beenuar/AiSOC" under it. No deployment
+  "AGPL-3.0 licensed · github.com/beenuar/AiSOC" under it. No deployment
   hostname — a URL in the outro dates the cut and points viewers at one
   particular instance rather than at the project.
 * **Voice (9 words):** "Run it yourself: one command, no account required."

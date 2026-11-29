@@ -23,7 +23,7 @@ re-tuned. The expression we generate is plain SQL ``CASE`` on
 severity, so PostgreSQL can index-walk over ``alerts.first_seen``
 and apply the offset cheaply.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 

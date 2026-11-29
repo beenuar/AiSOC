@@ -10,7 +10,7 @@ description: >
 author: AiSOC Core Team
 tags: [network, cloudflare, waf, response, ddos]
 homepage: https://github.com/beenuar/AiSOC/tree/main/plugins/cloudflare-waf
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "4.0.0"
 config_schema:
   type: object

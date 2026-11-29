@@ -3,7 +3,7 @@
   "version": "4.0.0",
   "description": "TypeScript client SDK for AiSOC — a hand-written client over docs/openapi.yaml, checked against it by scripts/check_sdk_surface.py",
   "keywords": ["aisoc", "soc", "security", "client", "sdk"],
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

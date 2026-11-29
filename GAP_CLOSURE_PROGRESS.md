@@ -1223,7 +1223,7 @@ nothing and no way to tell.
 
 One thing the held-out figure is *not*: a pessimistic bound. These payloads
 were written by someone who could read the patterns, and for a guard shipped
-under an MIT licence in a public repository, so can an attacker. White box is
+under an AGPL-3.0 licence in a public repository, so can an attacker. White box is
 the correct threat model here, so 7.1% is the number to plan against.
 
 The false-positive side moved the right way and is reported like for like.

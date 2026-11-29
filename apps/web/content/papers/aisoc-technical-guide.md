@@ -4,7 +4,7 @@ subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
 version: "v1.11"
 date: "2026-11-28"
-license: "MIT (same as the AiSOC project)"
+license: "AGPL-3.0 (same as the AiSOC project)"
 abstract: |
   A complete operator's guide to AiSOC: installing it on a laptop and on a
   server, connecting real telemetry, reading what the console shows you, and
@@ -1161,7 +1161,7 @@ Stated plainly, because a guide that only lists strengths is a brochure.
 
 Development of AiSOC is **funded and supported by Cyble**
 (<https://cyble.com>), who pay for the engineering time behind the project and
-release it under the MIT licence rather than keeping it.
+release it under the AGPL-3.0 licence rather than keeping it.
 
 That funding buys no special treatment in the product: there are no
 Cyble-only features, no gated modules, and no telemetry reporting back to

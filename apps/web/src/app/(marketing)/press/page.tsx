@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 const QUOTE_LINES = [
-  'AiSOC is an MIT-licensed AI Security Operations Center: a self-hostable agent loop, a click-and-connect connector catalogue, and a public benchmark — released under MIT so any team can run, audit, and modify the full stack.',
+  'AiSOC is an AGPL-3.0-licensed AI Security Operations Center: a self-hostable agent loop, a click-and-connect connector catalogue, and a public benchmark — released under AGPL-3.0 so any team can run, audit, and modify the full stack.',
 ];
 
 const QUOTABLE_ARTEFACTS: Array<{ label: string; href: string }> = [

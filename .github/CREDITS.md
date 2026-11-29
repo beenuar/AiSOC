@@ -14,7 +14,7 @@ Cyble provides the engineering time, infrastructure and threat-intelligence
 expertise that make this project possible. The platform you can clone and run
 today — the ingest spine, the detection corpus, the agent pipeline, the
 console — exists because that work was paid for and then released under the
-MIT licence rather than kept.
+AGPL-3.0 licence rather than kept.
 
 What that does and does not mean:
 

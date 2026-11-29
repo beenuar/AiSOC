@@ -7,7 +7,7 @@ name = "aisoc-ai-sdk"
 version = "0.1.0"
 description = "Emit AI runtime telemetry — agent tool calls, model invocations, guardrail findings — to AiSOC"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-only" }
 authors = [
   { name = "Beenu Arora", email = "beenu@cyble.com" },
 ]
@@ -15,7 +15,7 @@ keywords = ["aisoc", "soc", "security", "ai-security", "llm", "agents", "mcp", "
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: GNU Affero General Public License v3",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",

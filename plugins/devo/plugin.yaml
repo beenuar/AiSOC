@@ -10,7 +10,7 @@ description: >
 author: AiSOC Core Team
 tags: [siem, devo, connector]
 homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/devo.py
-license: MIT
+license: AGPL-3.0-only
 min_aisoc_version: "7.0.0"
 config_schema:
   type: object

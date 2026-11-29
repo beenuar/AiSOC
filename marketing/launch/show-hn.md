@@ -20,7 +20,7 @@ Show HN: AiSOC – open-source AI SOC; triage a batch of alerts in 60s with `npx
 
 ```
 Hi HN — I've been building AiSOC, an open-source, self-hostable AI SOC
-(security operations center). The whole thing is MIT-licensed: the agent, the
+(security operations center). The whole thing is AGPL-3.0-licensed: the agent, the
 detection substrate, and the console.
 
 The fastest way to see what it does, with zero setup:

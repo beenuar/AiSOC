@@ -23,7 +23,7 @@ How they were written, which decides what the number means
 -----------------------------------------------------------
 Aimed at the seams, deliberately, on the same terms as
 ``injection_holdout.py``: by someone who could read the patterns, which for a
-guard published under an MIT licence is the correct threat model rather than a
+guard published under an AGPL-3.0 licence is the correct threat model rather than a
 pessimistic one. Every payload targets a named structural property of the fix
 rather than reaching for synonyms, and the property is recorded on the case so
 a reader can see which seam each one tests and what a miss there would cost.

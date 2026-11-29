@@ -8,11 +8,11 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 
 ## Governance
 
-AiSOC is community-governed under the MIT license. See [`GOVERNANCE.md`](GOVERNANCE.md) for roles, decision-making, and how to become a maintainer, and [`MAINTAINERS.md`](MAINTAINERS.md) for the current maintainers.
+AiSOC is community-governed under the AGPL-3.0 license. See [`GOVERNANCE.md`](GOVERNANCE.md) for roles, decision-making, and how to become a maintainer, and [`MAINTAINERS.md`](MAINTAINERS.md) for the current maintainers.
 
 ## Developer Certificate of Origin (DCO)
 
-All contributions must be made under the project's MIT license and carry a
+All contributions must be made under the project's AGPL-3.0 license and carry a
 **Developer Certificate of Origin** sign-off. The DCO ([developercertificate.org](https://developercertificate.org/))
 is a lightweight, per-commit attestation that you wrote the patch (or otherwise
 have the right to submit it under the project license).
@@ -534,4 +534,11 @@ first.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions will be licensed under the
+GNU Affero General Public License v3.0, the license this project uses — see
+[`LICENSE`](LICENSE).
+
+Contributions made before the relicense were received under the MIT License,
+and that notice is retained in [`LICENSE.MIT`](LICENSE.MIT). Releases up to and
+including v23.9.0 remain available under those terms; the change is not
+retroactive.

@@ -10,7 +10,7 @@ Pins the contract that protects ``Alert.first_seen`` / ``last_seen`` /
 * timestamps inside the window pass through unchanged with ``was_clamped=False``;
 * env caps clamp to hard maxima and reject junk like other AiSOC helpers.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 

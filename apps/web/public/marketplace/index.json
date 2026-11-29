@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-11-29T02:37:48Z",
+  "generated": "2026-11-29T21:48:43Z",
   "categories": [
     {
       "id": "playbooks",
@@ -253997,7 +253997,7 @@
         "abnormal"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/abnormal_security.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254006,7 +254006,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/abnormal_security/plugin.yaml",
-      "sha256": "52418326660b054aed3d7cb53bfeec119074ba1af763782fffeddbdd26f44ba3"
+      "sha256": "710cc7d5dd10e363d6f7d273c962f11c88acdd0ae53dc293709cdfff0d3c621c"
     },
     {
       "id": "ai-gateway",
@@ -254026,7 +254026,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/ai_gateway.py",
       "min_aisoc_version": "8.0.0",
       "sdks": [],
@@ -254035,7 +254035,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/ai-gateway/plugin.yaml",
-      "sha256": "9bd005578ebbd604c45b48074a6e72cd5b4d9c2c6809da6f0b0e65f8c21c1ba8"
+      "sha256": "5b689a99807555c4ef57c4303993ea1d96c54e74ea656bcc30bb338d52d66b32"
     },
     {
       "id": "aisoc-direct",
@@ -254046,7 +254046,7 @@
       "author": "AiSOC Community",
       "tags": [],
       "plugin_type": null,
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": null,
       "min_aisoc_version": null,
       "sdks": [],
@@ -254055,7 +254055,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/aisoc-direct/plugin.yaml",
-      "sha256": "da8441d80932ffce97bb0353a2e555adde69a469ce6fda2baba7196b7c89c479"
+      "sha256": "c21d1c9345157d0c580872eb640ee9b15d35fd390319fcf7d156af442d67f5da"
     },
     {
       "id": "auditd",
@@ -254066,7 +254066,7 @@
       "author": "AiSOC",
       "tags": [],
       "plugin_type": null,
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/linux-audit/audit-userspace",
       "min_aisoc_version": null,
       "sdks": [],
@@ -254075,7 +254075,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/auditd/plugin.yaml",
-      "sha256": "66138d841dbe421665d6d6f8f41373f09aeb8fbef22d6471fe95102c65d8b983"
+      "sha256": "fcbb585dbb17bd347012715ea5629035c7b3d0afcbdee49635973fd63b54d76c"
     },
     {
       "id": "auth0",
@@ -254091,7 +254091,7 @@
         "identity"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/auth0.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254100,7 +254100,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/auth0/plugin.yaml",
-      "sha256": "43179acd0b388c9f537a3539c7e25372e074191d81c82b4c7e7b9664d5e64966"
+      "sha256": "1f9c9b0e913273db12d9da86bb88cac9bd9f1408281b0c8fe94e1c82cf0befce"
     },
     {
       "id": "aws-cloudtrail",
@@ -254111,7 +254111,7 @@
       "author": "AiSOC",
       "tags": [],
       "plugin_type": null,
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://aws.amazon.com/cloudtrail/",
       "min_aisoc_version": null,
       "sdks": [],
@@ -254120,7 +254120,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/aws-cloudtrail/plugin.yaml",
-      "sha256": "0708ead966c294912d2e897af9fb4d46f49539231730b95f96ff80812c960de5"
+      "sha256": "b9a7e4c4c91af6aeceab0d1a44f11bbd34bcbf8b5bf42dbb79ed09f31b04ca7e"
     },
     {
       "id": "aws-cloudtrail-s3",
@@ -254139,7 +254139,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/aws_cloudtrail_s3.py",
       "min_aisoc_version": "17.0.0",
       "sdks": [],
@@ -254148,7 +254148,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/aws-cloudtrail-s3/plugin.yaml",
-      "sha256": "3bbc0dd1af4ac24986fb368d0c6223e1990f6a35a768b33b7eb604ee0d5a69a9"
+      "sha256": "89f7cdb38bc21a1593cb9ebd077e443af46453c84d214bb0cb624c691cad9113"
     },
     {
       "id": "aws-guardduty",
@@ -254165,7 +254165,7 @@
         "native"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/aws_guardduty.py",
       "min_aisoc_version": "7.1.0",
       "sdks": [],
@@ -254174,7 +254174,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/aws-guardduty/plugin.yaml",
-      "sha256": "e865504f56faf7d773ef619ffb84ebc816281dfab4b9006612196b580fdff56e"
+      "sha256": "0b7ea5a254aaba58faec3697a2162c4912df91ec70e6a27788f326f509d29e06"
     },
     {
       "id": "aws-vpc-flow",
@@ -254185,7 +254185,7 @@
       "author": "AiSOC",
       "tags": [],
       "plugin_type": null,
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html",
       "min_aisoc_version": null,
       "sdks": [],
@@ -254194,7 +254194,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/aws-vpc-flow/plugin.yaml",
-      "sha256": "50d4ca7ae000c0707efa2925cad87f80ecb5a5abb47696badd98564659570575"
+      "sha256": "6584a68e45bf69b3b2cc0a4db7c1c4be4df2e1f96e2d4e80dd68ca9274c38d64"
     },
     {
       "id": "azure-activity",
@@ -254212,7 +254212,7 @@
         "microsoft"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/azure_activity.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254221,7 +254221,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/azure-activity/plugin.yaml",
-      "sha256": "a6d66a514a80ef748cbfb5fc6cfb6ab7f74f92c2bca697016dcb5cc06e7fe8e3"
+      "sha256": "eb5f58f8483c5ba009a1fa19dc2485582d281d9a87d005ba4c5434bf83e07ca4"
     },
     {
       "id": "azure-defender",
@@ -254239,7 +254239,7 @@
         "alerts"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/azure_defender.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254248,7 +254248,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/azure-defender/plugin.yaml",
-      "sha256": "68b363d0b00bd92b2f9989359f57aaa379a3241557151bf26a7dd5d6ce41d0aa"
+      "sha256": "df9ed928a7d9f3a9cb58ec368d5de6f76db5ca4ca4ee08e00fa0223429c4a443"
     },
     {
       "id": "azure-entra",
@@ -254266,7 +254266,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/azure_entra.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254275,7 +254275,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/azure-entra/plugin.yaml",
-      "sha256": "33e77f0603f49a52ab042819189ebe5c9260ddb241c0b2ab10903794e2d63e37"
+      "sha256": "0299d7abbe01aa68c01010ea959bb4ef95566c55f8b62317d9c0c0f039adcb39"
     },
     {
       "id": "azure-event-hubs",
@@ -254293,7 +254293,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/azure_event_hubs.py",
       "min_aisoc_version": "17.0.0",
       "sdks": [],
@@ -254302,7 +254302,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/azure-event-hubs/plugin.yaml",
-      "sha256": "985bb360b3ecb9cb252c48a84b321d85dfb454e9ac4483ef62353a0373d8fd10"
+      "sha256": "9666cff5acdf8a848a8f551675af2037903c045a4c4dc2608efb046f50eded75"
     },
     {
       "id": "bamboohr",
@@ -254319,7 +254319,7 @@
         "bamboohr"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/bamboohr.py",
       "min_aisoc_version": "21.0.0",
       "sdks": [],
@@ -254328,7 +254328,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/bamboohr/plugin.yaml",
-      "sha256": "c058cbc9927c18df427ae672d3c80930ed5b8c9437d2f6c2c8ada75b06382d6f"
+      "sha256": "9e4b4c95207a67fe0758b5cb4999ba0f07803780ef9ca0e2e245e8f0366a778e"
     },
     {
       "id": "box",
@@ -254344,7 +254344,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/box.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254353,7 +254353,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/box/plugin.yaml",
-      "sha256": "b21754cd0f46284c69ae4f42c23645ab8e7c256dbb931b984895f8bc94f3a245"
+      "sha256": "0d10966521e15743842ac4c03a48f32ae297623c6509296d69d4a44435712921"
     },
     {
       "id": "carbon-black",
@@ -254369,7 +254369,7 @@
         "endpoint"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/carbon_black.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254378,7 +254378,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/carbon-black/plugin.yaml",
-      "sha256": "d65004c21e13d8df53eaa7b5585807ec07086aeacfa1dcc6b839a04589a1848d"
+      "sha256": "b7f8ee6a858b70409e1a75d682b267bf906d585f8fd50d923bb4f06ee903b827"
     },
     {
       "id": "chronicle",
@@ -254394,7 +254394,7 @@
         "secops"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/chronicle.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254403,7 +254403,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/chronicle/plugin.yaml",
-      "sha256": "ee9fbc6c8ee4e73b811cc3796ff2371062600b0005b05932a3ffc48aab821bbc"
+      "sha256": "dd55bea23a221c826a373afd0a875b56494677a9b203f2b833608dfc95b1dc70"
     },
     {
       "id": "cisco-secure-endpoint",
@@ -254421,7 +254421,7 @@
         "detections"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cisco_secure_endpoint.py",
       "min_aisoc_version": "23.3.0",
       "sdks": [],
@@ -254430,7 +254430,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cisco-secure-endpoint/plugin.yaml",
-      "sha256": "08966b02655b5b0acad12a18af183aeeac27f9cb2df888c4fa7f0f5927efd0fb"
+      "sha256": "95b678ef20bcc27e63994a8c1af17af083ebcb148bcbf1777ec2cf27362e7757"
     },
     {
       "id": "cisco-umbrella",
@@ -254446,7 +254446,7 @@
         "dns"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cisco_umbrella.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254455,7 +254455,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cisco-umbrella/plugin.yaml",
-      "sha256": "bbc364610c412bd84954fa3cfc2c25f97f78bc0f10e8d92f1df0eb40197b47af"
+      "sha256": "e9091ec9cfd0c5bf87282e7f5119cb9780096aa501448fd2dcdeb96490d9472f"
     },
     {
       "id": "cisco_meraki",
@@ -254475,7 +254475,7 @@
         "security-events"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cisco_meraki.py",
       "min_aisoc_version": "23.8.0",
       "sdks": [],
@@ -254484,7 +254484,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cisco-meraki/plugin.yaml",
-      "sha256": "6b685561ded5ddad8cfb6c7112a9e62b7e52caead6d217039aabce5117f8bca1"
+      "sha256": "8143de7c752316dff5ce04f34fe6d18a24c8e85707c44e4ec465253353de0ff0"
     },
     {
       "id": "cloudflare",
@@ -254502,7 +254502,7 @@
         "edge"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cloudflare.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254511,7 +254511,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cloudflare/plugin.yaml",
-      "sha256": "18a862a8a57fce42a0bac7d41c86d5c4024cb735db2390d4b09aa9dbdb3d6eba"
+      "sha256": "4d47fdfceffcdea36b8b1ed3b0f0754a18af3c4deb5f9f605de997c4d6bbce2b"
     },
     {
       "id": "cloudflare-waf",
@@ -254528,7 +254528,7 @@
         "ddos"
       ],
       "plugin_type": "action",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/cloudflare-waf",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -254540,7 +254540,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cloudflare-waf/plugin.yaml",
-      "sha256": "73d9113df695a66662b051cd46d86e3013e2db6754535a90cb225c7361e070e0"
+      "sha256": "962c03c5e9288ebd48960d5f9fc4d258a71a19c75a5ec6707862cbfd055843c9"
     },
     {
       "id": "cloudflare-zt",
@@ -254558,7 +254558,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cloudflare_zt.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254567,7 +254567,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cloudflare-zt/plugin.yaml",
-      "sha256": "62ab403aa08fae0e73626348c869dcd13ba785a341ddb25ae339208859321456"
+      "sha256": "de14a7fa553d5265b3a471b32703ac8fa07cb0f513d9118231decd92bae7b84e"
     },
     {
       "id": "confluence_audit",
@@ -254585,7 +254585,7 @@
         "permissions"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/confluence_audit.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254594,7 +254594,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/confluence-audit/plugin.yaml",
-      "sha256": "d9598d7965247266b69ea13e5047c2ae7ee103633a621e456961a5aebd9d31e3"
+      "sha256": "ad09e0c82bb86975ee86582417765352811a73f03534f0b5d0905ab662db1782"
     },
     {
       "id": "cortex-xsiam",
@@ -254610,7 +254610,7 @@
         "cortex"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/cortex_xsiam.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254619,7 +254619,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/cortex-xsiam/plugin.yaml",
-      "sha256": "68a18019b926ebb4053fc7fa4a28dd6aaaba84010f0a5f0b835c9b5343b7edb5"
+      "sha256": "3d4447da53a7739868330e95c2ae0c49f098c39faba3fe2077e5ddcd45a415c7"
     },
     {
       "id": "datadog",
@@ -254636,7 +254636,7 @@
         "observability"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/datadog.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254645,7 +254645,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/datadog/plugin.yaml",
-      "sha256": "8166ab0089fdaef93d33f0174521c4f4bd4b1e05e962ba50fa47397229e83f32"
+      "sha256": "17631a2723db98f4a7af8b952615642108a687e829db469e687d060754ec3664"
     },
     {
       "id": "datadog-cloud-siem",
@@ -254660,7 +254660,7 @@
         "cloud-siem"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/datadog_cloud_siem.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254669,7 +254669,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/datadog-cloud-siem/plugin.yaml",
-      "sha256": "a06c1d75796844f39944272ef8adbeac3fba0e0b5ee4ce1eeb5cda738499d25c"
+      "sha256": "7239e4120b341ca791455e8d11a3adef88ee6ff20cc6a12e814c61549cb2acdd"
     },
     {
       "id": "datadog-incidents",
@@ -254686,7 +254686,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/datadog-incidents",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -254698,7 +254698,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/datadog-incidents/plugin.yaml",
-      "sha256": "5bedc9e454e7f52750caaa805b94f83f9172d874aab4517cd994131e93e26363"
+      "sha256": "1237e5e8cf37adacc1dd4990bcb44c7e422a6abc4212403477995ca9ebc9ce6d"
     },
     {
       "id": "devo",
@@ -254713,7 +254713,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/devo.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -254722,7 +254722,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/devo/plugin.yaml",
-      "sha256": "75d15eb10a5372475a5d97fb728317596040665068d70bb1b45e214146492279"
+      "sha256": "ebdf015972f4d7f801b4a2a8665ae0bb70023a29dcbc379c3cdea102ae18b8d9"
     },
     {
       "id": "dropbox",
@@ -254738,7 +254738,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/dropbox.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254747,7 +254747,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/dropbox/plugin.yaml",
-      "sha256": "71d6d97eb970b581cc048ff21a0f14f4fa1e0d44aff8e89f051e1833c48765c2"
+      "sha256": "d18681e15060f4d142d458cdd49aeb000df904112c52455797faae4590c6f4d8"
     },
     {
       "id": "email-inbox",
@@ -254764,7 +254764,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/email-inbox",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254773,7 +254773,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/email-inbox/plugin.yaml",
-      "sha256": "2f45d17b4eb4f0a806af3c767a34aeffa24058876f48e95d4a91de7a22fc6be0"
+      "sha256": "30ba6ffb3b4ffdd124f19065a58d6d635164a420f3b6ecd8cf77fe19c4516c74"
     },
     {
       "id": "eset_protect",
@@ -254790,7 +254790,7 @@
         "detections"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/eset_protect.py",
       "min_aisoc_version": "23.5.0",
       "sdks": [],
@@ -254799,7 +254799,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/eset-protect/plugin.yaml",
-      "sha256": "e08d476832d82b1df08533f9bef18dc1cb889541c1d5ae0ac4c6c1caccae5957"
+      "sha256": "5144a24d0926fd81664b399cfeb95564004c3d10662e979fbd725397d8b196e7"
     },
     {
       "id": "exabeam",
@@ -254815,7 +254815,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/exabeam.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -254824,7 +254824,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/exabeam/plugin.yaml",
-      "sha256": "2bcdcb6c79a650e66ecde73ad68d7dc45899165bf4b3d3920eaef83cfe4ab3f0"
+      "sha256": "33c79af4d9e67cbabb7a9565063c4124fe7f6a01f78d1017a74b44cf21c0542f"
     },
     {
       "id": "extrahop",
@@ -254841,7 +254841,7 @@
         "revealx"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/extrahop.py",
       "min_aisoc_version": "21.0.0",
       "sdks": [],
@@ -254850,7 +254850,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/extrahop/plugin.yaml",
-      "sha256": "e379ba0c1f631e434cd22eab778f09993c98e85acffa0d483b8ef982a8cd7951"
+      "sha256": "a71c348fcda0db8b9ee24c355ae335542b414c7d988088ee9864e46a7fb36321"
     },
     {
       "id": "falco",
@@ -254868,7 +254868,7 @@
         "falco"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/falco.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254877,7 +254877,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/falco/plugin.yaml",
-      "sha256": "c546e37fec92094cad76752a2b857cbbdaa8c2c922440a1be012c75cd64a0ac9"
+      "sha256": "bf4dbe9a42fbb27a75d1b4b260ed09d90726838c86e381c29e23e7ca399c897f"
     },
     {
       "id": "fleetdm",
@@ -254894,7 +254894,7 @@
         "open-source"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/fleetdm.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254903,7 +254903,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/fleetdm/plugin.yaml",
-      "sha256": "231fcecba69369a49dd0708f2abfe52ce2ab6faeef079af762c119a01b33f6a2"
+      "sha256": "a8d088da02e319d548421e425b125aa800d1986491fe1d34174dece0d0abcc2a"
     },
     {
       "id": "gcp-cloud-audit",
@@ -254921,7 +254921,7 @@
         "control-plane"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/gcp_cloud_audit.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254930,7 +254930,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/gcp-cloud-audit/plugin.yaml",
-      "sha256": "2fc3ae5041c6566ab3c9d7dc8ab7551b7d38f7cb2dc67834b2f6a26591b53382"
+      "sha256": "174f1a6b52036b24320e2464e5ed49657c7bacaafd5d2e28b8e429f1c11211d7"
     },
     {
       "id": "gcp-pubsub",
@@ -254948,7 +254948,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/gcp_pubsub.py",
       "min_aisoc_version": "17.0.0",
       "sdks": [],
@@ -254957,7 +254957,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/gcp-pubsub/plugin.yaml",
-      "sha256": "a85821c3575f1383d34e0e1ec095bdaea9a1d128bda039a62b24c1f9c93990ec"
+      "sha256": "b810c7fa44bbeb53c8086a8266d03a5c99e2bc4c4753bb218e9cc3edb3be30b5"
     },
     {
       "id": "gcp-scc",
@@ -254976,7 +254976,7 @@
         "findings"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/gcp_scc.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -254985,7 +254985,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/gcp-scc/plugin.yaml",
-      "sha256": "20d0bf3404fb790d9c9bb7f20a6aa923ae33320dadf74f438339e5fc85c76cca"
+      "sha256": "bb3ee097de09aa012ca91e9ce52189fa6355c0cf145fa91361decf14af1b655f"
     },
     {
       "id": "github",
@@ -255003,7 +255003,7 @@
         "identity"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/github.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255012,7 +255012,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/github/plugin.yaml",
-      "sha256": "70520120c71fc1add4c0c14b4f7df6672dba7dabcd164935f43a6f7bd3dceb7b"
+      "sha256": "f397c0cd3d5b38a6a12224f49f2940d0cb33e14cfff0ffb7cb24a96f75f4770f"
     },
     {
       "id": "github-audit",
@@ -255029,7 +255029,7 @@
         "supply-chain"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/github-audit",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255041,7 +255041,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/github-audit/plugin.yaml",
-      "sha256": "227e4d5f9cdba03f08dd95d27683539995f381460f308bcd19aaa1d4dc1b0a12"
+      "sha256": "7bd957caaab5c5fd8e1cf4fc4fac9cc032d9c6b92cb64e65f31405edc6f838ab"
     },
     {
       "id": "gitlab-audit",
@@ -255058,7 +255058,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/gitlab-audit",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255070,7 +255070,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/gitlab-audit/plugin.yaml",
-      "sha256": "ea1c1dd301b86d0f214c1888be03183e721005c8ca95f151ac3329e3b1b20738"
+      "sha256": "8a79c707a8697e1328fc6be194852907f4f02b25adde59c2c20f4f312e1d4a43"
     },
     {
       "id": "google-workspace",
@@ -255088,7 +255088,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/google_workspace.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255097,7 +255097,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/google-workspace/plugin.yaml",
-      "sha256": "ef396b2caec623dc0a3375a3763f02514acee37c0ca4a1e2eb60a3cf8d7d59c0"
+      "sha256": "8dfc94a7e4a491ca4337aaf9597079548e49834ac324cdad72718e68879dda73"
     },
     {
       "id": "huntress",
@@ -255114,7 +255114,7 @@
         "incident-reports"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/huntress.py",
       "min_aisoc_version": "23.4.0",
       "sdks": [],
@@ -255123,7 +255123,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/huntress/plugin.yaml",
-      "sha256": "6c19e9da49b15f2c889165aaa57cc0b37f6d6cda812be45413e25086a3e87758"
+      "sha256": "13833ddd6eea00497aebef71c0feeec0ad22981522feddef084cd93b18b8d89c"
     },
     {
       "id": "jamf-mdm",
@@ -255140,7 +255140,7 @@
         "identity"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/jamf-mdm",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255152,7 +255152,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/jamf-mdm/plugin.yaml",
-      "sha256": "e1366172b8d0ec093481c70442f2d4f0e714aa9bdc296faf4a3206d72d3010c9"
+      "sha256": "113d7837194d69250a9ca9ae2643f532247fee8b3c64f3ba9aa63f495390b9dc"
     },
     {
       "id": "kubernetes-audit",
@@ -255163,7 +255163,7 @@
       "author": "AiSOC",
       "tags": [],
       "plugin_type": null,
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/",
       "min_aisoc_version": null,
       "sdks": [],
@@ -255172,7 +255172,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/kubernetes-audit/plugin.yaml",
-      "sha256": "fec7f54b268ec1ae2540af8b81005f00d995e94e7dc8feb3961152090d5eb38a"
+      "sha256": "0382935cb9e8f7f2a930bff5b4db409a3b16ed40c593a228558e23bc4324ee31"
     },
     {
       "id": "lacework",
@@ -255188,7 +255188,7 @@
         "compliance"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/lacework.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255197,7 +255197,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/lacework/plugin.yaml",
-      "sha256": "58595194c42f62d9ef34f087cfd532fbd2b88476a8d6bb13200354cb0a46c6ce"
+      "sha256": "81ae371ef489fad939a094dc949ee64904009130037569f6d17ab6d8d26f008a"
     },
     {
       "id": "llm-usage",
@@ -255216,7 +255216,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/llm_usage.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -255225,7 +255225,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/llm-usage/plugin.yaml",
-      "sha256": "22b4d03e3c34af85934cc0f5a80b85c22d04e5c8aecd3dcd29489a0384686edb"
+      "sha256": "f611e3a64faab94b65b78e695985dda4ebea5422c2ce35b106ed762495a9300c"
     },
     {
       "id": "m365-audit",
@@ -255245,7 +255245,7 @@
         "teams"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/m365_audit.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255254,7 +255254,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/m365-audit/plugin.yaml",
-      "sha256": "b8ec2a99a42973da4755938d7c92b80c796688d6d78099f3ca64451eaf086143"
+      "sha256": "67d24dacc14aa8625be1677efdd70a5eaf1506813660952907db9380a2b8dd26"
     },
     {
       "id": "microsoft_intune",
@@ -255272,7 +255272,7 @@
         "microsoft"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/microsoft_intune.py",
       "min_aisoc_version": "21.0.0",
       "sdks": [],
@@ -255281,7 +255281,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/microsoft_intune/plugin.yaml",
-      "sha256": "08595b41af02b6e3e2e7bcf0ae6b982e7fee7f3889fe881788a737540b98849a"
+      "sha256": "2a03fc045d59f491f7d201e1e7b8464fc3e0cf9a59be0b003428335b61698cfb"
     },
     {
       "id": "mimecast",
@@ -255297,7 +255297,7 @@
         "phishing"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/mimecast.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255306,7 +255306,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/mimecast/plugin.yaml",
-      "sha256": "ce234e4afbe371559ebdfc465f062672d933ba1d60c47f7d094bf03107d6f152"
+      "sha256": "abe0881097f4432bb3bbe6a2a66ff7fadc98d5d474e3fb9cc6f42b1e42f677a4"
     },
     {
       "id": "mttr-widget",
@@ -255323,7 +255323,7 @@
         "widget"
       ],
       "plugin_type": "widget",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/mttr-widget",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255335,7 +255335,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/mttr-widget/plugin.yaml",
-      "sha256": "54cf64fb4b2f65de73dfaa44e7b18d3fa80c7b8358ba75a437056b1d08e560bf"
+      "sha256": "f31b5da90a120fd884174a53a31893d0caf170c42fe3f002165fd702ae02faab"
     },
     {
       "id": "netskope",
@@ -255352,7 +255352,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/netskope.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -255361,7 +255361,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/netskope/plugin.yaml",
-      "sha256": "f06028751a87a45f42d9034fe52142f6370f21158d450411dfc74653a40076eb"
+      "sha256": "7d320d663d0c6b1b7f7ca06b9b1c4351d9d62b08b59a93f6f2321fd295413cb2"
     },
     {
       "id": "notion-incidents",
@@ -255378,7 +255378,7 @@
         "action"
       ],
       "plugin_type": "action",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/notion-incidents",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255390,7 +255390,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/notion-incidents/plugin.yaml",
-      "sha256": "7bd74867cdeab9ea9d0de49170bf76711226d1fde4a073011f40290c23db8281"
+      "sha256": "5e150ca942f140139e2340f13edbceb7db486270c43597d5a5d70a4db0c8ba70"
     },
     {
       "id": "oci",
@@ -255406,7 +255406,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/oci.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255415,7 +255415,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/oci/plugin.yaml",
-      "sha256": "6e72d20cc622dc78663cd6a48734dac4a843289bf380d7873ae1890e78842803"
+      "sha256": "72bd0306e0d962d342360756532ab1d2c83f3b8612ad2ccfadaa51fef24a2dac"
     },
     {
       "id": "okta-connector",
@@ -255431,7 +255431,7 @@
         "sso"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/okta-connector",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255443,7 +255443,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/okta-connector/plugin.yaml",
-      "sha256": "0a08e08b17889f591434b1dc492e6bf156eca36dd893437f80290787113314d9"
+      "sha256": "2a5a5c9cbe9b641dee0902817f8c6fc8b0856ad9b9fd8cdf52426184e69590da"
     },
     {
       "id": "onepassword-events",
@@ -255460,7 +255460,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/onepassword-events",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255472,7 +255472,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/onepassword-events/plugin.yaml",
-      "sha256": "6eddb8a1736ebac8cde4ced873a69d84865689e1f0f2a4811b89476763a37d50"
+      "sha256": "a9683618a5db87d73d202912a1f284d1dd6ace35c73e6574786641f84ecaa7ab"
     },
     {
       "id": "opsgenie",
@@ -255490,7 +255490,7 @@
         "opsgenie"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/opsgenie.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255499,7 +255499,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/opsgenie/plugin.yaml",
-      "sha256": "fa11ce5d21fe30b99349311c92912973e55f95ae5aee032644f4635cca65be0b"
+      "sha256": "b4cffe4935ed2a36f9650a51f765ff5c2edaeec540ea0333e1836c62a29ab874"
     },
     {
       "id": "orca",
@@ -255518,7 +255518,7 @@
         "orca"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/orca.py",
       "min_aisoc_version": "7.1.0",
       "sdks": [],
@@ -255527,7 +255527,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/orca/plugin.yaml",
-      "sha256": "3a9fed0ec9da725e7abf77a528b3a7aeabe3d1bc78bcaa5b24c3d124abfa56ba"
+      "sha256": "b85d06cab12f93ffb3b64e0cdba5f55a8d234b48d1aea9495e7bb44b17e304c1"
     },
     {
       "id": "osctrl",
@@ -255544,7 +255544,7 @@
         "open-source"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/osctrl.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255553,7 +255553,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/osctrl/plugin.yaml",
-      "sha256": "3b14b206a55866518421794b7b3ba1642b00436e28f40ed00e773666af3680b9"
+      "sha256": "93f3ba609a602cd34cadf583da01c71bf311a6bcc0c37b3eb1b3f718ce026294"
     },
     {
       "id": "pagerduty",
@@ -255571,7 +255571,7 @@
         "pagerduty"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/pagerduty.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255580,7 +255580,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/pagerduty/plugin.yaml",
-      "sha256": "4b75f67f3aa33ca94a2aaabe3da8e4888aa42fbcbc440bc56e81629bb5ce4a8a"
+      "sha256": "4ffb8ea8b94707227f25930a062e0a4a14ab6139ef9e192fb2972b4389ba9af3"
     },
     {
       "id": "pagerduty-paging",
@@ -255597,7 +255597,7 @@
         "action"
       ],
       "plugin_type": "action",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/pagerduty-paging",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255609,7 +255609,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/pagerduty-paging/plugin.yaml",
-      "sha256": "3e90df32c2749d2509e7c280f4fdaee788a3b6d23b2df5ef124d75679f43467f"
+      "sha256": "d2d68c8021ff0c7668a151b465918eb6eacadeda2e3111d5569b1453a707fa37"
     },
     {
       "id": "prisma-cloud",
@@ -255629,7 +255629,7 @@
         "palo-alto"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/prisma_cloud.py",
       "min_aisoc_version": "7.1.0",
       "sdks": [],
@@ -255638,7 +255638,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/prisma-cloud/plugin.yaml",
-      "sha256": "e409c985b940941adca310881aed20aa245072ce93865c3830f658601a1c0c59"
+      "sha256": "c45ac0d3f337d1356213774e3dc093eea2b6d4b13e7eb02cc7babf58d8018aaf"
     },
     {
       "id": "qradar",
@@ -255654,7 +255654,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/qradar.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -255663,7 +255663,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/qradar/plugin.yaml",
-      "sha256": "4543a2e37bd2fc5e80f2c46fa7ad434b2314ff7a1c4ea13a9dff1934e19b16e5"
+      "sha256": "e65e091d0fd8503ea3085f91c24af3be0337c6ca29058dc30b3bcefe41efe3d9"
     },
     {
       "id": "rapid7-insightidr",
@@ -255679,7 +255679,7 @@
         "udba"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/rapid7_insightidr.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255688,7 +255688,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/rapid7-insightidr/plugin.yaml",
-      "sha256": "d3eebd528cc17c4984879f33b71ae14af8a85fd317e715383e0ccee1ee916461"
+      "sha256": "250bd7f3e893d551abb587105f6f986e1f7a0db9831a78730a256f6b420187c4"
     },
     {
       "id": "rippling",
@@ -255705,7 +255705,7 @@
         "rippling"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/rippling.py",
       "min_aisoc_version": "21.0.0",
       "sdks": [],
@@ -255714,7 +255714,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/rippling/plugin.yaml",
-      "sha256": "8499ceabc071dac745b545856a5e784b77fabf105229123f5a57d3454af2baf2"
+      "sha256": "7271b85781286de2a17dbc404778402963dde6cfdedfff297638a12c9bf0c5fd"
     },
     {
       "id": "salesforce",
@@ -255730,7 +255730,7 @@
         "audit"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/salesforce.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255739,7 +255739,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/salesforce/plugin.yaml",
-      "sha256": "fcce7cd12d6e64ed5786996a5547ca16ec24ae1d6f6e0e84d998ff5cf7ee2ec5"
+      "sha256": "7272c30865879ec80fcf74ce4ec66dc3d257e98dce6ef4115737ae21d6c204ea"
     },
     {
       "id": "securonix",
@@ -255755,7 +255755,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/securonix.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -255764,7 +255764,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/securonix/plugin.yaml",
-      "sha256": "2f1b6b8a9be34e558752d0052ac89cc67cb840948fd084d2e7b7ecf2fd8f70ba"
+      "sha256": "0454600349c90bf97284ade230c5ca1ad0905262aa84b76388e77f603a31c8e5"
     },
     {
       "id": "slack-audit",
@@ -255780,7 +255780,7 @@
         "collaboration"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/slack_audit.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255789,7 +255789,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/slack-audit/plugin.yaml",
-      "sha256": "8b228ff8c8f43c699b5fb14607fb617a24ac1ceafd342e224d1ca9ebe180f2e7"
+      "sha256": "87697c88ed03fa8ce086d0fb3aecc5ac37fba8084bc8626a961c12474024123e"
     },
     {
       "id": "slack-quarantine",
@@ -255805,7 +255805,7 @@
         "response"
       ],
       "plugin_type": "responder",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/slack-quarantine",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255817,7 +255817,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/slack-quarantine/plugin.yaml",
-      "sha256": "a5a667f4bff7d9052024f491b4f177d54f96607a9723d8dd0fb6fa827581b74c"
+      "sha256": "529ed8f342d184ae44b23217c7f3d1a60347b2af77c5123e2b06b0e5e1f58cfa"
     },
     {
       "id": "snowflake",
@@ -255835,7 +255835,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/snowflake.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255844,7 +255844,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/snowflake/plugin.yaml",
-      "sha256": "c38b21e2b7796b1dc70d52de16ef18b50bcf7079970cf802434c0c3ea1f73a44"
+      "sha256": "65e1f73e290dad5a44af0cd4a4b7ee9eecf8aaab17cc5ee92334c5827b0b4813"
     },
     {
       "id": "snowflake-events",
@@ -255862,7 +255862,7 @@
         "exfil"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/snowflake-events",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -255874,7 +255874,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/snowflake-events/plugin.yaml",
-      "sha256": "1b87c80577a4e7c40a581eecd04dca52df7894b79f8b60eed8101c65335f7a3d"
+      "sha256": "ced6122f86838a994da1ebb89c48d2d2ea08aceddce72ab934bf5574efe79d65"
     },
     {
       "id": "sophos-central",
@@ -255891,7 +255891,7 @@
         "alerts"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/sophos_central.py",
       "min_aisoc_version": "23.2.0",
       "sdks": [],
@@ -255900,7 +255900,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/sophos-central/plugin.yaml",
-      "sha256": "24008d2e76eb3569fca1b9c2ffc88d56598f6653cb0f29f248256107d7916d67"
+      "sha256": "59bb430396dd83cb3d694ce7468e46c57d1327b775eee8a9da289055ec024826"
     },
     {
       "id": "sublime_security",
@@ -255916,7 +255916,7 @@
         "phishing"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/sublime_security.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255925,7 +255925,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/sublime_security/plugin.yaml",
-      "sha256": "a93382901651e368d68c2d00fd7bb71d9a4b751bcda3fc5a9c237cff0c43c7cc"
+      "sha256": "98db424444e3a3d78ee7b0af27f14dc5393213b33464cdd6c541b5c4e31d4418"
     },
     {
       "id": "sumo-logic",
@@ -255940,7 +255940,7 @@
         "cloud-siem"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/sumo_logic.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255949,7 +255949,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/sumo-logic/plugin.yaml",
-      "sha256": "48550fbc03b9a8f996a217ae1662474223ed9260cb6bea4acd8b03c714fa86c8"
+      "sha256": "f1700b0ba27e020dad899d99e6d7f20655a1752fa450372552cb79cbc505643a"
     },
     {
       "id": "sysdig",
@@ -255968,7 +255968,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/sysdig.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -255977,7 +255977,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/sysdig/plugin.yaml",
-      "sha256": "aa1d69b1a0ed58ff42515029c95c49812dbfb4afd3ec865b024b18f102268f52"
+      "sha256": "bc0615cba6139b11d581d8478da5d0fe1ae01992c1bb15e7c363bfb0184f1072"
     },
     {
       "id": "syslog-cef",
@@ -255994,7 +255994,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/syslog_cef.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -256003,7 +256003,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/syslog-cef/plugin.yaml",
-      "sha256": "ac2ed0281076feb0fc2087d582dc951fc50d78d09f01a4428aa20c6077c3486b"
+      "sha256": "bc579e77f9fa877a0e35c1641d79b7dfd3990660dd53d5e4d96f47d06bd6bd19"
     },
     {
       "id": "tailscale-acl",
@@ -256020,7 +256020,7 @@
         "isolation"
       ],
       "plugin_type": "action",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/tailscale-acl",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -256032,7 +256032,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/tailscale-acl/plugin.yaml",
-      "sha256": "c0f820803374ddf532998d1bc830cc2df7503a2c8e66c09ff2367a4223aafa94"
+      "sha256": "baf6522cd46f82de85b658233dedc4fb568948f9f41f0c3c867624839a4bc714"
     },
     {
       "id": "tailscale-connector",
@@ -256050,7 +256050,7 @@
         "iam"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/tailscale-connector",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256059,7 +256059,7 @@
       "source": "core",
       "tier": "beta",
       "path": "plugins/tailscale-connector/plugin.yaml",
-      "sha256": "95e35070ca4671441632cf4fa3f2913eaa4289bdc97b497c9c413f437a7d5fea"
+      "sha256": "407b7f0cb100ec7f33dfe489e703a2f4b5e3673f48a2d8b1d4128fb090b021bc"
     },
     {
       "id": "tenable-io",
@@ -256074,7 +256074,7 @@
         "vulnerability-management"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/tenable.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256083,7 +256083,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/tenable-io/plugin.yaml",
-      "sha256": "345cf796b203875260e05a744529f403ad5a6f80d484d15fcf9b5d32911ff54d"
+      "sha256": "873dce3d715d895a9d7fcc2d363c21d7efb14bcc4274c3cc302b00c14aab4a4f"
     },
     {
       "id": "tines",
@@ -256100,7 +256100,7 @@
         "tines"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/tines.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256109,7 +256109,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/tines/plugin.yaml",
-      "sha256": "f840df2a6b79289c5841fc80f8af1db6bc89ea7026323b756fa5430043d79b4d"
+      "sha256": "8643b9ceea387e763028171dda41fb2280c4a1a833d047bd4cc78bac9efae9ff"
     },
     {
       "id": "torq",
@@ -256126,7 +256126,7 @@
         "torq"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/torq.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256135,7 +256135,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/torq/plugin.yaml",
-      "sha256": "709973330f00151c12af46389dbced240fe91f8aee230cff90ed51275cf808f3"
+      "sha256": "252fbdfebd35f9ac76b9f014db6c65fb9f59f7e68cda31d9789f482292ca47a1"
     },
     {
       "id": "trend-vision-one",
@@ -256151,7 +256151,7 @@
         "endpoint"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/trend_vision_one.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256160,7 +256160,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/trend-vision-one/plugin.yaml",
-      "sha256": "53d1bc725f4666ced44c3698f556be19700a173b10df30ceacdea955400a0dc3"
+      "sha256": "ac7b5fbc92264584fc821a492666564ac402cd4280d5942519400f7253f306a0"
     },
     {
       "id": "twilio-sms",
@@ -256177,7 +256177,7 @@
         "action"
       ],
       "plugin_type": "action",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/twilio-sms",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -256189,7 +256189,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/twilio-sms/plugin.yaml",
-      "sha256": "3b461cf9bf8edd42e9f5580560867694b7e1475d7eed94fe9473e76ba64967cc"
+      "sha256": "72828a0d61cd7ba447552bd58dcd5dab64ac37835c6882d2b04df7c992079f5d"
     },
     {
       "id": "vault",
@@ -256208,7 +256208,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/vault.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256217,7 +256217,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/vault/plugin.yaml",
-      "sha256": "dab3c5e1e99fae40c1bd643d0c678705acc1b6e792905a142a6273dbc0c788b5"
+      "sha256": "85a2a86614bd02c9d48decf1172744b64f078bbc7c43ae3b9d6b235daf2f658a"
     },
     {
       "id": "vectra_ai",
@@ -256234,7 +256234,7 @@
         "vectra-ai"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/vectra_ai.py",
       "min_aisoc_version": "23.5.0",
       "sdks": [],
@@ -256243,7 +256243,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/vectra-ai/plugin.yaml",
-      "sha256": "fc8eda17878db9d8c1f7d685be3362d782d4dca81a2eb3f512faa489aa16359a"
+      "sha256": "e03b50e697066f943294cad85f9ef09f4643c15035f9553ca23cece416fac980"
     },
     {
       "id": "wazuh",
@@ -256261,7 +256261,7 @@
         "fim"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/wazuh.py",
       "min_aisoc_version": "4.0.0",
       "sdks": [],
@@ -256270,7 +256270,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/wazuh/plugin.yaml",
-      "sha256": "c4bc6b331f2a39bf0593dd9497caea6175d40183aa70575a5f137d760fa51638"
+      "sha256": "398895a2415170859ab334e289f30fed065619fbc3b6cdf57a3774c281398fa4"
     },
     {
       "id": "windows-event",
@@ -256287,7 +256287,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/windows_event.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -256296,7 +256296,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/windows-event/plugin.yaml",
-      "sha256": "cb5bebf4a904eea77be25d30e1b918a954ee1953c0937ef935a97c6e6b3d5738"
+      "sha256": "8c0b36cce25f075d6e84effb5c1295d1d260e0421e47404140fd7a44463ec82b"
     },
     {
       "id": "withsecure_elements",
@@ -256314,7 +256314,7 @@
         "broad-context-detections"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/withsecure_elements.py",
       "min_aisoc_version": "23.5.0",
       "sdks": [],
@@ -256323,7 +256323,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/withsecure-elements/plugin.yaml",
-      "sha256": "0e91bb60bacef70a030d90273d251cb7c89ebb0607c0c9996cfa707b01f22413"
+      "sha256": "d84ef842d89059b6dd2ed19dbad142bd72e3ce2babf242dfb353e4b9e3f9f9e0"
     },
     {
       "id": "wiz",
@@ -256343,7 +256343,7 @@
         "wiz"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/wiz.py",
       "min_aisoc_version": "7.1.0",
       "sdks": [],
@@ -256352,7 +256352,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/wiz/plugin.yaml",
-      "sha256": "bf749736ca183ab51d3a6a42507ac9fa282804c881df704c3a905e3d863b8cd4"
+      "sha256": "9d4c890f0cd4f68c5ac17dd37f0ae780fa7298a4c5a10b437cdc948b6e7a1354"
     },
     {
       "id": "yara-enricher",
@@ -256368,7 +256368,7 @@
         "enrichment"
       ],
       "plugin_type": "enricher",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/plugins/yara-enricher",
       "min_aisoc_version": "4.0.0",
       "sdks": [
@@ -256380,7 +256380,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/yara-enricher/plugin.yaml",
-      "sha256": "3b0d0a59b21e96ef1dcdf8aac4fe62a199137d94b70f63f66172d006a48b7bae"
+      "sha256": "697bd80fe972fb151c9a88cf652e5a856eb6d9156aba2d59e503058123aba8d5"
     },
     {
       "id": "zeek-suricata",
@@ -256397,7 +256397,7 @@
         "connector"
       ],
       "plugin_type": "connector",
-      "license": "MIT",
+      "license": "AGPL-3.0-only",
       "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/zeek_suricata.py",
       "min_aisoc_version": "7.0.0",
       "sdks": [],
@@ -256406,7 +256406,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/zeek-suricata/plugin.yaml",
-      "sha256": "a4807e15eb6046b60f2e6a6ffd1c39cccb54f6652dfc16c28edf6c86752fccdc"
+      "sha256": "9de51c3786bbf598aaec65fd5b0e1c2dbe257e01db488e8f61d4e54b22d6af38"
     }
   ]
 }

@@ -3,7 +3,7 @@ name = "aisoc-mesh"
 version = "0.1.0"
 description = "AiSOC Federated Threat Intel Mesh hub + client (v8 P1)"
 authors = ["AiSOC contributors"]
-license = "MIT"
+license = "AGPL-3.0-only"
 package-mode = false
 
 [tool.poetry.dependencies]

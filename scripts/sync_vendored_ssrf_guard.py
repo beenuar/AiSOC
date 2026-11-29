@@ -20,7 +20,7 @@ Run modes
 * ``python scripts/sync_vendored_ssrf_guard.py --check``   — fail (exit 1) if the
   vendored file is missing or differs from the source. CI uses this mode.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 Author: Beenu Arora <beenu@cyble.com>
 """
 

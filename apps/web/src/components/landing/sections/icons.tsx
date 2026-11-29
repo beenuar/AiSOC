@@ -6,7 +6,7 @@ import type { SVGProps } from 'react';
  * around v0.469). Keep these inline so the landing route never reaches
  * for a font-icon library or pulls a second copy of the GitHub mark.
  *
- * Geometry copied from the official GitHub Octicons mark (MIT-licensed).
+ * Geometry copied from the official GitHub Octicons mark (AGPL-3.0-licensed).
  */
 
 export function GithubMark(props: SVGProps<SVGSVGElement>) {

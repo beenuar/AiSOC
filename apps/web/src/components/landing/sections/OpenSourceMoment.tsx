@@ -146,7 +146,7 @@ export function OpenSourceMoment() {
                         decoding="async"
                         className="h-4 w-auto"
                       />
-                      <span>· MIT · TypeScript / Python / Go</span>
+                      <span>· AGPL-3.0 · TypeScript / Python / Go</span>
                     </p>
                   </div>
                 </div>

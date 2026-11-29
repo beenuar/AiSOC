@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "AiSOC \u2014 Open-source AI-powered Security Operations Center (monorepo root). The publishable CLI package `aisoc` lives at packages/aisoc-lite.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "author": "AiSOC contributors",
   "workspaces": [
     "apps/*",

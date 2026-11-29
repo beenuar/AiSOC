@@ -31,7 +31,7 @@
 
 ### Elevator pitch (three sentences)
 
-AiSOC is an MIT-licensed agentic Security Operations Center that fuses raw
+AiSOC is an AGPL-3.0-licensed agentic Security Operations Center that fuses raw
 events into incidents, runs four named agents — Detect, Triage, Hunt, and
 Respond — against them, and records every prompt, tool call, and rationale
 to a replayable Investigation Ledger. It ships with 84 click-and-connect
@@ -54,7 +54,7 @@ contact with a procurement team, a regulated industry, or an auditor.
 that ingests security events, correlates them in real time, runs four
 named agents against the resulting incidents, and surfaces the work in a
 SOC console that any analyst can use on their first day. The agent stack
-is MIT-licensed. The orchestrator is a ~600-line LangGraph in
+is AGPL-3.0-licensed. The orchestrator is a ~600-line LangGraph in
 `services/agents/`. The detection rule corpus is in `detections/`. The
 benchmark harness is in `services/agents/tests/` and gates every pull
 request targeting `main`. The vault that holds your connector secrets is
@@ -189,7 +189,7 @@ Ranked. Five total. Each one cites the shipped feature behind it.
   `.github/workflows/wet-eval.yml` once it runs (T5.5).
 - **Persona.** Detection engineer primary, CISO secondary.
 
-### V4 — Connect 84 sources in three clicks, MIT-licensed plugin SDK in three languages
+### V4 — Connect 84 sources in three clicks, AGPL-3.0-licensed plugin SDK in three languages
 
 - **Proof.** `services/connectors/app/connectors/__init__.py` registers 84
   connector classes spanning EDR / SIEM / cloud / IAM / SaaS / VCS /
@@ -232,7 +232,7 @@ Four pillars. Each has a one-sentence claim and a one-paragraph defence.
 ### P1 — Open source and transparent
 
 **Claim.** Every line of the agent, every detection rule, every benchmark
-number is MIT-licensed and reproducible from a fresh clone.
+number is AGPL-3.0-licensed and reproducible from a fresh clone.
 
 **Defence.** The agent orchestrator is ~600 lines of LangGraph in
 `services/agents/app/orchestrator/`. The detection corpus is YAML under
@@ -319,7 +319,7 @@ section tracking.
 - **Conversion behaviour:** Primary path → managed waitlist
   (`/waitlist`). Secondary path → GitHub repo. Tertiary path → live
   demo deeplink.
-- **Content blocks:** Eyebrow ("Open-source · MIT · self-hostable") ·
+- **Content blocks:** Eyebrow ("Open-source · AGPL-3.0 · self-hostable") ·
   H1 ("Detect. Triage. Hunt. Respond.") · sub-head ·
   Primary CTA ("Start free on managed") ·
   Secondary CTA ("Self-host on GitHub") ·
@@ -467,7 +467,7 @@ section tracking.
 - **Purpose:** Reinforce the open promise and recruit contributors.
 - **Persona:** Detection engineer primary.
 - **Conversion behaviour:** GitHub star, repo clone, contributing PR.
-- **Content blocks:** H2 ("MIT-licensed. Every rule public. Every
+- **Content blocks:** H2 ("AGPL-3.0-licensed. Every rule public. Every
   benchmark reproducible.") · GitHub repo card with live star count · CTA
   ("Star on GitHub") · secondary CTA ("Read CONTRIBUTING.md") · code
   snippet showing `pnpm aisoc:demo`.
@@ -496,7 +496,7 @@ section tracking.
 - **Persona:** CISO + manager.
 - **Conversion behaviour:** Click through to `/pricing` (future page) or
   managed waitlist.
-- **Content blocks:** H2 · three cards: **Community** (free, MIT,
+- **Content blocks:** H2 · three cards: **Community** (free, AGPL-3.0,
   self-host) · **Team** (managed, support SLA, BYOK) · **Enterprise**
   (sovereign, air-gap, named contact). One-line value each. "See full
   pricing →" link.
@@ -522,7 +522,7 @@ section tracking.
 - **Conversion behaviour:** Two routes — managed waitlist OR GitHub.
 - **Content blocks:** H2 ("Ship the SOC you wish you had.") · sub-head ·
   Primary CTA ("Try managed") · Secondary CTA ("Self-host on GitHub") ·
-  small line: "MIT-licensed · No credit card · Air-gap on a flag."
+  small line: "AGPL-3.0-licensed · No credit card · Air-gap on a flag."
 - **Visual treatment:** Full-bleed brand-gradient panel, contrast-checked.
 - **Responsive:** Stack CTAs under 600 px.
 
@@ -696,7 +696,7 @@ Primary CTA names: `cta-start-managed-{section}`, secondary CTA names:
 ## 10. SEO and metadata
 
 - **Title (≤ 60 chars):** `AiSOC — The open agentic SOC`
-- **Description (≤ 155 chars):** `Open-source MIT-licensed agentic SOC.
+- **Description (≤ 155 chars):** `Open-source AGPL-3.0-licensed agentic SOC.
   Four named agents. 84 connectors. Public benchmark. Self-host in 5
   minutes or join the managed waitlist.`
 - **OG image direction.** 1200×630. Dark surface. Wordmark top-left.
@@ -709,7 +709,7 @@ Primary CTA names: `cta-start-managed-{section}`, secondary CTA names:
   `FAQPage` schema generated from the FAQ accordion.
 - **Target keywords.** `open source AI SOC`, `agentic security
   operations center`, `self-hosted SIEM alternative`,
-  `MIT-licensed SOC`, `LangGraph security agent`, `air-gapped SOC`. No
+  `AGPL-3.0-licensed SOC`, `LangGraph security agent`, `air-gapped SOC`. No
   competitor names per `AGENTS.md`.
 
 ---

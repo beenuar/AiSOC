@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "aisoc-honeytokens"
 version = "0.1.0"
 description = "AiSOC Honeytokens — token generation, first-touch alerting, and lifecycle management"
+license = "AGPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = [
     # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's

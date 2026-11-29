@@ -3,7 +3,7 @@ name = "aisoc-slack-bot"
 version = "0.1.0"
 description = "AiSOC Slack bot — slash commands and approval flows for ChatOps-driven SOC operations"
 authors = ["Beenu Arora <beenu@cyble.com>"]
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [tool.poetry.dependencies]
 python = "^3.11"

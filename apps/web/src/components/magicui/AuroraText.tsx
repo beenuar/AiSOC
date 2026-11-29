@@ -1,5 +1,5 @@
 // Source: https://magicui.design/docs/components/aurora-text
-// Licensed under MIT. Vendored implementation. Renders inline text with
+// Licensed under AGPL-3.0. Vendored implementation. Renders inline text with
 // a slow-shifting aurora gradient (brand-500 → violet → brand-700) so
 // the hero H1's accent phrase ("ten minutes" in the content doc) draws
 // the eye without competing with the surrounding white text.

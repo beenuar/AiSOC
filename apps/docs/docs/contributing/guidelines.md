@@ -295,4 +295,4 @@ procedure.
 ## License
 
 By contributing, you agree that your contributions will be licensed under the
-[MIT License](https://github.com/beenuar/AiSOC/blob/main/LICENSE).
+[AGPL-3.0 License](https://github.com/beenuar/AiSOC/blob/main/LICENSE).

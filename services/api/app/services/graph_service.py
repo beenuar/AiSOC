@@ -1,6 +1,6 @@
 """
 Graph service: entity node management, attack-path queries, blast-radius traversal.
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

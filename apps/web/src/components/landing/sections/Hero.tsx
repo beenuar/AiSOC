@@ -46,7 +46,7 @@ const FACTS: ReadonlyArray<string> = [
   `${CONNECTOR_COUNT} connectors`,
   `${EXECUTABLE_DETECTION_COUNT.toLocaleString()} executable detection rules`,
   'Replayable decision ledger',
-  'MIT licence, no private fork',
+  'AGPL-3.0 licence, no private fork',
 ];
 
 export function Hero() {

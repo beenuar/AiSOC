@@ -4,7 +4,7 @@
 // the CISA Known Exploited Vulnerabilities catalogue and emits structured
 // VulnMatch objects for each hit.
 //
-// AiSOC — open-source AI Security Operations Center (MIT License)
+// AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 package enrichment
 
 import (

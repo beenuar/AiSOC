@@ -23,7 +23,7 @@ export function Hero() {
           transition={{ duration: 0.6, ease: 'easeOut' }}
         >
           <span className="inline-flex items-center gap-2 rounded-full border border-velvet-emerald-mint/30 bg-velvet-emerald/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-velvet-emerald-mint">
-            Open-source · MIT · community-maintained
+            Open-source · AGPL-3.0 · community-maintained
           </span>
 
           <h1 className="font-velvet-display font-normal mt-6 text-balance text-5xl leading-[1.05] tracking-tight text-velvet-content-primary md:text-6xl lg:text-7xl">
@@ -38,7 +38,7 @@ export function Hero() {
             detection drift tracking, and a knowledge-base RAG over your runbooks — all
             gated by a 200-incident eval harness on every PR to{' '}
             <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-base">main</code>.
-            MIT-licensed and self-hostable — one command seeds a full demo
+            AGPL-3.0-licensed and self-hostable — one command seeds a full demo
             investigation on your own machine.
           </p>
 
@@ -91,7 +91,7 @@ export function Hero() {
             />
             <Stat label="Agent decisions" value="Ledger" caption="prompt + tool + rationale per step" />
             <Stat label="Eval harness" value="200 cases" caption="runs in CI on every PR to main" />
-            <Stat label="License" value="MIT" caption="audit, fork, self-host" />
+            <Stat label="License" value="AGPL-3.0" caption="audit, fork, self-host" />
           </dl>
         </motion.div>
 

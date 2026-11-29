@@ -57,7 +57,7 @@ measured rather than waved at. It does **not** reorder two alerts that
 differ only in pre-existing factors, because a common positive scale factor
 preserves the ordering of ``Σ(w·c)``.
 
-AiSOC — open-source AI Security Operations Center (MIT License)
+AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 """
 
 from __future__ import annotations

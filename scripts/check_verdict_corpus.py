@@ -141,11 +141,18 @@ REQUIRED_BENIGN_ARCHETYPES = (
     "backup_job",
 )
 
-#: Licences under which a third party's telemetry may be redistributed inside
-#: this MIT repository. Deliberately short. CC BY-NC-SA is absent because the
+#: Licences under which telemetry may be redistributed inside this AGPL-3.0
+#: repository. Deliberately short. CC BY-NC-SA is absent because the
 #: non-commercial clause is incompatible and ShareAlike would relicense what it
 #: is combined with; "research use only" is absent for the same reason.
-REDISTRIBUTABLE_LICENCES = frozenset({"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "CC0-1.0", "CC-BY-4.0", "ODbL-1.0"})
+#:
+#: The permissive entries stay: a third party's MIT or BSD data is still
+#: redistributable here, and the repository's own licence does not retract
+#: anyone else's grant. ``AGPL-3.0-only`` is in the set because this project's
+#: own hand-authored corpus carries it.
+REDISTRIBUTABLE_LICENCES = frozenset(
+    {"AGPL-3.0-only", "MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "CC0-1.0", "CC-BY-4.0", "ODbL-1.0"}
+)
 
 #: Fields every item must carry. ``labelled`` is here because ``score_replay``
 #: grades only rows that declare it, and a corpus whose rows are silently

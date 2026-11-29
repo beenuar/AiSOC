@@ -178,7 +178,7 @@ export default function WaitlistPage() {
             <span className="text-brand-300">invite-only beta.</span>
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-gray-400">
-            Skip the Kubernetes cluster. We host the same MIT-licensed
+            Skip the Kubernetes cluster. We host the same AGPL-3.0-licensed
             agent loop on <code className="rounded bg-white/[0.05] px-1 py-0.5 text-sm">tryaisoc.com</code>,
             ship it on a dedicated tenant with your own connectors and
             credential vault, and put your team in front of real

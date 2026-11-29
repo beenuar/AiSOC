@@ -7,8 +7,7 @@ description: >
 version: "0.1.0"
 category: edr
 author: AiSOC Community
-license: MIT
-
+license: AGPL-3.0-only
 schema:
   name: aisoc-direct
   label: AiSOC Direct osquery TLS
