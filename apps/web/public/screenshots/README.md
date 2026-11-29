@@ -117,6 +117,12 @@ Ollama of a `make up` stack. The script prints the provider list and the
 guidance paragraph it finds on each page, so the captions above were written
 from what the page said rather than from the source.
 
+**The console footer in all three reads `v23.8.0`**, and that is not an error:
+they were taken from a stack built from this tree *before* the version-bump
+commit that carries the v23.9.0 tag, so the running code is the code v23.9.0
+ships while the version string had not yet moved. Said here rather than left
+for a reader to spot and misread as a back-level capture.
+
 **What is not claimed.** These three show *configuration surfaces*, not a model
 answering. No Google or AWS credential exists on this machine, so no Vertex,
 Gemini or Bedrock endpoint was contacted and none of these images shows one
