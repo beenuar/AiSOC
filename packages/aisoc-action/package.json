@@ -12,7 +12,7 @@
   "devDependencies": {
     "@aisoc/report-card": "workspace:*",
     "@types/node": "^26.6.5",
-    "tsup": "^8.3.0",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   }
