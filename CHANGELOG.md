@@ -31,6 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DelegationOut`, `MetricsOut`, `RulePackOut`, `PackAssignmentOut` and
   `RuleOverrideOut` are now `datetime`; pydantic serialises them to ISO-8601, so
   the wire contract is unchanged.
+- **A natural-language query with a severity level ignored it, or crashed.** The
+  deterministic NL translator parsed no severity word at all, so "show critical
+  events" / "high severity events" returned *every* event in the window instead
+  of only the matching ones; the one phrasing that did parse, "severity is
+  critical", went through the generic `field is value` path and emitted the
+  string `"critical"` against `event.severity`, which the lake compiler maps to
+  the numeric `severity_id` column and rejected with `severity_id needs a
+  number`. A severity level in context (`critical events`, `high severity`,
+  `severity is critical`) now becomes `event.severity == <id>` with the OCSF id
+  (info=1 … critical=5), matched in both the agents translator and its vendored
+  copy under `services/api`. A level word with no severity or event context
+  (e.g. `highest`) is left alone.
 
 ## [24.0.0] - 2026-11-30
 
