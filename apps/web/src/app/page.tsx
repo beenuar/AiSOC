@@ -138,7 +138,7 @@ const productJsonLd = {
   applicationCategory: 'SecurityApplication',
   applicationSubCategory: 'Security Operations Center',
   operatingSystem: 'Linux, macOS, Docker',
-  license: 'https://opensource.org/licenses/MIT',
+  license: 'https://www.gnu.org/licenses/agpl-3.0.html',
   url: siteUrl,
   downloadUrl: 'https://github.com/beenuar/AiSOC',
   installUrl: docs('quickstart'),

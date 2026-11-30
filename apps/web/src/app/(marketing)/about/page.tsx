@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 const FACTS: Array<{ label: string; value: string; href?: string }> = [
-  { label: 'Licence', value: 'MIT', href: 'https://github.com/beenuar/AiSOC/blob/main/LICENSE' },
+  { label: 'Licence', value: 'AGPL-3.0', href: 'https://github.com/beenuar/AiSOC/blob/main/LICENSE' },
   {
     label: 'Source',
     value: 'github.com/beenuar/AiSOC',

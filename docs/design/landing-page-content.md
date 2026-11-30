@@ -199,7 +199,7 @@
   `Every connector renders a schema-driven form, encrypts its secrets at
   the application layer, and starts polling on a per-instance schedule.
   When the catalogue doesn't have what you need, write your own — the
-  plugin SDKs are MIT and the marketplace ships your manifest on the
+  plugin SDKs are AGPL-3.0 and the marketplace ships your manifest on the
   next index build.`
 - **Category chips:** `EDR` `SIEM` `Cloud` `IAM` `SaaS` `VCS` `Network`
 - **Grid label:** `A small sample`
@@ -290,7 +290,7 @@
 
 ## `open-source` — Open source moment
 
-- **Eyebrow:** `MIT all the way down`
+- **Eyebrow:** `AGPL all the way down`
 - **H2:** `Every detection rule public. Every benchmark reproducible.`
 - **Sub-head:**
   `Fork the agent, fork the rules, fork the harness. We measure ourselves

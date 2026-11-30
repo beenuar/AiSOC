@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * "MIT all the way down" — `open-source` section from §6.11 of the brief.
+ * "AGPL all the way down" — `open-source` section from §6.11 of the brief.
  *
  * Single-column band split into two halves on `≥md`:
  *
@@ -60,7 +60,7 @@ export function OpenSourceMoment() {
         <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
           <motion.div {...(fadeIn(0) || {})}>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-velvet-emerald-mint">
-              MIT all the way down
+              AGPL all the way down
             </p>
             <h2
               id="open-source-heading"

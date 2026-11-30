@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The marketing and console surfaces still advertised MIT after the
+  relicense.** The licence change moved the manifests, generators and
+  repository metadata but missed fifteen user-facing claims: the JSON-LD
+  `license` field in two page heads (the machine-readable one search engines
+  and AI crawlers read), the hero badge, the about-page licence stat, two
+  "same MIT source tree" lines in pricing, the open-source section eyebrow,
+  the connector and benchmark copy, the demo thumbnail, the MCP readme badge
+  and the release-policy warranty note. One was not merely stale but
+  self-contradicting: the why-open-source page offered "License is permanent —
+  MIT means … **no relicensing event**" as a reason to trust the project, on a
+  tree that had just had one. It now states what is actually true, including
+  that releases published under MIT stay under MIT. `TRADEMARK.md` had drifted
+  the other way, opening with the AGPL and then reasoning from MIT two
+  paragraphs later. Mentions that are genuinely about third-party code — the
+  vendored Aceternity components, the Octicons glyph, the inbound corpus
+  allowlist — and the historical record in the changelog, the ADRs and
+  `LICENSE.MIT` are deliberately untouched.
+
+### Changed
+
 - **AiSOC is now licensed under the GNU Affero General Public License v3.0.**
   Releases up to and including v23.9.0 were published under the MIT License and
   remain available under it; the change is not retroactive and nothing is

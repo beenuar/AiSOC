@@ -185,7 +185,7 @@ staying inside it means upgrading a minor within about a quarter.
 
 Two things this is not. It is not a paid support commitment, and nothing here
 creates one: AiSOC is AGPL-3.0-licensed software maintained by its community, and
-the same MIT warranty disclaimer applies to this page as to the code. And it
+the same AGPL-3.0 warranty disclaimer applies to this page as to the code. And it
 is not a statement about compliance certification of any kind.
 
 Report a vulnerability through GitHub's private vulnerability reporting on the

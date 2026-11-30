@@ -100,8 +100,8 @@ const NON_REGULATED_REASONS = [
     body: 'If a hosted LLM provider changes a model and detection behaviour shifts, the operator decides whether to ship the change. With a closed agent, that decision is made by the vendor.',
   },
   {
-    title: 'License is permanent',
-    body: 'MIT means a deployed version stays available indefinitely. No relicensing event, no new tier gating existing features, no community-edition deprecation. Pinning a commit gives operational independence.',
+      title: 'License is copyleft',
+      body: 'AGPL-3.0 means a deployed version stays available indefinitely, and anyone who runs a modified AiSOC as a service owes their users those modifications. Releases published under MIT stay under MIT — the change is not retroactive. No new tier gating existing features, no community-edition deprecation. Pinning a commit gives operational independence.',
   },
   {
     title: 'Plugins are source code',

@@ -1,6 +1,6 @@
 # AiSOC Trademark and Brand Policy
 
-The AiSOC **code** is free under the [AGPL-3.0 License](LICENSE). The AiSOC **name and logo** are not part of that grant. This is deliberate: MIT lets anyone fork the code (that is the point), but a funded competitor should not be able to fork it, outspend the community on marketing, and pass their product off as "AiSOC."
+The AiSOC **code** is free under the [AGPL-3.0 License](LICENSE). The AiSOC **name and logo** are not part of that grant. This is deliberate: the AGPL lets anyone fork the code (that is the point), but a funded competitor should not be able to fork it, outspend the community on marketing, and pass their product off as "AiSOC."
 
 ## What you may do without permission
 
@@ -16,7 +16,7 @@ The AiSOC **code** is free under the [AGPL-3.0 License](LICENSE). The AiSOC **na
 
 ## Distributing a modified version
 
-If you distribute a modified build, please rename it so users are not misled about what they are running and who supports it. You must keep the MIT `LICENSE` and copyright notices intact, but the product name should be yours.
+If you distribute a modified build, please rename it so users are not misled about what they are running and who supports it. You must keep the `LICENSE` and copyright notices intact — including the retained MIT notice in `LICENSE.MIT`, which still covers contributions received before the relicense — but the product name should be yours.
 
 ## Hosted / managed offerings
 

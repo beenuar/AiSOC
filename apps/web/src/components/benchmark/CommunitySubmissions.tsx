@@ -1,5 +1,5 @@
 /**
- * Community submission section. The harness is MIT and reproducible, so
+ * Community submission section. The harness is AGPL-3.0 and reproducible, so
  * any third party can run `python3 scripts/run_evals.py --json --out report.json`
  * against the same fixed dataset and submit their numbers. Submissions go
  * through a structured GitHub issue template
@@ -42,7 +42,7 @@ export function CommunitySubmissions() {
             Community submissions
           </h3>
           <p className="mt-2 max-w-2xl text-sm text-gray-400">
-            The dataset and the harness are MIT and reproducible. Any third
+            The dataset and the harness are AGPL-3.0 and reproducible. Any third
             party &mdash; another open-source project, a vendor, or an
             internal team &mdash; can run the same suite against the same
             200 incidents and submit a result. Accepted entries appear here.

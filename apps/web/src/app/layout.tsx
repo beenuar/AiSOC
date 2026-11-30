@@ -104,7 +104,7 @@ const jsonLd = {
       applicationCategory: 'SecurityApplication',
       applicationSubCategory: 'Security Operations Center',
       operatingSystem: 'Linux, macOS, Docker',
-      license: 'https://opensource.org/licenses/MIT',
+      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
       offers: {
         '@type': 'Offer',
         price: '0',

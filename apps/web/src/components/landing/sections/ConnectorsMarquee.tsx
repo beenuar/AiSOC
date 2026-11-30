@@ -158,7 +158,7 @@ export function ConnectorsMarquee() {
             Every connector renders a schema-driven form, encrypts its
             secrets at the application layer, and starts polling on a
             per-instance schedule. When the catalogue doesn&apos;t have what
-            you need, write your own — the plugin SDKs are MIT and the
+            you need, write your own — the plugin SDKs are AGPL-3.0 and the
             marketplace ships your manifest on the next index build.
           </p>
         </div>
