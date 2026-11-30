@@ -23,7 +23,7 @@ slack-sdk = "^3.27.0"
 # Required transitively by slack_bolt.async_app — declared explicitly so a
 # resolver pruning unused deps doesn't break the FastAPI/Bolt adapter.
 aiohttp = ">=3.9,<4.0"
-httpx = ">=0.27,<0.29"
+httpx = ">=0.27,<0.30"
 structlog = ">=24.1,<26.0"
 # Phase B3 — durable approval-SLA timer store (app/services/timer_store.py).
 # Optional at runtime (in-memory store is the fallback), but shipped so a
