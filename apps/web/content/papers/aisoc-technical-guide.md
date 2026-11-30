@@ -696,6 +696,30 @@ discipline the CORE attack-graph `503` above shows.*
 
 ---
 
+### Updates in v24.0.0
+
+AiSOC is now licensed under the **GNU Affero General Public License v3.0**. No
+runtime code changed in this release; the major version marks the licence as a
+breaking change for anyone redistributing or embedding the project.
+
+The change is not retroactive. Releases up to and including v23.9.0 were
+published under the MIT License and remain available under it, so a deployment
+pinned to an earlier tag keeps the terms it was installed with. Contributions
+were received under MIT from 36 contributors, and that permission notice is
+retained verbatim in `LICENSE.MIT` — MIT permits sublicensing, which is what
+makes the change possible, and requires the notice be kept.
+
+For an operator the practical test is whether you modify the source and offer
+it to others over a network. Self-hosting an unmodified AiSOC, including
+commercially and at any scale, is unaffected. Running a modified AiSOC as a
+service means those users can obtain your modifications. Embedding AiSOC in a
+distributed product is where the AGPL is materially stronger than MIT.
+
+Third-party content keeps its own terms: the SigmaHQ rules remain DRL-1.1 and
+the imported MITRE CAR, Splunk and Chronicle rules remain Apache-2.0. The five
+packages already on PyPI still carry MIT in their registry metadata until a
+release re-publishes them.
+
 ### Updates in v23.9.0
 
 Any hosted model is now selectable from the console, with no `.env` edit and

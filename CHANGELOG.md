@@ -7,7 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.0.0] - 2026-11-30
+
+### BREAKING
+
+- **The licence changed from MIT to AGPL-3.0.** No code, API, schema or
+  configuration changed in this release — the break is legal, and the major
+  version exists so that anyone redistributing or embedding AiSOC sees it
+  rather than inheriting it through a patch bump.
+  - **Upgrading an unmodified self-hosted deployment needs no action.** Run
+    `make upgrade` as usual. You may run AiSOC in production, commercially,
+    for any number of users, under the AGPL exactly as you did under MIT.
+  - **If you run a _modified_ AiSOC as a service others use**, those users are
+    entitled to your modifications. Publishing your fork, or offering the
+    modified source to your users on request, satisfies this.
+  - **If you redistribute AiSOC inside a product**, the AGPL is materially
+    stronger than MIT and may be incompatible with how you ship. Pinning a
+    v23.9.0-or-earlier tag keeps the MIT terms indefinitely; those releases
+    are not withdrawn and not relicensed.
+  - **Nothing is retroactive.** Every artefact published up to and including
+    v23.9.0 remains available under MIT, and the original permission notice is
+    retained verbatim in `LICENSE.MIT`. Third-party content keeps its own
+    terms — the SigmaHQ corpus stays DRL-1.1, the imported MITRE CAR, Splunk
+    and Chronicle rules stay Apache-2.0.
+  - **The five packages on PyPI still declare MIT** in their registry metadata
+    until a release re-publishes them. The repository is the authority; the
+    registry lags.
+
 ### Changed
+
+- **AiSOC is now licensed under the GNU Affero General Public License v3.0.**
+  Releases up to and including v23.9.0 were published under the MIT License and
+  remain available under it; the change is not retroactive and nothing is
+  withdrawn from anyone who already has a copy. Contributions were received
+  under MIT up to this point, from 36 contributors, and that permission notice
+  is retained verbatim in `LICENSE.MIT` — MIT permits sublicensing, which is
+  what makes the change possible, and requires the notice be kept, which is why
+  that file exists. Contributions from here on are under the AGPL-3.0; see
+  `CONTRIBUTING.md`. Third-party content keeps its own terms: the 3,132
+  SigmaHQ rules stay DRL-1.1, the 2,981 imported MITRE CAR, Splunk and
+  Chronicle rules stay Apache-2.0, and the vendored Aceternity UI components
+  keep their upstream MIT notice. The five packages already published to PyPI
+  carry MIT in their registry metadata until a release re-publishes them.
 
 - **The marketing and console surfaces still advertised MIT after the
   relicense.** The licence change moved the manifests, generators and
@@ -26,22 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vendored Aceternity components, the Octicons glyph, the inbound corpus
   allowlist — and the historical record in the changelog, the ADRs and
   `LICENSE.MIT` are deliberately untouched.
-
-### Changed
-
-- **AiSOC is now licensed under the GNU Affero General Public License v3.0.**
-  Releases up to and including v23.9.0 were published under the MIT License and
-  remain available under it; the change is not retroactive and nothing is
-  withdrawn from anyone who already has a copy. Contributions were received
-  under MIT up to this point, from 36 contributors, and that permission notice
-  is retained verbatim in `LICENSE.MIT` — MIT permits sublicensing, which is
-  what makes the change possible, and requires the notice be kept, which is why
-  that file exists. Contributions from here on are under the AGPL-3.0; see
-  `CONTRIBUTING.md`. Third-party content keeps its own terms: the 3,132
-  SigmaHQ rules stay DRL-1.1, the 2,981 imported MITRE CAR, Splunk and
-  Chronicle rules stay Apache-2.0, and the vendored Aceternity UI components
-  keep their upstream MIT notice. The five packages already published to PyPI
-  carry MIT in their registry metadata until a release re-publishes them.
 
 ### Fixed
 
