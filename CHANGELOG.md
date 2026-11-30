@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every bare-aggregate natural-language query against the event lake failed.**
+  The `/nl-query/execute` lake compiler appended `ORDER BY event_time DESC` to
+  any query without a `GROUP BY` — including a bare aggregate (`count()` with no
+  grouping, which the translator emits for "count events …" when the group-by
+  field does not resolve) and a `DISTINCT` projection. ClickHouse rejects that
+  with `Code: 215` (`Column 'event_time' is not under aggregate function and
+  not in GROUP BY`), so the query came back as `lake query failed: clickhouse
+  query failed: Code: 215`. `_order_clause` guarded only the grouped case; it
+  now orders any aggregate or `DISTINCT` by its own output and reserves
+  `event_time DESC` for the raw event-row projection.
+
 ## [24.0.0] - 2026-11-30
 
 ### BREAKING

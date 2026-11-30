@@ -328,19 +328,35 @@ def _aggregation(function: str, arg: Any, alias: str, unsupported: list[str]) ->
 def _order_clause(intents: Any, group_by: list[str]) -> str:
     """Always returns a clause that is valid for the query being built.
 
-    The default must respect `group_by`: ordering an aggregate query by
-    `event_time` is a ClickHouse error, because the column is not in the
-    grouping set. Same for a sort field that does not map to a lake column —
-    falling back to a non-grouped column there would turn an unmappable sort
-    into a failed query rather than a sensible default.
+    `event_time DESC` is only valid for the raw event-row projection. A GROUP
+    BY, a bare aggregate (an aggregation with no grouping, as the translator
+    emits for "count events …" when the group-by field did not resolve) and a
+    DISTINCT each project something that does not carry `event_time`, so
+    ordering by it is a ClickHouse error ("Column `event_time` is not under
+    aggregate function and not in GROUP BY"). Each of those orders by its own
+    output instead. Keying this on `group_by` alone missed the bare-aggregate
+    and DISTINCT cases, which failed every such query. A sort field that does
+    not map to a lake column — or maps to one the projection cannot order by —
+    falls back to the same default rather than producing a failed query.
     """
-    default = "count() DESC" if group_by else "event_time DESC"
+    aggregations = getattr(intents, "aggregations", []) or []
+    distinct = getattr(intents, "distinct", None)
+    distinct_column = _column_for(str(distinct)) if distinct else None
+    orders_event_rows = not (group_by or aggregations or distinct_column is not None)
+
+    if distinct_column is not None:
+        default = f"{distinct_column} DESC"
+    elif not orders_event_rows:
+        default = "count() DESC"
+    else:
+        default = "event_time DESC"
+
     sort_by = getattr(intents, "sort_by", None)
     if not sort_by:
         return default
 
     field, direction = sort_by
     column = _column_for(str(field))
-    if column is None or (group_by and column not in group_by):
+    if column is None or (not orders_event_rows and column not in group_by):
         return default
     return f"{column} {'DESC' if str(direction).lower().startswith('desc') else 'ASC'}"
