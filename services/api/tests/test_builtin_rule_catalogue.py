@@ -49,7 +49,7 @@ from app.api.v1.endpoints.detection_compat import router as compat_router
 from app.api.v1.endpoints.detection_rules import router as rules_router
 from app.db.database import Base, get_db
 from app.models.detection_rule import DetectionRule
-from app.models.mssp import MSSPRuleOverride, MSSPRulePackAssignment, MSSPRulePackRule
+from app.models.mssp import MSSPRuleOverride, MSSPRulePack, MSSPRulePackAssignment, MSSPRulePackRule
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -149,9 +149,19 @@ def _caller() -> CurrentUser:
 async def session_factory():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
+        # mssp_rule_packs is in the list because the pack-ids query joins it
+        # for the containment predicate (a pack may only publish rules its
+        # parent owns, or built-ins — GHSA-269m-hc43-wpqm); every real
+        # deployment has carried the table since migration 023.
         await conn.run_sync(
             Base.metadata.create_all,
-            tables=[DetectionRule.__table__, MSSPRuleOverride.__table__, MSSPRulePackAssignment.__table__, MSSPRulePackRule.__table__],
+            tables=[
+                DetectionRule.__table__,
+                MSSPRulePack.__table__,
+                MSSPRuleOverride.__table__,
+                MSSPRulePackAssignment.__table__,
+                MSSPRulePackRule.__table__,
+            ],
         )
     yield async_sessionmaker(engine, expire_on_commit=False)
     await engine.dispose()

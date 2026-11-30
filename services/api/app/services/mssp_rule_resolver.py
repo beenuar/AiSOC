@@ -32,9 +32,54 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.detection_rule import DetectionRule
 from app.models.mssp import (
     MSSPRuleOverride,
+    MSSPRulePack,
     MSSPRulePackAssignment,
     MSSPRulePackRule,
 )
+
+
+def pack_rule_containment() -> Any:
+    """SQL predicate: a pack may only publish rules its parent owns, or built-ins.
+
+    ``mssp_rule_pack_rules.rule_id`` is a plain foreign key, so the row itself
+    cannot express whose rule was linked — ``add_rule_to_pack`` once checked
+    only that the rule *existed*, which let a parent graft another tenant's
+    rule into a pack and read it back through the effective-rules preview
+    (GHSA-269m-hc43-wpqm). The write path now refuses foreign rules, and every
+    read that expands pack contents applies this predicate too, so a link
+    planted before the fix (or through any future write gap) resolves to
+    nothing rather than to another tenant's detection content.
+
+    Requires ``MSSPRulePack`` to be joined on ``MSSPRulePackRule.pack_id``.
+    """
+    return or_(
+        DetectionRule.tenant_id == MSSPRulePack.parent_tenant_id,
+        and_(DetectionRule.tenant_id.is_(None), DetectionRule.is_builtin.is_(True)),
+    )
+
+
+async def assigned_pack_rule_ids(db: AsyncSession, tenant_id: uuid.UUID) -> set[uuid.UUID]:
+    """Rule ids the tenant's enabled pack assignments may legitimately expose.
+
+    The single source for "which pack rule ids may this tenant see": the
+    assignment must name the tenant and be enabled, and the rule must satisfy
+    :func:`pack_rule_containment`. ``list_rules`` fetches full rows by these
+    ids afterwards, so an id this function withholds is a row that endpoint
+    can never serialise.
+    """
+    q = (
+        select(MSSPRulePackRule.rule_id)
+        .join(MSSPRulePackAssignment, MSSPRulePackAssignment.pack_id == MSSPRulePackRule.pack_id)
+        .join(MSSPRulePack, MSSPRulePack.id == MSSPRulePackRule.pack_id)
+        .join(DetectionRule, DetectionRule.id == MSSPRulePackRule.rule_id)
+        .where(
+            MSSPRulePackAssignment.child_tenant_id == tenant_id,
+            MSSPRulePackAssignment.enabled.is_(True),
+            pack_rule_containment(),
+        )
+    )
+    return set((await db.execute(q)).scalars().all())
+
 
 # ---------------------------------------------------------------------------
 # Public dataclass
@@ -181,10 +226,14 @@ async def resolve_effective_rules(
             if category:
                 pack_rule_join_filters.append(DetectionRule.category == category)
 
+            # The containment join is load-bearing: the link table's rule_id
+            # is an unqualified FK, so without it a planted link row would
+            # expand another tenant's rule here (GHSA-269m-hc43-wpqm).
             pack_q = (
                 select(MSSPRulePackRule.pack_id, DetectionRule)
                 .join(DetectionRule, DetectionRule.id == MSSPRulePackRule.rule_id)
-                .where(and_(*pack_rule_filters, *pack_rule_join_filters))
+                .join(MSSPRulePack, MSSPRulePack.id == MSSPRulePackRule.pack_id)
+                .where(and_(*pack_rule_filters, *pack_rule_join_filters, pack_rule_containment()))
             )
             for pack_id, rule in (await db.execute(pack_q)).all():
                 pack_overrides = pack_id_to_overrides.get(pack_id, {})

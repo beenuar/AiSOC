@@ -610,7 +610,16 @@ async def add_rule_to_pack(
         raise HTTPException(status_code=404, detail="Rule pack not found")
 
     rule = await db.get(DetectionRule, body.rule_id)
-    if not rule:
+    # The rule must be the caller's own or a platform built-in. Checking
+    # existence alone let a parent link any tenant's rule into a pack it owns
+    # and read the content back through the effective-rules preview and the
+    # child's rule library (GHSA-269m-hc43-wpqm). Foreign and unknown answer
+    # the same 404, so the route is not an existence oracle over rule UUIDs.
+    if (
+        not rule
+        or (rule.tenant_id is not None and rule.tenant_id != current_user.tenant_id)
+        or (rule.tenant_id is None and not rule.is_builtin)
+    ):
         raise HTTPException(status_code=404, detail="Detection rule not found")
 
     link = MSSPRulePackRule(pack_id=pack_id, rule_id=body.rule_id)

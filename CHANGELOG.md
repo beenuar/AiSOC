@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **An MSSP parent could read another tenant's detection rule by linking it
+  into their own pack** (GHSA-269m-hc43-wpqm, CWE-639, reported by
+  @benchmeister). `POST /mssp/rule-packs/{pack_id}/rules` checked pack
+  ownership and then only that the supplied rule id *existed* — nothing tied
+  the rule to the caller — so a parent who learned a foreign rule's UUID
+  could link it, assign the pack to their own child, and read the rule back:
+  name, severity and category through the child's effective-rules preview,
+  and the full `rule_body` plus owner `tenant_id` through the child tenant's
+  `GET /rules`. The write path now requires the linked rule to be the
+  caller's own or a platform built-in (refusing with the same 404 as a
+  missing id, so the route is no longer an existence oracle over rule
+  UUIDs); both read paths — the effective-rules resolver's pack branch and
+  the rule-library's pack-id expansion — apply the same containment
+  predicate, so a link row planted before the fix resolves to nothing; and
+  migration 184 deletes any such planted rows outright. Proven red-to-green
+  at every layer, including against a live Postgres with the shipped RLS.
+
 ### Fixed
 
 - **Every bare-aggregate natural-language query against the event lake failed.**

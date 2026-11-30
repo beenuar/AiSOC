@@ -38,6 +38,7 @@ from app.api.v1.endpoints import mssp
 from app.api.v1.endpoints.mssp import (
     _MSSP_INVITE_SETTING,
     _require_own_child,
+    add_rule_to_pack,
     assign_pack_to_child,
     create_delegation,
     create_note,
@@ -193,6 +194,89 @@ class TestWriteRoutesRefuseForeignTenants:
 
         db.add.assert_called_once()
         db.commit.assert_awaited_once()
+
+
+def _rule(*, tenant_id: uuid.UUID | None, is_builtin: bool = False) -> Any:
+    r = MagicMock()
+    r.id = uuid.uuid4()
+    r.tenant_id = tenant_id
+    r.is_builtin = is_builtin
+    return r
+
+
+class TestAddRuleToPackRefusesForeignRules:
+    """GHSA-269m-hc43-wpqm: the handler checked only that the rule *existed*.
+
+    A parent-tenant user who learned a foreign rule's UUID could link that
+    rule into a pack they own, assign the pack to their own child, and read
+    the rule back through the effective-rules preview — and the full
+    ``rule_body`` through the child's ``GET /api/v1/rules``. Every refusal
+    test here returned 201 and wrote the link before the fix.
+    """
+
+    def _pack(self, pack_id: uuid.UUID) -> Any:
+        return MagicMock(id=pack_id, parent_tenant_id=PARENT)
+
+    async def test_refuses_another_tenants_rule(self) -> None:
+        pack_id = uuid.uuid4()
+        foreign = _rule(tenant_id=OTHER_PARENT)
+        db = _db({pack_id: self._pack(pack_id), foreign.id: foreign})
+
+        with pytest.raises(HTTPException) as exc:
+            await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=foreign.id), db=db, current_user=_user())
+
+        assert exc.value.status_code == 404
+        db.add.assert_not_called()
+        db.commit.assert_not_awaited()
+
+    async def test_refuses_an_ownerless_rule_that_is_not_builtin(self) -> None:
+        """``tenant_id IS NULL`` alone is not a grant — only built-ins are."""
+        pack_id = uuid.uuid4()
+        orphan = _rule(tenant_id=None, is_builtin=False)
+        db = _db({pack_id: self._pack(pack_id), orphan.id: orphan})
+
+        with pytest.raises(HTTPException) as exc:
+            await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=orphan.id), db=db, current_user=_user())
+
+        assert exc.value.status_code == 404
+        db.add.assert_not_called()
+
+    async def test_accepts_the_callers_own_rule(self) -> None:
+        pack_id = uuid.uuid4()
+        own = _rule(tenant_id=PARENT)
+        db = _db({pack_id: self._pack(pack_id), own.id: own})
+
+        got = await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=own.id), db=db, current_user=_user())
+
+        assert got["rule_id"] == str(own.id)
+        db.add.assert_called_once()
+        db.commit.assert_awaited_once()
+
+    async def test_accepts_a_platform_builtin(self) -> None:
+        pack_id = uuid.uuid4()
+        builtin = _rule(tenant_id=None, is_builtin=True)
+        db = _db({pack_id: self._pack(pack_id), builtin.id: builtin})
+
+        got = await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=builtin.id), db=db, current_user=_user())
+
+        assert got["rule_id"] == str(builtin.id)
+        db.add.assert_called_once()
+
+    async def test_foreign_and_unknown_rules_are_indistinguishable(self) -> None:
+        """Same status and detail, so the route is not an existence oracle
+        over detection-rule UUIDs."""
+        pack_id = uuid.uuid4()
+        foreign = _rule(tenant_id=OTHER_PARENT)
+        db_foreign = _db({pack_id: self._pack(pack_id), foreign.id: foreign})
+        db_unknown = _db({pack_id: self._pack(pack_id)})
+
+        with pytest.raises(HTTPException) as foreign_exc:
+            await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=foreign.id), db=db_foreign, current_user=_user())
+        with pytest.raises(HTTPException) as unknown_exc:
+            await add_rule_to_pack(pack_id=pack_id, body=MagicMock(rule_id=uuid.uuid4()), db=db_unknown, current_user=_user())
+
+        assert foreign_exc.value.status_code == unknown_exc.value.status_code == 404
+        assert foreign_exc.value.detail == unknown_exc.value.detail
 
 
 class TestOnboardingRequiresConsent:
