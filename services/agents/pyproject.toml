@@ -40,7 +40,7 @@ langgraph-checkpoint = ">=4.1.1"
 langgraph-sdk = ">=0.3.15"
 openai = ">=1.12,<4.0"
 redis = {extras = ["hiredis"], version = ">=5.0.1,<9.0.0"}
-httpx = ">=0.26,<0.29"
+httpx = ">=0.26,<0.30"
 # The official MCP Python SDK, exact-pinned. Gap-closure Phase 5.
 #
 # Exact because the version is the behaviour: this library parses replies from
