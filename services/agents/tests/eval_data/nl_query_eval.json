@@ -734,6 +734,25 @@
         "aggregations": [["COUNT", null, "event_count"]],
         "time_range_hours": 6
       }
+    },
+    {
+      "id": "explore-001",
+      "question": "Count events by connector type today",
+      "expected": {
+        "group_by": ["event.provider"],
+        "aggregations": [["COUNT", null, "event_count"]],
+        "time_range_hours": 24
+      }
+    },
+    {
+      "id": "explore-002",
+      "question": "Which users triggered the most alerts this week",
+      "expected": {
+        "group_by": ["user.name"],
+        "aggregations": [["COUNT", null, "event_count"]],
+        "limit": 10,
+        "time_range_hours": 168
+      }
     }
   ]
 }

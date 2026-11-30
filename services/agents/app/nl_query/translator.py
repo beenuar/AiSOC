@@ -127,6 +127,13 @@ _FIELD_ALIASES: dict[str, str] = {
     "source port": "source.port",
     "src port": "source.port",
     "user account": "user.name",
+    # The connector/source tool that produced the event. Maps to ECS
+    # ``event.provider``, which the lake compiler resolves to its
+    # ``connector_type`` column; grouping "by connector type" is one of the
+    # Explore UI's shipped example questions.
+    "connector": "event.provider",
+    "connector type": "event.provider",
+    "connector_type": "event.provider",
 }
 
 
@@ -295,23 +302,49 @@ _TIME_REGEX_SINGULAR = re.compile(
 )
 
 
+# Relative-time phrases that terminate a field or group-by clause ("... today",
+# "... this week"). They are listed once, here, because they play two roles that
+# must not drift apart: every field-extraction lookahead below treats them as a
+# clause boundary (so a trailing "today" is not dragged into the field name and
+# the GROUP BY survives), and ``_extract_time_range`` maps the ones that denote
+# a lookback window to an hour count. The Explore UI ships example questions
+# that end in these phrases, so a missing entry silently returns the wrong
+# result. Multi-word phrases precede their prefixes so the alternation prefers
+# the longest match.
+_REL_TIME_BOUNDARY = r"this week|this month|this year|today|yesterday|now"
+
+#: Relative windows that map to a simple lookback in hours. ``yesterday`` and
+#: ``now`` are deliberately absent: a single "since N hours ago" window cannot
+#: express a bounded past day, and faking one would over-count. They remain
+#: clause boundaries above; they just do not move the window.
+_RELATIVE_WINDOW_HOURS: dict[str, int] = {
+    "today": 24,
+    "this week": 24 * 7,
+    "this month": 24 * 30,
+    "this year": 24 * 365,
+}
+
+
 # Numeric aggregation patterns. The lookahead stops at the next clause
 # boundary so we don't drag the rest of the question into the field name.
 _NUMERIC_AGG_PATTERNS: list[tuple[str, str]] = [
     (
-        r"\b(?:average|avg|mean)\s+([a-z][a-z _\.]+?)" r"(?=\b(?:by|per|in|over|with|where|and|having|,|$))",
+        rf"\b(?:average|avg|mean)\s+([a-z][a-z _\.]+?)" rf"(?=\b(?:by|per|in|over|with|where|and|having|{_REL_TIME_BOUNDARY}|,|$))",
         "AVG",
     ),
     (
-        r"\b(?:sum(?:\s+of)?|total(?:\s+of)?)\s+([a-z][a-z _\.]+?)" r"(?=\b(?:by|per|in|over|with|where|and|having|,|$))",
+        rf"\b(?:sum(?:\s+of)?|total(?:\s+of)?)\s+([a-z][a-z _\.]+?)"
+        rf"(?=\b(?:by|per|in|over|with|where|and|having|{_REL_TIME_BOUNDARY}|,|$))",
         "SUM",
     ),
     (
-        r"\b(?:max|maximum|largest|highest)\s+([a-z][a-z _\.]+?)" r"(?=\b(?:by|per|in|over|with|where|and|having|,|$))",
+        rf"\b(?:max|maximum|largest|highest)\s+([a-z][a-z _\.]+?)"
+        rf"(?=\b(?:by|per|in|over|with|where|and|having|{_REL_TIME_BOUNDARY}|,|$))",
         "MAX",
     ),
     (
-        r"\b(?:min|minimum|lowest|smallest)\s+([a-z][a-z _\.]+?)" r"(?=\b(?:by|per|in|over|with|where|and|having|,|$))",
+        rf"\b(?:min|minimum|lowest|smallest)\s+([a-z][a-z _\.]+?)"
+        rf"(?=\b(?:by|per|in|over|with|where|and|having|{_REL_TIME_BOUNDARY}|,|$))",
         "MIN",
     ),
 ]
@@ -608,6 +641,11 @@ def _extract_time_range(question: str, default_hours: int) -> int:
     else:
         singular = _TIME_REGEX_SINGULAR.search(question)
         if not singular:
+            # Relative phrases: "today", "this week", "this month", "this year".
+            lowered = question.lower()
+            for phrase, hours in _RELATIVE_WINDOW_HOURS.items():
+                if re.search(rf"\b{re.escape(phrase)}\b", lowered):
+                    return hours
             return default_hours
         quantity = 1
         unit = singular.group(1).lower()
@@ -631,14 +669,14 @@ def _extract_group_by(question: str, intents: QueryIntents) -> None:
     # single-field regex below picks up both halves. We only expand once
     # to keep behaviour predictable for runs with three or more fields.
     text = re.sub(
-        r"\b(by|per)\s+([a-z][a-z _\.]+?)\s+and\s+([a-z][a-z _\.]+?)"
-        r"(?=\b(?:in|over|for|with|where|having|in the|last|past|previous|,|$))",
+        rf"\b(by|per)\s+([a-z][a-z _\.]+?)\s+and\s+([a-z][a-z _\.]+?)"
+        rf"(?=\b(?:in|over|for|with|where|having|in the|last|past|previous|{_REL_TIME_BOUNDARY}|,|$))",
         r"\1 \2, \1 \3",
         text + " ,",
     )
     for m in re.finditer(
-        r"\b(?:by|per|grouped by|group by)\s+([a-z][a-z _\.]+?)"
-        r"(?=\b(?:in|over|for|with|where|having|in the|and|last|past|previous|,|$))",
+        rf"\b(?:by|per|grouped by|group by)\s+([a-z][a-z _\.]+?)"
+        rf"(?=\b(?:in|over|for|with|where|having|in the|and|last|past|previous|{_REL_TIME_BOUNDARY}|,|$))",
         text,
     ):
         candidate = m.group(1).strip().rstrip(",")
@@ -673,7 +711,7 @@ def _extract_aggregations(question: str, intents: QueryIntents) -> None:
     # next clause boundary (``with``, ``having``, ``in the last 24h`` etc.)
     # without dragging the whole tail of the question into the field name.
     for m in re.finditer(
-        r"\b(?:unique|distinct)\s+([a-z _]+?)" r"(?=\b(?:by|per|in|over|with|where|having|from|and|,|$))",
+        rf"\b(?:unique|distinct)\s+([a-z _]+?)" rf"(?=\b(?:by|per|in|over|with|where|having|from|and|{_REL_TIME_BOUNDARY}|,|$))",
         text + " ,",
     ):
         candidate = m.group(1).strip().rstrip(",")
@@ -683,7 +721,7 @@ def _extract_aggregations(question: str, intents: QueryIntents) -> None:
             intents.distinct = canonical
 
     # "top 10 hosts" / "top hosts"
-    top_m = re.search(r"\btop\s+(\d+)?\s*([a-z _\.]+?)(?=\b(?:by|in|over|with|where|and|,|$))", text + " ,")
+    top_m = re.search(rf"\btop\s+(\d+)?\s*([a-z _\.]+?)(?=\b(?:by|in|over|with|where|and|{_REL_TIME_BOUNDARY}|,|$))", text + " ,")
     if top_m:
         try:
             limit = int(top_m.group(1)) if top_m.group(1) else 10
@@ -697,6 +735,28 @@ def _extract_aggregations(question: str, intents: QueryIntents) -> None:
         if not any(agg[0] == "COUNT" for agg in intents.aggregations):
             intents.aggregations.append(("COUNT", None, "event_count"))
         intents.sort_by = ("event_count", "DESC")
+
+    # "which users triggered the most alerts" / "which hosts have the most
+    # events" — a top-N question phrased as a WH-question rather than "top N".
+    # Group by the named field, count, order descending, and cap the result as
+    # an explicit "top N" would. The field span runs up to "most"; we bind the
+    # longest resolvable prefix so multi-word fields ("source ips") still work.
+    if not top_m:
+        which_m = re.search(r"\bwhich\s+(.+?)\s+most\b", text)
+        if which_m:
+            words = which_m.group(1).split()
+            for size in range(len(words), 0, -1):
+                canonical = _resolve_field(" ".join(words[:size]))
+                if canonical is None:
+                    continue
+                if canonical not in intents.group_by:
+                    intents.group_by.append(canonical)
+                if not any(agg[0] == "COUNT" for agg in intents.aggregations):
+                    intents.aggregations.append(("COUNT", None, "event_count"))
+                intents.sort_by = ("event_count", "DESC")
+                if intents.limit == 500:
+                    intents.limit = 10
+                break
 
     # "show me last 100 events" / "limit 50". Carefully require that the
     # number is *not* immediately followed by a time unit, otherwise
