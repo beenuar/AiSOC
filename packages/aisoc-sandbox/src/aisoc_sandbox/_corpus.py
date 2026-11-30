@@ -18,11 +18,11 @@ this wheel, which is why the rendered text says so.
 from __future__ import annotations
 
 #: Rules the live fusion engine loads and can fire on a single event.
-LIVE_ENGINE_EXECUTABLE_RULES = 2966
+LIVE_ENGINE_EXECUTABLE_RULES = 3026
 
 #: Sliding-window rules the same worker loads; they need several events, so
 #: they are published as their own figure rather than folded into the above.
-LIVE_ENGINE_WINDOWED_RULES = 79
+LIVE_ENGINE_WINDOWED_RULES = 90
 
 #: Where the two numbers came from, so a reader can re-derive them.
 LIVE_ENGINE_RULESET_SOURCE = "apps/web/src/data/corpus-stats.json"

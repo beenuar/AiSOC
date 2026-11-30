@@ -139,3 +139,118 @@ def test_vendored_requested_fields_match_canonical():
         {"match_when": {"actor_uid_neq_owner_uid": True, "syscall": "openat"}},
     ]
     assert vendored.requested_derived_fields(rules) == canonical.requested_derived_fields(rules)
+
+
+# ---------------------------------------------------------------------------
+# `pattern_match_any_cs` — the case-sensitive regex operator Sigma's `|re`
+# compiles to. No native fixture uses it (only imported Sigma rules do), so
+# the fixture sweep above cannot reach it and it needs its own cases: one
+# proving both implementations agree, one proving it is genuinely
+# case-sensitive, and one proving its case-folding sibling did not change.
+# ---------------------------------------------------------------------------
+
+_CS_CASES = [
+    # (match_when, event, expected)
+    ({"CommandLine_pattern_match_any_cs": ["IEX"]}, {"CommandLine": "powershell IEX(...)"}, True),
+    ({"CommandLine_pattern_match_any_cs": ["IEX"]}, {"CommandLine": "powershell iex(...)"}, False),
+    ({"CommandLine_pattern_match_any_cs": ["^Get-[A-Z]"]}, {"CommandLine": "Get-Process"}, True),
+    ({"CommandLine_pattern_match_any_cs": ["^Get-[A-Z]"]}, {"CommandLine": "get-process"}, False),
+    ({"CommandLine_pattern_match_any_cs": ["a", "B"]}, {"CommandLine": "xxBxx"}, True),
+    ({"CommandLine_pattern_match_any_cs": ["Z"]}, {"CommandLine": None}, False),
+    ({"CommandLine_pattern_match_any_cs": ["Z"]}, {}, False),
+    # An uncompilable pattern degrades to a literal substring with its case
+    # intact, mirroring the folding sibling rather than matching nothing.
+    ({"CommandLine_pattern_match_any_cs": ["*["]}, {"CommandLine": "a*[b"}, True),
+    ({"CommandLine_pattern_match_any_cs": ["*["]}, {"CommandLine": "nothing"}, False),
+]
+
+
+@pytest.mark.parametrize(("match_when", "event", "expected"), _CS_CASES)
+def test_case_sensitive_regex_operator_behaves_and_agrees(match_when, event, expected):
+    canonical = _load_canonical()
+    assert vendored_matches(match_when, event) is expected
+    assert canonical.matches(match_when, event) is expected
+
+
+def test_the_case_folding_sibling_is_unchanged():
+    """The whole point of a separate operator: `|re` gets exact case and the
+    existing one keeps folding, so no shipped rule changes meaning."""
+    folding = {"CommandLine_pattern_match_any": ["IEX"]}
+    assert vendored_matches(folding, {"CommandLine": "powershell iex(...)"}) is True
+    assert _load_canonical().matches(folding, {"CommandLine": "powershell iex(...)"}) is True
+
+
+# ---------------------------------------------------------------------------
+# `in_cidr_any` — the operator Sigma's `|cidr` compiles to. Networks are
+# validated at compile time, so the matcher only ever sees parseable ones;
+# what it must get right is the address side, where real events carry
+# whitespace, ports, empty strings and IPv6.
+# ---------------------------------------------------------------------------
+
+_CIDR_CASES = [
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "10.1.2.3"}, True),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "11.1.2.3"}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8", "192.168.0.0/16"]}, {"src_ip": "192.168.5.5"}, True),
+    # A host route and the boundary addresses of a block.
+    ({"src_ip_in_cidr_any": ["203.0.113.7/32"]}, {"src_ip": "203.0.113.7"}, True),
+    ({"src_ip_in_cidr_any": ["203.0.113.7/32"]}, {"src_ip": "203.0.113.8"}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "10.255.255.255"}, True),
+    # IPv6, including the mixed-family case: an address is never in a network
+    # of the other family.
+    ({"src_ip_in_cidr_any": ["fc00::/7"]}, {"src_ip": "fd12::1"}, True),
+    ({"src_ip_in_cidr_any": ["fc00::/7"]}, {"src_ip": "10.1.2.3"}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "fd12::1"}, False),
+    # Real-event shapes that must not raise and must not match.
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": " 10.1.2.3 "}, True),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "10.1.2.3:4444"}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": "not-an-ip"}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": ""}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {"src_ip": None}, False),
+    ({"src_ip_in_cidr_any": ["10.0.0.0/8"]}, {}, False),
+]
+
+
+@pytest.mark.parametrize(("match_when", "event", "expected"), _CIDR_CASES)
+def test_cidr_operator_behaves_and_agrees(match_when, event, expected):
+    canonical = _load_canonical()
+    assert vendored_matches(match_when, event) is expected
+    assert canonical.matches(match_when, event) is expected
+
+
+# ---------------------------------------------------------------------------
+# Dotted field paths. Sigma writes `userIdentity.type`, meaning the `type`
+# key inside the `userIdentity` object. The matcher read the whole string as
+# one field name, so 59 rules were refused.
+#
+# The compatibility case is the one that matters: several connectors emit
+# FLATTENED keys that literally contain a dot. A literal key must keep
+# winning, or traversal would silently change what shipped rules match.
+# ---------------------------------------------------------------------------
+
+_PATH_CASES = [
+    # Traversal into a nested object.
+    ({"userIdentity.type": "Root"}, {"userIdentity": {"type": "Root"}}, True),
+    ({"userIdentity.type": "Root"}, {"userIdentity": {"type": "IAMUser"}}, False),
+    ({"a.b.c": "deep"}, {"a": {"b": {"c": "deep"}}}, True),
+    # A literal dotted key still wins, so nothing that ships today changes.
+    ({"aws.region": "eu-west-1"}, {"aws.region": "eu-west-1"}, True),
+    # ...even when a nested object of the same shape exists beside it.
+    ({"aws.region": "flat"}, {"aws.region": "flat", "aws": {"region": "nested"}}, True),
+    # Absent at every depth is no match, never an error.
+    ({"userIdentity.type": "Root"}, {"userIdentity": {}}, False),
+    ({"userIdentity.type": "Root"}, {}, False),
+    ({"userIdentity.type": "Root"}, {"userIdentity": None}, False),
+    # A non-object in the middle of a path cannot be traversed.
+    ({"userIdentity.type": "Root"}, {"userIdentity": "Root"}, False),
+    ({"a.b": "x"}, {"a": ["b"]}, False),
+    # Traversal composes with the other operators, not just equality.
+    ({"userIdentity.arn_contains_any": ["root"]}, {"userIdentity": {"arn": "arn:aws:iam::1:root"}}, True),
+    ({"src.ip_in_cidr_any": ["10.0.0.0/8"]}, {"src": {"ip": "10.1.2.3"}}, True),
+]
+
+
+@pytest.mark.parametrize(("match_when", "event", "expected"), _PATH_CASES)
+def test_dotted_paths_traverse_and_agree(match_when, event, expected):
+    canonical = _load_canonical()
+    assert vendored_matches(match_when, event) is expected
+    assert canonical.matches(match_when, event) is expected

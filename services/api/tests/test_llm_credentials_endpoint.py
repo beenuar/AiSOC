@@ -329,16 +329,27 @@ def test_enforce_invariants_requires_base_url_for_local_and_custom(
     assert "requires base_url" in exc.value.detail
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic", "azure-openai"])
+@pytest.mark.parametrize(
+    ("provider", "base_url"),
+    [
+        ("openai", None),
+        ("anthropic", None),
+        # Azure needs an endpoint *and* a key, and the endpoint check runs
+        # first. Supply one so this test keeps asserting what it is named
+        # for rather than tripping over the other invariant.
+        ("azure-openai", "https://contoso.openai.azure.com"),
+    ],
+)
 def test_enforce_invariants_requires_api_key_for_hosted_when_no_existing(
     provider: str,
+    base_url: str | None,
 ) -> None:
     """Hosted SaaS providers require a key on the *first* write.
 
     A subsequent rotation-only PUT (``api_key=None`` on an existing
     row that already has a ciphertext) is fine — see the next test.
     """
-    payload = LlmCredentialUpsert(provider=provider, api_key=None)
+    payload = LlmCredentialUpsert(provider=provider, base_url=base_url, api_key=None)
     with pytest.raises(HTTPException) as exc:
         _enforce_provider_invariants(payload, existing=None)
     assert exc.value.status_code == 422
@@ -612,7 +623,7 @@ async def test_put_records_provider_transition_in_audit_changes() -> None:
     db = _mock_db_with_existing(existing)
     request = _build_request()
 
-    payload = LlmCredentialUpsert(provider="azure-openai", api_key="sk-azure")
+    payload = LlmCredentialUpsert(provider="azure-openai", base_url="https://contoso.openai.azure.com", api_key="sk-azure")
 
     with patch(
         "app.api.v1.endpoints.llm_credentials.emit_audit",
@@ -876,3 +887,69 @@ def test_vault_round_trip_through_endpoint_path_and_back() -> None:
     # Agents-side resolver decrypts the same ciphertext and recovers
     # the original plaintext.
     assert agents_vault.decrypt(ciphertext) == plaintext
+
+
+class TestSettingsAreNonSecretAndPerFamily:
+    """`settings` is projected to the console verbatim, so it must not be a
+    place a secret can land, and must not accept fields nothing reads."""
+
+    def test_an_unknown_setting_is_refused_rather_than_stored(self) -> None:
+        """The projection returns this column as-is. A key pasted here would
+        be a secret stored in the one column that is neither encrypted nor
+        redacted, so unknown fields are refused rather than discouraged."""
+        payload = LlmCredentialUpsert(
+            provider="azure-openai",
+            base_url="https://contoso.openai.azure.com",
+            api_key="sk-test",
+            settings={"api_key": "sk-leaked", "api_version": "2024-10-21"},
+        )
+        with pytest.raises(HTTPException) as exc:
+            _enforce_provider_invariants(payload, existing=None)
+        assert exc.value.status_code == 422
+        assert "api_key" in exc.value.detail
+
+    def test_a_family_that_takes_no_settings_says_so(self) -> None:
+        payload = LlmCredentialUpsert(provider="openai", api_key="sk-test", settings={"region": "us-east-1"})
+        with pytest.raises(HTTPException) as exc:
+            _enforce_provider_invariants(payload, existing=None)
+        assert "takes no settings" in exc.value.detail
+
+    def test_vertex_cannot_be_saved_without_a_project(self) -> None:
+        """Its route is a path under the project; there is no request to
+        make without one, and no default anyone could supply."""
+        payload = LlmCredentialUpsert(
+            provider="google-vertex",
+            base_url="https://us-central1-aiplatform.googleapis.com",
+            api_key='{"type":"service_account"}',
+            settings={"region": "us-central1"},
+        )
+        with pytest.raises(HTTPException) as exc:
+            _enforce_provider_invariants(payload, existing=None)
+        assert "requires settings: project_id" in exc.value.detail
+
+    def test_a_complete_vertex_row_is_accepted(self) -> None:
+        payload = LlmCredentialUpsert(
+            provider="google-vertex",
+            base_url="https://us-central1-aiplatform.googleapis.com",
+            api_key='{"type":"service_account"}',
+            settings={"project_id": "demo", "region": "us-central1"},
+        )
+        _enforce_provider_invariants(payload, existing=None)
+
+    def test_gemini_needs_only_a_key(self) -> None:
+        """One canonical endpoint, so no base URL and no settings."""
+        _enforce_provider_invariants(LlmCredentialUpsert(provider="google-gemini", api_key="k"), existing=None)
+
+    @pytest.mark.parametrize("value", [123, None, "", "   ", True])
+    def test_a_non_string_setting_is_refused(self, value: object) -> None:
+        """These are interpolated into URLs. A number or a null that survived
+        to the path would produce a destination nobody configured."""
+        payload = LlmCredentialUpsert(
+            provider="aws-bedrock",
+            base_url="https://bedrock-runtime.us-east-1.amazonaws.com",
+            api_key="k",
+            settings={"region": value},
+        )
+        with pytest.raises(HTTPException) as exc:
+            _enforce_provider_invariants(payload, existing=None)
+        assert "non-empty string" in exc.value.detail

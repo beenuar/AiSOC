@@ -2117,6 +2117,8 @@ function normalizeAlertFacets(raw: unknown): AlertFacets | undefined {
   };
 }
 
+export type AlertEntityType = "host" | "user" | "ip" | "domain" | "asset" | "url";
+
 export interface AlertFilters {
   severity?: string;
   status?: string;
@@ -2146,6 +2148,9 @@ export interface AlertFilters {
   startTime?: string;
   endTime?: string;
   search?: string;
+  /** Exact, case-sensitive entity value; omit the type to match any supported kind. */
+  entityValue?: string;
+  entityType?: AlertEntityType;
   page?: number;
   pageSize?: number;
   tenantId?: string;
@@ -2192,7 +2197,7 @@ export interface AlertUpdate {
  * for. Silence here is a UX bug, not a compatibility shim.
  */
 export function alertListParams(filters: AlertFilters): Record<string, string> {
-  const { pageSize, unresolvedOnly, dispositionSource, fastConfirm, createdWithinHours, startTime, endTime, ...rest } = filters;
+  const { pageSize, unresolvedOnly, dispositionSource, fastConfirm, createdWithinHours, startTime, endTime, entityType, entityValue, ...rest } = filters;
   // Every pass-through key is enumerated at compile time — a missing or extra
   // key is a type error — so the property names written below are constants,
   // never a name derived from runtime input (CodeQL js/remote-property-injection),
@@ -2222,6 +2227,8 @@ export function alertListParams(filters: AlertFilters): Record<string, string> {
   }
   if (startTime) params.event_since = startTime;
   if (endTime) params.event_until = endTime;
+  if (entityType) params.entity_type = entityType;
+  if (entityValue) params.entity_value = entityValue;
   return params;
 }
 
@@ -3038,6 +3045,53 @@ export const casesApi = {
     }>(`/api/v1/cases/${caseId}/investigations/${runId}`),
 
   /**
+   * The incident's own chronology: every linked alert at its `event_time`,
+   * interleaved with the raw lake events behind it, oldest first.
+   *
+   * Distinct from `getTimeline`, which is an *activity* stream (status
+   * changes, comments, and an "Alert linked" marker stamped when the alert
+   * row was written rather than when the activity happened).
+   *
+   * The response is honest about two kinds of incompleteness and the view
+   * must render both: `eventsAvailable: false` means the lake could not be
+   * read at all (the core profile ships no ClickHouse), which is not the
+   * same as a lake that answered with no rows; and
+   * `sourceEventIdsTruncated` means at least one alert hit the 200-event
+   * provenance ceiling, so the events listed are known not to be all of
+   * them.
+   */
+  getIncidentTimeline: async (caseId: string): Promise<IncidentTimeline> => {
+    const raw = await request<BackendIncidentTimeline>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/incident-timeline`
+    );
+    return {
+      caseId: raw.case_id,
+      alertCount: raw.alert_count ?? 0,
+      eventCount: raw.event_count ?? 0,
+      eventsAvailable: raw.events_available !== false,
+      eventsUnavailableReason: raw.events_unavailable_reason ?? null,
+      sourceEventIdsTruncated: raw.source_event_ids_truncated === true,
+      truncationNote: raw.truncation_note ?? "",
+      disclaimer: raw.disclaimer ?? "",
+      entries: (raw.entries ?? []).map((e) => ({
+        kind: e.kind === "event" ? "event" : "alert",
+        at: e.at,
+        title: e.title,
+        alertId: e.alert_id ?? null,
+        severity: e.severity ?? null,
+        chainStage: e.chain_stage ?? null,
+        chainPosition: e.chain_position ?? null,
+        connectorType: e.connector_type ?? null,
+        mitreTechniques: e.mitre_techniques ?? [],
+        action: e.action ?? null,
+        userName: e.user_name ?? null,
+        hostname: e.hostname ?? null,
+        sourceIp: e.source_ip ?? null,
+      })),
+    };
+  },
+
+  /**
    * Attack-chain timeline visualization (T3.3 — v8.0).
    *
    * Backed by `/api/v1/cases/{id}/attack-chain` which runs a graph BFS over
@@ -3066,6 +3120,7 @@ export const casesApi = {
       tenantId: raw.tenant_id,
       window: raw.window,
       seedAlertId: raw.seed_alert_id,
+      seedEventTime: raw.seed_event_time ?? null,
       chainSignature: raw.chain_signature ?? null,
       confidence: typeof raw.confidence === "number" ? raw.confidence : 0,
       generatedAt: raw.generated_at ?? new Date().toISOString(),
@@ -3093,8 +3148,8 @@ export const casesApi = {
   downloadReportPdf: async (caseId: string, runId: string): Promise<void> => {
     const resp = await apiFetch(`/api/v1/cases/${caseId}/investigations/${runId}/report.pdf`);
     if (!resp.ok) {
-      const err = await resp.text().catch(() => resp.statusText);
-      throw new Error(err);
+      const err = await resp.text().catch(() => "");
+      throw new ApiError(apiErrorDetail(err) ?? `PDF download failed (${resp.status})`, resp.status, err);
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
@@ -5341,6 +5396,64 @@ interface BackendCaseAttackPathResponse {
 // power different tabs in the case workspace.
 
 /** Severity ladder mirrors the backend five-tier scale exactly. */
+/** One moment in a case's incident chronology — an alert, or an event. */
+export interface IncidentTimelineEntry {
+  kind: "alert" | "event";
+  at: string;
+  title: string;
+  /** Both kinds carry it: an event names the alert it helped produce. */
+  alertId: string | null;
+  severity: string | null;
+  chainStage: string | null;
+  chainPosition: number | null;
+  connectorType: string | null;
+  mitreTechniques: string[];
+  action: string | null;
+  userName: string | null;
+  hostname: string | null;
+  sourceIp: string | null;
+}
+
+export interface IncidentTimeline {
+  caseId: string;
+  entries: IncidentTimelineEntry[];
+  alertCount: number;
+  eventCount: number;
+  /** False when the lake could not be read — never the same as "no rows". */
+  eventsAvailable: boolean;
+  eventsUnavailableReason: string | null;
+  /** True when an alert hit the 200-event provenance ceiling. */
+  sourceEventIdsTruncated: boolean;
+  truncationNote: string;
+  disclaimer: string;
+}
+
+interface BackendIncidentTimeline {
+  case_id: string;
+  alert_count: number;
+  event_count: number;
+  events_available: boolean;
+  events_unavailable_reason: string | null;
+  source_event_ids_truncated: boolean;
+  truncation_note: string;
+  disclaimer: string;
+  entries: Array<{
+    kind: string;
+    at: string;
+    title: string;
+    alert_id: string | null;
+    severity?: string | null;
+    chain_stage?: string | null;
+    chain_position?: number | null;
+    connector_type?: string | null;
+    mitre_techniques?: string[];
+    action?: string | null;
+    user_name?: string | null;
+    hostname?: string | null;
+    source_ip?: string | null;
+  }>;
+}
+
 export type AttackChainSeverity = "info" | "low" | "medium" | "high" | "critical";
 
 /** Allowed lookback windows. The backend rejects anything else with 400. */
@@ -5396,10 +5509,21 @@ export interface AttackChainTimeline {
   tenantId: string;
   window: string;
   seedAlertId: string;
+  /**
+   * When the seed alert happened, or null on a payload predating this
+   * field. `AttackChainLink.dtSeconds` is an absolute distance, so this is
+   * what tells a renderer which side of the seed a link falls on.
+   */
+  seedEventTime: string | null;
   chainSignature: string | null;
   /** 0..1 — substrate-level confidence in the chain reconstruction. */
   confidence: number;
   generatedAt: string;
+  /**
+   * In **relevance** order as the API ranked it (distance, time proximity,
+   * MITRE overlap), not chronological order. Use `orderChainChronologically`
+   * from `./attackChainChronology` to read it as a timeline.
+   */
   chain: AttackChainLink[];
   entityGraph: {
     nodes: AttackChainEntityNode[];
@@ -5413,6 +5537,7 @@ interface BackendAttackChainResponse {
   tenant_id: string;
   window: string;
   seed_alert_id: string | null;
+  seed_event_time?: string | null;
   chain_signature: string | null;
   confidence: number;
   generated_at: string;
@@ -7055,6 +7180,9 @@ export type LlmProvider =
   | "openai"
   | "anthropic"
   | "azure-openai"
+  | "google-gemini"
+  | "google-vertex"
+  | "aws-bedrock"
   | "local-ollama"
   | "local-vllm"
   | "local-litellm"
@@ -7133,6 +7261,9 @@ export type LlmWritableProvider =
   | "openai"
   | "anthropic"
   | "azure-openai"
+  | "google-gemini"
+  | "google-vertex"
+  | "aws-bedrock"
   | "local-ollama"
   | "local-vllm"
   | "local-litellm"
@@ -7140,7 +7271,11 @@ export type LlmWritableProvider =
 
 export interface LlmCredentialUpsert {
   provider: LlmWritableProvider;
-  /** Required for local + custom providers. Optional for hosted SaaS. */
+  /**
+   * Required for the per-resource, per-region and self-hosted families --
+   * Azure, Vertex, Bedrock, the three `local-*` runtimes and `custom`.
+   * Optional for the three with one canonical endpoint.
+   */
   base_url?: string | null;
   /** Optional model override (e.g. "gpt-4o-mini"). */
   model?: string | null;
@@ -7210,7 +7345,12 @@ export interface LlmCredentialTestResult {
  * with an empty ``models``: the hand-typed id is the fallback, never a guess.
  */
 export interface LlmModelDiscoveryResult {
-  outcome: "ok" | "refused" | "unreachable" | "unverified";
+  /**
+   * ``not_discoverable`` is a real answer and not a failure: the family was
+   * never dialled because it publishes no list this console can read. Azure
+   * is the case -- a request needs the deployment name the tenant chose.
+   */
+  outcome: "ok" | "refused" | "unreachable" | "unverified" | "not_discoverable";
   detail: string;
   models: { id: string; name?: string | null }[];
   listed: number;
@@ -7261,7 +7401,11 @@ export const deploymentApi = {
    * this one request and never stored. Omit ``api_key`` to use the stored key,
    * which the server sends only to the stored base URL.
    */
-  discoverLlmModels: (payload: { base_url?: string | null; api_key?: string | null }) =>
+  discoverLlmModels: (payload: {
+    base_url?: string | null;
+    api_key?: string | null;
+    provider?: LlmWritableProvider | null;
+  }) =>
     request<LlmModelDiscoveryResult>("/api/v1/llm/credentials/models", {
       method: "POST",
       body: JSON.stringify(payload),

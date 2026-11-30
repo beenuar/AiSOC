@@ -453,13 +453,56 @@ class TestTheRoute:
         assert "authorization" not in wire.requests[0].headers
 
     def test_another_providers_key_is_never_used(self, route: Any) -> None:
+        """A key saved for one family is not a credential for another, even
+        at the same URL.
+
+        This assertion used to hold for a narrower reason: discovery served
+        only `custom`, so every other family's key was "another provider's"
+        by construction. Now that it serves every family that publishes a
+        list, the rule has to be stated directly -- the form is discovering
+        as `custom` while the saved row is `local-litellm`, and the saved key
+        stays home.
+        """
         client, wire, state = route
         state["row"] = _stored(provider="local-litellm")
 
-        response = client.post("/api/v1/llm/credentials/models", json={"base_url": PRIVATE_BASE})
+        response = client.post("/api/v1/llm/credentials/models", json={"base_url": PRIVATE_BASE, "provider": "custom"})
 
         assert response.status_code == 200, response.text
         assert "authorization" not in wire.requests[0].headers
+
+    @pytest.mark.parametrize("provider", ["openai", "anthropic", "local-ollama", "local-vllm", "local-litellm"])
+    def test_every_listable_family_may_use_its_own_saved_key(self, route: Any, provider: str) -> None:
+        """The ungating itself. The transport was always vendor-neutral; only
+        the console restricted it, so an operator on a hosted key hand-typed
+        a model id the endpoint could have named for them."""
+        client, wire, state = route
+        state["row"] = _stored(provider=provider)
+
+        response = client.post("/api/v1/llm/credentials/models", json={"base_url": PRIVATE_BASE, "provider": provider})
+
+        assert response.status_code == 200, response.text
+        assert response.json()["outcome"] == "ok"
+        assert wire.requests[0].headers["authorization"] == "Bearer stored-key"
+
+    def test_azure_says_it_cannot_be_listed_and_is_never_dialled(self, route: Any) -> None:
+        """Not a failure, and not an empty list either. Azure's data plane
+        enumerates models while a request needs the deployment name the
+        tenant chose, so anything fetched there would be confidently wrong."""
+        client, wire, state = route
+        state["row"] = _stored(provider="azure-openai", base_url="https://contoso.openai.azure.com")
+
+        response = client.post(
+            "/api/v1/llm/credentials/models",
+            json={"base_url": "https://contoso.openai.azure.com", "provider": "azure-openai"},
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["outcome"] == "not_discoverable"
+        assert body["models"] == []
+        assert "deployment" in body["detail"]
+        assert wire.requests == [], "a family that cannot be listed must not be dialled at all"
 
     def test_no_base_url_anywhere_is_a_422(self, route: Any) -> None:
         client, wire, _ = route

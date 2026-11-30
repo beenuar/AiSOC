@@ -7,6 +7,458 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`azure-openai` could not reach an Azure deployment on any deployment, and
+  sent the tenant's key to the wrong place trying.** The provider passed
+  migration 038's CHECK, was absent from the base-URL-required set, and had no
+  `PROVIDER_DEFAULTS` entry — so a row saved with a key and a blank URL
+  validated, resolved `tenant_base` to `""`, fell through to `env_base`,
+  matched `same_endpoint` against itself, and sent the tenant's Azure
+  credential to the bundled gateway. Azure now has its own transport: the
+  credential travels in Azure's `api-key` header rather than as a bearer
+  token, the deployment is addressed in the request path, and a dated
+  `api-version` is sent with every request (overridable per tenant through the
+  credential's `settings`). An endpoint is required at save time, and both
+  resolvers refuse an endpoint-less row rather than substituting a default —
+  every fallback available at that point sends the key somewhere the tenant
+  did not choose.
+- **Model discovery is offered for every family that publishes a list**, not
+  only `custom`. The transport was always vendor-neutral; only the console
+  restricted it, so an operator on a hosted key hand-typed a model id the
+  endpoint could have named for them. A saved key is still sent only to the
+  base URL it was saved for and only under the family it was saved for. Azure
+  answers `not_discoverable` and is never dialled, because its data plane
+  lists models while a request needs the deployment name the tenant chose.
+- **Three documentation claims that described a product this is not**:
+  `operations/credentials.md` documented an `openai-compatible` provider that
+  does not exist and an `app.tenant_id` RLS GUC renamed in 2026-09, and
+  `console/getting-started.md` said the setup wizard shows four steps while it
+  ships five, omitting the model step entirely.
+
+### Added
+
+- **Any hosted model is now selectable from the console, with no `.env` edit
+  and no container recreate.** Three cloud families join the seven that
+  existed: `google-gemini` (one canonical OpenAI-compatible endpoint, so a
+  pasted key is a complete configuration — this is what discussion #1548
+  asked for and had to answer with environment variables), `google-vertex`
+  (per-project and per-region, with a service account exchanged for a
+  short-lived access token, cached and keyed on the key material so a
+  rotation is never served from the old cache) and `aws-bedrock` (per-region,
+  taking either a Bedrock API key or an access-key pair that signs each
+  request with SigV4). Migration 183 widens the provider CHECK additively, so
+  no existing row can be invalidated.
+- **A family is named when it has a distinct wire protocol or authentication
+  mechanism, never because a vendor would like to be listed.** Commercial
+  gateways and model resellers speak OpenAI Chat Completions over a bearer
+  token, which the `custom` provider has served since migration 038.
+- **The setup wizard configures a hosted provider in place.** Its model step
+  reported where the bundled model landed and then linked to a settings page
+  where a first-run operator had to find the same form under a different
+  heading; it now renders that form. `BYOKCard` was lifted out of
+  `SettingsView` rather than copied, so the two surfaces cannot drift. The
+  step stays non-blocking: a local model ships and runs, so a tenant on CPU
+  is configured rather than unfinished.
+
+### Changed
+
+- SigV4 is implemented in-tree rather than taken from `botocore`, which the
+  agents service does not have — a signing routine present in one image and
+  not the other is how two services come to disagree about whether a tenant's
+  model works. Measured before choosing: **0.6 ms** marginal import against
+  botocore's **22.9 ms** (medians of 7, on top of what the agents service
+  already loads), plus 20.3 MB of botocore on disk, 17.1 MB of it service
+  descriptions the LLM path never reads; signing costs 9.0 us per request.
+  `botocore` is kept as the **test oracle**: four request shapes are graded
+  against its signature byte-for-byte, including a percent-encoded path and a
+  session token.
+- A credential's `settings` is an allowlist per family rather than free-form.
+  The credential projection returns that column to the console verbatim, so
+  an unknown key is refused rather than discouraged — otherwise a pasted
+  secret would be stored in the one column that is neither encrypted nor
+  redacted.
+- Each provider family's credential handling now lives in one place,
+  `llm_credential_transport.py`, vendored byte-identical across the API and
+  agents services and pinned by a byte-equality test. It answers which headers
+  carry a credential, which URL accepts a request, and whether the family can
+  be listed at all — so a new family is added once rather than in each of the
+  three call sites that previously hardcoded `Authorization: Bearer`.
+- The cost dashboard's BYOK flag follows the tenant rather than the pod. It
+  read the environment-only LLM snapshot, which never consults
+  `tenant_llm_credentials`, so the rows beside it were tenant facts while the
+  provider label was a deployment fact — a tenant on their own model against
+  a hosted-configured deployment had spend attributed correctly per model and
+  was still not flagged BYOK-active.
+- A family's *second* host is air-gap guarded too. Vertex cannot be used
+  without Google's token endpoint, so a deployment that allowlisted the
+  inference host and not that one would have found out as a timeout during
+  triage rather than as a refusal in the settings panel.
+
+## [23.8.0] - 2026-11-28
+
+### Added
+
+- **Agentic vulnerability intelligence: a crawler that configures no
+  sources.** It starts from the reference lists already carried on the CVEs
+  the platform holds, follows them outward, and expands through links and
+  publisher-advertised feeds. Hosts earn their place from counted yield and
+  are demoted with a recorded reason; a host nobody has fetched has *no*
+  yield rather than a yield of zero.
+- **A real plan-act-observe-replan loop**, with the loop-back edge neither
+  existing LangGraph pipeline has, and a durable task store so work the
+  controller decided to do later survives the process. Every pass ends for a
+  named reason -- frontier empty, iteration/fetch/time/host budget, progress
+  stalled, or an operator cancellation kept distinct from a self-imposed
+  limit -- rather than when a model stops calling tools.
+- **Extraction is deterministic by construction and by gate.** The documents
+  read are adversary-authored, and the published injection-guard figure is
+  7.1% on held-out payloads, so code parses and a model only ever sees fields
+  code produced. `scripts/check_crawl_extraction_is_deterministic.py` walks
+  the crawl package with an AST and fails the build if any module reaches a
+  model, or if anything under `extract/` can fetch.
+- **Three columns that have never had a writer now have one**: `epss_score`,
+  declared in migration 013 and never populated; exploitation as individual
+  signals with provenance rather than a single boolean only CISA KEV ever
+  set; and reference lists, which every vulnerability format publishes and
+  nothing read. Intelligence reaches a tenant's own findings only where that
+  tenant already has a finding for the CVE -- knowing a CVE is exploited is
+  not evidence of exposure to it.
+- Findings and crawl-transparency routes under `/api/v1/vuln-intel`, plus two
+  read-only MCP tools. There is deliberately no tool that tells the crawler
+  what to fetch.
+
+### Security
+
+- The crawler reaches any public host by design, and the perimeter is what
+  stays: the SSRF guard runs on every request **and every redirect hop**,
+  refusing loopback, RFC1918, link-local and cloud-metadata addresses, so a
+  hostile page cannot aim the fetcher at the deployment's own network. XML
+  feeds refuse any document declaring a DOCTYPE or ENTITY before parsing,
+  which removes the billion-laughs family outright rather than mitigating it.
+
+
+### Removed
+
+- **The RiskIQ PassiveTotal enrichment provider is gone, because the API it
+  called cannot answer and has not been able to for some time.** RiskIQ was
+  acquired by Microsoft and folded into Defender Threat Intelligence;
+  `api.passivetotal.org` is now a CNAME to `www.riskiq.com` behind Azure
+  Front Door, which presents a `*.azureedge.net` certificate, so every
+  request died in the TLS handshake **before the Basic credentials were
+  sent** — `tls: failed to verify certificate: x509: certificate is valid for
+  *.azureedge.net, not api.passivetotal.org`. A deployment with
+  `RISKIQ_USERNAME` and `RISKIQ_API_KEY` set was paying a fan-out slot and a
+  timeout per IOC to collect an error, while the README, `.env.example` and
+  the startup provider log all advertised a working integration.
+  **Removal is the honest outcome, not a URL swap.** Microsoft's named
+  successor is the Microsoft Graph `security/threatIntelligence` APIs, which
+  authenticate with Entra ID OAuth2 and `ThreatIntelligence.Read.All` instead
+  of Basic auth, return a different schema and need a Defender XDR or
+  Sentinel licence — a different integration, recorded as an open gap rather
+  than written blind against an API nobody here can exercise.
+  **The removal announces itself**: `internal/config.RetiredProviders` keeps
+  the record, and a service started with either variable still set logs a
+  warning naming the retirement and the successor, so the change cannot turn
+  a loud per-request failure into an absence that reads like a clean IOC. A
+  test walks the service's shipped Go source and fails if anything builds a
+  URL against a retired host again.
+
+### Fixed
+
+- **A registry's transient denial could take down the build, because only one
+  of CI's image pulls was hardened against it.** `.github/actions/start-postgres`
+  has pulled through a retry-and-mirror-fallback loop for a long time — three
+  rounds, 60 seconds an attempt, ECR Public and Docker Hub in rotation — and
+  on 2026-11-26 and again on 2026-11-28 it earned that: ECR Public answered
+  `Data limit exceeded` during the migrations job on `main`, postgres rode it
+  out, and the LocalStack pull a few steps later, a bare `docker run`, failed
+  the job. The loop was right; it was just not reachable from anywhere else.
+  It now lives in `scripts/ci/pull_image.sh` with the PostgreSQL action as one
+  of its callers, so there is **one** implementation rather than a second one
+  growing beside it, and every workflow step that starts a container from a
+  registry goes through it: the archive tier's LocalStack and ClickHouse, the
+  disaster-recovery S3 gateway, all four cross-store isolation stores, both
+  Keycloak jobs, the graph, lake and retro-hunt stores, the two-tenant Redis
+  replay, the released images both upgrade jobs start from, and the
+  installer's distro bases. Four of those sit in required checks.
+  **A mirror is named only where one was confirmed to exist.** Redis, Neo4j
+  and Ubuntu are Docker Official Images with an ECR Public mirror; LocalStack
+  publishes to both ECR Public and Docker Hub; Redpanda to Docker Hub and its
+  own registry; Keycloak's `26.8` resolves to one index digest on both quay
+  and Docker Hub, so the pinned digest names a single object either can
+  serve. ClickHouse, versitygw and our own GHCR images are carried by exactly
+  one registry each and are passed alone — they get the retries and the
+  comments say so, rather than inventing a fallback that would 404.
+  The helper still fails loudly: after every reference in every round it
+  exits non-zero naming all of them, so a genuinely missing image is as
+  obvious as it was. `tests/test_pull_image_helper.py` drives the real script
+  against a stub registry to pin the attempt counts, the fallback, the
+  rotation, the stdout contract every caller depends on, and that failure.
+  The devcontainer cold-start pull is deliberately left bare: that step times
+  the pull against a published KPI budget, and a retry inside the measurement
+  would report a number that is not the thing being measured.
+
+- **Two commercial enrichment providers wrote their API key into any log line
+  that printed a connection failure.** Anomali ThreatStream and DomainTools
+  Iris both carry credentials in the query string, and Go's `*url.Error`
+  stringifies the URL it failed on in full, so a single refused connection
+  produced `anomali request failed: Get ".../intelligence/?api_key=<the real
+  key>&...": dial tcp ...`. Both error paths now blank the whole query before
+  wrapping — the whole string rather than the named parameters, so a
+  parameter added later cannot quietly become the next leak — matching the
+  guard Shodan already had. Each is pinned by a regression test asserting a
+  transport error never carries the key. Found while validating the RiskIQ
+  report; no evidence either key was actually exposed anywhere, but the path
+  was open.
+
+### Added
+
+- **A keyless IP and domain threat-intel feed, so a deployment with no API
+  keys at all has a source for the two IOC types alerts carry most.** Every
+  enrichment provider needs a key, OTX needs a key and the CISA KEV catalog
+  carries CVEs only, which left no keyless option for addresses and domains.
+  `services/threatintel` now polls the two public NetAPI lists (CC BY 4.0) the
+  way it polls CISA KEV, so per-IOC lookups answer locally with no outbound
+  call per indicator, and a hit reaches a verdict rather than only a store —
+  the fusion confidence scorer and the enricher's source mapping both
+  recognise `netapi`, pinned by a test that failed on the pre-change tree with
+  an identical score for an alert with and without a hit.
+  **Off by default, which is a measured choice**: the first poll embeds about
+  169k indicators and adds roughly a gigabyte of Qdrant vectors, a one-time
+  cost an operator should opt into rather than inherit from an upgrade.
+  Steady state is cheap because an unchanged list costs a `304` with no body
+  and never enters the pipeline — measured at 0.36–0.47 s per list against the
+  live endpoints, ingesting nothing. Both validators are sent, because the
+  short domain list publishes `Last-Modified` but **no** `ETag` and an
+  `If-None-Match`-only client would re-download it every single poll.
+  The **short** domain list is the default: it is the full list minus the
+  sinkholed domains at about half the ingest cost and half the storage
+  (771,420 dedup round-trips against 1,710,168; 753 MB of vectors against
+  1,670 MB), and a sinkholed domain is by definition no longer
+  attacker-controlled. The full list stays available via `NETAPI_DOMAINS_URL`.
+  Refused under `AISOC_AIRGAPPED` at registration and again at request time,
+  like the other public feeds. A CDN challenge page — `200` with an HTML body
+  — is refused wholesale by a sniff check rather than stored as 285k
+  "indicators", and its `ETag` is deliberately not remembered so the next poll
+  retries instead of getting a `304` against the junk. Measured figures and
+  the reasoning behind every default are in
+  `apps/docs/docs/integrations/netapi-threat-feed.md`.
+
+- **The matcher traverses a dotted field path, so Sigma rules naming nested
+  fields compile — the largest single gain of the three operator gaps.**
+  `userIdentity.type` was read as one field name that nothing emits, which
+  refused 59 rules; resolving it by traversal ships **53** of them and takes
+  the imported corpus 1,777 -> 1,830. A **literal key of that name still
+  wins** at every depth, because several connectors emit flattened keys
+  containing a dot, and traversal must never change what an already-shipped
+  rule matches — verified additive: no rule left the corpus and no
+  previously-shipping rule's compiled form changed. A path running into a
+  non-object or an absent key yields "this event does not carry that field"
+  rather than an error.
+- **The matcher can answer whether an address falls inside a network, so
+  Sigma's `|cidr` is no longer refused.** `in_cidr_any` validates its networks
+  at compile time — a rule naming one Python cannot parse is refused rather
+  than silently skipped on every event — and treats every shape a real event
+  actually carries in an address field (absent, empty, padded, `ip:port`, the
+  other address family) as no match rather than an error.
+  **It shipped no new rules, and that is the finding**: all 17 `|cidr` rules
+  are blocked by something else — 15 need a negation the matcher cannot
+  express faithfully, 2 do not fire on their own proof event. The capability
+  is real and available to native rules; the family behind it was mislabelled
+  as waiting on this operator.
+- **The matcher can express a case-sensitive regular expression, so Sigma's
+  `|re` is no longer refused outright.** `pattern_match_any_cs` is the exact
+  twin of `pattern_match_any` without `re.IGNORECASE`: upstream `|re` is
+  case-sensitive, and folding it into the existing operator would have
+  silently widened every rule that used it, which is why all 71 were refused.
+  The compiler now emits the new operator, passing `|re` values through
+  verbatim — they are regular expressions already, not Sigma wildcard values
+  — and refusing a pattern Python cannot compile rather than letting it
+  degrade into a substring test that is a different rule than the one
+  written.
+  **The honest yield is 7, not 71**: the imported corpus moves 1,770 -> 1,777
+  rules proven to fire. The other 64 are still refused, now for the reason
+  that actually blocks them instead of a missing operator — 50 more compile
+  but do not fire on their own proof event, 13 more need a negation the
+  matcher cannot express faithfully. The family size was the ceiling, not the
+  yield, and the contributor guide now says so.
+- **Cisco Meraki connector.** `cisco_meraki` reads the MX security
+  appliance's security events for every network in an organization through
+  the Dashboard API v1,
+  `GET /organizations/{organizationId}/appliance/security/events`, with a
+  dashboard API key sent as a bearer token (part of #356). The region is a
+  select of Meraki's five dashboards, and a redirect to the organization's
+  shard or a `next` link is followed only to an HTTPS host inside that
+  region's domain, so the key, which is vaulted, is only ever sent to Meraki.
+  The window is read oldest first, 1000 a page, following the `Link` header
+  until it ends; a refused or unreachable opening request fails the poll, a
+  later page failing keeps the pages already read, and the 25-page bound is
+  logged when it binds. The window opens at the persisted `ts` cursor, so a
+  read cut short by the bound or a 429 is caught up by the next poll. Meraki
+  gives an event no id, so the cursor's tie-breaker and the alert's
+  `external_id` are a digest of the whole record. Only events that rate as a
+  threat are raised: an IDS alert keeps its Snort priority (`1` → `high`
+  through `4` → `info`, nothing invented as `critical`) and a file AMP judged
+  `Malicious` is `high`; TLS decryption failures and files scanned clean are
+  skipped and counted by type. `ocsf_classes.go` files `cisco_meraki` at 2001
+  Security Finding. Setup and troubleshooting are on the new
+  [Cisco Meraki](apps/docs/docs/connectors/cisco-meraki.md) page.
+
+
+### Added
+
+- **A case now renders one chronology of the incident** — every linked alert
+  at its own `event_time`, interleaved with the raw lake events that
+  produced it, oldest first, each event naming the alert it belongs to and
+  each alert carrying its kill-chain stage
+  (`GET /api/v1/cases/{case_id}/incident-timeline`). Every other timeline in
+  the product shows a single granularity: six workflow events on the alert
+  rail, status changes and ingest-time "Alert linked" markers on the case
+  stream, relevance-ranked alerts on the attack chain, five metadata rows in
+  the investigator report. The links to join them had been in place all
+  along and nothing walked them. The join crosses an id the lake
+  **rewrites** — `LakeWriter` stores a UUIDv5 derivation of any ingest id
+  that is not already a UUID, while the alert keeps the ingest id verbatim —
+  so the reader mirrors that derivation; comparing the stored strings
+  matches nothing for every non-UUID producer, and matches it silently, as
+  an empty result indistinguishable from a quiet estate. Honest about both
+  ways it can be incomplete: a deployment without ClickHouse reports
+  `events_available: false` with the reason (distinct from a lake that
+  answered "none"), and an alert at the 200-id provenance ceiling sets
+  `source_event_ids_truncated`. Gated against real ClickHouse, with a
+  negative control that removes the derivation and watches the opaque-id
+  cases fail. The console renders it as a **Timeline** tab on the case
+  workspace: entries grouped by kill-chain stage in MITRE order, each event
+  nested beneath the alert it produced, with the lake-unavailable and
+  provenance-ceiling notices shown rather than swallowed. An event takes the
+  stage of its alert — keying events on their own absent stage sweeps every
+  one of them into a trailing bucket, tearing the evidence away from the
+  alert it explains, which is what the browser journey caught before the tab
+  shipped.
+
+- **Fusion's incident and attack-story grouping is now durable** (migration
+  181). `Correlator.correlate` assigned an incident id that lived in Redis
+  under a one-hour TTL, and `AttackChainGrouper` assigned a kill-chain story
+  — chain id, 1-based position, stage — that rode along in `enrichments`
+  into Kafka and the narrative prose. Neither reached a column, so an hour
+  later nothing in Postgres could say which alerts belonged to one incident,
+  and the case attack-chain view had to re-derive relationships from scratch
+  with a depth-3 graph walk. `alerts` now carries `incident_id`, `chain_id`,
+  `chain_position` and `chain_stage`, all nullable because an alert that
+  joined no story genuinely has none — a position of 0 would read as a real
+  placement — with a CHECK refusing a position without a chain (verified
+  live in both directions) and two partial indexes for the tenant-scoped
+  "every alert of this incident/story, in order" reads.
+
+### Fixed
+
+- **The case attack-chain tab no longer labels a related alert "seed", nor
+  claims an order it does not render.** The API ranks chain links by
+  relevance and excludes the seed entirely — it scores "every non-seed
+  candidate" — while the view rendered that ranked array under a comment
+  saying the backend had sorted it oldest-first, and labelled row 0 "seed".
+  So the top-ranked *related* alert wore the seed's name and its real
+  distance from the seed was hidden behind that label, and a chip reading
+  "time since previous link" measured from the seed instead. Ranking still
+  chooses which alerts belong; the view now sorts them oldest-first and
+  labels each with a signed offset from the seed (`−30m` / `+45m`), which
+  needed the seed's own timestamp — published as `seed_event_time`, since
+  `dt_seconds` is an absolute distance and carries no direction. A payload
+  without it gets an unsigned "N from seed" rather than a guessed one.
+- **Eleven multi-stage detection chains, taking the staged corpus from 4 to
+  15.** A chain fires on *A then B (then C) by the same entity inside a
+  window* rather than on any single event: CloudTrail logging stopped and
+  then IAM changed by the same principal; an IAM user created and then
+  given a key; AssumeRole denied repeatedly and then succeeding; a bucket
+  opened to the world and then read; Entra app consent followed by a
+  delegated permission grant; an MFA method removed and then a sign-in; a
+  user created and then role-assigned; an Okta factor reset and then
+  re-enrolled; Okta admin role granted and an app assigned; a Windows
+  account created and then added to administrators; the Windows event log
+  cleared and a service installed. Each groups on one real entity
+  (`user_arn`, `actor`, `actor_email`, `Computer`), and every field each
+  one names is proven emitted by a connector, ingest template or the Go
+  normalizer — `scripts/check_sigma_correlations.py` holds the corpus to
+  that with no ceiling. Fusion now loads 93 sliding-window rules: 78 that
+  count across events and 15 staged chains.
+- Two further candidates were **refused with their reason recorded** rather
+  than shipped: chains over GCP audit and M365 Exchange/SharePoint log
+  sources, which no connector in this tree emits. They sit in
+  `detections/sigma-correlations/_refused/` where the gate re-checks that
+  they are genuinely refused, so a file cannot be parked there to dodge it.
+- A compiled Sigma correlation now carries the **product of the base rules it
+  is built from**, so the published cloud/identity/SaaS/code breakdown counts
+  it in the group whose telemetry it actually reads. Stages that disagree
+  carry none rather than picking one. This classified the four correlations
+  already in the tree as well as the eleven added beside them, so the ceiling
+  on unclassified windowed rules falls 29 -> 25.
+
+
+### Fixed
+
+- **SIEM-content "Refresh inventory" no longer 500s.** The refresh endpoint
+  selected connectors on a non-existent `Connector.enabled` attribute — the
+  model's flag is `is_enabled` — so every refresh raised `AttributeError` and
+  returned 500 before it could even report "no connector connected". The
+  selection moved into `siem_content.content_capable_connectors`, pinned by a
+  live test that returns only enabled Splunk/Elastic connectors and skips
+  disabled and non-content ones.
+- **SIEM-tuning proposals now record their author, so separation of duties is
+  enforced on them.** A tuning proposal (`POST /siem-content/tuning-proposals`)
+  was inserted without `proposed_by_id`. The detection-proposal promote path
+  bars the author from approving their own proposal, but that check is guarded
+  by `proposed_by_id IS NOT NULL`, so these proposals skipped it and a reviewer
+  could approve their own change to the customer's SIEM — the one surface that
+  writes detection content into the engine. The insert moved into
+  `siem_content.record_tuning_proposal`, which records the authenticated
+  author; pinned by a live test asserting the author is stored.
+
+## [23.7.2] - 2026-11-25
+
+### Fixed
+
+- **The agents image can actually render the PDFs its routes offer.** Its
+  Dockerfile never installed WeasyPrint's native stack, so on every
+  deployment the legacy `report.pdf` route answered 500 ("cannot load
+  library 'libgobject-2.0-0'") and the case-report-export `try_pdf` leg
+  could never produce a PDF — the API-side fallback carried the journey.
+  The image now ships the same four Pango/Cairo libraries the API image
+  always has; verified live with a warm export (17,715-byte PDF) and a
+  cold one after an agents restart (served from persisted artifacts).
+
+### Security
+
+- **A vendor redirect can no longer carry a live action past the SSRF guard**
+  (GHSA-hfgq-46wx-m6g5, high; reported by @Echore61). The dispatcher
+  validates a caller-supplied `base_url` before dispatch, but validation has
+  single-URL scope — and the osctrl and FleetDM clients created their HTTP
+  session with `follow_redirects=True`, so a public host answering 302 could
+  send the request to cloud metadata or an internal service the guard never
+  saw. Both clients now refuse redirects outright, the same rule every other
+  caller-URL outbound path already follows; a 3xx surfaces as an honest
+  vendor error. Pinned by tests through a real redirecting transport that
+  assert no second hop is ever made (both fail on the pre-fix tree).
+
+
+### Fixed
+
+- Copilot projects alert and case evidence into allowlisted summaries instead of
+  forwarding raw OCSF payloads to the model. Bounded tool messages retain their
+  coverage metadata, and citation sources contain only the retained evidence.
+- Copilot reports LLM input-contract rejection separately from a failed model
+  call, without copying rejected input into the reply or diagnostic log. Prior
+  template replies are excluded from model history so an old failure containing
+  raw evidence cannot block subsequent questions.
+
+### Security
+
+- **`aisoc-ai-sdk` MASKED mode now removes the whole PEM private key.** The
+  pattern matched only the `BEGIN` header line, so the key body was sent in
+  clear behind `[redacted:private_key]`. It now uses the same block pattern as
+  the agents' privacy redactor (#1869): any key type, real or JSON-escaped
+  newlines, and blocks cut off before their `END` line.
+
 ## [23.7.1] - 2026-11-24
 
 ### Security

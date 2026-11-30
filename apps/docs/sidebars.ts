@@ -62,6 +62,7 @@ const sidebars: SidebarsConfig = {
         "console/rule-library",
         "console/rule-tuning",
         "console/investigation-rail",
+        "console/incident-timeline",
         "console/public-replay",
         "console/tenant-skills",
         "console/triage-context",
@@ -110,6 +111,7 @@ const sidebars: SidebarsConfig = {
         "connectors/box",
         "connectors/carbon-black",
         "connectors/chronicle",
+        "connectors/cisco-meraki",
         "connectors/cisco-secure-endpoint",
         "connectors/cisco-umbrella",
         "connectors/cloudflare",
@@ -277,7 +279,14 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Integrations",
-      items: ["integrations/mcp", "integrations/siem-writeback", "integrations/misp-push", "integrations/github-action"],
+      items: [
+        "integrations/mcp",
+        "integrations/siem-writeback",
+        "integrations/misp-push",
+        "integrations/netapi-threat-feed",
+        "integrations/vulnerability-intelligence",
+        "integrations/github-action",
+      ],
     },
     {
       type: "category",

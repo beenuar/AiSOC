@@ -717,6 +717,7 @@ services:
       SHODAN_API_KEY: ${SHODAN_API_KEY:-}
       URLSCAN_API_KEY: ${URLSCAN_API_KEY:-}
       IPINFO_API_KEY: ${IPINFO_API_KEY:-}
+      VPNDETECTION_API_KEY: ${VPNDETECTION_API_KEY:-}
       # Cyble Vision: config.go gates the provider on CYBLE_API_KEY and the
       # enricher is built unconditionally, so without these the credential set
       # in .env never reaches the container and boot logs cyble=false.
@@ -1506,6 +1507,15 @@ services:
       TAXII_URL: ${TAXII_URL:-}
       TAXII_USERNAME: ${TAXII_USERNAME:-}
       TAXII_PASSWORD: ${TAXII_PASSWORD:-}
+      # NetAPI keyless IP/domain lists. Off unless the operator opts in; the
+      # service reads these names directly, so a value that does not reach
+      # this container is a setting the deployment cannot actually set.
+      NETAPI_ENABLED: ${NETAPI_ENABLED:-false}
+      NETAPI_IPS_URL: ${NETAPI_IPS_URL:-https://netapi.com/api2/netapi-compromised-ips.txt}
+      NETAPI_DOMAINS_URL: ${NETAPI_DOMAINS_URL:-https://netapi.com/api2/netapi-compromised-domains-short.txt}
+      NETAPI_POLL_INTERVAL: ${NETAPI_POLL_INTERVAL:-3600}
+      INTEL_CRAWL_ENABLED: ${INTEL_CRAWL_ENABLED:-false}
+      INTEL_CRAWL_POLL_INTERVAL: ${INTEL_CRAWL_POLL_INTERVAL:-21600}
     networks:
       - aisoc
     restart: unless-stopped

@@ -32,12 +32,14 @@ const EXPECTED_TOOLS = [
   // the discovery cluster of the listing); ``query`` is the heaviest tool
   // we ship and lives in the action cluster.
   "aisoc_lake_schema",
+  "aisoc_vulnerability_intel",
   "aisoc_lake_query",
   // Gap-closure Phase 5.6. Triage verdicts and replay reports are read
   // tools over surfaces that already existed; the two action tools are the
   // only ones that touch the response surface, and the preview is dry-run
   // only (see tests/actions.test.ts).
   "aisoc_get_triage_verdict",
+  "aisoc_intel_crawl_transparency",
   "aisoc_run_hunt",
   "aisoc_list_replay_reports",
   "aisoc_get_replay_report",

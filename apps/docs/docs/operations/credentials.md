@@ -140,15 +140,15 @@ in `tenant_llm_credentials`:
 | Column | Notes |
 |---|---|
 | `tenant_id` (PK) | Foreign key to `tenants.id`; one BYOK row per tenant |
-| `provider` | `openai`, `anthropic`, `azure-openai`, `openai-compatible` (CHECK constraint) |
-| `base_url` | Required for `openai-compatible`, optional for hosted providers |
+| `provider` | `openai`, `anthropic`, `azure-openai`, `local-ollama`, `local-vllm`, `local-litellm`, `custom` (CHECK constraint) |
+| `base_url` | Required for `azure-openai`, the three `local-*` runtimes and `custom`; optional for `openai` and `anthropic`, which have canonical endpoints |
 | `model` | Optional override; falls back to env if blank |
 | `api_key_vault` | The vault-encrypted token (`vault:v1:…`); never returned to the UI |
 | `settings` | Free-form JSONB for provider-specific knobs (e.g. Azure `api_version`) |
 | `enabled` | Operators can pause BYOK without deleting the row |
 | `created_at` / `updated_at` / `last_rotated_at` | Audit timestamps |
 
-The table has Row-Level Security bound to the same `app.tenant_id`
+The table has Row-Level Security bound to the same `app.current_tenant_id`
 GUC as every other tenant-scoped table; an authenticated user can
 only read or write their own tenant's row.
 
@@ -171,8 +171,12 @@ sending `api_key` keeps the existing ciphertext in place and bumps
 
 Provider invariants are enforced server-side:
 
-- `openai-compatible` rows require a `base_url` (we won't silently
-  default to `api.openai.com` for self-hosted gateways).
+- `azure-openai`, the three `local-*` runtimes and `custom` require a
+  `base_url` — we will not silently default to `api.openai.com` for a
+  self-hosted gateway, and Azure's endpoint is per-resource so nobody
+  can default it. A row of one of these families saved without an
+  endpoint is refused at resolve time too, not quietly pointed at the
+  deployment's own gateway.
 - Hosted providers (`openai`, `anthropic`, `azure-openai`) require an
   `api_key` on **first** write; subsequent writes can omit it to update
   only `base_url` / `model` / `settings`.

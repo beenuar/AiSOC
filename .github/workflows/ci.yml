@@ -365,6 +365,17 @@ jobs:
         run: python scripts/check_connector_paging.py --self-test
       - name: Verify every connector reads its poll window to the end
         run: python scripts/check_connector_paging.py
+      # The intel crawler fetches hosts nobody approved, so the documents it
+      # reads are written by the people it is reading about. The published
+      # injection-guard figure is 7.1% on held-out payloads, and scraped
+      # content is held-out data by construction -- so the defence is
+      # structural: code extracts, and a model only ever sees fields code
+      # produced. This gate is what makes that a property rather than an
+      # intention.
+      - name: Crawl extraction is deterministic — self-test
+        run: python scripts/check_crawl_extraction_is_deterministic.py --self-test
+      - name: Verify no crawl module can hand a fetched page to a model
+        run: python scripts/check_crawl_extraction_is_deterministic.py
       # The sibling defect to the one above, and it has now shipped three
       # times: a connector polls a URL the vendor does not serve, and the
       # 404 is handled in the same branch as a 403, so "our path is wrong"

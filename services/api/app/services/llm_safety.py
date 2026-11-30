@@ -39,7 +39,8 @@ whichever path the traffic did not take.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import json
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import httpx
@@ -67,6 +68,8 @@ from app._vendor.llm_contract_rules import (
     validate_messages as validate_messages,
 )
 from app.services import llm_health
+from app.services.llm_cloud_auth import CloudAuthError, resolve_request_headers
+from app.services.llm_credential_transport import auth_headers
 
 # These names are re-exports: callers do
 # `from app.services.llm_safety import LLMContractViolation`, and the rules
@@ -96,6 +99,8 @@ async def safe_chat_completions_request(
     messages: Iterable[Any],
     url: str = DEFAULT_COMPLETIONS_URL,
     timeout: float = 30.0,
+    provider: str = "openai",
+    credential_settings: Mapping[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
     client: httpx.AsyncClient | None = None,
     **extra_body: Any,
@@ -122,19 +127,47 @@ async def safe_chat_completions_request(
     """
     validated = LLMInputContract.validate(messages)
 
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    payload: dict[str, Any] = {"model": model, "messages": validated, **extra_body}
+
+    # Serialised here rather than handed to httpx as `json=`, because one
+    # family signs these exact bytes. A signature computed over a body that
+    # is then re-serialised with different separators is invalid, and AWS's
+    # rejection does not say that is why. Every family sends the same bytes
+    # so there is only one thing to reason about.
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+    # The family decides how its credential is carried, in one place, so no
+    # call site has to remember that Azure names the header differently or
+    # that Vertex needs a token exchange first. The default keeps every
+    # existing caller on `Authorization: Bearer`.
+    try:
+        resolved = await resolve_request_headers(
+            provider=provider,
+            api_key=api_key,
+            url=url,
+            body=body,
+            default_headers=auth_headers(provider, api_key),
+            settings=credential_settings,
+        )
+    except CloudAuthError as exc:
+        # A credential that cannot be turned into a usable one is a failed
+        # call, recorded like any other: the provider is not answering for
+        # this tenant, whether or not a packet left.
+        llm_health.record_failure(type(exc).__name__)
+        raise
+
+    headers = {**resolved, "Content-Type": "application/json"}
     if extra_headers:
         headers.update(extra_headers)
-    payload: dict[str, Any] = {"model": model, "messages": validated, **extra_body}
 
     try:
         if client is not None:
-            response = await client.post(url, headers=headers, json=payload, timeout=timeout)
+            response = await client.post(url, headers=headers, content=body, timeout=timeout)
             response.raise_for_status()
             result = dict(response.json())
         else:
             async with httpx.AsyncClient(timeout=timeout) as owned:
-                response = await owned.post(url, headers=headers, json=payload)
+                response = await owned.post(url, headers=headers, content=body)
                 response.raise_for_status()
                 result = dict(response.json())
     except Exception as exc:

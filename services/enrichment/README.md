@@ -38,10 +38,14 @@ pipeline, the AI Copilot, the case workspace, and the hunt UI.
 | GreyNoise    | IP                      | API key   | `GREYNOISE_API_KEY`                     |
 | Shodan       | IP                      | API key   | `SHODAN_API_KEY`                        |
 | IPinfo       | IP                      | API token | `IPINFO_API_KEY`                        |
+| VPNDetection | IP                      | API key   | `VPNDETECTION_API_KEY`                  |
 | URLScan      | domain, URL             | API key   | `URLSCAN_API_KEY`                       |
 
 Shodan contributes open ports, service banners, disclosed CVEs and geo/ASN.
 IPinfo adds geolocation and network ownership (context only — no risk score).
+VPNDetection flags VPN, Tor and privacy relay addresses (iCloud Private Relay
+and the like) with their country and ASN, also context only; its key is free
+([terms](https://vpndetection.io/terms), [privacy](https://vpndetection.io/privacy)).
 URLScan reports prior-scan visibility and brand-impersonation phishing. As with
 every provider here, an empty key makes that provider a no-op.
 
@@ -58,10 +62,29 @@ every provider here, an empty key makes that provider a no-op.
 | Flashpoint                        | IP, domain, hash         | Bearer token         | `FLASHPOINT_API_KEY`                                  |
 | Intel 471                         | IP, domain, hash         | Basic (user + key)   | `INTEL471_USERNAME`, `INTEL471_API_KEY`               |
 | DomainTools Iris                  | Domain, IP               | Basic (user + key)   | `DOMAINTOOLS_USERNAME`, `DOMAINTOOLS_API_KEY`         |
-| RiskIQ PassiveTotal               | Domain, IP               | Basic (user + key)   | `RISKIQ_USERNAME`, `RISKIQ_API_KEY`                   |
 
 Configure only the providers you have access to. The orchestrator logs which
 providers are active at startup.
+
+### Retired providers
+
+**RiskIQ PassiveTotal** (`RISKIQ_USERNAME`, `RISKIQ_API_KEY`) was removed. The
+API it called no longer answers: RiskIQ was acquired by Microsoft, and
+`api.passivetotal.org` is now a CNAME to `www.riskiq.com` behind Azure Front
+Door, which presents a `*.azureedge.net` certificate. Every request failed the
+TLS handshake before the credentials were sent, so the provider had been
+contributing nothing but an error to each fan-out.
+
+Microsoft's named successor is Defender Threat Intelligence, reached through
+the Microsoft Graph `security/threatIntelligence` APIs. It is **not** a
+drop-in replacement — it authenticates with Entra ID OAuth2 and the
+`ThreatIntelligence.Read.All` permission rather than Basic auth, returns a
+different schema, and requires a Defender XDR or Sentinel licence. AiSOC does
+not implement it today; that remains an open gap rather than a quiet
+substitution.
+
+If either `RISKIQ_*` variable is still set, the service logs a warning at
+startup naming the retirement instead of ignoring it.
 
 ---
 
