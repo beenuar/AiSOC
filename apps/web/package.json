@@ -35,7 +35,7 @@
     "date-fns": "^4.4.0",
     "framer-motion": "^14.13.0",
     "gray-matter": "^4.0.3",
-    "lucide-react": "^1.59.0",
+    "lucide-react": "^1.82.0",
     "next": "16.4.6",
     "next-mdx-remote": "^6.0.0",
     "react": "^19.3.1",
