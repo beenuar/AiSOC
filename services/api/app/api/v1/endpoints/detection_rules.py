@@ -19,7 +19,7 @@ from app.services.detection_catalogue import (
     resolve_rule,
     row_view,
 )
-from app.services.mssp_rule_resolver import resolve_effective_rules
+from app.services.mssp_rule_resolver import assigned_pack_rule_ids, resolve_effective_rules
 from app.services.rule_engine import execute_rule, run_hunt
 
 router = APIRouter(prefix="/rules", tags=["detection_rules"])
@@ -150,25 +150,18 @@ async def list_rules(
     are unaffected, and the page bound exists because serialising the whole
     library is several megabytes.
     """
-    from app.models.mssp import (
-        MSSPRuleOverride,
-        MSSPRulePackAssignment,
-        MSSPRulePackRule,
-    )
+    from app.models.mssp import MSSPRuleOverride
 
     tid = current_user.tenant_id
 
     pack_ids: set[uuid.UUID] = set()
     if include_packs:
-        pack_rule_ids = (
-            select(MSSPRulePackRule.rule_id)
-            .join(MSSPRulePackAssignment, MSSPRulePackAssignment.pack_id == MSSPRulePackRule.pack_id)
-            .where(
-                MSSPRulePackAssignment.child_tenant_id == tid,
-                MSSPRulePackAssignment.enabled.is_(True),
-            )
-        )
-        pack_ids = set((await db.execute(pack_rule_ids)).scalars().all())
+        # assigned_pack_rule_ids applies the pack containment predicate: only
+        # rules the pack's parent owns (or built-ins) come back, so the by-id
+        # fetch below cannot serialise a foreign tenant's rule even if a link
+        # row was planted before the write path refused them
+        # (GHSA-269m-hc43-wpqm).
+        pack_ids = await assigned_pack_rule_ids(db, tid)
 
     excluded = set(
         (
@@ -198,8 +191,10 @@ async def list_rules(
 
     views = [v for v in page.rules if v.id not in excluded]
     if pack_ids:
-        # A pack rule belongs to the parent tenant, so it is outside the
-        # catalogue's own tenant scope and is fetched by id.
+        # A pack rule belongs to the assigning parent tenant, so it is outside
+        # the catalogue's own tenant scope and is fetched by id. The id set was
+        # containment-filtered above, so every id here names a rule the pack's
+        # parent owns or a built-in — never an arbitrary linked row.
         pack_rows = (await db.execute(select(DetectionRule).where(DetectionRule.id.in_(pack_ids - excluded)))).scalars().all()
         known = {v.id for v in views}
         views.extend(row_view(row) for row in pack_rows if row.id not in known)
