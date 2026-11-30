@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`GET /mssp/children` returned 500 the moment a parent tenant had a child**,
+  and five sibling MSSP list endpoints (`/notes`, `/delegations`, `/metrics`,
+  `/rule-packs`, `/overrides`, and the rule-pack assign route) shared the fault.
+  The response models typed their timestamp fields (`created_at`, `snapshot_at`,
+  `updated_at`) as `str`, but the endpoints return ORM rows whose columns are
+  `DateTime(timezone=True)`, so FastAPI's response validation rejected the
+  `datetime` with `string_type`. It was latent because each endpoint returns
+  `[]` until the first row exists — the first child onboarded onto a parent is
+  what surfaced it. The eight fields across `ChildTenantOut`, `TenantNoteOut`,
+  `DelegationOut`, `MetricsOut`, `RulePackOut`, `PackAssignmentOut` and
+  `RuleOverrideOut` are now `datetime`; pydantic serialises them to ISO-8601, so
+  the wire contract is unchanged.
+
 ## [24.0.0] - 2026-11-30
 
 ### BREAKING
