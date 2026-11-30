@@ -28755,6 +28755,7 @@ components:
           title: Mssp Role
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:
@@ -31327,6 +31328,7 @@ components:
           title: Revoked At
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:
@@ -37122,6 +37124,7 @@ components:
           title: Tenant Id
         snapshot_at:
           type: string
+          format: date-time
           title: Snapshot At
         open_alerts:
           type: integer
@@ -38590,6 +38593,7 @@ components:
           title: Parameter Overrides
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:
@@ -41810,6 +41814,7 @@ components:
           title: Parameter Overrides
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:
@@ -41870,9 +41875,11 @@ components:
           title: Is Default
         created_at:
           type: string
+          format: date-time
           title: Created At
         updated_at:
           type: string
+          format: date-time
           title: Updated At
       type: object
       required:
@@ -44875,6 +44882,7 @@ components:
           title: Author Id
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:
