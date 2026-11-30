@@ -2,7 +2,7 @@
 
 The [Model Context Protocol](https://modelcontextprotocol.io) server for **AiSOC** — connects Claude Desktop, Cursor, Continue.dev, Cody, and any MCP-aware assistant to your alerts, cases, detections, event lake, and the agent decision ledger.
 
-[![license](https://img.shields.io/badge/license-MIT-22c55e.svg)](https://github.com/beenuar/AiSOC/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-AGPL--3.0-22c55e.svg)](https://github.com/beenuar/AiSOC/blob/main/LICENSE)
 [![install](https://img.shields.io/badge/install-monorepo%20source%20build-blue)](#install)
 [![npm](https://img.shields.io/badge/npm-ready%2C%20unpublished-f59e0b)](#packaging-status)
 

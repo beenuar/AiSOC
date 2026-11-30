@@ -76,7 +76,7 @@ export default function TermsPage() {
             Terms of service
           </span>
           <h1 className="mt-3 text-4xl font-bold tracking-tight text-white md:text-5xl">
-            MIT plus the small print for the parts that aren&apos;t AGPL-3.0.
+              AGPL-3.0 plus the small print for the parts that aren&apos;t.
           </h1>
           <p className="mt-3 text-xs text-gray-500">Last updated: {LAST_UPDATED}</p>
 

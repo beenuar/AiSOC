@@ -121,7 +121,7 @@ const FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'How is the Team tier billed?',
-    a: 'Per-seat monthly, billed in advance. We open seats in waves so the waitlist tells you where you are. There is no enterprise binary you have to upgrade into — Team and Enterprise both run the same MIT source tree.',
+    a: 'Per-seat monthly, billed in advance. We open seats in waves so the waitlist tells you where you are. There is no enterprise binary you have to upgrade into — Team and Enterprise both run the same AGPL-3.0 source tree.',
   },
 ];
 
@@ -212,7 +212,7 @@ export default function PricingPage() {
             Free to self-host. Pay only when we host.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-gray-400">
-            Three tiers run the same MIT source tree — the price tag pays
+            Three tiers run the same AGPL-3.0 source tree — the price tag pays
             for the ops burden (keys, backups, upgrades, on-call), not
             for unlocked features. The full {CONNECTOR_COUNT}-connector
             catalogue, every detection rule, and every playbook ship in
