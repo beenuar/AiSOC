@@ -248,6 +248,29 @@ _OUTCOME_KEYWORDS: dict[str, str] = {
 }
 
 
+#: Severity level words → the OCSF ``severity_id`` the lake stores. `event.severity`
+#: is numeric (`services/fusion/app/services/promoter.py`: info=1, low=2, medium=3,
+#: high=4, critical=5, Fatal=6 collapsing onto the critical tier), and the lake
+#: compiler maps `event.severity` to the numeric `severity_id` column — so a
+#: severity filter has to carry the id, not the word, or the compile rejects it.
+#: Matched exactly, and exact is complete: AiSOC's ``severity_id`` runs 1 (info)
+#: through 5 (critical) — connectors emit the five-tier label and the pipeline
+#: derives the id from it, so OCSF ``Fatal`` (6) is never produced (see the
+#: field's own definition in ``services/agents/app/hunt/plan.py``). A ``>=`` would
+#: not help even if 6 could occur: the dialect renderers below hardcode ``==``
+#: and ignore the IR operator, so only the lake honours anything else.
+_SEVERITY_IDS: dict[str, int] = {
+    "critical": 5,
+    "high": 4,
+    "medium": 3,
+    "moderate": 3,
+    "low": 2,
+    "informational": 1,
+    "info": 1,
+}
+_SEVERITY_WORD = "critical|high|medium|moderate|low|informational|info"
+
+
 _ORDER_KEYWORDS: dict[str, str] = {
     "top": "DESC",
     "highest": "DESC",
@@ -407,6 +430,31 @@ def _extract_country_filter(text: str, intents: QueryIntents) -> set[str]:
     return matched_tokens
 
 
+def _severity_level(text: str) -> str | None:
+    """The OCSF ``severity_id`` a severity level in *text* refers to, or None.
+
+    Recognised in order: ``severity (is|of|=) <level|digits>``, ``<level>
+    severity``, and ``<level> <event-noun>`` (``critical events``). Returns the
+    id as a string — the filter IR is all strings — and passes a bare number
+    after ``severity`` straight through, so ``severity = 4`` still works. A
+    level word on its own, with no severity or event context, is ignored, so
+    ``high`` in ``highest`` or ``low`` in ``low and slow`` never triggers.
+    """
+    # A negation immediately before the level word ("non-critical", "not
+    # critical") must not match the level it negates — returning critical
+    # events for "non-critical events" is worse than returning none.
+    _neg = r"(?<!non-)(?<!not )(?<!non )"
+    m = re.search(rf"\bseverity\s+(?:is\s+|of\s+|==?\s+)?({_SEVERITY_WORD}|\d+)\b", text)
+    if m is None:
+        m = re.search(rf"\b{_neg}({_SEVERITY_WORD})\s+severity\b", text)
+    if m is None:
+        m = re.search(rf"\b{_neg}({_SEVERITY_WORD})\s+(?:events?|alerts?|incidents?|logs?|findings?|detections?)\b", text)
+    if m is None:
+        return None
+    token = m.group(1)
+    return token if token.isdigit() else str(_SEVERITY_IDS[token])
+
+
 def _extract_filters(question: str, intents: QueryIntents) -> None:
     text = _normalise(question)
 
@@ -428,6 +476,16 @@ def _extract_filters(question: str, intents: QueryIntents) -> None:
             intents.filters.append(("event.category", "==", category))
             break
 
+    # event.severity filter. A level word only counts as a severity when it
+    # sits in a severity context — ``severity (is) critical``, ``high
+    # severity``, or a level immediately qualifying an event noun (``critical
+    # events``, ``high alerts``). This keeps ``high`` out of ``highest`` (a
+    # sort hint) and out of unrelated prose like ``low and slow``. The value is
+    # the numeric id, because the lake maps `event.severity` to `severity_id`.
+    _severity_id = _severity_level(text)
+    if _severity_id is not None:
+        intents.filters.append(("event.severity", "==", _severity_id))
+
     # Quoted string literals → match against ``message`` (best-effort).
     for match in re.finditer(r'"([^"]+)"', question):
         intents.filters.append(("message", "LIKE", match.group(1)))
@@ -444,6 +502,12 @@ def _extract_filters(question: str, intents: QueryIntents) -> None:
     # their single-word substrings (``destination ip`` before ``ip``).
     for alias in sorted(_FIELD_ALIASES, key=len, reverse=True):
         canonical = _FIELD_ALIASES[alias]
+        # Severity is handled above, as a numeric id. Letting the generic path
+        # also fire would re-add it as the raw word (``severity is critical`` →
+        # the string "critical"), which the lake compiler rejects because
+        # `severity_id` is numeric.
+        if canonical == "event.severity":
+            continue
         pattern = rf"\b{re.escape(alias)}\s+{_ops_re}\s+{_value_re}\b"
         for m in re.finditer(pattern, text):
             value = m.group(1).strip()
