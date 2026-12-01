@@ -711,15 +711,26 @@ export const authApi = {
     return { ...tokens, user };
   },
 
-  logout(): void {
+  async logout(): Promise<void> {
     if (typeof window === "undefined") return;
-    sessionGeneration += 1;
+    // Revoke server-side first, while the access token is still attached:
+    // refresh tokens are stateless, so without this call a "signed out"
+    // refresh token stays mintable for its full lifetime (#2150). The local
+    // clear is in `finally` — an unreachable API must never trap the
+    // operator in a signed-in console.
     try {
-      window.localStorage.removeItem(AUTH_TOKEN_KEY);
-      window.localStorage.removeItem(AUTH_REFRESH_KEY);
-      window.localStorage.removeItem(AUTH_USER_KEY);
+      await request<void>("/api/v1/auth/logout", { method: "POST" });
     } catch {
-      /* ignore */
+      /* the watermark write is best-effort from the client's side */
+    } finally {
+      sessionGeneration += 1;
+      try {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+        window.localStorage.removeItem(AUTH_REFRESH_KEY);
+        window.localStorage.removeItem(AUTH_USER_KEY);
+      } catch {
+        /* ignore */
+      }
     }
   },
 

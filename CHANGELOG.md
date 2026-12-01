@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The console had no way to log out, and the account control was a dead
+  button wearing an invented identity** (#2150, reported by @FaridG7).
+  The top-bar avatar was a styled, clickable element that did nothing and
+  rendered a hardcoded "SO / SOC Analyst / Admin" regardless of who was
+  signed in; `authApi.logout()` existed with no caller anywhere; and the
+  auth module's docstring promised a logout endpoint that was never built —
+  so a "signed out" operator's refresh token would have stayed mintable for
+  its full lifetime. The avatar is now a real account menu showing the
+  signed-in identity, with Settings and Sign out; `POST /auth/logout` ends
+  the account's sessions by writing the same `sessions_revoked_at`
+  watermark the refresh path already enforces (the password-reset
+  mechanism), so no refresh token issued before logout can mint another
+  session — on any device, which is the semantics stateless refresh tokens
+  make honest. The client clears its tokens even when the revocation call
+  fails, because an unreachable API must never trap the operator in a
+  signed-in console; pinned by five console tests and three endpoint tests
+  including a real signed refresh token refused after the watermark with
+  its pre-logout twin accepted.
+
 ### Security
 
 - **cross-spawn cleared from the critical command-injection range in every

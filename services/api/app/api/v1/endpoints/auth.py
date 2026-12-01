@@ -281,6 +281,26 @@ async def refresh_token(request: RefreshRequest, db: DBSession) -> TokenResponse
     )
 
 
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+async def logout(current_user: AuthUser, db: DBSession) -> None:
+    """End every session for the calling account.
+
+    This module's docstring has promised a logout since the beginning, and
+    the console shipped a client-side token clear that nothing could reach
+    (#2150) — so until now a "signed out" refresh token stayed mintable for
+    its full lifetime. Refresh tokens are stateless JWTs with no per-device
+    session row, so the revocation primitive is the account-wide
+    ``sessions_revoked_at`` watermark the refresh path already enforces —
+    the same mechanism a password reset uses. Logging out therefore ends
+    the account's sessions on every device: the short-lived access token
+    simply expires, and no refresh token issued before this instant can
+    mint another session. Idempotent by construction; answers 204 with no
+    body either way.
+    """
+    await db.execute(update(User).where(User.id == current_user.user_id).values(sessions_revoked_at=datetime.now(UTC)))
+    await db.commit()
+
+
 @router.get("/me", response_model=UserMeResponse)
 async def get_me(current_user: AuthUser, db: DBSession) -> UserMeResponse:
     """Get current authenticated user info."""
