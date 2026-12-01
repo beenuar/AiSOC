@@ -180,7 +180,7 @@ class TestPatchEnforcement:
         body.status = "resolved"
 
         with pytest.raises(HTTPException) as exc:
-            await cases_ep._enforce_resolution_contract(db=db, user=user, existing=existing, target_status="resolved")
+            await cases_ep._enforce_resolution_contract(db=db, user=user, case_id=existing.id, target_status="resolved")
         assert exc.value.status_code == 422
         detail = str(exc.value.detail)
         assert "containment" in detail
@@ -201,7 +201,7 @@ class TestPatchEnforcement:
         user = MagicMock()
         user.tenant_id = TENANT
 
-        await cases_ep._enforce_resolution_contract(db=AsyncMock(), user=user, existing=existing, target_status="contained")
+        await cases_ep._enforce_resolution_contract(db=AsyncMock(), user=user, case_id=existing.id, target_status="contained")
         assert called["n"] == 0
 
 
