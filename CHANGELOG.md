@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Retro-hunt now matches URL indicators against the event lake**
+  ([#2139](https://github.com/beenuar/AiSOC/issues/2139)). URLs were the one
+  indicator type the lake sweep declared unmappable — nothing projected a URL
+  out of the raw payload, so a freshly published malicious URL got no
+  historical answer on lake-primary estates. The chain now exists end to end:
+  connectors whose vendor contract publishes an observed URL emit it as
+  `http_url` on the canonical envelope (Netskope alerts, Cisco Umbrella proxy
+  activity, Cisco Meraki security events, Mimecast URL Protect click logs,
+  Proofpoint TAP condemned-URL threats — Zscaler is scoped out because its
+  one pullable feed, the ZIA admin audit report, carries no web-transaction
+  URLs), the ingest normalizer writes it to OCSF `http_request.url.text`, the
+  fusion lake writer stores it in a new bloom-indexed `aisoc.raw_events.url`
+  column (lake migration `006_url`; fresh installs get it from the init DDL),
+  and the sweep matches it exactly — the raw vendor string on both sides,
+  parameterised like every other needle. Events recorded before the migration
+  hold an empty value (a URL never extracted cannot be backfilled), an event
+  with no URL stores emptiness rather than a guess, and the permalink-shaped
+  `url` envelope key some connectors emit for vendor-console links is
+  deliberately not read. Proven by the live isolation suite driving a real
+  URL-bearing OCSF event through the real writer into a real ClickHouse and
+  sweeping it back for the right tenant only.
+
 ### Fixed
 
 - **The console had no way to log out, and the account control was a dead

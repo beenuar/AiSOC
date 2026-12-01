@@ -165,7 +165,7 @@ class CiscoUmbrellaConnector(BaseConnector):
         verdict = (raw.get("verdict") or "").lower()
         sev = "high" if verdict == "blocked" else "info"
         domain = raw.get("domain") or raw.get("url")
-        return {
+        event: dict[str, Any] = {
             "source": "cisco_umbrella",
             "category": "network",
             "severity": sev,
@@ -175,3 +175,12 @@ class CiscoUmbrellaConnector(BaseConnector):
             "host": raw.get("internalIp") or raw.get("device") or None,
             "raw_event": raw,
         }
+        # The requested URL (issue #2139). Umbrella's Reporting v2 /activity
+        # records carry `url` on proxy (SWG) traffic — the URL the client
+        # requested — while DNS records carry only `domain`; emitted only
+        # when the vendor record has one, so a DNS verdict never invents a
+        # URL observation.
+        url = raw.get("url")
+        if isinstance(url, str) and url.strip():
+            event["http_url"] = url.strip()
+        return event

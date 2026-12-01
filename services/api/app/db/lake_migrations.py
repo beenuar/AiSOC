@@ -191,6 +191,34 @@ _V5_IP_CLASS = (
 )
 
 
+# ── 006: the observed URL ──────────────────────────────────────────────────
+#
+# Issue #2139. Intel-driven retro-hunts could answer for hashes, IPs,
+# domains, hostnames, usernames and process names, and URLs were the one
+# indicator type declared unmappable: nothing wrote a URL anywhere except
+# inside `raw_payload`, an unindexed ZSTD blob. Connectors now emit the
+# vendor's observed URL (`http_url` on the canonical envelope), the ingest
+# normalizer writes it to OCSF `http_request.url.text`, and the lake carries
+# it as a column so the sweep is an indexed lookup rather than a full read.
+#
+# The value is the raw string the connector emitted — the sweep compares
+# with `=`, and a canonicalisation applied on one side only is a silent
+# zero — and '' when the event has no URL, the same honest null every other
+# string column uses.
+#
+# Rows written before this migration hold '' whatever their raw payload
+# contained: nothing can backfill the column, because the URL was never
+# extracted on the way in. A URL retro-hunt therefore covers history
+# recorded from this schema onward, which the docs say in as many words.
+#
+# The bloom filter mirrors idx_hash / idx_iocs: a URL is a high-cardinality
+# needle hunted by exact match, which is the one shape the filter serves.
+_V6_URL = (
+    "ALTER TABLE aisoc.raw_events ADD COLUMN IF NOT EXISTS url String DEFAULT ''",
+    "ALTER TABLE aisoc.raw_events ADD INDEX IF NOT EXISTS idx_url url TYPE bloom_filter(0.01) GRANULARITY 4",
+)
+
+
 MIGRATIONS: tuple[LakeMigration, ...] = (
     LakeMigration(
         id="001_baseline",
@@ -241,6 +269,17 @@ MIGRATIONS: tuple[LakeMigration, ...] = (
         statements=_V5_IP_CLASS,
         needs_cluster_ddl=True,
         tags=("ip-class", "depth2-1.6"),
+    ),
+    LakeMigration(
+        id="006_url",
+        description=(
+            "Adds the observed-URL column (the raw URL the vendor recorded as visited/clicked/served, from "
+            "OCSF http_request.url.text) and its bloom-filter index to aisoc.raw_events, so retro-hunts can "
+            "match URL indicators against recorded history."
+        ),
+        statements=_V6_URL,
+        needs_cluster_ddl=True,
+        tags=("url", "retro-hunt"),
     ),
 )
 

@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS aisoc.raw_events (
     session_key_kind LowCardinality(String) DEFAULT '',
     session_originating_human String DEFAULT '',
 
+    -- The observed URL (issue #2139): the URL the vendor says was visited,
+    -- clicked or served, written by the fusion lake writer from OCSF
+    -- `http_request.url.text`. The raw string the connector emitted, '' when
+    -- the event carries none — the retro-hunt URL sweep compares with `=`
+    -- against exactly this value. Kept in lockstep with lake_migrations.py's
+    -- 006_url, which is what an *existing* deployment applies.
+    url             String DEFAULT '',
+
     -- Data-skipping (bloom-filter) indexes so hunts over high-cardinality
     -- needles (file hash, user, host, IOCs) skip granules instead of scanning
     -- the whole ZSTD blob. GRANULARITY 4 = one index block per 4 * 8192 rows.
@@ -116,7 +124,12 @@ CREATE TABLE IF NOT EXISTS aisoc.raw_events (
     INDEX idx_resource_id resource_id TYPE bloom_filter(0.01) GRANULARITY 4,
     -- The id is what a join uses; the key is high-cardinality free text
     -- read only after the id has already narrowed the scan.
-    INDEX idx_session_id session_id TYPE bloom_filter(0.01) GRANULARITY 4
+    INDEX idx_session_id session_id TYPE bloom_filter(0.01) GRANULARITY 4,
+    -- A URL is a high-cardinality hunt needle exactly like a hash or an
+    -- IOC: the retro-hunt asks `url = <indicator>` across a tenant's whole
+    -- window, and the bloom filter lets that skip granules instead of
+    -- reading the partition.
+    INDEX idx_url url TYPE bloom_filter(0.01) GRANULARITY 4
 )
 -- ReplacingMergeTree collapses rows sharing the ORDER BY key, keeping the row
 -- with the greatest ingest_time. Ingest now stamps a replay-stable event_id

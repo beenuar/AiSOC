@@ -145,7 +145,7 @@ class MimecastConnector(BaseConnector):
     def normalize(self, raw: dict[str, Any]) -> dict[str, Any]:
         action = (raw.get("action") or "").lower()
         sev = "high" if action in ("blocked", "block") else "medium"
-        return {
+        event: dict[str, Any] = {
             "source": "mimecast",
             "category": "saas",
             "severity": sev,
@@ -155,3 +155,13 @@ class MimecastConnector(BaseConnector):
             "host": None,
             "raw_event": raw,
         }
+        # The clicked URL (issue #2139). This connector reads the TTP URL
+        # Protect log (`/api/ttp/url/get-logs`), whose `url` field is the URL
+        # a recipient clicked — an observed URL, not a console permalink — so
+        # it also rides the canonical `http_url` key the ingest normalizer
+        # maps to OCSF `http_request.url.text` for the retro-hunt URL sweep.
+        # It stays in `description` too, where the console has always shown it.
+        url = raw.get("url")
+        if isinstance(url, str) and url.strip():
+            event["http_url"] = url.strip()
+        return event

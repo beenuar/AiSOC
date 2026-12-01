@@ -98,7 +98,13 @@ TENANT_B = uuid.UUID("bbbbbbbb-0000-4000-8000-000000000002")
 IOC_IP = "203.0.113.77"
 IOC_SHA256 = "a" * 64
 IOC_DOMAIN = "malicious.example.invalid"
+IOC_URL = "https://malicious.example.invalid/payload?id=42"
 BENIGN_IP = "198.51.100.5"
+BENIGN_URL = "https://ordinary.example.invalid/home"
+#: Published by nobody and inserted for nobody: the sweep that asks for it
+#: must answer zero *with coverage*, which is a different claim from the
+#: pre-change coverage-gap answer and from a false positive.
+ABSENT_URL = "https://never-seen.example.invalid/x"
 
 
 def _load_by_path(rel: str, alias: str) -> Any:
@@ -153,12 +159,20 @@ def _raw_events_ddl() -> str:
     return "\n".join(line for line in body.splitlines() if not line.strip().startswith(("INDEX ", "--")))
 
 
-def _ocsf_event(*, tenant: uuid.UUID, src_ip: str, sha256: str | None = None, dst_hostname: str = "") -> dict[str, Any]:
+def _ocsf_event(
+    *,
+    tenant: uuid.UUID,
+    src_ip: str,
+    sha256: str | None = None,
+    dst_hostname: str = "",
+    url: str = "",
+) -> dict[str, Any]:
     """One normalized OCSF event, shaped the way ingest emits them.
 
-    The nesting is the point. ``src_endpoint.ip``, ``file.fingerprints[0].value``
-    and ``dst_endpoint.hostname`` are where the writer reads from, and a
-    flattened fixture would silently pass while production silently failed.
+    The nesting is the point. ``src_endpoint.ip``, ``file.fingerprints[0].value``,
+    ``dst_endpoint.hostname`` and ``http_request.url.text`` are where the writer
+    reads from, and a flattened fixture would silently pass while production
+    silently failed.
     """
     event: dict[str, Any] = {
         "class_uid": 4001,
@@ -175,6 +189,11 @@ def _ocsf_event(*, tenant: uuid.UUID, src_ip: str, sha256: str | None = None, ds
     }
     if sha256:
         event["file"] = {"path": "/tmp/payload.bin", "fingerprints": [{"algorithm": "SHA-256", "value": sha256}]}
+    if url:
+        # The path the ingest normalizer writes a connector's observed URL to
+        # (`http_url` in the canonical envelope -> `http_request.url.text`),
+        # nested the way the writer reads it.
+        event["http_request"] = {"url": {"text": url}}
     return {
         "id": str(uuid.uuid4()),
         "tenant_id": str(tenant),
@@ -232,9 +251,11 @@ def seeded_lake(clickhouse_client: Any) -> Any:
     client.execute(_raw_events_ddl())
 
     messages = [
-        _ocsf_event(tenant=TENANT_A, src_ip=IOC_IP, sha256=IOC_SHA256, dst_hostname=IOC_DOMAIN),
+        _ocsf_event(tenant=TENANT_A, src_ip=IOC_IP, sha256=IOC_SHA256, dst_hostname=IOC_DOMAIN, url=IOC_URL),
         _ocsf_event(tenant=TENANT_A, src_ip=BENIGN_IP),
-        _ocsf_event(tenant=TENANT_B, src_ip=BENIGN_IP, sha256="b" * 64, dst_hostname="ordinary.example.invalid"),
+        # B carries a URL too — just not the published one — so a zero for B
+        # is the tenant predicate and the needle working, not an empty column.
+        _ocsf_event(tenant=TENANT_B, src_ip=BENIGN_IP, sha256="b" * 64, dst_hostname="ordinary.example.invalid", url=BENIGN_URL),
         _ocsf_event(tenant=TENANT_B, src_ip="198.51.100.6"),
     ]
 
@@ -284,6 +305,25 @@ def test_the_writer_puts_a_fingerprint_in_the_hash_sha256_column() -> None:
     assert row["hash_sha256"] == IOC_SHA256
 
 
+def test_the_writer_stores_a_url_as_the_raw_string_and_absence_as_empty() -> None:
+    """The two shape claims the ``url`` sweep rests on, against the real writer.
+
+    The stored value is the exact string the event carried — no lowercasing,
+    no trailing-slash trimming, no scheme folding — because the sweep compares
+    with ``=`` and a one-sided canonicalisation guarantees a silent zero. And
+    an event with no URL stores the empty string, never a guess, so an absent
+    URL can never read as an observation.
+    """
+    lake_writer = _load_by_path("services/fusion/app/services/lake_writer.py", "_aisoc_url_shape_writer")
+    row = lake_writer.event_to_row(_ocsf_event(tenant=TENANT_A, src_ip=IOC_IP, url=IOC_URL))
+    assert row is not None
+    assert row["url"] == IOC_URL
+
+    bare = lake_writer.event_to_row(_ocsf_event(tenant=TENANT_A, src_ip=IOC_IP))
+    assert bare is not None
+    assert bare["url"] == ""
+
+
 # --------------------------------------------------------------------------
 # The done-when clause
 # --------------------------------------------------------------------------
@@ -303,7 +343,7 @@ def _sweep(client: Any, *, tenant: uuid.UUID, indicator_type: str, value: str) -
 
 @pytest.mark.parametrize(
     ("indicator_type", "value"),
-    [("ip", IOC_IP), ("sha256", IOC_SHA256), ("domain", IOC_DOMAIN)],
+    [("ip", IOC_IP), ("sha256", IOC_SHA256), ("domain", IOC_DOMAIN), ("url", IOC_URL)],
 )
 def test_a_published_indicator_is_found_for_the_tenant_whose_data_holds_it(
     seeded_lake: Any,
@@ -322,7 +362,7 @@ def test_a_published_indicator_is_found_for_the_tenant_whose_data_holds_it(
 
 @pytest.mark.parametrize(
     ("indicator_type", "value"),
-    [("ip", IOC_IP), ("sha256", IOC_SHA256), ("domain", IOC_DOMAIN)],
+    [("ip", IOC_IP), ("sha256", IOC_SHA256), ("domain", IOC_DOMAIN), ("url", IOC_URL)],
 )
 def test_the_same_indicator_is_not_found_for_a_tenant_whose_data_lacks_it(
     seeded_lake: Any,
@@ -347,6 +387,7 @@ def test_the_same_indicator_is_not_found_for_a_tenant_whose_data_lacks_it(
         ("hostname", "web-01", {"src_hostname"}),
         ("username", "alice", {"user_name"}),
         ("process_name", "curl", {"process_name"}),
+        ("url", IOC_URL, {"url"}),
     ],
 )
 def test_each_mapped_column_is_exercised_on_its_own(
@@ -429,6 +470,27 @@ def test_an_array_flag_that_disagrees_with_the_column_is_a_hard_error(seeded_lak
         {"t": str(TENANT_A), "needle": IOC_IP},
     )[0][0]
     assert coerced >= 1, "ClickHouse coerces a string literal to IPv6; if this ever stops, toIPv6 becomes load-bearing"
+
+
+def test_a_url_nobody_recorded_answers_zero_with_coverage_not_a_false_positive(seeded_lake: Any) -> None:
+    """The other half of closing the coverage gap honestly.
+
+    Before this slice, a URL sweep answered ``checked=False`` (a coverage
+    gap). Closing the gap must not overshoot into matching something else:
+    a URL recorded for *neither* tenant answers zero for both, even though
+    both tenants hold rows whose ``url`` column is populated — so the zero
+    is the needle missing, not the column being empty or the predicate
+    degenerate. Guards against a predicate that normalises both sides into
+    accidental equality (prefix/host-only matching, say) as much as against
+    one that matches nothing.
+    """
+    assert _sweep(seeded_lake, tenant=TENANT_A, indicator_type="url", value=ABSENT_URL) == 0
+    assert _sweep(seeded_lake, tenant=TENANT_B, indicator_type="url", value=ABSENT_URL) == 0
+    # And the near-miss shapes a loose canonicalisation would collapse: the
+    # same URL with a trailing slash or an upper-cased path is a different
+    # string, the writer stored the raw form, and the sweep is exact.
+    assert _sweep(seeded_lake, tenant=TENANT_A, indicator_type="url", value=IOC_URL + "&x=1") == 0
+    assert _sweep(seeded_lake, tenant=TENANT_A, indicator_type="url", value=IOC_URL.upper()) == 0
 
 
 def test_tenant_b_has_recorded_data_so_its_zero_is_a_real_negative(seeded_lake: Any) -> None:

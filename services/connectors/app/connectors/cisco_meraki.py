@@ -393,6 +393,14 @@ class CiscoMerakiConnector(BaseConnector):
             "client_mac": _text(raw.get("clientMac")),
             "appliance_mac": _text(raw.get("deviceMac")),
             "url": _text(raw.get("uri")),
+            # The same vendor `uri` (the URI of the scanned file /
+            # destination — an observed URL) on the canonical key the ingest
+            # normalizer maps to OCSF `http_request.url.text` (issue #2139).
+            # `url` above predates that key and stays for whatever reads it;
+            # it is NOT the normalizer's source, because on other connectors
+            # `url` means a console permalink. Empty values are dropped by
+            # the filter at return, so absence stays absence.
+            "http_url": _text(raw.get("uri")),
             "signature": _text(raw.get("signature")),
             "rule_id": _text(raw.get("ruleId")),
             "malware_name": _text(raw.get("canonicalName")),

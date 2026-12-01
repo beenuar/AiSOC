@@ -97,7 +97,7 @@ class ProofpointConnector(BaseConnector):
         threats = raw.get("threatsInfoMap", [])
         classification = threats[0].get("classification", "unknown") if threats else "unknown"
 
-        return {
+        event: dict[str, Any] = {
             "source": self.connector_id,
             "external_id": raw.get("GUID", ""),
             "title": f"Proofpoint blocked: {raw.get('subject', 'no subject')}",
@@ -113,3 +113,22 @@ class ProofpointConnector(BaseConnector):
             "raw_event": raw,
             "created_at": raw.get("messageTime"),
         }
+        # The condemned URL (issue #2139). In the TAP SIEM schema,
+        # `threatsInfoMap[].threat` is "the artifact which was condemned by
+        # Proofpoint: the malicious URL, hash of the attachment threat, or
+        # email address of the impostor sender", discriminated by
+        # `threatType` — so only a `url`-typed entry carries a URL there
+        # (matched case-insensitively; the docs have published both `url`
+        # and `URL`). `threatUrl` is a link to the threat's page on the TAP
+        # *dashboard* — a console permalink, not an observed URL — and is
+        # deliberately never read.
+        for entry in threats if isinstance(threats, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("threatType") or "").lower() != "url":
+                continue
+            condemned = entry.get("threat")
+            if isinstance(condemned, str) and condemned.strip():
+                event["http_url"] = condemned.strip()
+                break
+        return event
