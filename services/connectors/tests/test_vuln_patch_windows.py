@@ -89,6 +89,7 @@ def _page_timestamp(hour: int, offset_seconds: int) -> str:
 
 
 def _cve_page_hit(doc_id: str, timestamp: str, *, finding: bool) -> dict:
+    data: dict[str, str | dict[str, str]]
     if finding:
         groups = ["vulnerability-detector"]
         data = {"vulnerability": {"cve": "CVE-2024-9999", "severity": "High"}}
@@ -195,7 +196,10 @@ def _page_response(corpus: list[dict], request: httpx.Request) -> httpx.Response
     matched = [hit for hit in corpus if _bool_matches(hit["_source"], query.get("bool", {}))]
     spec = body.get("sort") or []
 
-    sort_key = cmp_to_key(lambda left, right: _compare_sort_values(left, right, spec))
+    def compare(left: list, right: list) -> int:
+        return _compare_sort_values(left, right, spec)
+
+    sort_key = cmp_to_key(compare)
     matched.sort(key=lambda hit: sort_key(_sort_values(hit["_source"], spec)))
     cursor = body.get("search_after")
     if isinstance(cursor, list) and spec:
