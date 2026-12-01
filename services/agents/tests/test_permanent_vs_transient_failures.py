@@ -78,6 +78,147 @@ class TestTheStreamSaysWhetherARetryCanWork:
         # ids; the stack belongs in the service log, which has it.
         assert "connection reset" not in error["error"]
 
+    @pytest.mark.asyncio
+    async def test_usage_limit_is_reported_as_non_retryable_with_the_reset_time(self, monkeypatch):
+        """A spent usage quota is permanent until it resets — retrying only
+        burns another refusal, and every model-group fallback hits the same
+        exhausted key. The one safe thing to surface is the reset time; the
+        rest of the client error carries gateway host and key and must not
+        reach the console."""
+
+        class _QuotaSpent(RuntimeError):
+            # Anthropic's usage-cap arrives through the gateway as a 400 whose
+            # *wording* is the only signal — no machine code survives the hop.
+            status_code = 400
+
+        async def _boom(*_a, **_kw):
+            raise _QuotaSpent(
+                "litellm.BadRequestError: host=gateway.internal:4000 key=sk-leakme "
+                "You have reached your specified API usage limits. "
+                "You will regain access on 2026-12-01 at 00:00 UTC."
+            )
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is False
+        assert "retrying may work" not in error["error"].lower()
+        assert "quota" in error["error"].lower()
+        # The reset time is the one safe thing to lift from the client error.
+        assert "2026-12-01" in error["error"]
+        # The rest of the client error must not leak.
+        assert "sk-leakme" not in error["error"]
+        assert "gateway.internal" not in error["error"]
+
+    @pytest.mark.asyncio
+    async def test_insufficient_quota_code_is_terminal_even_on_a_429(self, monkeypatch):
+        """OpenAI ships its *spent monthly quota* as an HTTP 429 with the
+        machine code ``insufficient_quota`` — the status says "rate limit" but
+        the code says "billing cap". The structured code must decide, or the
+        one quota error OpenAI actually sends would be advised retryable."""
+
+        class _InsufficientQuota(RuntimeError):
+            status_code = 429
+            code = "insufficient_quota"
+
+        async def _boom(*_a, **_kw):
+            # Deliberately none of the wording signals: only the code carries it.
+            raise _InsufficientQuota("Error code: 429 — request refused by upstream billing check")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is False
+        assert "quota" in error["error"].lower()
+
+    @pytest.mark.asyncio
+    async def test_credit_balance_too_low_is_terminal(self, monkeypatch):
+        """Anthropic's billing-cap wording ("credit balance is too low") is the
+        same terminal condition as its usage-limit wording — spent until the
+        owner tops up — and it is the exact refusal this project has measured
+        live. No reset date is published, so none is promised."""
+
+        class _CreditSpent(RuntimeError):
+            status_code = 400
+
+        async def _boom(*_a, **_kw):
+            raise _CreditSpent(
+                "litellm.BadRequestError: Your credit balance is too low to "
+                "access the Anthropic API. Please go to Plans & Billing to "
+                "upgrade or purchase credits."
+            )
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is False
+        assert "quota" in error["error"].lower()
+        assert "resets on" not in error["error"]
+
+    @pytest.mark.asyncio
+    async def test_quota_wording_without_a_provider_status_is_not_classified(self, monkeypatch):
+        """The wording check is confined to the provider-error family (an
+        exception carrying an HTTP ``status_code``). An arbitrary exception
+        whose text happens to contain quota words — a wrapped application
+        error, or text echoed from somewhere the provider never spoke — must
+        not flip the console to "don't retry"."""
+
+        async def _boom(*_a, **_kw):
+            raise RuntimeError(
+                "pipeline stage failed while summarizing document: '…you will regain access on 2099-01-01 once the usage limit resets…'"
+            )
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is True
+        assert "2099-01-01" not in error["error"]
+
+    @pytest.mark.asyncio
+    async def test_a_rate_limit_stays_retryable(self, monkeypatch):
+        """A 429 rate limit is NOT the terminal usage-cap — it is the server
+        asking to be asked again (408/425/429 are retryable per
+        ``playbook/action_bridge._RETRYABLE_CLIENT_STATUSES``) and clears in
+        seconds. It must stay on the transient branch, or we'd discourage the
+        retry that would succeed — the inverse of the bug this file fixes."""
+
+        class _RateLimited(RuntimeError):
+            status_code = 429
+
+        async def _boom(*_a, **_kw):
+            raise _RateLimited("429 too many requests, please slow down")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is True
+        assert "quota resets" not in error["error"].lower()
+
 
 class TestTheSchedulerStopsRedialingALakeThatIsNotThere:
     @pytest.fixture(autouse=True)

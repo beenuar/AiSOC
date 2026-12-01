@@ -33,6 +33,7 @@ unset, so the demo path never breaks.
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -384,6 +385,85 @@ def _fallback_response(system: str, user: str) -> str:
     )
 
 
+#: Signals that a model call failed because the account's usage quota is
+#: *spent until it resets* — the terminal condition, not transient flakiness.
+#: Every model-group fallback authenticates with the same key, so advising a
+#: retry here is the "permanent reported as transient" mistake again.
+#:
+#: Deliberately NOT a rate limit: HTTP 408/425/429 are "the server is asking to
+#: be asked again" (see ``playbook/action_bridge._RETRYABLE_CLIENT_STATUSES``),
+#: they clear in seconds, and retrying *does* help — so they stay on the generic
+#: transient branch. This matches only the hard usage-cap wording (Anthropic's
+#: 400 "usage limits … regain access on <date>" and the billing-cap variant
+#: "credit balance is too low"; OpenAI's ``insufficient_quota``).
+_QUOTA_SIGNALS = (
+    "usage limit",
+    "regain access",
+    "insufficient_quota",
+    "exceeded your current quota",
+    "credit balance is too low",
+)
+#: Lifts only the reset instant out of the client error — a date, which carries
+#: no gateway host, key or request id. The match is *parsed into a datetime and
+#: re-rendered from it* rather than echoed, so the streamed message contains no
+#: substring of the exception text at all (`py/stack-trace-exposure`); the
+#: timezone is emitted as a literal only when the error named exactly ``UTC``.
+_RESET_AT_RE = re.compile(
+    r"regain access on (\d{4}-\d{2}-\d{2})(?: at (\d{2}:\d{2})(?: (UTC))?)?",
+)
+
+
+def _reset_instant(text: str) -> str | None:
+    """Re-derive (never echo) the quota reset instant from a provider error."""
+    m = _RESET_AT_RE.search(text)
+    if not m:
+        return None
+    date_part, time_part, tz_part = m.groups()
+    try:
+        if time_part:
+            parsed = datetime.strptime(f"{date_part} {time_part}", "%Y-%m-%d %H:%M")
+            return f"{parsed:%Y-%m-%d at %H:%M}" + (" UTC" if tz_part else "")
+        parsed = datetime.strptime(date_part, "%Y-%m-%d")
+        return f"{parsed:%Y-%m-%d}"
+    except ValueError:
+        return None
+
+
+def _quota_exhausted_hint(exc: Exception, title: str) -> str | None:
+    """A non-retryable message when the model's usage quota is spent.
+
+    Returns ``None`` for anything else — including a rate limit — so the caller
+    falls through to the generic transient hint.
+
+    Classification is confined to the provider-error family: the openai SDK
+    (which is how every error leaves ``safe_astream`` — LiteLLM answers in
+    OpenAI shapes) raises ``APIStatusError`` subclasses carrying an integer
+    ``status_code`` and, when the gateway forwards one, a machine-readable
+    ``code``. The structured ``code == "insufficient_quota"`` decides first —
+    OpenAI ships its *spent monthly quota* as an HTTP **429**, so the status
+    alone cannot separate it from a transient rate limit. Only within that
+    provider-error family does the quota *wording* get a vote, because
+    Anthropic's usage-cap 400 publishes no machine code through the gateway and
+    its wording is genuinely all there is. An exception with no HTTP status is
+    never classified on its text: an arbitrary exception string is not a quota
+    verdict. Even then the result carries no substring of the exception — only
+    a reset timestamp parsed into a ``datetime`` and re-rendered from it.
+    """
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        return None
+    text = str(exc)
+    structured_code = getattr(exc, "code", None)
+    if structured_code != "insufficient_quota" and not any(sig in text.lower() for sig in _QUOTA_SIGNALS):
+        return None
+    reset = _reset_instant(text)
+    when = f" The quota resets on {reset}." if reset else ""
+    return (
+        f"The language model's usage quota is exhausted, so {title} could not be generated. "
+        f"Retrying will not help until the quota resets.{when}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -492,8 +572,9 @@ async def run_action_stream(req: ContextualActionRequest) -> StreamingResponse:
         try:
             async for chunk in _stream_llm(system, user, model):
                 yield (json.dumps({"delta": chunk}) + "\n").encode()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             logger.exception("contextual.stream.error")
+            quota_hint = _quota_exhausted_hint(exc, title)
             # "Please try again" was the answer to every failure, including
             # the most common one: this deployment has no model, so there is
             # nothing a retry can reach. Advising a retry for a permanent
@@ -518,6 +599,13 @@ async def run_action_stream(req: ContextualActionRequest) -> StreamingResponse:
                     )
                     + "\n"
                 ).encode()
+            elif quota_hint is not None:
+                # A spent usage quota is terminal until it resets, and every
+                # model-group fallback hits the same key — so this is not
+                # retryable, and the one safe thing to lift from the client
+                # error is the reset time (a date, no host/key/request id).
+                # (A rate limit is not this branch — it stays transient above.)
+                yield (json.dumps({"error": quota_hint, "retryable": False}) + "\n").encode()
             else:
                 # Deliberately no exception text. `logger.exception` above
                 # has the stack, and this frame is rendered to whoever is

@@ -62,6 +62,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   top-N-by-count, and `connector`/`connector type` resolve to `event.provider`
   (the lake's `connector_type` column). Fixed in both the agents translator and
   its byte-identical vendored copy under `services/api`.
+- **A spent model quota was reported to the console as a retryable blip**
+  (carried from [#2152](https://github.com/beenuar/AiSOC/pull/2152) by
+  @43n51c). When a contextual AI action (Explain / Is this a false positive? /
+  the Deep Explain drawer) failed because the account's usage quota was
+  exhausted, `/contextual/action/stream` surfaced the generic "The model
+  stopped partway through this answer. Retrying may work" with
+  `retryable: true` — but retrying only earns another refusal until the quota
+  resets, and every model-group fallback authenticates with the same exhausted
+  key.   The stream now classifies a terminal usage-cap as non-retryable and
+  says so, surfacing only the reset instant — parsed out of the client error
+  into a `datetime` and re-rendered, so the message carries no substring of
+  the exception text, which holds the gateway host and key.
+  Classification keys on the provider error's structured fields first
+  (`code == "insufficient_quota"`, which arrives as an HTTP 429, so the status
+  alone cannot decide), and quota wording (Anthropic's "usage limits … regain
+  access on <date>" / "credit balance is too low") is consulted only for
+  exceptions that carry an HTTP status — an arbitrary exception string is
+  never a quota verdict. A plain rate limit (HTTP 408/425/429 with no quota
+  code or wording) stays retryable, matching `playbook/action_bridge`'s
+  retryable-status set.
 
 ## [24.0.1] - 2026-11-30
 
