@@ -141,6 +141,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   execution (the CLI initializes and reads config on tar 8; 53/53 mobile
   tests) rather than assumed from semver.
 
+- **The wave's tail: the moderate and low advisories became Dependabot
+  alerts once graphed** — `terser` (5.x < 5.51.3, ReDoS-class, both pnpm
+  roots) and `node-forge` (≤ 1.4.3, mobile). Same overtaken-floor shape,
+  same remedy: scoped floors to 5.51.3/1.4.4, locks re-resolve to
+  5.51.4/1.4.4, and `scripts/security_audit.py pnpm` reports **0 findings
+  at every severity** for the first time since the wave began.
+
 ## [24.0.1] - 2026-11-30
 
 ### Security
