@@ -65,6 +65,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Today's WebSocket-library advisory wave cleared from both pnpm locks
+  that held it.** Seven high/critical findings from four advisories, all
+  published 2026-12-01 and all denial-of-service class:
+  `ws` GHSA-37g9-w4hg-h9qr (memory exhaustion via unbounded automatic pong
+  responses) held at three vulnerable lines in `apps/mobile` (6.2.6, 7.5.13,
+  8.21.3 → 6.2.7, 7.5.14, 8.23.1 via per-line range-scoped overrides, each
+  capped below its next major); `minimatch` GHSA-cf2h-pxjq-68xw (quadratic
+  compile time, a regression inside the 11.x line) held at 11.0.3 in
+  `apps/mobile` — the existing scoped override's floor moves to
+  `>=11.0.7 <12` (landing 11.0.10), leaving the `glob@7`→`minimatch@3` pins
+  React Native codegen requires untouched; and `websocket-driver`
+  GHSA-v36f-rjg3-3v46 (critical), GHSA-c4gv-fww2-jp3r and GHSA-9g4r-f5gq-qjrr
+  held at 0.7.5 in the root lock — the existing override's floor moves to
+  `>=0.8.0 <0.9` (landing 0.8.3, carrying its own `websocket-extensions`
+  0.3.0 floor). The wave kept publishing while the fix was in flight and the
+  branch absorbed the follow-ons the same way: `http-proxy-middleware`
+  GHSA-hvp5-3mrg-q5hg (high — unauthenticated gateway crash via an `Upgrade`
+  request outside `pathFilter`) held at 3.0.7 in the root lock, cleared by
+  raising the existing override's floor to `>=3.0.11 <4`; and `tar`
+  GHSA-25mm-r35j-6hgm (high, `apps/mobile` dev tooling via `@expo/cli` only)
+  has **no patched release inside its major** — the fix is the brand-new
+  8.0.0 whose engines floor (node >=22) exceeds this repo's supported
+  `>=20.0.0`, so it is suppressed with a reason and a 2027-02-28 expiry in
+  both `scripts/security_audit_ignores.txt` and `.trivyignore.yaml` (retire
+  on a 7.x patch, an `@expo/cli` tar-8 adoption, or a node-floor move), and
+  the `CROSS_ROOT_OVERRIDE_EXEMPT` record for `apps/mobile`'s ws lines was
+  re-verified against OSV at the new 6.2.7/7.5.14 and updated — its
+  exact-version design re-opened the question exactly as intended. Both
+  locks re-resolved with `--lockfile-only` under the repo-pinned pnpm
+  8.15.1; every landed package's integrity hash verified against the
+  registry's own; the root lock's `ws` 8.23.0 and the realtime npm lock were
+  already clear. `security_audit.py pnpm`: 0 high/critical, 1 documented
+  suppression.
+
 - **cross-spawn cleared from the critical command-injection range in every
   lockfile that held it** ([#2147](https://github.com/beenuar/AiSOC/pull/2147)).
   GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files;

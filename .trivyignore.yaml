@@ -13,4 +13,18 @@
 # through the qdrant-client[fastembed] extra), so no Trivy entry is needed —
 # the equivalent suppressions for the audit gate live in
 # scripts/security_audit_ignores.txt, which pip-audit does need.
-vulnerabilities: []
+vulnerabilities:
+  # tar 7.5.22 in apps/mobile/pnpm-lock.yaml, reached solely through
+  # @expo/cli (Expo dev server/CLI — apps/mobile is excluded from
+  # pnpm-workspace.yaml and built by no Dockerfile, so nothing ships).
+  # GHSA-25mm-r35j-6hgm: sync extraction hangs after a failing entry —
+  # DoS-class, local dev tooling fed registry tarballs, not attacker input.
+  # The sole patched release is the 8.0.0 major (published 2026-12-01) whose
+  # engines floor is node >=22 while this repo declares >=20.0.0, so forcing
+  # it would break contributor installs on the supported floor. Mirrors the
+  # scripts/security_audit_ignores.txt entry; retire both when a 7.x patch
+  # ships, @expo/cli adopts tar 8, or the repo node floor moves to 22.
+  - id: GHSA-25mm-r35j-6hgm
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28

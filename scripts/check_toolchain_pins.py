@@ -251,15 +251,17 @@ CROSS_ROOT_OVERRIDE_EXEMPT: dict[tuple[str, str], tuple[tuple[str, ...], str]] =
         "reaches a shipped image",
     ),
     ("ws", "apps/mobile"): (
-        ("6.2.6", "7.5.13"),
-        "React Native's development server pins its own websocket majors: 6.2.6 "
-        "through @react-native/dev-middleware and react-native itself, 7.5.13 "
-        "through metro and react-devtools-core. Both are the terminal patched "
-        "releases of those lines and OSV version queries for ws 6.2.6 and "
-        "7.5.13 on 2026-09-24 return no advisories. Forcing 8.x here would "
-        "override the transport the Metro dev server speaks, which is a bundler "
-        "change made to satisfy a range written for the web workspace — and "
-        "none of these three reach the shipped app bundle",
+        ("6.2.7", "7.5.14"),
+        "React Native's development server pins its own websocket majors: the "
+        "6.x line through @react-native/dev-middleware and react-native "
+        "itself, the 7.x line through metro and react-devtools-core. "
+        "GHSA-37g9-w4hg-h9qr (2026-12-01) was patched separately in every "
+        "line; apps/mobile's own range-scoped overrides land the patched "
+        "6.2.7 and 7.5.14, and OSV version queries for both on 2026-12-01 "
+        "return no advisories. Forcing 8.x here would override the transport "
+        "the Metro dev server speaks, which is a bundler change made to "
+        "satisfy a range written for the web workspace — and none of these "
+        "reach the shipped app bundle",
     ),
 }
 

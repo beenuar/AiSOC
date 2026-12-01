@@ -156,3 +156,6 @@ pnpm|CVE-2026-97058|sprintf-js: GHSA-hp3w-g68c-fv3c affects <=1.1.3 with first_p
 
 # ── 2026-11-17 ────────────────────────────────────────────────────────────────
 pnpm|GHSA-fc5q-39xc-vjpf|picomatch ReDoS via repeated extglobs; no patched version exists (range <= 4.0.7, first_patched null). Every consumer in this lockfile is build/test/lint tooling (vite, vitest, jest, tsup, eslint, rollup-pluginutils, sucrase, chokidar/readdirp watchers) whose glob patterns are repo-authored config, never attacker input, and none ships in a runtime image. Re-check for an upstream patch at expiry.|2027-02-14
+
+# ── 2026-12-01 — tar: the only patched release is a major above our node floor ──
+pnpm|GHSA-25mm-r35j-6hgm|tar 7.5.22, apps/mobile only, reached solely through @expo/cli (Expo dev server/CLI). Sync extraction hangs after a failing entry — DoS-class, local dev tooling fed registry tarballs, not attacker input; apps/mobile is excluded from pnpm-workspace.yaml and built by no Dockerfile, so nothing ships. The sole patched release is the 8.0.0 major (published 2026-12-01) whose engines floor is node >=22 while this repo declares >=20.0.0 — forcing it would break contributor installs on the supported floor, the same engines rule that declined tsup 9 / vitest 5. Retire when a 7.x patch ships, @expo/cli adopts tar 8, or the repo node floor moves to 22.|2027-02-28
