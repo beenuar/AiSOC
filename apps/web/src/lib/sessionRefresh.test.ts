@@ -60,6 +60,13 @@ function isRefresh(url: RequestInfo | URL): boolean {
   return String(url).endsWith('/api/v1/auth/refresh');
 }
 
+/** Logout's own server-side revocation (#2150) — deliberate traffic, sent
+ * with the bearer captured before the synchronous local clear. Suites that
+ * enumerate expected calls name it rather than counting it as a replay. */
+function isLogout(url: RequestInfo | URL): boolean {
+  return String(url).endsWith('/api/v1/auth/logout');
+}
+
 function bearer(init?: RequestInit): string | null {
   return new Headers(init?.headers).get('Authorization');
 }
@@ -229,10 +236,15 @@ describe('session refresh through the JSON client', () => {
     const refresh = deferred<Response>();
     let refreshCalls = 0;
     let protectedCalls = 0;
-    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
+    const revocations: Array<string | null> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (isRefresh(url)) {
         refreshCalls += 1;
         return refresh.promise;
+      }
+      if (isLogout(url)) {
+        revocations.push(bearer(init));
+        return new Response(null, { status: 204 });
       }
       protectedCalls += 1;
       return json({}, 401);
@@ -240,11 +252,16 @@ describe('session refresh through the JSON client', () => {
 
     const pending = Promise.allSettled([apiRequest('/api/v1/alerts')]);
     await vi.waitFor(() => expect(refreshCalls).toBe(1));
+    const preLogoutToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
     authApi.logout();
+    // The local clear is synchronous — before the revocation round-trip —
+    // so the resolving refresh below has nothing to restore into.
+    expect(window.localStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
     refresh.resolve(json(pair('old-session-renewed')));
 
     expect((await pending)[0].status).toBe('rejected');
     expect(protectedCalls).toBe(1);
+    await vi.waitFor(() => expect(revocations).toEqual([`Bearer ${preLogoutToken}`]));
     expect(window.localStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
     expect(window.localStorage.getItem(AUTH_REFRESH_KEY)).toBeNull();
     expect(authApi.currentUser()).toBeNull();
@@ -311,6 +328,7 @@ describe('session refresh through the JSON client', () => {
       vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         if (isRefresh(url)) return json(renewed);
         if (String(url).endsWith('/api/v1/auth/me')) return json(nextUser);
+        if (isLogout(url)) return new Response(null, { status: 204 });
         if (init?.method === 'POST') sentPosts.push(String(url));
         return json({ created: true });
       }));

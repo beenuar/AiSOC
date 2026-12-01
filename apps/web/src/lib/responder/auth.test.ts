@@ -123,7 +123,14 @@ describe('responder session recovery', () => {
     release(new Response('{}', { status: 401 }));
 
     await expect(pending).rejects.toThrow('Session changed');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Two calls, each named — the point is the action is never REPLAYED.
+    // The second is adoption's server-side revocation of the PRIOR session
+    // (#2150): saveSession calls logout() before persisting the new pair,
+    // so the bearer it carries is the outgoing user's, never the next one's.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/api/v1/auth/logout');
+    const revocationInit = fetchMock.mock.calls[1][1] as RequestInit | undefined;
+    expect(new Headers(revocationInit?.headers).get('Authorization')).not.toContain(nextAccess);
     expect(getAccessToken()).toBe(nextAccess);
   });
 
