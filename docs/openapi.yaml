@@ -99,6 +99,21 @@ paths:
       description: 'End every session for the calling account.
 
 
+        Interactive sessions only: logging out is session lifecycle, the same
+
+        family as enrolling a factor, so it takes the same funnel the passkey
+
+        and MFA routes do. A bearer key scoped to ``alerts:read`` must not be
+
+        able to end its owner''s every session — revocation-as-DoS — and a
+
+        workload principal has no console session to end. This is also the
+
+        authorization decision the route-authz gate requires of a
+
+        state-changing route; the identity-only ceiling stays at 18.
+
+
         This module''s docstring has promised a logout since the beginning, and
 
         the console shipped a client-side token clear that nothing could reach

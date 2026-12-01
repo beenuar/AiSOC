@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session — on any device, which is the semantics stateless refresh tokens
   make honest. The client clears its tokens even when the revocation call
   fails, because an unreachable API must never trap the operator in a
-  signed-in console; pinned by five console tests and three endpoint tests
+  signed-in console; pinned by five console tests and four endpoint tests
   including a real signed refresh token refused after the watermark with
   its pre-logout twin accepted.
 - **Every PATCH moving a case to `resolved` answered 500 before the tenant's
@@ -62,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spec'd to the exact column list the `SELECT` returns, so a regression to
   reading any other attribute off it fails in CI rather than in production,
   and a recorded gap still refuses with 422 writing nothing.
+  its pre-logout twin accepted. Logout takes the interactive-session funnel
+  the passkey and MFA routes take: a scoped API key must not be able to end
+  its owner's every session, and the route-authz gate requires the
+  authorization decision of any state-changing route.
 
 ### Security
 

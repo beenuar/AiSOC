@@ -44,12 +44,16 @@ def _db(scalar_result: Any = None) -> MagicMock:
     return db
 
 
+def _session_principal(user_id: uuid.UUID) -> SimpleNamespace:
+    return SimpleNamespace(user_id=user_id, auth_method=lambda: "session")
+
+
 @pytest.mark.asyncio
 async def test_logout_writes_the_revocation_watermark_for_the_caller() -> None:
     user_id = uuid.uuid4()
     db = _db()
 
-    await logout(current_user=SimpleNamespace(user_id=user_id), db=db)
+    await logout(current_user=_session_principal(user_id), db=db)
 
     assert len(db.executed) == 1
     statement = db.executed[0]
@@ -62,6 +66,25 @@ async def test_logout_writes_the_revocation_watermark_for_the_caller() -> None:
     assert isinstance(revoked_at, datetime)
     assert abs((datetime.now(UTC) - revoked_at).total_seconds()) < 5
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_bearer_key_cannot_end_its_owners_sessions() -> None:
+    """Logout is session lifecycle, so it takes the interactive-session
+    funnel the passkey and MFA routes take: a scoped API key must not be
+    able to revoke its owner's every session (revocation-as-DoS), and a
+    workload principal has no console session to end. Refused 403 with
+    nothing written — the control half is the watermark test above, whose
+    session principal passes the same funnel."""
+    db = _db()
+    key_principal = SimpleNamespace(user_id=uuid.uuid4(), auth_method=lambda: "api_key")
+
+    with pytest.raises(HTTPException) as exc:
+        await logout(current_user=key_principal, db=db)
+
+    assert exc.value.status_code == 403
+    assert db.executed == []
+    db.commit.assert_not_awaited()
 
 
 def _account(*, revoked_at: datetime | None) -> SimpleNamespace:
