@@ -60,6 +60,16 @@ function isRefresh(url: RequestInfo | URL): boolean {
   return String(url).endsWith('/api/v1/auth/refresh');
 }
 
+/**
+ * `authApi.logout()` fires a best-effort server revocation (#2154). It is not
+ * one of the requests under test — the invariants here are about what the
+ * *refresh* machinery may do after a logout — so mocks answer it without
+ * counting it.
+ */
+function isLogout(url: RequestInfo | URL): boolean {
+  return String(url).endsWith('/api/v1/auth/logout');
+}
+
 function bearer(init?: RequestInit): string | null {
   return new Headers(init?.headers).get('Authorization');
 }
@@ -234,13 +244,14 @@ describe('session refresh through the JSON client', () => {
         refreshCalls += 1;
         return refresh.promise;
       }
+      if (isLogout(url)) return json({}, 204);
       protectedCalls += 1;
       return json({}, 401);
     }));
 
     const pending = Promise.allSettled([apiRequest('/api/v1/alerts')]);
     await vi.waitFor(() => expect(refreshCalls).toBe(1));
-    authApi.logout();
+    void authApi.logout();
     refresh.resolve(json(pair('old-session-renewed')));
 
     expect((await pending)[0].status).toBe('rejected');
@@ -300,7 +311,7 @@ describe('session refresh through the JSON client', () => {
           queueMicrotask(() => {
             changed = true;
             if (change === 'logout') {
-              authApi.logout();
+              void authApi.logout();
             } else {
               adopted = authApi.adoptSession(nextTokens.access_token, nextTokens.refresh_token);
               void adopted.catch(() => undefined);
@@ -310,6 +321,7 @@ describe('session refresh through the JSON client', () => {
       });
       vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         if (isRefresh(url)) return json(renewed);
+        if (isLogout(url)) return json({}, 204);
         if (String(url).endsWith('/api/v1/auth/me')) return json(nextUser);
         if (init?.method === 'POST') sentPosts.push(String(url));
         return json({ created: true });

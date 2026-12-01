@@ -50,7 +50,10 @@ export function saveSession(args: {
 }): void {
   // Invalidate requests from the previous login before replacing its pair.
   // A desktop user cache must not describe this newly authenticated responder.
-  authApi.logout();
+  // Local eviction only: adopting a session must not revoke the previous
+  // account's sessions on every device, which is what `authApi.logout()`
+  // does since it grew server-side revocation (#2154).
+  authApi.clearLocalSession();
   const expiresAt = Date.now() + args.expires_in * 1000;
   safeSet(ACCESS_KEY, args.access_token);
   safeSet(REFRESH_KEY, args.refresh_token);
@@ -82,7 +85,10 @@ export function getProfile(): ResponderProfile | null {
 }
 
 export function clearSession(): void {
-  authApi.logout();
+  // Local clear, synchronously: the kiosk/PWA dropping its copy of the
+  // credentials must not end the account's sessions on the user's other
+  // devices (and must not gate the clear on a network round-trip).
+  authApi.clearLocalSession();
   safeSet(EXPIRES_KEY, null);
   safeSet(PROFILE_KEY, null);
 }

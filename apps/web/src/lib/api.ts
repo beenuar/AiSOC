@@ -711,26 +711,62 @@ export const authApi = {
     return { ...tokens, user };
   },
 
+  /**
+   * Drop the stored credential pair and invalidate in-flight renewals,
+   * without touching the server. This is the session *eviction* primitive:
+   * adopting a different sign-in (the responder PWA replacing a desktop
+   * user's pair) must kill local state and nothing else — revoking the
+   * previous account's sessions on every device is a decision only that
+   * user's own "Sign out" gets to make.
+   */
+  clearLocalSession(): void {
+    if (typeof window === "undefined") return;
+    sessionGeneration += 1;
+    try {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      window.localStorage.removeItem(AUTH_REFRESH_KEY);
+      window.localStorage.removeItem(AUTH_USER_KEY);
+    } catch {
+      /* ignore */
+    }
+  },
+
+  /**
+   * Sign out: end the account's sessions server-side and clear this
+   * browser's credentials.
+   *
+   * The local effects are synchronous — the generation bump and storage
+   * clear happen before this function first yields, so a token refresh that
+   * was outstanding when the user clicked "Sign out" can neither persist
+   * its renewed pair nor release a queued request (the races
+   * `sessionRefresh.test.ts` pins; an earlier version deferred the clear
+   * into a `finally` behind the network call and reopened both).
+   *
+   * The server revocation then goes out with the access token captured
+   * *before* the clear, over a raw `fetch` rather than `request()`: the
+   * refresh machinery this clear just invalidated must not be re-entered by
+   * logout's own call. Refresh tokens are stateless, so without the
+   * revocation a "signed out" refresh token stays mintable for its full
+   * lifetime (#2150); the write is best-effort — an unreachable API must
+   * never trap the operator in a signed-in console.
+   */
   async logout(): Promise<void> {
     if (typeof window === "undefined") return;
-    // Revoke server-side first, while the access token is still attached:
-    // refresh tokens are stateless, so without this call a "signed out"
-    // refresh token stays mintable for its full lifetime (#2150). The local
-    // clear is in `finally` — an unreachable API must never trap the
-    // operator in a signed-in console.
+    let accessToken: string | null = null;
     try {
-      await request<void>("/api/v1/auth/logout", { method: "POST" });
+      accessToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    } catch {
+      /* ignore */
+    }
+    authApi.clearLocalSession();
+    if (!accessToken) return;
+    try {
+      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
     } catch {
       /* the watermark write is best-effort from the client's side */
-    } finally {
-      sessionGeneration += 1;
-      try {
-        window.localStorage.removeItem(AUTH_TOKEN_KEY);
-        window.localStorage.removeItem(AUTH_REFRESH_KEY);
-        window.localStorage.removeItem(AUTH_USER_KEY);
-      } catch {
-        /* ignore */
-      }
     }
   },
 

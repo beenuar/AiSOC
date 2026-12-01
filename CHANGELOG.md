@@ -33,6 +33,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Signing out could race an in-flight token refresh, and adopting a
+  responder session revoked the previous user's sessions everywhere.** The
+  logout shipped for #2150 deferred its local effects — the session-generation
+  bump and credential clear — into a `finally` behind the server revocation
+  call, reopening the races the generation guard exists to kill: a refresh
+  outstanding at the moment of sign-out could persist its renewed pair after
+  the clear, and a POST queued behind that refresh could still fire. It also
+  turned every caller of `authApi.logout()` into an account-wide revocation,
+  so the responder PWA evicting a prior desktop user's cached pair would have
+  signed that user out on every device. Local effects are synchronous again
+  (bump + clear before the function first yields), the revocation goes out
+  with the access token captured before the clear over a raw `fetch` (never
+  re-entering the refresh machinery it just invalidated), and session
+  *eviction* has its own local-only primitive (`authApi.clearLocalSession()`)
+  used by the responder flows. The five session-invariant web tests this had
+  broken on `main` (`sessionRefresh.test.ts`, `responder/auth.test.ts`) pass
+  again — 1419/1419 across the web suite.
+
 - **The console had no way to log out, and the account control was a dead
   button wearing an invented identity** (#2150, reported by @FaridG7).
   The top-bar avatar was a styled, clickable element that did nothing and
