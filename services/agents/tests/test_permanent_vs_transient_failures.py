@@ -78,6 +78,63 @@ class TestTheStreamSaysWhetherARetryCanWork:
         # ids; the stack belongs in the service log, which has it.
         assert "connection reset" not in error["error"]
 
+    @pytest.mark.asyncio
+    async def test_usage_limit_is_reported_as_non_retryable_with_the_reset_time(self, monkeypatch):
+        """A spent usage quota is permanent until it resets — retrying only
+        burns another refusal, and every model-group fallback hits the same
+        exhausted key. The one safe thing to surface is the reset time; the
+        rest of the client error carries gateway host and key and must not
+        reach the console."""
+
+        async def _boom(*_a, **_kw):
+            raise RuntimeError(
+                "litellm.BadRequestError: host=gateway.internal:4000 key=sk-leakme "
+                "You have reached your specified API usage limits. "
+                "You will regain access on 2026-12-01 at 00:00 UTC."
+            )
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is False
+        assert "retrying may work" not in error["error"].lower()
+        assert "quota" in error["error"].lower()
+        # The reset time is the one safe thing to lift from the client error.
+        assert "2026-12-01" in error["error"]
+        # The rest of the client error must not leak.
+        assert "sk-leakme" not in error["error"]
+        assert "gateway.internal" not in error["error"]
+
+    @pytest.mark.asyncio
+    async def test_a_rate_limit_stays_retryable(self, monkeypatch):
+        """A 429 rate limit is NOT the terminal usage-cap — it is the server
+        asking to be asked again (408/425/429 are retryable per
+        ``playbook/action_bridge._RETRYABLE_CLIENT_STATUSES``) and clears in
+        seconds. It must stay on the transient branch, or we'd discourage the
+        retry that would succeed — the inverse of the bug this file fixes."""
+
+        class _RateLimited(RuntimeError):
+            status_code = 429
+
+        async def _boom(*_a, **_kw):
+            raise _RateLimited("429 too many requests, please slow down")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(contextual, "_stream_llm", _boom)
+        monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
+
+        req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
+        frames = await _drain(await contextual.run_action_stream(req))
+
+        error = next(f for f in frames if "error" in f)
+        assert error["retryable"] is True
+        assert "quota resets" not in error["error"].lower()
+
 
 class TestTheSchedulerStopsRedialingALakeThatIsNotThere:
     @pytest.fixture(autouse=True)

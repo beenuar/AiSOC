@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A spent model quota was reported to the console as a retryable blip.** When
+  a contextual AI action (Explain / Is this a false positive? / the Deep Explain
+  drawer) failed because the account's usage quota was exhausted,
+  `/contextual/action/stream` surfaced the generic "The model stopped partway
+  through this answer. Retrying may work" with `retryable: true` — but retrying
+  only earns another refusal until the quota resets, and every model-group
+  fallback authenticates with the same exhausted key. The stream now classifies
+  a terminal usage-cap (the provider's quota wording — Anthropic's "usage limits
+  … regain access on <date>", OpenAI's `insufficient_quota`) as non-retryable
+  and says so, lifting only the reset instant out of the client error (a date —
+  never the raw exception string, which carries the gateway host and key). A
+  rate limit (HTTP 408/425/429) stays retryable, matching
+  `playbook/action_bridge`'s retryable-status set.
+
 ## [24.0.1] - 2026-11-30
 
 ### Security
