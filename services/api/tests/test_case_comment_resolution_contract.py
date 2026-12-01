@@ -153,6 +153,74 @@ def test_add_comment_request_still_requires_text() -> None:
 
 
 @pytest.mark.asyncio
+async def test_resolving_reaches_the_contract_gate_not_an_attribute_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every PATCH to ``resolved`` answered 500 before any policy ran (#2151).
+
+    ``update_case`` loads the current row with ``SELECT status FROM
+    aisoc_cases`` — a row carrying *only* ``status`` — and the resolution
+    gate then read ``existing.id`` off it: ``AttributeError``, re-raised as a
+    500, before ``resolution_gaps`` was ever consulted. An inert policy (the
+    opt-in default) could not save it because the crash was in the call
+    arguments. The row double here is spec'd to exactly the column list that
+    SELECT returns, so any regression to reading another attribute off it
+    fails here rather than in production; the gate must receive the
+    already-resolved case id instead.
+    """
+    from app.api.v1.endpoints import cases as cases_module
+
+    user = _user()
+    cid = uuid.uuid4()
+    existing = MagicMock(spec=["status"])  # exactly what the SELECT returns
+    existing.status = "investigating"
+    db = _mk_db([existing, _case_row(id=cid, status="resolved")])
+
+    gaps = AsyncMock(return_value=[])
+    monkeypatch.setattr(cases_module.case_resolution, "resolution_gaps", gaps)
+
+    response = await update_case(
+        case_id=str(cid),
+        body=UpdateCaseRequest(status="resolved"),
+        db=db,
+        user=user,
+    )
+
+    assert response.status == "resolved"
+    gaps.assert_awaited_once_with(db, user.tenant_id, cid)
+
+
+@pytest.mark.asyncio
+async def test_a_contract_gap_still_refuses_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Negative control for the fix above: the gate still has teeth.
+
+    With a gap reported, the same PATCH is refused 422 and nothing is
+    written — proving the fix rewired the crash, not the enforcement.
+    """
+    from app.api.v1.endpoints import cases as cases_module
+    from fastapi import HTTPException
+
+    user = _user()
+    cid = uuid.uuid4()
+    existing = MagicMock(spec=["status"])
+    existing.status = "investigating"
+    db = _mk_db([existing])
+
+    gaps = AsyncMock(return_value=["root cause is not recorded"])
+    monkeypatch.setattr(cases_module.case_resolution, "resolution_gaps", gaps)
+
+    with pytest.raises(HTTPException) as exc:
+        await update_case(
+            case_id=str(cid),
+            body=UpdateCaseRequest(status="resolved"),
+            db=db,
+            user=user,
+        )
+
+    assert exc.value.status_code == 422
+    # Only the status SELECT ran; no UPDATE was issued.
+    assert all("update aisoc_cases" not in re.sub(r"\s+", " ", sql).lower() for sql, _ in db.executed)
+
+
+@pytest.mark.asyncio
 async def test_update_case_persists_resolution() -> None:
     user = _user()
     cid = uuid.uuid4()

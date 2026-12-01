@@ -27,6 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signed-in console; pinned by five console tests and three endpoint tests
   including a real signed refresh token refused after the watermark with
   its pre-logout twin accepted.
+- **Every PATCH moving a case to `resolved` answered 500 before the tenant's
+  resolution policy was ever consulted** (reported with the exact root cause
+  by @alexmateescu). `update_case` loads the current row with a status-only
+  `SELECT`, and the resolution-contract gate read `existing.id` off that row —
+  `AttributeError`, surfaced as `Status unchanged` in the console, with
+  nothing written. An inert policy (the opt-in default) could not save it
+  because the crash was in the call arguments. The gate now receives the
+  already-resolved case id; two regression tests pin it — the row double is
+  spec'd to the exact column list the `SELECT` returns, so a regression to
+  reading any other attribute off it fails in CI rather than in production,
+  and a recorded gap still refuses with 422 writing nothing.
 
 ### Security
 
