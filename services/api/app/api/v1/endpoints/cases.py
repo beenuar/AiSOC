@@ -933,7 +933,7 @@ async def reopen_case(
     return _row_to_case(row)
 
 
-async def _enforce_resolution_contract(*, db: DBSession, user: Any, existing: Any, target_status: str) -> None:
+async def _enforce_resolution_contract(*, db: DBSession, user: Any, case_id: uuid.UUID, target_status: str) -> None:
     """The resolution-contract gate: `resolved` must satisfy the tenant's contract.
 
     One shared checker (`case_resolution.resolution_gaps`) — the war-room
@@ -944,7 +944,7 @@ async def _enforce_resolution_contract(*, db: DBSession, user: Any, existing: An
     """
     if target_status != case_status.RESOLVED:
         return
-    gaps = await case_resolution.resolution_gaps(db, user.tenant_id, existing.id)
+    gaps = await case_resolution.resolution_gaps(db, user.tenant_id, case_id)
     if gaps:
         raise HTTPException(
             status_code=422,
@@ -987,7 +987,7 @@ async def update_case(
         # The ladder says the move is shaped right; the resolution
         # contract says `resolved` is earned. Same checker as the war-room
         # decision and the ITSM mirror.
-        await _enforce_resolution_contract(db=db, user=user, existing=existing, target_status=_normalize_status(body.status))
+        await _enforce_resolution_contract(db=db, user=user, case_id=cid, target_status=_normalize_status(body.status))
 
     now = datetime.now(UTC)
     sets = ["updated_at = :now"]
