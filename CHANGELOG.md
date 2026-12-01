@@ -43,6 +43,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no other movement. Closes Dependabot alerts #248–#250 (one advisory, three
   manifests).
 
+### Fixed
+
+- **Two of the Data Explorer's own example questions returned the wrong
+  result** (carried from
+  [#2138](https://github.com/beenuar/AiSOC/pull/2138) by @43n51c).
+  "Count events by connector type today" dropped its `GROUP BY`, and
+  "Which users triggered the most alerts this week" produced no grouping at all,
+  so both came back as an ungrouped total rather than the breakdown the prompt
+  implies. The deterministic NL translator did not treat a trailing
+  relative-time phrase (`today`, `yesterday`, `this week`, `this month`, `this
+  year`) as a clause boundary, so the field capture dragged the phrase into the
+  field name and failed to resolve it; it also neither mapped those phrases to a
+  lookback window nor recognised a "which X … the most" top-N question, and
+  "connector type" had no field alias. Relative-time phrases are now clause
+  boundaries across every field-extraction lookahead, `this week`/`this
+  month`/`this year` map to their windows, "which X … the most" parses as a
+  top-N-by-count, and `connector`/`connector type` resolve to `event.provider`
+  (the lake's `connector_type` column). Fixed in both the agents translator and
+  its byte-identical vendored copy under `services/api`.
+
 ## [24.0.1] - 2026-11-30
 
 ### Security
