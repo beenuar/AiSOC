@@ -76,7 +76,21 @@ This file mirrors what used to live in the "What's new" section of [`README.md`]
 
 ## What's new
 
-`VERSION` is `24.0.0`. The **v24.0.0** release (2026-11-30) relicenses AiSOC
+`VERSION` is `24.0.1`. The **v24.0.1** release (2026-11-30) is the same-day
+security patch for
+[GHSA-269m-hc43-wpqm](https://github.com/beenuar/AiSOC/security/advisories/GHSA-269m-hc43-wpqm)
+(medium, CWE-639, reported by **benchmeister**): an MSSP parent-tenant user
+could link another tenant's detection rule into a pack they own and read it
+back — preview fields through the child's effective-rules route, the full
+`rule_body` through the child tenant's rule library. The write path now
+refuses rules the caller does not own with the same 404 as a missing id, both
+read paths apply one containment predicate so previously planted links resolve
+to nothing, and migration 184 deletes such links. Two fixes ride along:
+bare-aggregate natural-language lake queries no longer fail with ClickHouse
+`Code: 215`, and the MSSP list endpoints no longer answer 500 once a parent
+tenant has data.
+
+`VERSION` was `24.0.0`. The **v24.0.0** release (2026-11-30) relicenses AiSOC
 from the MIT License to the **GNU Affero General Public License v3.0**. No
 runtime code changed; the major version marks the licence as a breaking change
 for anyone redistributing or embedding the project. The change is not
