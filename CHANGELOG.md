@@ -135,7 +135,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-major. Re-resolved lockfiles land on patched versions only;
   `scripts/security_audit.py pnpm` reports 0 high/critical (two moderate
   `terser` warnings and one low `node-forge` notice remain warnings by the
-  job's design).
+  job's design). The wave kept rolling mid-fix: `tar` (7.5.22, high,
+  published the same hour) rode in under Expo's CLI in `apps/mobile` and
+  its patch is a major — the scoped override to 8.0.4 was verified by
+  execution (the CLI initializes and reads config on tar 8; 53/53 mobile
+  tests) rather than assumed from semver.
 
 ## [24.0.1] - 2026-11-30
 
