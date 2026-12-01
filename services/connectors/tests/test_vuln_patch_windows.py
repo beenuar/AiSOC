@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, date, datetime
+from functools import cmp_to_key
 
 import httpx
 import pytest
@@ -172,21 +173,19 @@ def _sort_values(source: dict, spec: list[dict]) -> list:
     return values
 
 
-def _after_cursor(values: list, cursor: list, spec: list[dict]) -> bool:
-    """True when ``values`` sorts strictly after ``cursor`` under ``spec``."""
-    for value, previous, item in zip(values, cursor, spec, strict=False):
+def _compare_sort_values(left: list, right: list, spec: list[dict]) -> int:
+    """Compare two sort tuples; the fixture requests missing values last in either direction."""
+    for a, b, item in zip(left, right, spec, strict=True):
+        if a == b:
+            continue
+        if a is None or b is None:
+            return 1 if a is None else -1
         options = next(iter(item.values()))
         order = options.get("order", "asc") if isinstance(options, dict) else options
-        if value == previous:
-            continue
-        if value is None or previous is None:
-            # ``missing: _last`` — a missing value sorts after every present one.
-            if value is None:
-                return False
-            return True
-        later = value < previous if order == "desc" else value > previous
-        return later
-    return False
+        if order == "desc":
+            a, b = b, a
+        return -1 if a < b else 1
+    return 0
 
 
 def _page_response(corpus: list[dict], request: httpx.Request) -> httpx.Response:
@@ -196,24 +195,11 @@ def _page_response(corpus: list[dict], request: httpx.Request) -> httpx.Response
     matched = [hit for hit in corpus if _bool_matches(hit["_source"], query.get("bool", {}))]
     spec = body.get("sort") or []
 
-    def ordering(hit: dict) -> tuple:
-        key = []
-        for value, item in zip(_sort_values(hit["_source"], spec), spec, strict=False):
-            options = next(iter(item.values()))
-            order = options.get("order", "asc") if isinstance(options, dict) else options
-            # Missing sorts last in either direction.
-            if value is None:
-                key.append((1, ""))
-            elif order == "desc":
-                key.append((0, Reverse(value)))
-            else:
-                key.append((0, value))
-        return tuple(key)
-
-    matched.sort(key=ordering)
+    sort_key = cmp_to_key(lambda left, right: _compare_sort_values(left, right, spec))
+    matched.sort(key=lambda hit: sort_key(_sort_values(hit["_source"], spec)))
     cursor = body.get("search_after")
     if isinstance(cursor, list) and spec:
-        matched = [hit for hit in matched if _after_cursor(_sort_values(hit["_source"], spec), cursor, spec)]
+        matched = [hit for hit in matched if _compare_sort_values(_sort_values(hit["_source"], spec), cursor, spec) > 0]
     size = body.get("size", len(matched))
     page = []
     for hit in matched[:size]:
@@ -223,17 +209,19 @@ def _page_response(corpus: list[dict], request: httpx.Request) -> httpx.Response
     return _hits_response(page)
 
 
-class Reverse:
-    """Sort key that reverses comparison for one field."""
-
-    def __init__(self, value: object):
-        self.value = value
-
-    def __lt__(self, other: object) -> bool:
-        return isinstance(other, Reverse) and self.value > other.value
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Reverse) and self.value == other.value
+@pytest.mark.parametrize(("direction", "expected"), [("asc", ["b", "a", "c", "d", "e"]), ("desc", ["a", "c", "b", "d", "e"])])
+def test_mock_search_after_agrees_with_missing_last_sort(direction, expected):
+    corpus = [
+        {"_id": doc_id, "_source": {"rank": rank, "id": doc_id}}
+        for doc_id, rank in [("e", None), ("c", 2), ("d", None), ("b", 1), ("a", 2)]
+    ]
+    spec = [{"rank": {"order": direction, "missing": "_last"}}, {"id": "asc"}]
+    body = {"sort": spec, "size": 1}
+    for doc_id in expected:
+        hits = _page_response(corpus, httpx.Request("POST", INDEXER, json=body)).json()["hits"]["hits"]
+        assert [h["_id"] for h in hits] == [doc_id]
+        body["search_after"] = hits[0]["sort"]
+    assert not _page_response(corpus, httpx.Request("POST", INDEXER, json=body)).json()["hits"]["hits"]
 
 
 class TestTheCalendar:

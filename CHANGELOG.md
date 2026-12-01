@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **cross-spawn cleared from the critical command-injection range in every
+  lockfile that held it** ([#2147](https://github.com/beenuar/AiSOC/pull/2147)).
+  GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files;
+  `>=7.0.0 <7.1.0`, patched at 7.1.0) landed at 7.0.6 in three locks — the
+  root workspace, `apps/mobile`, and `services/realtime`. The realtime lock
+  re-resolves within its declared `^7.0.6`; the two pnpm locks take an
+  override scoped to the advisory range (`cross-spawn@>=7.0.0 <7.1.0` forced
+  to `>=7.1.0 <8`), capped because an open `>=7.1.0` floor measurably
+  resolved to the 8.0.0 major nothing here asked for — the scoping
+  discipline from the minimatch incident. All three locks land at 7.1.2 with
+  no other movement. Closes Dependabot alerts #248–#250 (one advisory, three
+  manifests).
+
 ## [24.0.1] - 2026-11-30
 
 ### Security
