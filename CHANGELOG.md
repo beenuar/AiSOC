@@ -65,6 +65,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An API key could sign its owner out of every console session.**
+  `POST /auth/logout` (new in #2150) took the plain identity dependency, and
+  an `aisoc_` API key resolves to its owner's id — so a key scoped to nothing
+  more than `alerts:read` could end the owner's sessions on every device.
+  Logout changes authentication state, which is exactly the surface
+  `require_interactive_session` exists for (the passkeys lesson,
+  GHSA-jfvq-94hv-4wrj: "the caller acts on their own account" must say
+  *which* credentials); the route now takes `SessionUser`, refusing API-key,
+  workload and service principals with a 403 while the console's signed-in
+  session proceeds as before. Pinned by a wiring test that fails if the
+  dependency is ever swapped back. This also returns the
+  "state-changing routes that authorize do not decrease" gate to its ceiling
+  (18), which #2150 had left red at 19 on `main`.
+
 - **cross-spawn cleared from the critical command-injection range in every
   lockfile that held it** ([#2147](https://github.com/beenuar/AiSOC/pull/2147)).
   GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files;

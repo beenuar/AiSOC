@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 
-from app.api.v1.deps import AuthUser, DBSession, get_current_user
+from app.api.v1.deps import AuthUser, DBSession, SessionUser, get_current_user
 
 __all__ = ["router", "get_current_user"]
 from app.core.config import settings
@@ -282,7 +282,7 @@ async def refresh_token(request: RefreshRequest, db: DBSession) -> TokenResponse
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-async def logout(current_user: AuthUser, db: DBSession) -> None:
+async def logout(current_user: SessionUser, db: DBSession) -> None:
     """End every session for the calling account.
 
     This module's docstring has promised a logout since the beginning, and
@@ -296,6 +296,15 @@ async def logout(current_user: AuthUser, db: DBSession) -> None:
     simply expires, and no refresh token issued before this instant can
     mint another session. Idempotent by construction; answers 204 with no
     body either way.
+
+    ``SessionUser`` rather than ``AuthUser``: this route changes
+    authentication state (it ends sessions), which is exactly the surface
+    ``require_interactive_session`` exists for. An ``aisoc_`` API key
+    resolves to its owner's id, so with the plain identity dependency a key
+    scoped to nothing more than ``alerts:read`` could have signed its owner
+    out of every console — the passkeys lesson (GHSA-jfvq-94hv-4wrj) that
+    "identity suffices" must say *which* identities. The console calls this
+    with its signed-in session, which is the credential type admitted here.
     """
     await db.execute(update(User).where(User.id == current_user.user_id).values(sessions_revoked_at=datetime.now(UTC)))
     await db.commit()

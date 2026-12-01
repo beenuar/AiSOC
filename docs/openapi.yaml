@@ -119,7 +119,24 @@ paths:
 
         mint another session. Idempotent by construction; answers 204 with no
 
-        body either way.'
+        body either way.
+
+
+        ``SessionUser`` rather than ``AuthUser``: this route changes
+
+        authentication state (it ends sessions), which is exactly the surface
+
+        ``require_interactive_session`` exists for. An ``aisoc_`` API key
+
+        resolves to its owner''s id, so with the plain identity dependency a key
+
+        scoped to nothing more than ``alerts:read`` could have signed its owner
+
+        out of every console — the passkeys lesson (GHSA-jfvq-94hv-4wrj) that
+
+        "identity suffices" must say *which* identities. The console calls this
+
+        with its signed-in session, which is the credential type admitted here.'
       operationId: logout_api_v1_auth_logout_post
       responses:
         '204':
