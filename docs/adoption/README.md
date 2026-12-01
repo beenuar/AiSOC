@@ -10,30 +10,30 @@ run. It does not mean zero. The two get conflated constantly and the
 difference matters: one is a fact about users, the other is a fact
 about our tooling.
 
-## Latest — 2026-11-01
+## Latest — 2026-12-01
 
 ### Reach
 
-- Stars: 5,855
-- Forks: 615
+- Stars: 8,736
+- Forks: 926
 - Unique visitors (14d): not measured
 - Unique cloners (14d): not measured
 
 ### Conversion
 
-- Contributors: 19
-- Release asset downloads (all time): 447
+- Contributors: 36
+- Release asset downloads (all time): 805
 
 ### Package downloads (last month)
 
 - npm `aisoc`: not measured
 - npm `@aisoc/mcp`: not measured
 - npm `@aisoc/sdk`: not measured
-- PyPI `aisoc-sandbox`: 98
-- PyPI `aisoc-cli`: 88
-- PyPI `aisoc-sdk`: 94
-- PyPI `aisoc-plugin-sdk`: 93
-- PyPI `aisoc-detections`: 101
+- PyPI `aisoc-sandbox`: 2,163
+- PyPI `aisoc-cli`: 78
+- PyPI `aisoc-sdk`: 80
+- PyPI `aisoc-plugin-sdk`: 84
+- PyPI `aisoc-detections`: 80
 
 ### Why some values are missing
 
@@ -50,3 +50,4 @@ about our tooling.
 | 2026-09-21 | 2,361 | 377 | 13 | not measured |
 | 2026-10-22 | 2,601 | not measured | 17 | not measured |
 | 2026-11-01 | 5,855 | not measured | 19 | not measured |
+| 2026-12-01 | 8,736 | not measured | 36 | not measured |
