@@ -118,6 +118,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code or wording) stays retryable, matching `playbook/action_bridge`'s
   retryable-status set.
 
+- **The required `security-audit` job went red fleet-wide on an overnight
+  advisory wave** — a critical plus two highs in `websocket-driver`
+  (< 0.8.0), and per-major highs in `http-proxy-middleware` (2.x < 2.0.12,
+  3.x < 3.0.11), `minimatch` (11.0.0–11.0.6) and `ws` (6.x < 6.2.7,
+  7.x < 7.5.14, 8.x < 8.23.0). None were missing overrides: each advisory
+  overtook an *existing* override floor (`websocket-driver: >=0.7.5` had
+  come to name the vulnerable version itself, and the `minimatch` floor of
+  11.0.1 sat inside the new vulnerable range). Floors raised in place,
+  scoped to vulnerable ranges and capped within majors; the blanket
+  `http-proxy-middleware` override that spanned majors 2–3 is now
+  per-major. Re-resolved lockfiles land on patched versions only;
+  `scripts/security_audit.py pnpm` reports 0 high/critical (two moderate
+  `terser` warnings and one low `node-forge` notice remain warnings by the
+  job's design).
+
 ## [24.0.1] - 2026-11-30
 
 ### Security
