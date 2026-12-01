@@ -710,11 +710,12 @@ links resolve to nothing, and migration 184 removes such links from the
 database. Upgrading applies the cleanup automatically through the standard
 `make upgrade` path; no configuration changes are required.
 
-Two fixes ride along: bare-aggregate natural-language lake queries (a bare
-`count()` with no grouping) no longer fail with ClickHouse `Code: 215`, and
-the MSSP children/notes/delegations/metrics/rule-packs/overrides list
-endpoints no longer answer 500 once a parent tenant has data (a response-model
-type mismatch that was latent until the first row existed).
+Three fixes ride along: bare-aggregate natural-language lake queries (a bare
+`count()` with no grouping) no longer fail with ClickHouse `Code: 215`, the
+MSSP children/notes/delegations/metrics/rule-packs/overrides list endpoints
+no longer answer 500 once a parent tenant has data (a response-model type
+mismatch that was latent until the first row existed), and a natural-language
+query naming a severity level now filters on it instead of ignoring it.
 
 ### Updates in v24.0.0
 
