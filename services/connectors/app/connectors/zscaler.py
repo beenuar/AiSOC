@@ -38,6 +38,15 @@ Severity: audit entries carry none, and none is invented — the rows ship
 without a ``severity`` key for the same reason the Sophos connector never
 emits a tier its vendor did not set.
 
+Observed URLs (issue #2139): none, for the same reason. Admin audit rows are
+policy-change records — who changed what, through which interface — and carry
+no web-transaction URL, so this connector emits no ``http_url`` key. The
+web-proxy URL stream that would carry one is exactly the NSS/Cloud NSS push
+feed documented above as having no pull API; a deployment that wants URL
+retro-hunts against its secure web gateway gets them from a connector whose
+vendor publishes the URL (Netskope, Umbrella, Meraki) or from the federated
+SIEM arm.
+
 The window overlaps the previous poll by one interval and the event-time
 cursor drops the re-read rows (#1970/#1971), so a scheduler-skipped run is
 covered without duplicates.

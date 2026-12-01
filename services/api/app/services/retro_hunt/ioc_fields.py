@@ -42,14 +42,30 @@ because no such column exists.
 predicate has to go through ``toIPv6()`` rather than compare to the string the
 feed published.
 
-**A URL has no column at all.** The writer records no URL anywhere except
-inside ``raw_payload``, an unindexed ZSTD blob whose contents are
-connector-dependent. Rather than emit a substring scan that costs a full table
-read and returns a confident zero on connectors that do not populate it, the
-type is declared unmapped with a reason. An unmapped type is reported to the
-caller as a coverage gap, never as an absence of the indicator, which is the
-same distinction ``app.services.agent_tools.siem_search`` draws for a backend
-with no field mapping.
+**A URL is matched exactly, against history recorded from schema 006 onward.**
+Until issue #2139 the writer recorded no URL anywhere except inside
+``raw_payload``, an unindexed ZSTD blob whose contents are connector-dependent,
+and the type was declared unmapped with a reason rather than swept as a
+substring scan that costs a full table read and returns a confident zero on
+connectors that do not populate it. The chain now exists end to end: a
+URL-bearing connector emits ``http_url`` on its canonical envelope, the ingest
+normalizer writes it to OCSF ``http_request.url.text``, and the writer stores
+it in the ``url`` column as **the raw string the connector emitted** — the
+sweep compares with ``=``, and a canonicalisation applied on one side only is
+a silent zero, so neither side canonicalises. Two residual honesty points: a
+feed URL matches only the exact form the vendor recorded (scheme, case, query
+string and all), and rows written before migration ``006_url`` hold ``''``
+whatever their raw payload contained, because nothing can extract a URL that
+was never projected — a URL sweep covers history recorded from that schema
+onward.
+
+Were a type ever to become unmappable again, an unmapped type is reported to
+the caller as a coverage gap, never as an absence of the indicator, which is
+the same distinction ``app.services.agent_tools.siem_search`` draws for a
+backend with no field mapping. :data:`UNMAPPED_TYPES` is empty today and kept
+because that reporting contract — and the gate that checks every searchable
+type is either mapped here or declared there — is the mechanism, not the
+current census.
 """
 
 from __future__ import annotations
@@ -196,22 +212,25 @@ SWEEPABLE_TYPES: dict[str, LakeFieldMapping] = {
         indicator_type="process_name",
         columns=(LakeColumn(name="process_name", ocsf_paths=("process.name",)),),
     ),
+    # Issue #2139. The writer stores the raw string from
+    # `http_request.url.text` (fed by a connector's `http_url` envelope key)
+    # and the predicate is exact `=` — see the module docstring for why
+    # neither side canonicalises, and for the 006_url backfill limit. The
+    # permalink-shaped `url` envelope key some connectors emit never reaches
+    # this path; the normalizer maps only `http_url`.
+    "url": LakeFieldMapping(
+        indicator_type="url",
+        columns=(LakeColumn(name="url", ocsf_paths=("http_request.url.text",)),),
+    ),
 }
 
 #: Types the lake cannot answer for. Each reason names the column that does
 #: not exist, so a reader can tell a deliberate refusal from an oversight.
-UNMAPPED_TYPES: dict[str, UnmappedIndicator] = {
-    "url": UnmappedIndicator(
-        indicator_type="url",
-        reason=(
-            "The event lake records no URL column. A URL appears only inside raw_payload, "
-            "which is an unindexed compressed blob that many connectors leave empty, so a "
-            "substring scan would cost a full table read and return zero on the connectors "
-            "that do not populate it. URLs are swept through the federated SIEM search "
-            "instead, where the backends do carry a URL field."
-        ),
-    ),
-}
+#: Empty since issue #2139 moved ``url`` — the last member — into
+#: :data:`SWEEPABLE_TYPES`; the table and its reporting contract stay, so
+#: the next genuinely unmappable type has a place to be declared rather
+#: than omitted.
+UNMAPPED_TYPES: dict[str, UnmappedIndicator] = {}
 
 
 def mapping_for(indicator_type: str) -> LakeFieldMapping | UnmappedIndicator | None:

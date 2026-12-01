@@ -141,6 +141,13 @@ _COLUMNS = (
     "session_key",
     "session_key_kind",
     "session_originating_human",
+    # The observed URL (issue #2139): what the vendor says was visited,
+    # clicked or served, from OCSF `http_request.url.text` — the path the
+    # ingest normalizer fills from a connector's `http_url` envelope key. A
+    # column and not only `ocsf_json`, because a retro-hunt matching a feed's
+    # URL indicator against a ZSTD blob is a full-table read; the retro-hunt
+    # sweep (`app.services.retro_hunt.ioc_fields`) reads this column.
+    "url",
 )
 
 _INSERT_SQL = f"INSERT INTO aisoc.raw_events ({', '.join(_COLUMNS)}) VALUES"
@@ -405,6 +412,13 @@ def event_to_row(message: dict[str, Any]) -> dict[str, Any] | None:
         "process_name": _as_str(_get(ocsf, "process", "name")),
         "file_path": _as_str(_get(ocsf, "file", "path")),
         "hash_sha256": _first_hash(ocsf),
+        # Stored as the raw string the event carried — no lowercasing, no
+        # trailing-slash trimming, no scheme folding. The retro-hunt sweep
+        # compares with `=`, so a writer-side canonicalisation the sweep does
+        # not mirror is a silent zero on every tenant; raw-on-both-sides is
+        # the one scheme that cannot drift. Empty when the event has no URL:
+        # absence stays absence, never a guess.
+        "url": _as_str(_get(ocsf, "http_request", "url", "text")),
         "connector_type": connector_type,
         "raw_payload": _as_str(ocsf.get("raw_data"))[:65536],
         "ocsf_json": json.dumps(ocsf, default=str)[:262144],

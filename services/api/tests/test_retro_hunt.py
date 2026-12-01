@@ -175,10 +175,22 @@ def test_a_known_unsweepable_type_is_not_reported_as_unknown() -> None:
     assert routing.reason
 
 
-def test_url_is_declared_unmappable_with_a_reason_rather_than_omitted() -> None:
+def test_url_is_sweepable_against_the_url_column() -> None:
+    """URL moved from the unmapped table to a real lake mapping (issue #2139).
+
+    The column and path are pinned exactly: the writer fills ``url`` from
+    ``http_request.url.text`` (the path the ingest normalizer writes a
+    connector's ``http_url`` to), it is a plain String compared with ``=``,
+    and the mapping gate verifies both ends against the writer source and
+    the DDL.
+    """
     mapping = ioc_fields.mapping_for("url")
-    assert isinstance(mapping, ioc_fields.UnmappedIndicator)
-    assert "raw_payload" in mapping.reason
+    assert isinstance(mapping, ioc_fields.LakeFieldMapping)
+    assert mapping.column_names == ("url",)
+    (column,) = mapping.columns
+    assert column.ocsf_paths == ("http_request.url.text",)
+    assert column.is_array is False
+    assert column.is_ip is False
 
 
 # ------------------------------------------------------------------ budget

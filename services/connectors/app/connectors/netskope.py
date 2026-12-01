@@ -102,7 +102,7 @@ class NetskopeConnector(BaseConnector):
         sev = _SEV_MAP.get(str(raw.get("severity") or "").lower(), "medium")
         if any(t in alert_type for t in _HIGH_FLOOR_TYPES) and sev in ("info", "low", "medium"):
             sev = "high"
-        return {
+        event: dict[str, Any] = {
             "source": self.connector_id,
             "category": self.connector_category,
             "severity": sev,
@@ -118,3 +118,14 @@ class NetskopeConnector(BaseConnector):
             "created_at": raw.get("timestamp"),
             "raw_event": raw,
         }
+        # The vendor's observed URL (issue #2139): Netskope's alert/event
+        # schema documents `url` as "URL of the application that the user
+        # visited as provided by the log or data plane traffic". Emitted as
+        # the raw string — Netskope URLs often carry no scheme, and
+        # prepending one would invent data the vendor did not send — and
+        # only when the record carries one: not every alert type is a web
+        # transaction, and an absent URL stays absent.
+        url = raw.get("url")
+        if isinstance(url, str) and url.strip():
+            event["http_url"] = url.strip()
+        return event

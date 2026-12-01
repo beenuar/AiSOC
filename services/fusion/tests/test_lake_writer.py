@@ -85,6 +85,39 @@ async def test_event_to_row_maps_core_fields():
     assert "10.20.30.40" in row["iocs"]
 
 
+async def test_a_url_lands_in_the_url_column_as_the_raw_string():
+    """`http_request.url.text` -> `url`, byte for byte.
+
+    No lowercasing, no trailing-slash trimming, no scheme folding: the
+    retro-hunt sweep compares with `=`, so any writer-side canonicalisation
+    the sweep does not mirror is a silent zero on every tenant.
+    """
+    needle = "https://Evil.example.invalid/A/b?q=1&r=2"
+    row = event_to_row(_message(http_request={"url": {"text": needle}}))
+    assert row is not None
+    assert row["url"] == needle
+
+
+async def test_an_event_with_no_url_stores_empty_never_a_guess():
+    """Absence is '' — the same honest null every other string column uses."""
+    row = event_to_row(_message())
+    assert row is not None
+    assert row["url"] == ""
+
+
+async def test_a_url_of_the_wrong_type_still_binds_a_string():
+    """A malformed `http_request.url.text` must not fail the whole batch.
+
+    The claim is exactly the one `_as_str` makes for every other string
+    column: whatever lands in the row is a str, so the positional INSERT
+    cannot blow up on one connector's bad nesting. (A repr'd object can
+    never equal a real URL indicator, so it cannot false-positive a sweep.)
+    """
+    row = event_to_row(_message(http_request={"url": {"text": {"nested": "junk"}}}))
+    assert row is not None
+    assert isinstance(row["url"], str)
+
+
 async def test_missing_ip_coerced_to_null_ipv6():
     row = event_to_row(_message(src_endpoint={}, dst_endpoint={}))
     assert row["source_ip"] == "::"

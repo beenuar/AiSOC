@@ -629,6 +629,20 @@ var _canonicalAliases = []struct {
 	// already use (aisoc_sample, ai_guardrail, email_inbox, cloudtrail), and
 	// it is the first slot promoter._description reads after the payload.
 	{"finding.desc", []string{"description"}},
+	// Issue #2139. The observed URL — what the vendor says was visited,
+	// clicked or served — reaches the OCSF path the fusion lake writer
+	// projects into the lake's `url` column, which the retro-hunt URL sweep
+	// reads. `http_request.url.text` is the same namespace the
+	// kubernetes_audit profile already uses for `http_request.user_agent`,
+	// and the nesting matches OCSF's http_request/url objects.
+	//
+	// The source is `http_url` and deliberately NOT the bare `url` key:
+	// three connectors (ExtraHop, GitLab, Vectra) emit `url` meaning a
+	// *console permalink* — a link to the vendor's own UI — and a permalink
+	// in an observed-URL column is junk wearing telemetry's clothes. A
+	// connector that means "the user touched this URL" says `http_url`, and
+	// says nothing when its vendor record carries none.
+	{"http_request.url.text", []string{"http_url"}},
 }
 
 // connectorTypeAliases maps a connector identifier the connectors service

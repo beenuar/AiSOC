@@ -85,14 +85,25 @@ indicators that land in one of them:
 | SHA-256, SHA-1, MD5 | `hash_sha256`, `iocs` |
 | Username | `user_name` |
 | Process or file name | `process_name` |
+| URL | `url` |
 
-Two deliberate absences are worth knowing about.
+**URLs are swept with two honest limits.** The `url` column holds the URL a
+connector's vendor recorded as visited, clicked or served — today that is
+Netskope alerts, Cisco Umbrella proxy activity, Cisco Meraki security events,
+Mimecast URL Protect click logs and Proofpoint TAP condemned-URL threats;
+Zscaler is deliberately absent, because its one pullable feed is the admin
+audit log, which carries no web-transaction URLs. First, the match is **exact**:
+the stored value is the raw string the vendor published and the sweep compares
+with `=`, so a feed URL matches only that exact form (scheme, case and query
+string included) — neither side canonicalises, because a canonicalisation
+applied on one side only turns every sweep into a confident zero. Second, the
+column exists from lake schema `006_url` onward: events recorded **before** a
+deployment applied that migration hold an empty value whatever their raw
+payload contained, because a URL that was never extracted on the way in cannot
+be backfilled. URLs are additionally swept through connected SIEMs, which
+carry their own URL fields and their own history.
 
-**URLs are not swept in the lake.** There is no URL column: a URL appears only
-inside the compressed raw payload, which many connectors leave empty. A
-substring scan there would cost a full table read and return a confident zero on
-exactly the deployments that could not answer. URLs are swept through connected
-SIEMs, which do carry a URL field.
+One deliberate absence is worth knowing about.
 
 **CVEs are not swept against telemetry.** A CVE identifier does not appear in
 event data, so searching for one would match nothing anywhere. KEV entries take
