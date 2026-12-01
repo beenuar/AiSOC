@@ -415,9 +415,9 @@ export function AlertsView({
     sort: 'priority',
     ...initialFilters,
   });
-  // History can restore cached server props after a chip was removed. Read
-  // URL-controlled fields from the live router, keeping local sort, page size,
-  // and other saved-view fields when replacing the URL.
+  // History can restore cached server props after filters are cleared. The
+  // live query string owns drilldown filters, page, page size, search, and
+  // disposition. Sort and saved-view fields that are not in the query stay local.
   const filters: AlertFilters = useMemo(
     () => mergeAlertFiltersFromUrl(localFilters, drilldown),
     [drilldown, localFilters],
@@ -480,6 +480,10 @@ export function AlertsView({
       if (value === undefined) url.searchParams.delete(name);
       else url.searchParams.set(name, String(value));
     }
+    // The reader also accepts the API spelling `page_size`. Left in place, it
+    // would bring back the old size on the next read, since an omitted
+    // `pageSize` (the default 25) falls through to it.
+    url.searchParams.delete('page_size');
 
     // Keep a reload on the same queue, including when its final chip is
     // removed. Native history preserves local sort/pagination and unrelated
