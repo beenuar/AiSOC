@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session — on any device, which is the semantics stateless refresh tokens
   make honest. The client clears its tokens even when the revocation call
   fails, because an unreachable API must never trap the operator in a
-  signed-in console; pinned by five console tests and three endpoint tests
+  signed-in console; pinned by five console tests and four endpoint tests
   including a real signed refresh token refused after the watermark with
   its pre-logout twin accepted.
 - **Every PATCH moving a case to `resolved` answered 500 before the tenant's
@@ -62,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spec'd to the exact column list the `SELECT` returns, so a regression to
   reading any other attribute off it fails in CI rather than in production,
   and a recorded gap still refuses with 422 writing nothing.
+  its pre-logout twin accepted. Logout takes the interactive-session funnel
+  the passkey and MFA routes take: a scoped API key must not be able to end
+  its owner's every session, and the route-authz gate requires the
+  authorization decision of any state-changing route.
 
 ### Security
 
@@ -117,6 +121,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never a quota verdict. A plain rate limit (HTTP 408/425/429 with no quota
   code or wording) stays retryable, matching `playbook/action_bridge`'s
   retryable-status set.
+
+- **The required `security-audit` job went red fleet-wide on an overnight
+  advisory wave** — a critical plus two highs in `websocket-driver`
+  (< 0.8.0), and per-major highs in `http-proxy-middleware` (2.x < 2.0.12,
+  3.x < 3.0.11), `minimatch` (11.0.0–11.0.6) and `ws` (6.x < 6.2.7,
+  7.x < 7.5.14, 8.x < 8.23.0). None were missing overrides: each advisory
+  overtook an *existing* override floor (`websocket-driver: >=0.7.5` had
+  come to name the vulnerable version itself, and the `minimatch` floor of
+  11.0.1 sat inside the new vulnerable range). Floors raised in place,
+  scoped to vulnerable ranges and capped within majors; the blanket
+  `http-proxy-middleware` override that spanned majors 2–3 is now
+  per-major. Re-resolved lockfiles land on patched versions only;
+  `scripts/security_audit.py pnpm` reports 0 high/critical (two moderate
+  `terser` warnings and one low `node-forge` notice remain warnings by the
+  job's design). The wave kept rolling mid-fix: `tar` (7.5.22, high,
+  published the same hour) rode in under Expo's CLI in `apps/mobile` and
+  its patch is a major — the scoped override to 8.0.4 was verified by
+  execution (the CLI initializes and reads config on tar 8; 53/53 mobile
+  tests) rather than assumed from semver.
 
 ## [24.0.1] - 2026-11-30
 

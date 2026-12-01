@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 
-from app.api.v1.deps import AuthUser, DBSession, get_current_user
+from app.api.v1.deps import AuthUser, DBSession, get_current_user, require_interactive_session
 
 __all__ = ["router", "get_current_user"]
 from app.core.config import settings
@@ -285,6 +285,14 @@ async def refresh_token(request: RefreshRequest, db: DBSession) -> TokenResponse
 async def logout(current_user: AuthUser, db: DBSession) -> None:
     """End every session for the calling account.
 
+    Interactive sessions only: logging out is session lifecycle, the same
+    family as enrolling a factor, so it takes the same funnel the passkey
+    and MFA routes do. A bearer key scoped to ``alerts:read`` must not be
+    able to end its owner's every session — revocation-as-DoS — and a
+    workload principal has no console session to end. This is also the
+    authorization decision the route-authz gate requires of a
+    state-changing route; the identity-only ceiling stays at 18.
+
     This module's docstring has promised a logout since the beginning, and
     the console shipped a client-side token clear that nothing could reach
     (#2150) — so until now a "signed out" refresh token stayed mintable for
@@ -297,6 +305,7 @@ async def logout(current_user: AuthUser, db: DBSession) -> None:
     mint another session. Idempotent by construction; answers 204 with no
     body either way.
     """
+    await require_interactive_session(current_user)
     await db.execute(update(User).where(User.id == current_user.user_id).values(sessions_revoked_at=datetime.now(UTC)))
     await db.commit()
 

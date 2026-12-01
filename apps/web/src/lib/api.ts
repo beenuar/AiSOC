@@ -713,24 +713,38 @@ export const authApi = {
 
   async logout(): Promise<void> {
     if (typeof window === "undefined") return;
-    // Revoke server-side first, while the access token is still attached:
-    // refresh tokens are stateless, so without this call a "signed out"
-    // refresh token stays mintable for its full lifetime (#2150). The local
-    // clear is in `finally` — an unreachable API must never trap the
-    // operator in a signed-in console.
+    // Order is load-bearing, and the session suites pin it: the local clear
+    // happens SYNCHRONOUSLY, before any await, so an in-flight refresh that
+    // resolves during the revocation round-trip cannot re-persist
+    // credentials after the operator signed out (`sessionRefresh.test.ts`
+    // holds exactly that race). The server-side revocation then rides the
+    // bearer captured *before* the clear — refresh tokens are stateless, so
+    // without this call a "signed out" refresh token would stay mintable
+    // for its full lifetime (#2150). Best-effort by design: an unreachable
+    // API must never trap the operator in a signed-in console.
+    let bearer: string | null = null;
     try {
-      await request<void>("/api/v1/auth/logout", { method: "POST" });
+      bearer = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    } catch {
+      /* ignore */
+    }
+    sessionGeneration += 1;
+    try {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      window.localStorage.removeItem(AUTH_REFRESH_KEY);
+      window.localStorage.removeItem(AUTH_USER_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (!bearer) return;
+    try {
+      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${bearer}` },
+        keepalive: true,
+      });
     } catch {
       /* the watermark write is best-effort from the client's side */
-    } finally {
-      sessionGeneration += 1;
-      try {
-        window.localStorage.removeItem(AUTH_TOKEN_KEY);
-        window.localStorage.removeItem(AUTH_REFRESH_KEY);
-        window.localStorage.removeItem(AUTH_USER_KEY);
-      } catch {
-        /* ignore */
-      }
     }
   },
 

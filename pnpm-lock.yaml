@@ -8,7 +8,7 @@ overrides:
   axios: '>=1.20.0 <2'
   shell-quote: '>=1.11.0'
   form-data: '>=4.0.6'
-  ws: '>=8.21.0'
+  ws: '>=8.23.0 <9'
   hono: '>=4.13.16'
   '@hono/node-server': '>=2.1.6 <3'
   '@vitest/mocker': '>=4.1.12 <5'
@@ -20,7 +20,6 @@ overrides:
   undici: '>=8.12.2 <9'
   dompurify: '>=3.4.13 <4'
   postcss-selector-parser: '>=7.1.3 <8'
-  http-proxy-middleware: '>=2.0.10 <4'
   launch-editor: '>=2.14.2 <3'
   follow-redirects: '>=1.16.2 <2'
   uuid: '>=11.1.1 <12'
@@ -38,7 +37,7 @@ overrides:
   http-cache-semantics: '>=4.3.0 <5'
   sharp: '>=0.35.4'
   svgo@3: '>=3.3.5 <4'
-  websocket-driver: '>=0.7.5'
+  websocket-driver: '>=0.8.0 <0.9'
   tsup>esbuild: ^0.28.1
   vite>esbuild: ^0.28.1
   bundle-require>esbuild: ^0.28.1
@@ -47,8 +46,10 @@ overrides:
   tinypool: '>=2.1.1'
   proxy-addr: '>=2.0.8'
   glob@>=9.0.0: '>=14.0.2'
-  minimatch@>=9.0.0: '>=11.0.1'
+  minimatch@>=9.0.0: '>=11.0.7'
   cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8'
+  http-proxy-middleware@>=0.8.0 <3.0.0-beta.0: '>=2.0.12 <3'
+  http-proxy-middleware@>=3.0.0-beta.0 <4: '>=3.0.11 <4'
 
 importers:
 
@@ -3991,6 +3992,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4144,6 +4146,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4195,6 +4198,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4236,6 +4240,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4269,6 +4274,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4310,6 +4316,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4347,6 +4354,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4384,6 +4392,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4421,6 +4430,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4463,6 +4473,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4504,6 +4515,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4554,6 +4566,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4622,6 +4635,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -4713,6 +4727,7 @@ packages:
       - clean-css
       - cssnano
       - csso
+      - debug
       - esbuild
       - html-minifier-terser
       - lightningcss
@@ -13378,7 +13393,7 @@ packages:
     resolution: {integrity: sha512-CzbClwlXAuiRQAlUyfqPgvPoNKTckTPGfwZV4ZdAhVcP2lh9KUxJg2b5GkE7XbjKQ3YJnQ9z6D9ntLAlB+tP8g==}
     engines: {node: '>=0.8.0'}
     dependencies:
-      websocket-driver: 0.7.5
+      websocket-driver: 0.8.3
     dev: false
 
   /fb-watchman@2.0.4:
@@ -13548,7 +13563,7 @@ packages:
     resolution: {integrity: sha512-PjDse7RzhcPkIJwy5t7KPWQSZ9cAbzQXcafsetQoD7sOJRQlGikNbx7yZp2OotDnJyrDcbyRq3Ttb18iYOqkxA==}
     dev: true
 
-  /follow-redirects@1.16.2(debug@4.4.3):
+  /follow-redirects@1.16.2:
     resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
@@ -13556,8 +13571,6 @@ packages:
     peerDependenciesMeta:
       debug:
         optional: true
-    dependencies:
-      debug: 4.4.3(supports-color@10.2.2)
 
   /follow-redirects@1.16.3:
     resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
@@ -14290,26 +14303,31 @@ packages:
     resolution: {integrity: sha512-Pysuw9XpUq5dVc/2SMHpuTY01RFl8fttgcyunjL7eEMhGM3cI4eOmiCycJDVCo/7O7ClfQD3SaI6ftDzqOXYMA==}
     dev: false
 
-  /http-proxy-middleware@3.0.7:
-    resolution: {integrity: sha512-iwbQltVlx8bCrqePUM8C+hllHvdawVhQJaLrj1X7qllkvFQdXFsr16pW/mo9+JDVjN+QO2XUx9jd8SmoFkE5qw==}
-    engines: {node: ^14.18.0 || ^16.10.0 || >=18.0.0}
+  /http-proxy-middleware@2.0.12(@types/express@4.17.25):
+    resolution: {integrity: sha512-XlshaD1JTph+1Itj2B+m+zrVaMKmdYkE+452U+scHCsQgL2eXpjGliTmHLZi8Ly5/w86IC9ZGrOYTuzTyUMxAg==}
+    engines: {node: '>=12.0.0'}
+    peerDependencies:
+      '@types/express': ^4.17.13
+    peerDependenciesMeta:
+      '@types/express':
+        optional: true
     dependencies:
+      '@types/express': 4.17.25
       '@types/http-proxy': 1.17.17
-      debug: 4.4.3(supports-color@10.2.2)
-      http-proxy: 1.18.1(debug@4.4.3)
+      http-proxy: 1.18.1
       is-glob: 4.0.3
-      is-plain-object: 5.1.0
+      is-plain-obj: 3.0.0
       micromatch: 4.0.8
     transitivePeerDependencies:
-      - supports-color
+      - debug
     dev: false
 
-  /http-proxy@1.18.1(debug@4.4.3):
+  /http-proxy@1.18.1:
     resolution: {integrity: sha512-7mz/721AbnJwIVbnaSv1Cz3Am0ZLT/UBwkC92VlxhXv/k/BBQfM2fXElQNC27BVGr0uwUpplYPQM9LnaBMR5NQ==}
     engines: {node: '>=8.0.0'}
     dependencies:
       eventemitter3: 4.0.7
-      follow-redirects: 1.16.2(debug@4.4.3)
+      follow-redirects: 1.16.2
       requires-port: 1.0.0
     transitivePeerDependencies:
       - debug
@@ -14324,7 +14342,7 @@ packages:
       corser: 2.0.1
       he: 1.2.0
       html-encoding-sniffer: 3.0.0
-      http-proxy: 1.18.1(debug@4.4.3)
+      http-proxy: 1.18.1
       mime: 1.6.0
       minimist: 1.2.8
       opener: 1.5.2
@@ -14734,6 +14752,11 @@ packages:
     engines: {node: '>=8'}
     dev: false
 
+  /is-plain-obj@3.0.0:
+    resolution: {integrity: sha512-gwsOE28k+23GP1B6vFl1oVh/WOzmawBrKwo5Ev6wMKzPkaXaCDIQKzLnvsA42DRlbVTWorkgTKIviAKCWkfUwA==}
+    engines: {node: '>=10'}
+    dev: false
+
   /is-plain-obj@4.1.0:
     resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
     engines: {node: '>=12'}
@@ -14743,11 +14766,6 @@ packages:
     engines: {node: '>=0.10.0'}
     dependencies:
       isobject: 3.0.1
-
-  /is-plain-object@5.1.0:
-    resolution: {integrity: sha512-bUi/yjmtKYcRVUtWRGr0UA6xEFh2I6zWUwMrUXB3s7bmYCaZ8a+0ZsTRkrawh/mzlSD1Y0Ph8bp/U+TvBpWDNw==}
-    engines: {node: '>=0.10.0'}
-    dev: false
 
   /is-potential-custom-element-name@1.0.1:
     resolution: {integrity: sha512-bCYeRA2rVibKZd+s2625gGnGF/t7DSqDs4dP7CrLA1m7jKWz6pps0LpYLJN8Q64HtmPKJ1hrN3nzPNKFEKOUiQ==}
@@ -20040,7 +20058,7 @@ packages:
     dependencies:
       faye-websocket: 0.11.4
       uuid: 11.1.1
-      websocket-driver: 0.7.5
+      websocket-driver: 0.8.3
     dev: false
 
   /sort-css-media-queries@2.2.0:
@@ -21590,7 +21608,7 @@ packages:
       connect-history-api-fallback: 2.0.0
       express: 4.22.1
       graceful-fs: 4.2.11
-      http-proxy-middleware: 3.0.7
+      http-proxy-middleware: 2.0.12(@types/express@4.17.25)
       ipaddr.js: 2.3.0
       launch-editor: 2.14.2
       open: 10.2.0
@@ -21605,6 +21623,7 @@ packages:
       ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
+      - debug
       - supports-color
       - tslib
       - utf-8-validate
@@ -21743,18 +21762,18 @@ packages:
       webpack: 5.108.4(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
     dev: false
 
-  /websocket-driver@0.7.5:
-    resolution: {integrity: sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA==}
-    engines: {node: '>=0.8.0'}
+  /websocket-driver@0.8.3:
+    resolution: {integrity: sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==}
+    engines: {node: '>=0.10.0'}
     dependencies:
       http-parser-js: 0.5.10
       safe-buffer: 5.2.1
-      websocket-extensions: 0.1.4
+      websocket-extensions: 0.3.0
     dev: false
 
-  /websocket-extensions@0.1.4:
-    resolution: {integrity: sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==}
-    engines: {node: '>=0.8.0'}
+  /websocket-extensions@0.3.0:
+    resolution: {integrity: sha512-BPYQfFy0QTIibncavBZWTnHn1SpJzq1f+2u6qPN6SnoaTwKNV5U/PKhgddcmGdPZuPnXXw41AYi0u8BqOkbEbA==}
+    engines: {node: '>=0.10.0'}
     dev: false
 
   /whatwg-encoding@2.0.0:
