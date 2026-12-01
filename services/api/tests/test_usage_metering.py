@@ -43,7 +43,6 @@ import pathlib
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Final
 
 import pytest
 import pytest_asyncio
@@ -128,15 +127,29 @@ def _at(day: date, hour: int = 12) -> datetime:
     return datetime(day.year, day.month, day.day, hour, tzinfo=UTC)
 
 
-#: The quota window is the calendar month, so anything asserting against
-#: `entitlements` has to be seeded inside the current one. Rows at the fixed
-#: `DAY_ONE` fall outside it, and a quota test seeded there passes on a
-#: broken tree because nothing is in range to miscount.
-_MONTH_START: Final = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+def _month_start() -> datetime:
+    """Start of the current calendar month, computed at call time.
+
+    The quota window is the calendar month, so anything asserting against
+    `entitlements` has to be seeded inside the current one. Rows at the fixed
+    `DAY_ONE` fall outside it, and a quota test seeded there passes on a
+    broken tree because nothing is in range to miscount.
+
+    Never hoist this into an import-time constant: the quota code computes
+    *its* month at query time, so a CI job that imports this module in the
+    last minutes of a month and reaches the query after midnight seeds one
+    month and counts another. Measured live on 2026-11-30: the module
+    imported at ~23:40 UTC, the query ran at 00:08 on 2026-12-01, and
+    `test_the_quota_and_the_meter_agree_on_the_same_rows` failed
+    `assert 0 == 3` on two unrelated branches at once. Reading the clock
+    inside each test narrows the race to the milliseconds between seeding
+    and querying, which a once-a-month boundary cannot realistically hit.
+    """
+    return datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def _this_month(hour: int) -> datetime:
-    return _MONTH_START + timedelta(hours=hour)
+def _this_month(hour: int, *, start: datetime) -> datetime:
+    return start + timedelta(hours=hour)
 
 
 async def _alert(db, *, tenant: uuid.UUID, when: datetime, ai: bool) -> None:
@@ -709,10 +722,11 @@ class TestTheQuotaAndTheUsageScreenCountTheSameThing:
         out of the count for a reason that has nothing to do with the
         defect, and the test passes on the broken tree.
         """
+        start = _month_start()
         async with session_factory() as db:
             for hour in range(5):
-                await _alert(db, tenant=TENANT, when=_this_month(hour), ai=True)
-                _run(db, tenant=TENANT, when=_this_month(hour), case=f"a{hour}", model_used=DETERMINISTIC_RUN)
+                await _alert(db, tenant=TENANT, when=_this_month(hour, start=start), ai=True)
+                _run(db, tenant=TENANT, when=_this_month(hour, start=start), case=f"a{hour}", model_used=DETERMINISTIC_RUN)
             db.add(Tenant(id=TENANT, name="t", slug="t", limits={"triages_per_month": 10}))
             await db.commit()
 
@@ -732,15 +746,16 @@ class TestTheQuotaAndTheUsageScreenCountTheSameThing:
         Neither is the authority here: they are two independent queries,
         and the assertion is that they cannot drift apart.
         """
+        start = _month_start()
         async with session_factory() as db:
             for index in range(3):
-                _run(db, tenant=TENANT, when=_this_month(index), case=f"m{index}", model_used=MODEL_RUN)
-            _run(db, tenant=TENANT, when=_this_month(5), case="d1", model_used=DETERMINISTIC_RUN)
+                _run(db, tenant=TENANT, when=_this_month(index, start=start), case=f"m{index}", model_used=MODEL_RUN)
+            _run(db, tenant=TENANT, when=_this_month(5, start=start), case="d1", model_used=DETERMINISTIC_RUN)
             await db.commit()
 
         async with session_factory() as db:
             quota = (await measure_usage(db, TENANT))["triages_per_month"]
-            metered = usage_metering.totals(await usage_metering.measure_range(db, TENANT, _MONTH_START.date(), datetime.now(UTC).date()))
+            metered = usage_metering.totals(await usage_metering.measure_range(db, TENANT, start.date(), datetime.now(UTC).date()))
 
         assert quota == 3
         assert metered["triages_model"] == quota
