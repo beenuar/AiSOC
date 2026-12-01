@@ -696,6 +696,26 @@ discipline the CORE attack-graph `503` above shows.*
 
 ---
 
+### Updates in v24.0.1
+
+A same-day security patch for
+[GHSA-269m-hc43-wpqm](https://github.com/beenuar/AiSOC/security/advisories/GHSA-269m-hc43-wpqm)
+(medium, CWE-639): an MSSP parent-tenant user who learned another tenant's
+detection-rule UUID could link that rule into a pack they own and read it back
+through their child's effective-rules preview — and the full rule body through
+the child tenant's rule library. The write path now refuses any rule the
+caller does not own (built-ins excepted) with the same 404 as a missing id,
+both read paths apply the same containment predicate so previously planted
+links resolve to nothing, and migration 184 removes such links from the
+database. Upgrading applies the cleanup automatically through the standard
+`make upgrade` path; no configuration changes are required.
+
+Two fixes ride along: bare-aggregate natural-language lake queries (a bare
+`count()` with no grouping) no longer fail with ClickHouse `Code: 215`, and
+the MSSP children/notes/delegations/metrics/rule-packs/overrides list
+endpoints no longer answer 500 once a parent tenant has data (a response-model
+type mismatch that was latent until the first row existed).
+
 ### Updates in v24.0.0
 
 AiSOC is now licensed under the **GNU Affero General Public License v3.0**. No
