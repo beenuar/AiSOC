@@ -98,6 +98,7 @@ vi.mock("framer-motion", () => {
   const motionValue = (initial: unknown) => ({
     get: () => initial,
     set: vi.fn(),
+    jump: vi.fn(),
     on: vi.fn(() => () => {}),
   });
   return {
@@ -114,12 +115,13 @@ vi.mock("framer-motion", () => {
     useReducedMotion: () => false,
     useInView: () => true,
     useMotionValue: motionValue,
-    useSpring: motionValue,
-    useTransform: (_value: unknown, transform: (v: number) => unknown) => {
-      void _value;
-      void transform;
-      return motionValue(0);
-    },
+    useSpring: (value: unknown) => value,
+    // The console NumberTicker renders a transformed motion value as its
+    // child; under the stub the motion.span is a plain span, so the
+    // transform must yield the final primitive (the formatted string)
+    // rather than a MotionValue object React cannot render.
+    useTransform: (value: { get?: () => number }, transform: (v: number) => unknown) =>
+      transform(typeof value?.get === "function" ? value.get() : 0),
   };
 });
 
@@ -473,6 +475,74 @@ describe("WCAG 2.1 AA — high-traffic surfaces", () => {
       <ThemeProvider>
         <CopilotDock />
       </ThemeProvider>
+    );
+    const results = await axe(container, axeOptions);
+    expect(results).toHaveNoViolations();
+  });
+});
+
+// ── UI program Phase 4: axe over the new/reskinned surfaces ─────────────────
+
+describe("WCAG 2.1 AA — UI program surfaces", () => {
+  it("VirtualDataTable (populated grid) has no accessibility violations", async () => {
+    const { VirtualDataTable } = await import("@aisoc/ui");
+    interface Row {
+      id: string;
+      name: string;
+    }
+    const { container } = render(
+      <VirtualDataTable<Row>
+        ariaLabel="Findings"
+        columns={[
+          { key: "name", header: "Name", accessor: (row: Row) => row.name, sortValue: (row: Row) => row.name },
+        ]}
+        data={[
+          { id: "r1", name: "First finding" },
+          { id: "r2", name: "Second finding" },
+        ]}
+        rowKey={(row: Row) => row.id}
+        showDensityToggle
+      />
+    );
+    const results = await axe(container, axeOptions);
+    expect(results).toHaveNoViolations();
+  });
+
+  it("ShortcutOverlay (open) has no accessibility violations", async () => {
+    const { ShortcutOverlay, SHOW_SHORTCUTS_EVENT } = await import(
+      "@/components/layout/ShortcutOverlay"
+    );
+    const { container } = render(<ShortcutOverlay />);
+    const { act } = await import("@testing-library/react");
+    act(() => {
+      window.dispatchEvent(new Event(SHOW_SHORTCUTS_EVENT));
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    const results = await axe(container, axeOptions);
+    expect(results).toHaveNoViolations();
+  });
+
+  it("KPI bento tiles (hero + strip) have no accessibility violations", async () => {
+    const { MetricCard } = await import("@/components/dashboard/DashboardView");
+    const { TrendStrip } = await import("@/components/viz");
+    const { container } = render(
+      <div>
+        <MetricCard
+          label="Active Alerts"
+          value={128}
+          sub="1,247 in last 24h"
+          color="blue"
+          hero
+          sparkline={[3, 9, 4, 12, 8, 15]}
+        />
+        <TrendStrip
+          ariaLabel="Alert severity distribution"
+          segments={[
+            { key: "critical", label: "Critical", value: 2, colorClass: "bg-severity-critical" },
+            { key: "high", label: "High", value: 7, colorClass: "bg-severity-high" },
+          ]}
+        />
+      </div>
     );
     const results = await axe(container, axeOptions);
     expect(results).toHaveNoViolations();

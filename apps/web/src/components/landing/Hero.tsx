@@ -58,9 +58,14 @@ export function Hero() {
                 <path d="M7.05 4.05a1 1 0 011.41 0l5 5a1 1 0 010 1.41l-5 5a1 1 0 11-1.41-1.41L11.09 10 7.05 5.46a1 1 0 010-1.41z" />
               </svg>
             </a>
+            {/* The marketing → product seam (UI program Phase 3): the one
+                button that carries a visitor into the console wears the
+                console's own brand glow on hover — the shared shadow-glow
+                scale, not an ad-hoc shadow — so the look they're about to
+                enter announces itself at the door. */}
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-2 rounded-lg border border-velvet-content-primary/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-gray-200 transition hover:border-velvet-content-primary/30 hover:bg-white/[0.08]"
+              className="inline-flex items-center gap-2 rounded-lg border border-velvet-content-primary/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-gray-200 transition hover:border-blue-400/40 hover:bg-white/[0.08] hover:shadow-glow-brand-md"
             >
               Open console
             </Link>

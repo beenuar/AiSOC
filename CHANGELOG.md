@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The console caught up to its own marketing page** (the world-class UI
+  program, phases 0–4 in one pass). One motion vocabulary
+  (`apps/web/src/lib/motion.ts`: duration/easing/spring tokens, shared
+  variants, and a `collapseToOpacity()` reduced-motion projection asserted
+  in CI so no variant can ship movement to someone who opted out), one
+  ambient tier (aurora wash + blueprint grid + a tokenized glow scale +
+  `surface.glass`, all plain CSS), and one density primitive
+  (`VirtualDataTable` in `packages/ui`: sticky header, density toggle,
+  J/K/arrow keyboard rows, truthful `aria-rowcount` over the virtual
+  window, and a static capped fallback wherever no layout exists — SSR
+  and jsdom get real rows, not an empty viewport). The dashboard's
+  top-metrics widget became a bento grid whose hero tile carries the real
+  alert-volume sparkline and a beam sweep; numerals tick **honest-first**
+  (the measured value renders immediately; the count-up is an in-view
+  enhancement — the marketing ticker's zero-up theater failed the
+  dashboard honesty suite, which is exactly what that suite is for). The
+  alerts queue virtualizes its 100/200-row pages, pulses severity dots
+  only for rows that arrived or escalated since the last refresh, and
+  walks by keyboard with the Investigation Rail following; the rail sits
+  on glass with a spring entrance and a time-axis brush over its
+  mini-timeline; the attack graph keeps one cytoscape instance across
+  refreshes (fcose glides the topology instead of resetting pan/zoom) and
+  derives critical-path glow from the response's own risk scores. A `?`
+  overlay documents exactly the shortcuts that exist; the command palette
+  gained per-page actions that dispatch events views really listen on.
+  Long-tail surfaces (FIM events — previously a light-themed table inside
+  a dark product — EASM, the MSSP portfolio, shifts, the responder
+  shell's chrome) adopted the shared primitives; Cost, the SLA KPI bar
+  and UsersView deliberately did not, each for a recorded reason. Seven
+  new Storybook stories freeze the flagship surfaces into the visual
+  regression gate (whose clock is now faked — relative timestamps were
+  one more animation to freeze), axe extends over every new surface, and
+  a new hermetic journey drives the bento, the `?` overlay, J/K-with-rail
+  and the portfolio grid in a real browser.
+
 ### Fixed
 
 - **Every scheduled SIEM content sweep died before reaching the database**

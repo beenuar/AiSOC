@@ -359,7 +359,7 @@ function FiltersBar({
 // severity-changed since the previous refresh.
 const MotionAlertLink = motion.create(Link);
 
-function AlertRow({
+export function AlertRow({
   alert,
   index,
   selected,
@@ -935,6 +935,7 @@ function AlertsTableGrid({
             event.preventDefault();
             const href = `/alerts/${selectedAlertId}`;
             if (appRouter) appRouter.push(href);
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- only reachable with no app router mounted (jsdom), where a full navigation is the correct semantic.
             else window.location.assign(href);
           }
           break;

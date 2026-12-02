@@ -226,7 +226,7 @@ const GLOW_MAP: Record<NonNullable<MetricCardProps['color']>, string> = {
   gray: '',
 };
 
-function MetricCard({ label, value, sub, color = 'blue', trend, href, hero, sparkline }: MetricCardProps) {
+export function MetricCard({ label, value, sub, color = 'blue', trend, href, hero, sparkline }: MetricCardProps) {
   const cardClass = clsx(
     'relative overflow-hidden bg-gray-900/60 border border-gray-800/60 rounded-xl p-5',
     'transition-shadow duration-200',

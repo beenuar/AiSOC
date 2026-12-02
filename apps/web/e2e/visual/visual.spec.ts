@@ -135,6 +135,14 @@ test.describe("visual regression — Storybook stories", () => {
           height: viewport.height,
         });
 
+        // Freeze the clock (UI program Phase 4): console stories render
+        // relative time ("5 minutes ago") and absolute stamps derived from
+        // Date.now(); a real clock makes those captures rot by a day every
+        // day. Same discipline as the FREEZE_CSS below — time is just one
+        // more animation. Installed once; it persists across the story
+        // navigations in this page.
+        await page.clock.install({ time: new Date("2026-12-01T12:00:00Z") });
+
         for (const storyId of storyIds) {
           const url = `/iframe.html?id=${encodeURIComponent(
             storyId,
