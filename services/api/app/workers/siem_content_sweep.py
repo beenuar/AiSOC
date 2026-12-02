@@ -29,7 +29,7 @@ async def run_once() -> dict[str, int]:
     async with AsyncSessionLocal() as db:
         result = await db.execute(
             select(Connector).where(
-                Connector.enabled.is_(True),
+                Connector.is_enabled.is_(True),
                 Connector.connector_type.in_(siem_content.CONTENT_SOURCES),
             )
         )
