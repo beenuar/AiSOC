@@ -156,3 +156,12 @@ pnpm|CVE-2026-97058|sprintf-js: GHSA-hp3w-g68c-fv3c affects <=1.1.3 with first_p
 
 # ── 2026-11-17 ────────────────────────────────────────────────────────────────
 pnpm|GHSA-fc5q-39xc-vjpf|picomatch ReDoS via repeated extglobs; no patched version exists (range <= 4.0.7, first_patched null). Every consumer in this lockfile is build/test/lint tooling (vite, vitest, jest, tsup, eslint, rollup-pluginutils, sucrase, chokidar/readdirp watchers) whose glob patterns are repo-authored config, never attacker input, and none ships in a runtime image. Re-check for an upstream patch at expiry.|2027-02-14
+
+# ── 2026-12-01 — tar: the only patched release is an incompatible rewrite ────
+# The fix-by-override was tried first and measured: #2164 forced tar 8.0.4
+# into apps/mobile and both mobile platform builds broke the same day —
+# tar 8 is an explicit rewrite ("Migration from version 7": promises only,
+# extract() reads `input` or `file`) and @expo/cli's extractNpmTarballAsync
+# calls the v7 API, dying with "TypeError: extract needs input or file".
+# tar 8 also drops node <22 while this repo supports >=20.0.0.
+pnpm|GHSA-25mm-r35j-6hgm|tar 7.5.24 (OSV: the whole 7.x line >=7.5.22 is affected, patched only in the 8.0.0 rewrite), apps/mobile only, reached solely through @expo/cli (Expo dev server/CLI). Sync extraction hangs after a failing entry — DoS-class, local dev tooling fed registry tarballs, not attacker input; apps/mobile is excluded from pnpm-workspace.yaml and built by no Dockerfile, so nothing ships. Forcing tar 8 was measured to break both mobile platform builds (#2164, reverted) and its node >=22 floor exceeds the repo's supported >=20.0.0. Retire when a patched 7.x ships, @expo/cli adopts tar 8, or the repo node floor moves to 22.|2027-02-28
