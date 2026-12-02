@@ -1,6 +1,37 @@
 import type { Config } from 'tailwindcss';
 
 /*
+ * Command-glow glow scale (UI program Phase 0). ONE scale — sm/md/lg radii
+ * and alphas — crossed with the severity + brand hues the config already
+ * declares below. Components compose `shadow-glow-critical-sm` etc.; nobody
+ * hand-rolls a colored box-shadow, so retuning glow intensity console-wide
+ * is an edit to GLOW_SCALE only. Hues deliberately reuse the `severity.*`
+ * and `brand.500` hex values — the art direction changes elevation, never
+ * the meaning of a color.
+ */
+const GLOW_SCALE: Record<string, { px: number; alpha: number }> = {
+  sm: { px: 8, alpha: 0.35 },
+  md: { px: 18, alpha: 0.42 },
+  lg: { px: 32, alpha: 0.3 },
+};
+const GLOW_HUES: Record<string, string> = {
+  brand: '59, 130, 246', // brand.500
+  critical: '239, 68, 68', // severity.critical
+  high: '249, 115, 22', // severity.high
+  medium: '234, 179, 8', // severity.medium
+  low: '59, 130, 246', // severity.low
+  info: '34, 197, 94', // severity.info
+};
+const consoleGlowShadows = Object.fromEntries(
+  Object.entries(GLOW_HUES).flatMap(([hue, rgb]) =>
+    Object.entries(GLOW_SCALE).map(([size, { px, alpha }]) => [
+      `glow-${hue}-${size}`,
+      `0 0 ${px}px rgba(${rgb}, ${alpha})`,
+    ]),
+  ),
+);
+
+/*
  * The `surface.*` and `fg.*` palettes below resolve at runtime via CSS
  * variables defined in `src/app/globals.css`. That layer is what powers
  * the WS-F1 light theme: when `<html data-theme="light">` is set, the
@@ -49,6 +80,15 @@ const config: Config = {
           subtle: 'var(--surface-subtle)',
           border: 'var(--surface-border)',
           divider: 'var(--surface-divider)',
+          // Command-glow glass tier (UI program Phase 0). The fill is a
+          // translucent brand-tinted panel color; pair `bg-surface-glass`
+          // with the `.surface-glass` helper in globals.css (which adds the
+          // backdrop blur + tinted border-color) or use the helper alone.
+          // Contrast: glass surfaces sit under `fg.primary`/`fg.secondary`
+          // text only — both hold ≥ 4.5:1 against the fill over the darkest
+          // and lightest backdrop the console produces (see the WCAG notes
+          // on `velvet.*` above for the measurement discipline).
+          glass: 'var(--surface-glass-fill)',
         },
         // Foreground ramp — themeable. `fg-primary` is the highest-contrast
         // token, `fg-subtle` is the lowest. Use these instead of raw
@@ -145,6 +185,11 @@ const config: Config = {
           'radial-gradient(ellipse at center, rgba(159,18,57,0.28) 0%, rgba(15,15,20,0) 70%), linear-gradient(135deg, #0A0A0E 0%, #0F0F14 100%)',
       },
       boxShadow: {
+        // Command-glow console scale (UI program Phase 0) — see GLOW_SCALE
+        // at the top of this file. Static glows are fine under
+        // reduced-motion (nothing moves); only *animated* glow (pulse,
+        // beam) collapses, which globals.css handles.
+        ...consoleGlowShadows,
         // VelvetEdge jewel-tone glows (spec §Elevation). One glow color per
         // element per spec rule 2; pair these with `motion-safe:` (or wrap in
         // a `prefers-reduced-motion` media query) so the glow does not render

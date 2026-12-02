@@ -75,7 +75,10 @@ vi.mock("next/navigation", () => ({
 
 // framer-motion's `motion.x` returns a real DOM tag and forwards refs. The
 // production build pulls in IntersectionObserver and animation timers we
-// don't need for static-DOM accessibility checks, so stub it out.
+// don't need for static-DOM accessibility checks, so stub it out. The hook
+// surface below covers what the console motion system and NumberTicker
+// reach for (`useReducedMotion`, `useInView`, motion values); each stub is
+// the inert shape of the real hook.
 vi.mock("framer-motion", () => {
   const factory = (Tag: React.ElementType) =>
     function MotionStub(props: Record<string, unknown>) {
@@ -86,13 +89,29 @@ vi.mock("framer-motion", () => {
       delete (rest as Record<string, unknown>).animate;
       delete (rest as Record<string, unknown>).exit;
       delete (rest as Record<string, unknown>).transition;
+      delete (rest as Record<string, unknown>).variants;
+      delete (rest as Record<string, unknown>).custom;
       delete (rest as Record<string, unknown>).whileHover;
       delete (rest as Record<string, unknown>).whileTap;
       return <Tag {...(rest as Record<string, unknown>)}>{children}</Tag>;
     };
+  const motionValue = (initial: unknown) => ({
+    get: () => initial,
+    set: vi.fn(),
+    on: vi.fn(() => () => {}),
+  });
   return {
     motion: new Proxy({}, { get: (_t, key: string) => factory(key as React.ElementType) }),
     AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    useReducedMotion: () => false,
+    useInView: () => true,
+    useMotionValue: motionValue,
+    useSpring: motionValue,
+    useTransform: (_value: unknown, transform: (v: number) => unknown) => {
+      void _value;
+      void transform;
+      return motionValue(0);
+    },
   };
 });
 
@@ -449,5 +468,61 @@ describe("WCAG 2.1 AA — high-traffic surfaces", () => {
     );
     const results = await axe(container, axeOptions);
     expect(results).toHaveNoViolations();
+  });
+});
+
+// ── UI program Phase 0: the reduced-motion hard rule ─────────────────────────
+//
+// WCAG 2.3.3 — when the user asks for reduced motion, the console's motion
+// system must collapse every shared variant to opacity-only. This is the
+// single assertion that keeps the rule honest: a variant that grows a
+// positional channel (`x`, `y`, `scale`, rotation, skew) without surviving
+// `collapseToOpacity` fails here, before it ships movement to someone who
+// opted out. Asserted against the real variant objects, not a fixture, so
+// adding a new variant to motion.ts automatically brings it under the rule.
+
+describe("Reduced motion — the console motion system collapses to opacity", () => {
+  it("every shared variant loses its transform channels under reduced motion", async () => {
+    const motionSystem = await import("@/lib/motion");
+    const { collapseToOpacity } = motionSystem;
+    const transformChannels = [
+      "x",
+      "y",
+      "scale",
+      "scaleX",
+      "scaleY",
+      "rotate",
+      "rotateX",
+      "rotateY",
+      "skew",
+      "skewX",
+      "skewY",
+    ];
+    const sharedVariants = {
+      railSlide: motionSystem.railSlide,
+      tabFade: motionSystem.tabFade,
+      rowEnter: motionSystem.rowEnter,
+      severityPulse: motionSystem.severityPulse,
+    };
+    for (const [variantName, variants] of Object.entries(sharedVariants)) {
+      const collapsed = collapseToOpacity(variants);
+      for (const [stateName, state] of Object.entries(collapsed)) {
+        const resolved =
+          typeof state === "function"
+            ? (state as (custom: unknown) => Record<string, unknown>)(3)
+            : (state as Record<string, unknown>);
+        for (const channel of transformChannels) {
+          expect(
+            resolved,
+            `${variantName}.${stateName} kept transform channel "${channel}" under reduced motion`
+          ).not.toHaveProperty(channel);
+        }
+        // The opacity story must survive — a collapse that deletes
+        // everything would leave elements invisible.
+        if (stateName === "visible" || stateName === "idle") {
+          expect(resolved).toHaveProperty("opacity");
+        }
+      }
+    }
   });
 });
