@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every scheduled SIEM content sweep died before reaching the database**
+  (reported by @alexmateescu in #2158): the worker's connector query named
+  `Connector.enabled` while the model declares `is_enabled`, so SQLAlchemy
+  raised `AttributeError` at expression-build time on every tick and the
+  content inventory silently never refreshed. One-word fix, carried with
+  the regression the original lacked — the query must build *and* execute
+  through a stubbed session (red with the production error on the pre-fix
+  tree), plus a name pin that fails on a rename of either side.
+
 ### Added
 
 - **Retro-hunt now matches URL indicators against the event lake**
