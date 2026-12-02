@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every scheduled SIEM content sweep died before reaching the database**
+  (reported by @alexmateescu in #2158): the worker's connector query named
+  `Connector.enabled` while the model declares `is_enabled`, so SQLAlchemy
+  raised `AttributeError` at expression-build time on every tick and the
+  content inventory silently never refreshed. One-word fix, carried with
+  the regression the original lacked — the query must build *and* execute
+  through a stubbed session (red with the production error on the pre-fix
+  tree), plus a name pin that fails on a rename of either side.
+
 ### Added
 
 - **Retro-hunt now matches URL indicators against the event lake**
@@ -32,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sweeping it back for the right tenant only.
 
 ### Fixed
+
+- **Dependabot alert 254: the realtime service's `minimatch` floor was
+  overtaken by the same overnight wave** — its lock held 11.0.3, inside
+  both the high (11.0.0–11.0.6 → 11.0.7) and the moderate
+  (11.0.3–11.0.7 → 11.0.8) ranges, so the honest floor is `>=11.0.8`;
+  the npm lock re-resolves to 11.0.10 and the service suite passes
+  41/41 (one Redis-gated skip) on the new tree.
 
 - **The console had no way to log out, and the account control was a dead
   button wearing an invented identity** (#2150, reported by @FaridG7).
@@ -141,18 +159,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   execution (the CLI initializes and reads config on tar 8; 53/53 mobile
   tests) rather than assumed from semver.
 
+- **The wave's tail: the moderate and low advisories became Dependabot
+  alerts once graphed** — `terser` (5.x < 5.51.3, ReDoS-class, both pnpm
+  roots) and `node-forge` (≤ 1.4.3, mobile). Same overtaken-floor shape,
+  same remedy: scoped floors to 5.51.3/1.4.4, locks re-resolve to
+  5.51.4/1.4.4, and `scripts/security_audit.py pnpm` reports **0 findings
+  at every severity** for the first time since the wave began.
+
 - **The tar-8 override is reverted: the surface it broke is the one its
-  verification never ran.** The execution check above exercised the CLI's
-  init/config path and the unit suite, but `@expo/cli` calls tar's **v7
-  extract API** from `extractNpmTarballAsync` — a path only the platform
-  prebuilds reach — and tar 8 is an explicit rewrite (promises-only;
-  `extract()` reads an `input` or `file` option; node >= 22, above this
-  repo's supported >= 20). Both mobile platform builds broke on `main` the
-  same day with `TypeError: extract needs input or file` from
-  `tar@8.0.4`. `apps/mobile` returns to the 7.x line (7.5.24, the newest —
-  OSV records the whole `>= 7.5.22` 7.x range as affected with the 8.0.0
-  rewrite as the only patch), and GHSA-25mm-r35j-6hgm is suppressed with
-  the full reason and a 2027-02-28 expiry in both
+  verification never ran.** The execution check two entries above exercised
+  the CLI's init/config path and the unit suite, but `@expo/cli` calls
+  tar's **v7 extract API** from `extractNpmTarballAsync` — a path only the
+  platform prebuilds reach — and tar 8 is an explicit rewrite
+  (promises-only; `extract()` reads an `input` or `file` option;
+  node >= 22, above this repo's supported >= 20). Both mobile platform
+  builds broke on `main` the same day with `TypeError: extract needs input
+  or file` from `tar@8.0.4`. `apps/mobile` returns to the 7.x line (7.5.24,
+  the newest — OSV records the whole `>= 7.5.22` 7.x range as affected with
+  the 8.0.0 rewrite as the only patch), and GHSA-25mm-r35j-6hgm is
+  suppressed with the full reason and a 2027-02-28 expiry in both
   `scripts/security_audit_ignores.txt` and `.trivyignore.yaml`: the
   vulnerable copy is local dev tooling fed registry tarballs (`apps/mobile`
   is excluded from `pnpm-workspace.yaml` and built by no Dockerfile), the

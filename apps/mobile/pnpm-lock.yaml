@@ -7,7 +7,7 @@ settings:
 overrides:
   postcss: ^8.5.23
   decode-uri-component: ^0.5.1
-  node-forge: '>=1.4.3'
+  node-forge: '>=1.4.4'
   uuid: ^11.1.1
   image-size: '>=2.0.4 <3'
   shell-quote: '>=1.11.0'
@@ -18,6 +18,7 @@ overrides:
   ws@>=6.0.0 <6.2.7: '>=6.2.7 <7'
   ws@>=7.0.0 <7.5.14: '>=7.5.14 <8'
   ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
+  terser@>=5.0.0 <5.51.3: '>=5.51.3 <6'
 
 importers:
 
@@ -1165,7 +1166,7 @@ packages:
       glob: 15.0.0
       lan-network: 0.2.1
       minimatch: 11.0.10
-      node-forge: 1.4.3
+      node-forge: 1.4.4
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -1202,7 +1203,7 @@ packages:
   /@expo/code-signing-certificates@0.0.6:
     resolution: {integrity: sha512-iNe0puxwBNEcuua9gmTGzq+SuMDa0iATai1FlFTMHJ/vUmKvN/V//drXoLJkVb5i5H3iE/n/qIJxyoBnXouD0w==}
     dependencies:
-      node-forge: 1.4.3
+      node-forge: 1.4.4
     dev: false
 
   /@expo/config-plugins@54.0.5:
@@ -4851,7 +4852,7 @@ packages:
     engines: {node: '>=20.19.4'}
     dependencies:
       flow-enums-runtime: 0.0.6
-      terser: 5.51.2
+      terser: 5.51.4
     dev: false
 
   /metro-minify-terser@0.83.8:
@@ -4859,7 +4860,7 @@ packages:
     engines: {node: '>=20.19.4'}
     dependencies:
       flow-enums-runtime: 0.0.6
-      terser: 5.51.2
+      terser: 5.51.4
     dev: false
 
   /metro-resolver@0.83.3:
@@ -5259,8 +5260,8 @@ packages:
     resolution: {integrity: sha512-SrQrok4CATudVzBS7coSz26QRSmlK9TzzoFbeKfcPBUFPjcQM9Rqvr/DlJkOrwI/0KcgvMub1n1g5Jt9EgRn4A==}
     dev: false
 
-  /node-forge@1.4.3:
-    resolution: {integrity: sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==}
+  /node-forge@1.4.4:
+    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
     engines: {node: '>= 6.13.0'}
     dev: false
 
@@ -6270,8 +6271,8 @@ packages:
       supports-hyperlinks: 2.3.0
     dev: false
 
-  /terser@5.51.2:
-    resolution: {integrity: sha512-bWnjSNscmuI+GJze6ZupnHP8G/cTcsJF+bXCeQknk2SHQsgbNJnLrqiH9jZ2W4STPVXH2mDKKRX3iwPhc9Cn/Q==}
+  /terser@5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
     dependencies:
@@ -6530,7 +6531,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: '>=5.51.3 <6'
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
