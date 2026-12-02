@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Dependabot alert 254: the realtime service's `minimatch` floor was
+  overtaken by the same overnight wave** — its lock held 11.0.3, inside
+  both the high (11.0.0–11.0.6 → 11.0.7) and the moderate
+  (11.0.3–11.0.7 → 11.0.8) ranges, so the honest floor is `>=11.0.8`;
+  the npm lock re-resolves to 11.0.10 and the service suite passes
+  41/41 (one Redis-gated skip) on the new tree.
+
 - **The console had no way to log out, and the account control was a dead
   button wearing an invented identity** (#2150, reported by @FaridG7).
   The top-bar avatar was a styled, clickable element that did nothing and
