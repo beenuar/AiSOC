@@ -211,8 +211,10 @@ export function ResponderShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] bg-zinc-950 text-zinc-100 antialiased flex flex-col">
-      {/* Top bar: identity + sign out. Stays compact for portrait phones. */}
-      <header className="sticky top-0 z-30 bg-zinc-950/95 backdrop-blur border-b border-zinc-900 supports-[padding:max(0px)]:pt-[max(0px,env(safe-area-inset-top))]">
+      {/* Top bar: identity + sign out. Stays compact for portrait phones.
+          UI program Phase 2: rides the shared glass tier so the responder
+          chrome matches the console's Command-glow surfaces. */}
+      <header className="surface-glass sticky top-0 z-30 border-b supports-[padding:max(0px)]:pt-[max(0px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between px-4 h-14">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
@@ -254,8 +256,8 @@ export function ResponderShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      {/* Bottom nav: thumb-reachable on portrait phones. */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-zinc-950/95 backdrop-blur border-t border-zinc-900 supports-[padding:max(0px)]:pb-[max(0px,env(safe-area-inset-bottom))]">
+      {/* Bottom nav: thumb-reachable on portrait phones. Same glass tier. */}
+      <nav className="surface-glass fixed bottom-0 inset-x-0 z-30 border-t supports-[padding:max(0px)]:pb-[max(0px,env(safe-area-inset-bottom))]">
         <ul className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
             const active = item.match(pathname);

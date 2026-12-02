@@ -59,6 +59,14 @@ beforeAll(() => {
       return 1200;
     },
   });
+  // Row re-measurement reads offsetHeight (the virtual-core default).
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      const inline = this.style?.height ?? '';
+      return inline.endsWith('px') ? parseFloat(inline) : 0;
+    },
+  });
   // Row re-measurement (measureElement) reads getBoundingClientRect.
   Element.prototype.getBoundingClientRect = function getRectFromStyle() {
     const inlineHeight = (this as HTMLElement).style?.height ?? '';
@@ -89,6 +97,7 @@ afterAll(() => {
   Element.prototype.getBoundingClientRect = realGetRect;
   delete (Element.prototype as { clientHeight?: unknown }).clientHeight;
   delete (Element.prototype as { clientWidth?: unknown }).clientWidth;
+  delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight;
   if (realScrollTo) {
     Element.prototype.scrollTo = realScrollTo;
   } else {

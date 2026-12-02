@@ -73,6 +73,16 @@ const ROW_HEIGHT: Record<VirtualDensity, number> = {
   compact: 32,
 };
 
+/**
+ * Rows rendered when no measured viewport exists (SSR, jsdom, a hidden
+ * tab): the grid degrades to a plain capped list instead of rendering
+ * nothing. Server-rendered HTML carries real rows for the first paint,
+ * and DOM-level tests see real content without faking layout. The cap
+ * keeps a 10k-row set from flattening the environments that exist
+ * precisely because they skip layout work.
+ */
+const STATIC_FALLBACK_CAP = 100;
+
 const CELL_PAD: Record<VirtualDensity, string> = {
   comfortable: 'px-4 py-2.5',
   compact: 'px-3 py-1',
@@ -130,14 +140,23 @@ export function VirtualDataTable<T>({
     });
   }, [columns, data, sort]);
 
+  // Layout detection: virtualization only engages once the scroll element
+  // reports a real height. Until then (SSR, jsdom, display:none) the grid
+  // renders the static fallback below.
+  const [layoutReady, setLayoutReady] = useState(false);
+  useEffect(() => {
+    if (scrollRef.current && scrollRef.current.clientHeight > 0) {
+      setLayoutReady(true);
+    }
+  }, []);
+
   const rowHeight = ROW_HEIGHT[density];
   const virtualizer = useVirtualizer({
     count: sorted.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan,
-    // jsdom and SSR have no layout; a declared rect keeps the first render
-    // populated instead of empty (the real rect takes over on mount).
+    enabled: layoutReady,
     initialRect: { width: 1200, height },
   });
 
@@ -162,11 +181,11 @@ export function VirtualDataTable<T>({
         if (delta === 'home') next = 0;
         else if (delta === 'end') next = sorted.length - 1;
         else next = Math.min(Math.max(previous + delta, 0), sorted.length - 1);
-        virtualizer.scrollToIndex(next, { align: 'auto' });
+        if (layoutReady) virtualizer.scrollToIndex(next, { align: 'auto' });
         return next;
       });
     },
-    [sorted.length, virtualizer],
+    [layoutReady, sorted.length, virtualizer],
   );
 
   const onKeyDown = useCallback(
@@ -321,7 +340,7 @@ export function VirtualDataTable<T>({
             >
               <div role="cell">{emptyMessage}</div>
             </div>
-          ) : (
+          ) : layoutReady ? (
             <div
               className="relative w-full"
               style={{ height: virtualizer.getTotalSize() }}
@@ -377,6 +396,62 @@ export function VirtualDataTable<T>({
                   </div>
                 );
               })}
+            </div>
+          ) : (
+            /* No measured layout (SSR / jsdom / hidden): plain capped rows. */
+            <div className="w-full">
+              {sorted.slice(0, STATIC_FALLBACK_CAP).map((row, index) => {
+                const key = rowKey(row);
+                const isSelected = key === selectedRowKey;
+                const isActive = index === activeIndex;
+                return (
+                  <div
+                    key={key}
+                    role="row"
+                    aria-rowindex={index + 2}
+                    aria-selected={isSelected || undefined}
+                    onClick={() => {
+                      setActiveIndex(index);
+                      onRowClick?.(row);
+                    }}
+                    className={[
+                      'grid w-full border-b border-gray-800/40 transition-colors',
+                      onRowClick ? 'cursor-pointer' : '',
+                      isSelected
+                        ? 'bg-blue-500/10'
+                        : isActive
+                          ? 'bg-gray-800/70'
+                          : 'hover:bg-gray-800/50',
+                    ].join(' ')}
+                    style={{ gridTemplateColumns: gridTemplate, height: rowHeight }}
+                  >
+                    {columns.map((column, columnIndex) => (
+                      <div
+                        key={column.key}
+                        role="cell"
+                        className={[
+                          'flex min-w-0 items-center text-sm text-gray-300',
+                          CELL_PAD[density],
+                          alignClass(column.align),
+                          stickyFirstColumn && columnIndex === 0
+                            ? 'sticky left-0 z-10 bg-inherit'
+                            : '',
+                        ].join(' ')}
+                      >
+                        {column.accessor(row)}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+              {sorted.length > STATIC_FALLBACK_CAP && (
+                <p role="row" className="px-4 py-2 text-xs text-gray-500">
+                  <span role="cell">
+                    Showing the first {STATIC_FALLBACK_CAP} of {sorted.length} rows — the
+                    full set renders once the grid has layout.
+                  </span>
+                </p>
+              )}
             </div>
           )}
         </div>

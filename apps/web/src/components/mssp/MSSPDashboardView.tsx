@@ -24,6 +24,7 @@ import useSWR from 'swr';
 import { clsx } from 'clsx';
 import Link from 'next/link';
 import { ApiError, msspApi, type Portfolio, type PortfolioAlert, type PortfolioTenant } from '@/lib/api';
+import { VirtualDataTable, type VirtualColumn } from '@aisoc/ui';
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 
@@ -81,6 +82,101 @@ function connectorTone(tenant: PortfolioTenant): string {
   if (tenant.connectors.stale > 0) return 'text-amber-400';
   return 'text-green-400';
 }
+
+/** Portfolio grid columns for the shared virtualized table (Phase 2). */
+const PORTFOLIO_COLUMNS: VirtualColumn<PortfolioTenant>[] = [
+  {
+    key: 'tenant',
+    header: 'Tenant',
+    sortValue: (t) => t.name.toLowerCase(),
+    accessor: (t) => (
+      <span className="font-medium text-white">
+        {t.name}
+        {!t.is_active && <span className="ml-2 text-xs text-gray-500">(inactive)</span>}
+        {t.synthetic_alerts > 0 && (
+          <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-300">
+            {t.synthetic_alerts} seeded
+          </span>
+        )}
+      </span>
+    ),
+  },
+  {
+    key: 'open_alerts',
+    header: 'Open alerts',
+    width: '110px',
+    align: 'right',
+    sortValue: (t) => t.open_alerts,
+    accessor: (t) => <span className="text-gray-300">{t.open_alerts}</span>,
+  },
+  {
+    key: 'critical',
+    header: 'Critical',
+    width: '90px',
+    align: 'right',
+    sortValue: (t) => t.critical_alerts,
+    accessor: (t) => (
+      <span className={clsx('font-medium', t.critical_alerts > 0 ? 'text-red-400' : 'text-gray-500')}>
+        {t.critical_alerts}
+      </span>
+    ),
+  },
+  {
+    key: 'untriaged',
+    header: 'Untriaged',
+    width: '100px',
+    align: 'right',
+    sortValue: (t) => t.untriaged_alerts,
+    accessor: (t) => <span className="text-gray-300">{t.untriaged_alerts}</span>,
+  },
+  {
+    key: 'open_cases',
+    header: 'Open cases',
+    width: '110px',
+    align: 'right',
+    sortValue: (t) => t.open_cases,
+    accessor: (t) => <span className="text-gray-300">{t.open_cases}</span>,
+  },
+  {
+    key: 'past_sla',
+    header: 'Past SLA',
+    width: '100px',
+    align: 'right',
+    sortValue: (t) => t.sla_breached_cases,
+    accessor: (t) => (
+      <span className={clsx(t.sla_breached_cases > 0 ? 'text-amber-400' : 'text-gray-500')}>
+        {t.sla_breached_cases}
+      </span>
+    ),
+  },
+  {
+    key: 'mttr',
+    header: 'MTTR',
+    width: '90px',
+    align: 'right',
+    sortValue: (t) => t.mttr_minutes ?? -1,
+    accessor: (t) => <span className="text-gray-300">{formatMinutes(t.mttr_minutes)}</span>,
+  },
+  {
+    key: 'connectors',
+    header: 'Connectors',
+    width: '110px',
+    align: 'right',
+    sortValue: (t) => (t.connectors.total === 0 ? -1 : t.connectors.healthy / t.connectors.total),
+    accessor: (t) => (
+      <span className={connectorTone(t)}>
+        {t.connectors.total === 0 ? 'None' : `${t.connectors.healthy}/${t.connectors.total}`}
+      </span>
+    ),
+  },
+  {
+    key: 'last_event',
+    header: 'Last event',
+    width: '180px',
+    sortValue: (t) => t.last_event_at ?? '',
+    accessor: (t) => <span className="text-gray-400">{formatTimestamp(t.last_event_at)}</span>,
+  },
+];
 
 /**
  * CSV of exactly the rows on screen, built from data already in memory.
@@ -319,52 +415,18 @@ export default function MSSPDashboardView() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-800/60 text-left text-gray-400">
-                  <th scope="col" className="px-5 py-3 font-medium">Tenant</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Open alerts</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Critical</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Untriaged</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Open cases</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Past SLA</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">MTTR</th>
-                  <th scope="col" className="px-5 py-3 font-medium text-right">Connectors</th>
-                  <th scope="col" className="px-5 py-3 font-medium">Last event</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((t) => (
-                  <tr key={t.tenant_id} className="border-b border-gray-800/40 hover:bg-gray-800/30 transition-colors">
-                    <td className="px-5 py-3 font-medium text-white">
-                      {t.name}
-                      {!t.is_active && <span className="ml-2 text-xs text-gray-500">(inactive)</span>}
-                      {t.synthetic_alerts > 0 && (
-                        <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide bg-amber-500/15 text-amber-300">
-                          {t.synthetic_alerts} seeded
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-right text-gray-300">{t.open_alerts}</td>
-                    <td className={clsx('px-5 py-3 text-right font-medium', t.critical_alerts > 0 ? 'text-red-400' : 'text-gray-500')}>
-                      {t.critical_alerts}
-                    </td>
-                    <td className="px-5 py-3 text-right text-gray-300">{t.untriaged_alerts}</td>
-                    <td className="px-5 py-3 text-right text-gray-300">{t.open_cases}</td>
-                    <td className={clsx('px-5 py-3 text-right', t.sla_breached_cases > 0 ? 'text-amber-400' : 'text-gray-500')}>
-                      {t.sla_breached_cases}
-                    </td>
-                    <td className="px-5 py-3 text-right text-gray-300">{formatMinutes(t.mttr_minutes)}</td>
-                    <td className={clsx('px-5 py-3 text-right', connectorTone(t))}>
-                      {t.connectors.total === 0 ? 'None' : `${t.connectors.healthy}/${t.connectors.total}`}
-                    </td>
-                    <td className="px-5 py-3 text-gray-400">{formatTimestamp(t.last_event_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          /* UI program Phase 2: portfolio grid on the shared virtualized
+             primitive — an MSSP with hundreds of children scrolls smoothly,
+             every numeric column sorts, and keyboard rows come free. */
+          <VirtualDataTable<PortfolioTenant>
+            ariaLabel="Tenant portfolio"
+            columns={PORTFOLIO_COLUMNS}
+            data={visible}
+            rowKey={(t) => t.tenant_id}
+            height={Math.min(560, Math.max(visible.length, 3) * 44 + 8)}
+            showDensityToggle={visible.length > 10}
+            className="[&>div]:rounded-none [&>div]:border-0"
+          />
         )}
       </section>
 
