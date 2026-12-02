@@ -13,4 +13,172 @@
 # through the qdrant-client[fastembed] extra), so no Trivy entry is needed —
 # the equivalent suppressions for the audit gate live in
 # scripts/security_audit_ignores.txt, which pip-audit does need.
-vulnerabilities: []
+vulnerabilities:
+  # tar 7.5.24 in apps/mobile/pnpm-lock.yaml, reached solely through
+  # @expo/cli (Expo dev server/CLI — apps/mobile is excluded from
+  # pnpm-workspace.yaml and built by no Dockerfile, so nothing ships).
+  # GHSA-25mm-r35j-6hgm: sync extraction hangs after a failing entry —
+  # DoS-class, local dev tooling fed registry tarballs, not attacker input.
+  # The only patched release is the tar 8 rewrite (promises-only API,
+  # node >=22 — above this repo's supported >=20.0.0), and forcing it was
+  # measured to break both mobile platform builds (#2164, reverted here):
+  # @expo/cli calls the v7 extract API and dies with "extract needs input
+  # or file". Mirrors the scripts/security_audit_ignores.txt entry; retire
+  # both when a patched 7.x ships, the Expo SDK reaches a CLI without
+  # node-tar (@expo/cli >=58 replaced tar with multitars), or the repo
+  # node floor moves to 22.
+  #
+  # Every advisory is listed under both its GHSA id and its CVE alias:
+  # Trivy reports whichever id its DB carries (the first DB sync after
+  # #2167 opened surfaced this one as CVE-2026-140252, not the GHSA id),
+  # and the ignore match is by exact id string.
+  - id: GHSA-25mm-r35j-6hgm
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140252 # alias of GHSA-25mm-r35j-6hgm
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  # The same wave published sixteen more advisories against tar's 7.x line
+  # on 2026-12-01/02, landing in tranches (CVE-2026-140234 through -140252,
+  # one coordinated batch): symlink-containment bypasses, PAX header parsing
+  # and injection defects, an async-extraction deadlock, a
+  # resource-exhaustion entry and a crash-on-zstd-magic entry. Every one is
+  # patched only in the 8.x rewrite above (8.0.0, one in 8.0.2) — no 7.x
+  # release followed, and five 8.0.x releases have shipped since 7.5.24.
+  # Same single copy, same basis, same retire conditions and expiry as
+  # GHSA-25mm-r35j-6hgm: the copy is dev tooling fed npm-registry template
+  # tarballs during prebuild (the trust domain of every installed
+  # devDependency), never attacker-controlled archives, and nothing ships.
+  # Each mirrors its scripts/security_audit_ignores.txt entry; this is the
+  # complete set affecting tar 7.5.24 in the GitHub advisory DB as of
+  # 2026-12-02T04:00Z.
+  - id: GHSA-mhqm-9wj8-w7r4
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140244 # alias of GHSA-mhqm-9wj8-w7r4
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-jmj2-9c5q-vw73
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140245 # alias of GHSA-jmj2-9c5q-vw73
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-hqgx-p3r3-2cfg
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140246 # alias of GHSA-hqgx-p3r3-2cfg
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-gvrf-jx37-rjv5
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140247 # alias of GHSA-gvrf-jx37-rjv5
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-6wwr-g865-f46r
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140248 # alias of GHSA-6wwr-g865-f46r
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-4pf9-5fpx-xmr6
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140249 # alias of GHSA-4pf9-5fpx-xmr6
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-3wwj-8j6r-q339
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140250 # alias of GHSA-3wwj-8j6r-q339
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-98v3-7xjr-fg83
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140251 # alias of GHSA-98v3-7xjr-fg83
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-wpwg-r92p-fjjh
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140234 # alias of GHSA-wpwg-r92p-fjjh
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-rgjp-p5j7-w36x
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140235 # alias of GHSA-rgjp-p5j7-w36x
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-qv2w-fc3h-pm27
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140236 # alias of GHSA-qv2w-fc3h-pm27
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-mpg7-vg3p-wc3m
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140238 # alias of GHSA-mpg7-vg3p-wc3m
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-ffhw-4r4q-5cwv
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140239 # alias of GHSA-ffhw-4r4q-5cwv
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-7c32-79xj-j3jp
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140240 # alias of GHSA-7c32-79xj-j3jp
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-72fp-85cc-g945
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140241 # alias of GHSA-72fp-85cc-g945
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-p96f-8xj2-g85p
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140237 # alias of GHSA-p96f-8xj2-g85p
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
