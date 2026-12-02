@@ -1880,14 +1880,36 @@ function normalizeAlert(raw: unknown): Alert {
       techniqueId: String(m.technique_id ?? m.techniqueId ?? ""),
     }));
   } else {
-    const techniques = pickArr<string>("mitre_techniques", "mitreTechniques");
-    const tactics = pickArr<string>("mitre_tactics", "mitreTactics");
+    // The split fields arrive in two shapes: bare id strings
+    // ("T1059.001") from older rows and connectors, and ``{id, name}``
+    // objects from the current API (seed_demo ships the latter). The
+    // string coercion here used to be ``String(t)``, which renders an
+    // object entry as the literal "[object Object]" — on the queue's
+    // technique chip and in every AttackStory stage name — so both
+    // shapes are resolved explicitly and an unknown shape degrades to
+    // empty strings rather than to noise.
+    const asIdName = (value: unknown): { id: string; name: string } => {
+      if (value && typeof value === "object") {
+        const o = value as Record<string, unknown>;
+        const id = String(o.id ?? o.technique_id ?? o.techniqueId ?? "");
+        const name = String(o.name ?? id);
+        return { id, name };
+      }
+      const s = value == null ? "" : String(value);
+      return { id: s, name: s };
+    };
+    const techniques = pickArr<unknown>("mitre_techniques", "mitreTechniques");
+    const tactics = pickArr<unknown>("mitre_tactics", "mitreTactics");
     if (techniques && techniques.length > 0) {
-      mitreAttack = techniques.map((t, i) => ({
-        tactic: tactics?.[i] ? String(tactics[i]) : "",
-        technique: String(t),
-        techniqueId: String(t),
-      }));
+      mitreAttack = techniques.map((t, i) => {
+        const technique = asIdName(t);
+        const tactic = tactics?.[i] !== undefined ? asIdName(tactics[i]) : { id: "", name: "" };
+        return {
+          tactic: tactic.name || tactic.id,
+          technique: technique.name || technique.id,
+          techniqueId: technique.id,
+        };
+      });
     }
   }
 

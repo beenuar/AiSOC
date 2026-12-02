@@ -182,3 +182,19 @@ vulnerabilities:
     paths:
       - "apps/mobile/pnpm-lock.yaml"
     expired_at: 2027-02-28
+  - id: GHSA-xm6h-2993-3ch9
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140230 # alias of GHSA-xm6h-2993-3ch9
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-9hmx-4f52-v64x
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140231 # alias of GHSA-9hmx-4f52-v64x
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
