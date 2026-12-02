@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { clsx } from 'clsx';
+import { VirtualDataTable, type VirtualColumn } from '@aisoc/ui';
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { canUseDemoData } from '@/lib/demoFallback';
 
@@ -82,6 +83,103 @@ const SUMMARY = {
   certIssues: MOCK_CERTIFICATES.filter((c) => c.status !== 'valid').length,
   riskScore: 72,
 };
+
+// Column contracts for the shared virtualized grid (UI program Phase 2).
+const RISK_ORDER: Record<RiskLevel, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+
+const ASSET_COLUMNS: VirtualColumn<Asset>[] = [
+  {
+    key: 'asset',
+    header: 'Asset',
+    sortValue: (a) => a.asset,
+    accessor: (a) => <span className="font-mono text-xs text-gray-200">{a.asset}</span>,
+  },
+  {
+    key: 'type',
+    header: 'Type',
+    width: '130px',
+    sortValue: (a) => a.type,
+    accessor: (a) => <span className="text-xs text-gray-400">{TYPE_LABELS[a.type]}</span>,
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    width: '120px',
+    sortValue: (a) => a.status,
+    accessor: (a) => (
+      <span className={clsx('rounded border px-2 py-0.5 text-xs font-medium', STATUS_COLOR[a.status])}>
+        {a.status.charAt(0).toUpperCase() + a.status.slice(1)}
+      </span>
+    ),
+  },
+  {
+    key: 'risk',
+    header: 'Risk',
+    width: '110px',
+    sortValue: (a) => RISK_ORDER[a.risk],
+    accessor: (a) => (
+      <span className={clsx('rounded border px-2 py-0.5 text-xs font-medium', RISK_CONFIG[a.risk].className)}>
+        {RISK_CONFIG[a.risk].label}
+      </span>
+    ),
+  },
+  {
+    key: 'lastSeen',
+    header: 'Last Seen',
+    width: '120px',
+    accessor: (a) => <span className="text-xs text-gray-500">{a.lastSeen}</span>,
+  },
+];
+
+const CERT_COLUMNS: VirtualColumn<Certificate>[] = [
+  {
+    key: 'domain',
+    header: 'Domain',
+    sortValue: (c) => c.domain,
+    accessor: (c) => <span className="font-mono text-xs text-gray-200">{c.domain}</span>,
+  },
+  {
+    key: 'issuer',
+    header: 'Issuer',
+    width: '150px',
+    sortValue: (c) => c.issuer,
+    accessor: (c) => <span className="text-xs text-gray-400">{c.issuer}</span>,
+  },
+  {
+    key: 'expiry',
+    header: 'Expiry Date',
+    width: '130px',
+    sortValue: (c) => c.expiryDate,
+    accessor: (c) => <span className="text-xs text-gray-400">{c.expiryDate}</span>,
+  },
+  {
+    key: 'remaining',
+    header: 'Days Remaining',
+    width: '150px',
+    sortValue: (c) => c.daysRemaining,
+    accessor: (c) => (
+      <span
+        className={clsx(
+          'text-xs font-medium',
+          c.daysRemaining <= 0 ? 'text-red-400' : c.daysRemaining <= 30 ? 'text-amber-400' : 'text-green-400',
+        )}
+      >
+        {c.daysRemaining <= 0 ? `${Math.abs(c.daysRemaining)}d overdue` : `${c.daysRemaining}d`}
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    width: '110px',
+    sortValue: (c) => c.status,
+    accessor: (c) => (
+      <span className={clsx('rounded border px-2 py-0.5 text-xs font-medium', CERT_STATUS_COLOR[c.status])}>
+        {c.status.charAt(0).toUpperCase() + c.status.slice(1)}
+      </span>
+    ),
+  },
+];
 
 
 /**
@@ -174,61 +272,36 @@ export function EASMView() {
             ))}
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-800/40">
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Asset</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Type</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Status</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Risk</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Last Seen</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredAssets.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-0">
-                    <EmptyState
-                      icon={EmptyStateIcons.shield}
-                      title="No assets match this filter"
-                      description="Try selecting a different status filter or view all assets."
-                      action={
-                        <button
-                          type="button"
-                          onClick={() => setAssetFilter('all')}
-                          className="rounded-lg bg-gray-800 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700 transition-colors"
-                        >
-                          Show all assets
-                        </button>
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : (
-                filteredAssets.map((asset) => (
-                  <tr key={asset.id} className="border-b border-gray-800/30 hover:bg-gray-800/30 transition-colors">
-                    <td className="px-5 py-3">
-                      <span className="text-gray-200 font-mono text-xs">{asset.asset}</span>
-                    </td>
-                    <td className="px-5 py-3 text-gray-400 text-xs">{TYPE_LABELS[asset.type]}</td>
-                    <td className="px-5 py-3">
-                      <span className={clsx('text-xs font-medium px-2 py-0.5 rounded border', STATUS_COLOR[asset.status])}>
-                        {asset.status.charAt(0).toUpperCase() + asset.status.slice(1)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className={clsx('text-xs font-medium px-2 py-0.5 rounded border', RISK_CONFIG[asset.risk].className)}>
-                        {RISK_CONFIG[asset.risk].label}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-xs text-gray-500">{asset.lastSeen}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {/* UI program Phase 2: the shared virtualized grid replaces the
+            hand-rolled table — sortable where a value is comparable,
+            keyboard-walkable, density-tokened. */}
+        {filteredAssets.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={EmptyStateIcons.shield}
+              title="No assets match this filter"
+              description="Try selecting a different status filter or view all assets."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setAssetFilter('all')}
+                  className="rounded-lg bg-gray-800 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700 transition-colors"
+                >
+                  Show all assets
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <VirtualDataTable<Asset>
+            ariaLabel="External assets"
+            columns={ASSET_COLUMNS}
+            data={filteredAssets}
+            rowKey={(asset) => asset.id}
+            height={Math.min(480, Math.max(filteredAssets.length, 3) * 44 + 8)}
+            className="[&>div]:rounded-none [&>div]:border-0"
+          />
+        )}
       </div>
 
       {/* Certificate Monitor */}
@@ -237,45 +310,14 @@ export function EASMView() {
           <h2 className="text-sm font-semibold text-gray-200">Certificate Monitor</h2>
           <p className="text-xs text-gray-500 mt-0.5">Track TLS certificate health and expiry dates</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-800/40">
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Domain</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Issuer</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Expiry Date</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Days Remaining</th>
-                <th className="text-left text-xs font-medium text-gray-500 px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {MOCK_CERTIFICATES.map((cert) => (
-                <tr key={cert.id} className="border-b border-gray-800/30 hover:bg-gray-800/30 transition-colors">
-                  <td className="px-5 py-3">
-                    <span className="text-gray-200 font-mono text-xs">{cert.domain}</span>
-                  </td>
-                  <td className="px-5 py-3 text-gray-400 text-xs">{cert.issuer}</td>
-                  <td className="px-5 py-3 text-gray-400 text-xs">{cert.expiryDate}</td>
-                  <td className="px-5 py-3">
-                    <span className={clsx(
-                      'text-xs font-medium',
-                      cert.daysRemaining <= 0 ? 'text-red-400' :
-                      cert.daysRemaining <= 30 ? 'text-amber-400' :
-                      'text-green-400'
-                    )}>
-                      {cert.daysRemaining <= 0 ? `${Math.abs(cert.daysRemaining)}d overdue` : `${cert.daysRemaining}d`}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className={clsx('text-xs font-medium px-2 py-0.5 rounded border', CERT_STATUS_COLOR[cert.status])}>
-                      {cert.status.charAt(0).toUpperCase() + cert.status.slice(1)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <VirtualDataTable<Certificate>
+          ariaLabel="TLS certificates"
+          columns={CERT_COLUMNS}
+          data={MOCK_CERTIFICATES}
+          rowKey={(cert) => cert.id}
+          height={Math.min(360, Math.max(MOCK_CERTIFICATES.length, 3) * 44 + 8)}
+          className="[&>div]:rounded-none [&>div]:border-0"
+        />
       </div>
     </div>
   );

@@ -32,6 +32,7 @@ import { PipelineHealth } from './PipelineHealth';
 import { demoFallback } from '@/lib/demoFallback';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { NumberTicker, Sparkline, TrendStrip } from '@/components/viz';
 
 const RechartsArea = dynamic(
   () => import('recharts').then((m) => {
@@ -188,6 +189,17 @@ interface MetricCardProps {
    * hand — and the tiles and the queue then measure different things.
    */
   href?: string;
+  /**
+   * Bento hero treatment (UI program Phase 1): larger numeral, Command-glow
+   * beam sweep across the top edge, glow border. Exactly one tile per grid.
+   */
+  hero?: boolean;
+  /**
+   * Real series for the tile's area sparkline — only passed where the API
+   * actually returns one (the alerts trend). No series, no sparkline;
+   * nothing on this dashboard draws a shape the backend didn't measure.
+   */
+  sparkline?: number[];
 }
 
 const COLOR_MAP = {
@@ -200,15 +212,57 @@ const COLOR_MAP = {
   gray: 'text-gray-400',
 };
 
-function MetricCard({ label, value, sub, color = 'blue', trend, href }: MetricCardProps) {
-  const cardClass = 'bg-gray-900/60 border border-gray-800/60 rounded-xl p-5';
+/**
+ * Command-glow hover accent per tile color. Static class strings on
+ * purpose — Tailwind only ships classes it can see at build time.
+ */
+const GLOW_MAP: Record<NonNullable<MetricCardProps['color']>, string> = {
+  red: 'hover:shadow-glow-critical-sm',
+  orange: 'hover:shadow-glow-high-sm',
+  yellow: 'hover:shadow-glow-medium-sm',
+  green: 'hover:shadow-glow-info-sm',
+  blue: 'hover:shadow-glow-brand-sm',
+  purple: 'hover:shadow-glow-brand-sm',
+  gray: '',
+};
+
+export function MetricCard({ label, value, sub, color = 'blue', trend, href, hero, sparkline }: MetricCardProps) {
+  const cardClass = clsx(
+    'relative overflow-hidden bg-gray-900/60 border border-gray-800/60 rounded-xl p-5',
+    'transition-shadow duration-200',
+    GLOW_MAP[color],
+    hero && 'border-blue-500/25 shadow-glow-brand-sm flex flex-col justify-between',
+  );
+  const numeric = typeof value === 'number' && Number.isFinite(value);
   const inner = (
     <>
+      {/* Hero beam sweep — decorative sliver crossing the top edge. CSS
+          keyframe (reduced-motion kills it); aria-hidden because it carries
+          no information the numeral doesn't. */}
+      {hero && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px overflow-visible">
+          <span className="animate-beam-sweep absolute top-0 h-px w-1/4 bg-gradient-to-r from-transparent via-blue-400/80 to-transparent" />
+        </span>
+      )}
       <div>
         <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-2">{label}</p>
-        <p className={clsx('text-3xl font-bold', COLOR_MAP[color])}>{value}</p>
+        <p className={clsx('font-bold', COLOR_MAP[color], hero ? 'text-5xl' : 'text-3xl')}>
+          {numeric ? <NumberTicker value={value} /> : value}
+        </p>
         {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
       </div>
+      {sparkline && sparkline.length >= 2 && (
+        <div className={clsx('mt-3', COLOR_MAP[color])}>
+          <Sparkline
+            points={sparkline}
+            fill
+            width={hero ? 320 : 120}
+            height={hero ? 56 : 28}
+            className="w-full"
+            ariaLabel={`${label} trend over the selected window`}
+          />
+        </div>
+      )}
       {trend && (
         <div className={clsx(
           'flex items-center gap-1 mt-3 text-xs',
@@ -674,18 +728,27 @@ export function DashboardView() {
           </div>
         </div>
         {metrics ? (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-6">
+            {/* Bento layout (UI program Phase 1): the hero tile holds the
+                queue-defining number at 2×2 with the real alert-volume
+                sparkline (the same series the volume chart plots); the four
+                summary tiles rail alongside; the severity strip closes the
+                grid at full remaining width. */}
             {/* No `trend` props here. The three that used to sit on these cards
                 were literals (+12% / -3% / -8%), not deltas the API returns —
                 /metrics/dashboard has no period-over-period comparison. The
                 funnel strip above does publish real deltas. */}
-            <MetricCard
-              label="Active Alerts"
-              value={metrics.alerts.active ?? metrics.alerts.total}
-              sub={`${metrics.alerts.total} in last ${periodLabel}`}
-              color="blue"
-              href="/alerts?unresolved_only=true"
-            />
+            <div className="col-span-2 row-span-2">
+              <MetricCard
+                label="Active Alerts"
+                value={metrics.alerts.active ?? metrics.alerts.total}
+                sub={`${metrics.alerts.total} in last ${periodLabel}`}
+                color="blue"
+                href="/alerts?unresolved_only=true"
+                hero
+                sparkline={trendData.map((d) => d.count)}
+              />
+            </div>
             <MetricCard
               label="Critical Active"
               value={metrics.alerts.criticalActive ?? metrics.alerts.critical}
@@ -733,6 +796,25 @@ export function DashboardView() {
               color="purple"
               href="/connectors"
             />
+            {/* Severity trend strip — the same aggregate the pie below
+                plots, in scannable one-line form. Real counts only; an
+                all-zero window says so in words (TrendStrip's contract). */}
+            <div className="col-span-2 sm:col-span-4 rounded-xl border border-gray-800/60 bg-gray-900/60 p-4">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500">
+                Severity distribution ({periodLabel})
+              </p>
+              <TrendStrip
+                ariaLabel="Alert severity distribution"
+                emptyMessage={`No alerts in the last ${periodLabel}`}
+                segments={[
+                  { key: 'critical', label: 'Critical', value: metrics.alerts.critical, colorClass: 'bg-severity-critical' },
+                  { key: 'high', label: 'High', value: metrics.alerts.high, colorClass: 'bg-severity-high' },
+                  { key: 'medium', label: 'Medium', value: metrics.alerts.medium, colorClass: 'bg-severity-medium' },
+                  { key: 'low', label: 'Low', value: metrics.alerts.low, colorClass: 'bg-severity-low' },
+                  { key: 'info', label: 'Info', value: metrics.alerts.info ?? 0, colorClass: 'bg-gray-500' },
+                ]}
+              />
+            </div>
           </div>
         ) : (
           <PanelUnavailable

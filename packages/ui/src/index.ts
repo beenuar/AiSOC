@@ -18,6 +18,13 @@ export { MetricCard } from './components/MetricCard';
 export { DataTable } from './components/DataTable';
 export type { Column } from './components/DataTable';
 
+export { VirtualDataTable, VIRTUAL_ROW_HEIGHT } from './components/VirtualDataTable';
+export type {
+  VirtualColumn,
+  VirtualDataTableProps,
+  VirtualDensity,
+} from './components/VirtualDataTable';
+
 export { TimelineEvent, Timeline } from './components/TimelineEvent';
 export type { TimelineEventData } from './components/TimelineEvent';
 

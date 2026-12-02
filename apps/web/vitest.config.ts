@@ -68,6 +68,10 @@ export default defineConfig({
       // + turbo ^build). vitest runs without a prior build, so resolve it from
       // source here — the package is pure TS with no build-time transform.
       '@aisoc/report-card': path.resolve(__dirname, '../../packages/report-card/src/index.ts'),
+      // Same story for @aisoc/ui (UI program Phase 0: VirtualDataTable et
+      // al.) — tsconfig paths already point tsc/Next at the source; vitest
+      // resolves through Vite, which doesn't read tsconfig paths.
+      '@aisoc/ui': path.resolve(__dirname, '../../packages/ui/src/index.ts'),
     },
   },
 });

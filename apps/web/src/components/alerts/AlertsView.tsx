@@ -1,13 +1,25 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useContext, useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+// Read the router as an *optional* context rather than useRouter(): the
+// jsdom suites mount this view under NavigationTestProvider, which supplies
+// the search-params context but no app router, and useRouter() throws an
+// invariant there. Same shared-runtime module family the test provider
+// itself imports; absent a router we fall back to a full navigation, which
+// is what a real browser does anyway.
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { motion } from 'framer-motion';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { BulkTriageBar } from './BulkTriageBar';
 import { alertsApi, type Alert, type AlertFacets, type AlertFilters, type ConfidenceLabel } from '@/lib/api';
 import { clsx } from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
+import { rowEnter, severityPulse, useConsoleVariants } from '@/lib/motion';
+import { MotionList, useListEntranceSettled } from '@/components/motion/Motion';
+import { ALERTS_VIEW_MODE_EVENT } from '@/components/layout/CommandPalette';
 import { EntityRiskQueue } from './EntityRiskQueue';
 import { EntityAlertFilter } from './EntityAlertFilter';
 import { InvestigationRail } from './InvestigationRail';
@@ -172,9 +184,48 @@ function severityLabel(severity: string, t: (key: string) => string): string | n
   }
 }
 
-function SeverityDot({ severity }: { severity: string }) {
+/**
+ * Command-glow severity dot (UI program Phase 1). Static glow always; a
+ * one-shot pulse (framer scale/opacity beat + CSS arrival ring) only when
+ * the row is new to this queue since the last refresh or its severity
+ * changed — tracked by the grid, so an untouched row never strobes.
+ * Reduced motion: the framer pulse collapses to an opacity blink via
+ * useConsoleVariants and the CSS ring is killed in globals.css.
+ */
+const SEVERITY_DOT_GLOW: Record<string, string> = {
+  critical: 'shadow-glow-critical-sm',
+  high: 'shadow-glow-high-sm',
+  medium: 'shadow-glow-medium-sm',
+  low: 'shadow-glow-low-sm',
+  info: '',
+};
+
+function SeverityDot({ severity, pulse = false }: { severity: string; pulse?: boolean }) {
   const cfg = SEVERITY_CONFIG[severity as keyof typeof SEVERITY_CONFIG] || SEVERITY_CONFIG.info;
-  return <span className={clsx('w-2 h-2 rounded-full shrink-0', cfg.dot)} />;
+  const variants = useConsoleVariants(severityPulse);
+  return (
+    <span className="relative inline-flex shrink-0">
+      {pulse && (
+        <span
+          aria-hidden="true"
+          className={clsx(
+            'animate-severity-arrival absolute inline-flex h-full w-full rounded-full',
+            cfg.dot,
+          )}
+        />
+      )}
+      <motion.span
+        variants={variants}
+        initial="idle"
+        animate={pulse ? 'pulse' : 'idle'}
+        className={clsx(
+          'relative h-2 w-2 rounded-full',
+          cfg.dot,
+          SEVERITY_DOT_GLOW[severity] ?? '',
+        )}
+      />
+    </span>
+  );
 }
 
 function SeverityBadge({ severity }: { severity: string }) {
@@ -301,23 +352,40 @@ function FiltersBar({
 // "open in new tab" muscle memory. The row gets a left-border highlight
 // when selected so the analyst can see at a glance which alert the rail is
 // describing.
-function AlertRow({
+//
+// UI program Phase 1: the row is a motion(Link) — first mount cascades with
+// the shared rowEnter stagger (once per list, via MotionList), and the
+// severity dot pulses when the grid marked this row as newly arrived or
+// severity-changed since the previous refresh.
+const MotionAlertLink = motion.create(Link);
+
+export function AlertRow({
   alert,
+  index,
   selected,
   onSelect,
   checked,
   onToggleChecked,
+  justChanged,
 }: {
   alert: Alert;
+  index: number;
   selected: boolean;
   onSelect: (id: string) => void;
   checked: boolean;
   onToggleChecked: (id: string) => void;
+  justChanged: boolean;
 }) {
   const { t } = useLocale();
+  const variants = useConsoleVariants(rowEnter);
+  const settled = useListEntranceSettled();
   return (
-    <Link
+    <MotionAlertLink
       href={`/alerts/${alert.id}`}
+      variants={variants}
+      custom={index}
+      initial={settled ? false : 'hidden'}
+      animate="visible"
       onClick={(e) => {
         // Modifier or middle-click → keep the native Link behaviour so
         // analysts can open the alert in a new tab/window. Only a plain
@@ -352,7 +420,7 @@ function AlertRow({
         className="accent-blue-500 shrink-0"
       />
 
-      <SeverityDot severity={alert.severity} />
+      <SeverityDot severity={alert.severity} pulse={justChanged} />
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
@@ -386,7 +454,7 @@ function AlertRow({
           {formatDistanceToNow(new Date(alert.createdAt), { addSuffix: true })}
         </span>
       </div>
-    </Link>
+    </MotionAlertLink>
   );
 }
 
@@ -437,6 +505,20 @@ export function AlertsView({
   const [filtersChangedLocally, setFiltersChangedLocally] = useState(false);
   const autoApplyDefault = !filtersChangedLocally && (drilldown?.viewMode ?? initialViewMode) !== 'alerts';
   const { t } = useLocale();
+
+  // Palette-driven tab flips (UI program Phase 1): the command palette's
+  // "On this page" group dispatches this event; it has exactly the same
+  // effect as clicking the Entities/Alerts tab.
+  useEffect(() => {
+    function onPaletteViewMode(event: Event) {
+      const mode = (event as CustomEvent<{ mode?: ViewMode }>).detail?.mode;
+      if (mode === 'entities' || mode === 'alerts') {
+        setViewChoice({ searchKey, mode });
+      }
+    }
+    window.addEventListener(ALERTS_VIEW_MODE_EVENT, onPaletteViewMode);
+    return () => window.removeEventListener(ALERTS_VIEW_MODE_EVENT, onPaletteViewMode);
+  }, [searchKey]);
 
   const { data, error, isLoading } = useSWR(
     ['alerts', filters],
@@ -740,6 +822,17 @@ function AlertsTable({
 
 // ─── Queue grid (split out from AlertsTable so the two-pane shell stays lean) ─
 
+/**
+ * Rows below this count render plainly; above it the queue virtualizes.
+ * The 25/50 page sizes (and every jsdom test) take the plain path — the
+ * win virtualization buys is the 100/200-row pages, where mounting two
+ * hundred two-line rows is measurable jank on triage hardware.
+ */
+const VIRTUALIZE_AT = 60;
+
+/** Estimated two-line row height; the virtualizer re-measures real rows. */
+const QUEUE_ROW_ESTIMATE_PX = 64;
+
 function AlertsTableGrid({
   alerts,
   isLoading,
@@ -757,18 +850,116 @@ function AlertsTableGrid({
   error: unknown;
   filters: AlertFilters;
   selectedAlertId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onFilterChange: (f: AlertFilters) => void;
   checkedIds: Set<string>;
   onToggleChecked: (id: string) => void;
   onSetChecked: (next: Set<string>) => void;
 }) {
   const { t } = useLocale();
+  const appRouter = useContext(AppRouterContext);
   const pageIds = alerts.map((a) => a.id);
   const allOnPageChecked = pageIds.length > 0 && pageIds.every((id) => checkedIds.has(id));
 
+  // ── Arrival / severity-change tracking (UI program Phase 1) ──────────────
+  // The dot pulses only for rows that are new to the queue since the last
+  // refresh, or whose severity moved. First load pulses nothing — a page of
+  // forty simultaneous pulses is noise, not signal.
+  const previousSeverityRef = useRef<Map<string, string> | null>(null);
+  const changedIds = useMemo(() => {
+    const previous = previousSeverityRef.current;
+    const next = new Map(alerts.map((alert) => [alert.id, alert.severity]));
+    const changed = new Set<string>();
+    if (previous) {
+      for (const alert of alerts) {
+        const was = previous.get(alert.id);
+        if (was === undefined || was !== alert.severity) changed.add(alert.id);
+      }
+    }
+    previousSeverityRef.current = next;
+    return changed;
+  }, [alerts]);
+
+  // ── Virtualization (UI program Phase 1) ──────────────────────────────────
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const virtualize = alerts.length >= VIRTUALIZE_AT;
+  const virtualizer = useVirtualizer({
+    count: alerts.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => QUEUE_ROW_ESTIMATE_PX,
+    overscan: 10,
+    enabled: virtualize,
+    initialRect: { width: 1200, height: 640 },
+  });
+
+  // ── Keyboard navigation (UI program Phase 1) ─────────────────────────────
+  // J/K (or arrows) walk the queue and the Investigation Rail follows the
+  // selection; Enter opens the selected alert's full detail; Escape clears
+  // the selection (closing the rail). Native behaviour inside links,
+  // buttons and the checkboxes is left alone.
+  const onQueueKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const target = event.target as Element | null;
+      const inInteractive = Boolean(target?.closest('input, button'));
+      if (inInteractive) return;
+      const move = (delta: number) => {
+        if (alerts.length === 0) return;
+        const currentIndex = selectedAlertId
+          ? alerts.findIndex((alert) => alert.id === selectedAlertId)
+          : -1;
+        const nextIndex =
+          currentIndex === -1
+            ? delta > 0
+              ? 0
+              : alerts.length - 1
+            : Math.min(Math.max(currentIndex + delta, 0), alerts.length - 1);
+        onSelect(alerts[nextIndex].id);
+        if (virtualize) virtualizer.scrollToIndex(nextIndex, { align: 'auto' });
+      };
+      switch (event.key) {
+        case 'j':
+        case 'J':
+        case 'ArrowDown':
+          event.preventDefault();
+          move(1);
+          break;
+        case 'k':
+        case 'K':
+        case 'ArrowUp':
+          event.preventDefault();
+          move(-1);
+          break;
+        case 'Enter':
+          if (target?.closest('a')) return; // native link activation wins
+          if (selectedAlertId) {
+            event.preventDefault();
+            const href = `/alerts/${selectedAlertId}`;
+            if (appRouter) appRouter.push(href);
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- only reachable with no app router mounted (jsdom), where a full navigation is the correct semantic.
+            else window.location.assign(href);
+          }
+          break;
+        case 'Escape':
+          if (selectedAlertId) {
+            event.preventDefault();
+            onSelect(null);
+          }
+          break;
+        default:
+          break;
+      }
+    },
+    [alerts, appRouter, onSelect, selectedAlertId, virtualize, virtualizer],
+  );
+
   return (
-    <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl overflow-hidden">
+    <div
+      className="bg-gray-900/60 border border-gray-800/60 rounded-xl overflow-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 outline-none"
+      role="group"
+      aria-label="Alert queue. Press J or K to move the selection, Enter to open the selected alert, Escape to close the rail."
+      tabIndex={0}
+      onKeyDown={onQueueKeyDown}
+    >
       <div className="flex items-center gap-4 px-4 py-2 border-b border-gray-800/60 bg-gray-900/80">
         {/*
           Selects this page only, never "everything matching the filter".
@@ -849,19 +1040,57 @@ function AlertsTableGrid({
             />
           )}
         </div>
+      ) : virtualize ? (
+        /* 100/200-row pages: a bounded scroll viewport with only the
+           visible window mounted. Entrances skip (MotionList's settled
+           contract) so scrolling never strobes. */
+        <MotionList>
+          <div
+            ref={scrollRef}
+            className="max-h-[640px] overflow-auto"
+            data-testid="alerts-virtual-viewport"
+          >
+            <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map((item) => {
+                const alert = alerts[item.index];
+                return (
+                  <div
+                    key={alert.id}
+                    data-index={item.index}
+                    ref={virtualizer.measureElement}
+                    className="absolute left-0 top-0 w-full"
+                    style={{ transform: `translateY(${item.start}px)` }}
+                  >
+                    <AlertRow
+                      alert={alert}
+                      index={item.index}
+                      selected={selectedAlertId === alert.id}
+                      onSelect={onSelect}
+                      checked={checkedIds.has(alert.id)}
+                      onToggleChecked={onToggleChecked}
+                      justChanged={changedIds.has(alert.id)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </MotionList>
       ) : (
-        <div>
-          {alerts.map((alert) => (
+        <MotionList>
+          {alerts.map((alert, index) => (
             <AlertRow
               key={alert.id}
               alert={alert}
+              index={index}
               selected={selectedAlertId === alert.id}
               onSelect={onSelect}
               checked={checkedIds.has(alert.id)}
               onToggleChecked={onToggleChecked}
+              justChanged={changedIds.has(alert.id)}
             />
           ))}
-        </div>
+        </MotionList>
       )}
     </div>
   );

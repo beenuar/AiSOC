@@ -36,7 +36,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import useSWR from 'swr';
 import { clsx } from 'clsx';
+import { motion } from 'framer-motion';
 import { format, formatDistanceToNow } from 'date-fns';
+import { tabFade, useConsoleVariants } from '@/lib/motion';
+import { MotionRail } from '@/components/motion/Motion';
 import {
   alertsApi,
   type Alert,
@@ -141,21 +144,23 @@ export function InvestigationRail({ alertId, onClose }: InvestigationRailProps) 
          * trade in the direction nobody was offering.
          */}
         <ViewToggle view={view} onChange={setView} />
-        {view === 'story' ? (
-          <div className="p-4">
-            <AttackStory alert={alert} showHeader={false} />
-          </div>
-        ) : (
-          <>
-            <AutomatedTriageSection alert={alert} />
-            <SourceAddressClassSection alert={alert} />
-            <BusinessContextSection ctx={alert.businessContext ?? null} />
-            <NarrativeSection narrative={alert.narrative ?? null} />
-            <RelatedEntitiesSection entities={alert.relatedEntities ?? []} />
-            <MiniTimelineSection events={alert.miniTimeline ?? []} />
-            <RecommendedActionsSection actions={alert.recommendedActions ?? []} />
-          </>
-        )}
+        <RailPane paneKey={view}>
+          {view === 'story' ? (
+            <div className="p-4">
+              <AttackStory alert={alert} showHeader={false} />
+            </div>
+          ) : (
+            <>
+              <AutomatedTriageSection alert={alert} />
+              <SourceAddressClassSection alert={alert} />
+              <BusinessContextSection ctx={alert.businessContext ?? null} />
+              <NarrativeSection narrative={alert.narrative ?? null} />
+              <RelatedEntitiesSection entities={alert.relatedEntities ?? []} />
+              <MiniTimelineSection events={alert.miniTimeline ?? []} />
+              <RecommendedActionsSection actions={alert.recommendedActions ?? []} />
+            </>
+          )}
+        </RailPane>
       </RailShell>
       {/*
        * Deep Explain is mounted only when requested — keeping it inside the
@@ -176,6 +181,16 @@ export function InvestigationRail({ alertId, onClose }: InvestigationRailProps) 
 
 /** Which face of the rail is showing. */
 type RailView = 'story' | 'details';
+
+/** Crossfades the active rail pane with the shared tabFade variants. */
+function RailPane({ paneKey, children }: { paneKey: RailView; children: React.ReactNode }) {
+  const variants = useConsoleVariants(tabFade);
+  return (
+    <motion.div key={paneKey} variants={variants} initial="hidden" animate="visible">
+      {children}
+    </motion.div>
+  );
+}
 
 function ViewToggle({
   view,
@@ -227,11 +242,13 @@ function RailShell({
   children: React.ReactNode;
 }) {
   return (
-    <aside
-      className="flex flex-col bg-gray-900/60 border border-gray-800/60 rounded-xl overflow-hidden h-full"
+    // Command-glow Phase 1: the rail rides the shared spring entrance and
+    // sits on glass (fill + blur + brand-tinted border from globals.css).
+    <MotionRail
+      className="surface-glass flex flex-col border border-gray-800/60 rounded-xl overflow-hidden h-full"
       aria-label="Investigation rail"
     >
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800/60 bg-gray-900/80">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800/60 bg-gray-900/40">
         <h2 className="text-sm font-semibold text-gray-100 truncate" title={title}>
           {title}
         </h2>
@@ -245,7 +262,7 @@ function RailShell({
         </button>
       </div>
       <div className="flex-1 overflow-y-auto">{children}</div>
-    </aside>
+    </MotionRail>
   );
 }
 
@@ -587,20 +604,85 @@ function EntityChip({ entity }: { entity: RelatedEntity }) {
 }
 
 function MiniTimelineSection({ events }: { events: MiniTimelineEvent[] }) {
+  const [brushedId, setBrushedId] = useState<string | null>(null);
   if (events.length === 0) return null;
   return (
     <section className="px-4 py-4 border-b border-gray-800/40">
       <SectionHeader title="Recent events" count={events.length} />
+      <TimelineBrush events={events} brushedId={brushedId} onBrush={setBrushedId} />
       <ol className="space-y-2.5">
         {events.map((e) => (
-          <TimelineRow key={e.id} event={e} />
+          <TimelineRow key={e.id} event={e} brushed={brushedId === e.id} />
         ))}
       </ol>
     </section>
   );
 }
 
-function TimelineRow({ event }: { event: MiniTimelineEvent }) {
+/**
+ * Timeline brush (UI program Phase 1): the six events plotted as dots on a
+ * real time axis, so the analyst sees the *shape* of the activity (one
+ * burst vs a slow drip) before reading a single row. Hovering or focusing
+ * a dot highlights its row below — each dot is a button, so the brush is
+ * keyboard-reachable. Renders only when at least two events carry valid,
+ * distinct-parseable timestamps; a brush over unknowable time would be a
+ * drawing, not a measurement.
+ */
+function TimelineBrush({
+  events,
+  brushedId,
+  onBrush,
+}: {
+  events: MiniTimelineEvent[];
+  brushedId: string | null;
+  onBrush: (id: string | null) => void;
+}) {
+  const parsed = events
+    .map((event) => ({ event, at: new Date(event.timestamp).getTime() }))
+    .filter((entry) => Number.isFinite(entry.at));
+  if (parsed.length < 2) return null;
+  const min = Math.min(...parsed.map((entry) => entry.at));
+  const max = Math.max(...parsed.map((entry) => entry.at));
+  const span = max - min || 1;
+  return (
+    <div
+      className="relative mb-3 h-6"
+      role="group"
+      aria-label="Event timeline — hover or focus a point to highlight its row"
+    >
+      <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-gray-700/70" />
+      {parsed.map(({ event, at }) => {
+        let label: string;
+        try {
+          label = `${event.title} — ${format(new Date(event.timestamp), 'MMM d HH:mm')}`;
+        } catch {
+          label = event.title;
+        }
+        const active = brushedId === event.id;
+        return (
+          <button
+            key={event.id}
+            type="button"
+            aria-label={label}
+            onMouseEnter={() => onBrush(event.id)}
+            onMouseLeave={() => onBrush(null)}
+            onFocus={() => onBrush(event.id)}
+            onBlur={() => onBrush(null)}
+            className={clsx(
+              'absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border transition-all',
+              active
+                ? 'scale-125 border-blue-300 bg-blue-400 shadow-glow-brand-sm'
+                : 'border-gray-600 bg-gray-700 hover:border-blue-400/70 hover:bg-blue-500/50',
+            )}
+            style={{ left: `${((at - min) / span) * 94 + 3}%` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function TimelineRow({ event, brushed = false }: { event: MiniTimelineEvent; brushed?: boolean }) {
   let ts: string;
   try {
     ts = format(new Date(event.timestamp), 'MMM d HH:mm');
@@ -610,7 +692,12 @@ function TimelineRow({ event }: { event: MiniTimelineEvent }) {
     ts = event.timestamp;
   }
   return (
-    <li className="text-xs text-gray-300 border-l-2 border-gray-700/60 pl-3">
+    <li
+      className={clsx(
+        'text-xs text-gray-300 border-l-2 pl-3 transition-colors',
+        brushed ? 'border-blue-400 bg-blue-500/5 rounded-r' : 'border-gray-700/60',
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-gray-500 text-[10px]" suppressHydrationWarning>
           {ts}

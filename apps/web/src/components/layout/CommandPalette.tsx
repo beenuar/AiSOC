@@ -18,6 +18,10 @@ import { useRouter, usePathname } from 'next/navigation';
 import { Command } from 'cmdk';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { SHOW_SHORTCUTS_EVENT } from './ShortcutOverlay';
+
+/** Window event the alerts view listens on for palette-driven tab flips. */
+export const ALERTS_VIEW_MODE_EVENT = 'aisoc:alerts-view-mode';
 
 interface PaletteAction {
   id: string;
@@ -184,8 +188,56 @@ export function CommandPalette() {
             close();
           },
         },
+        {
+          id: 'action:shortcuts',
+          label: 'Show keyboard shortcuts',
+          hint: 'The full keyboard surface',
+          shortcut: ['?'],
+          keywords: ['keyboard', 'shortcuts', 'keys', 'help'],
+          perform: () => {
+            close();
+            window.dispatchEvent(new Event(SHOW_SHORTCUTS_EVENT));
+          },
+        },
       ],
     };
+
+    // UI program Phase 1 — actions scoped to the page the analyst is on.
+    // Each one dispatches a window event a mounted view actually listens
+    // for; an action with no listener would be palette theater, so this
+    // group only ever names wired behaviours.
+    const viewItems: PaletteAction[] = [];
+    if (pathname?.startsWith('/alerts')) {
+      viewItems.push(
+        {
+          id: 'view:alerts:entities',
+          label: 'Alerts: switch to Entities view',
+          hint: 'Risk-based entity queue',
+          keywords: ['rba', 'entity', 'queue', 'risk'],
+          perform: () => {
+            window.dispatchEvent(
+              new CustomEvent(ALERTS_VIEW_MODE_EVENT, { detail: { mode: 'entities' } }),
+            );
+            close();
+          },
+        },
+        {
+          id: 'view:alerts:alerts',
+          label: 'Alerts: switch to Alerts view',
+          hint: 'Raw alert grid + investigation rail',
+          keywords: ['grid', 'queue', 'rail', 'list'],
+          perform: () => {
+            window.dispatchEvent(
+              new CustomEvent(ALERTS_VIEW_MODE_EVENT, { detail: { mode: 'alerts' } }),
+            );
+            close();
+          },
+        },
+      );
+    }
+    const viewGroup: PaletteGroup | null = viewItems.length
+      ? { id: 'view', heading: 'On this page', items: viewItems }
+      : null;
 
     const recentGroup: PaletteGroup | null = recent.length
       ? {
@@ -205,7 +257,10 @@ export function CommandPalette() {
         }
       : null;
 
-    return recentGroup ? [navGroup, quickGroup, recentGroup] : [navGroup, quickGroup];
+    const assembled = [navGroup, quickGroup];
+    if (viewGroup) assembled.splice(1, 0, viewGroup);
+    if (recentGroup) assembled.push(recentGroup);
+    return assembled;
   }, [recent, pathname, navigate, close]);
 
   return (
@@ -235,7 +290,9 @@ export function CommandPalette() {
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: -8, opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.14, ease: 'easeOut' }}
-            className="relative w-full max-w-xl rounded-xl border border-gray-700/70 bg-[#0d121b] shadow-2xl shadow-black/50 overflow-hidden"
+            // Command-glow Phase 1: the palette sits on glass (fill + blur +
+            // brand-tinted border from globals.css) instead of a solid panel.
+            className="surface-glass relative w-full max-w-xl rounded-xl border shadow-2xl shadow-black/50 overflow-hidden"
           >
             <Command
               label="AiSOC command palette"

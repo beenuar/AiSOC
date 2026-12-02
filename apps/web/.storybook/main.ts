@@ -69,6 +69,16 @@ const config: StorybookConfig = {
             replacement: new URL('../src/', import.meta.url).pathname,
           },
           {
+            // @aisoc/ui resolves from source (tsconfig paths cover tsc and
+            // Next; Vite needs the explicit alias). UI program Phase 0 —
+            // the VirtualDataTable stories render through this.
+            find: '@aisoc/ui',
+            replacement: new URL(
+              '../../../packages/ui/src/index.ts',
+              import.meta.url,
+            ).pathname,
+          },
+          {
             // next/navigation is not available in the Vite-based
             // Storybook runtime. The shim below covers the surface the
             // console actually uses (useRouter().push / replace).

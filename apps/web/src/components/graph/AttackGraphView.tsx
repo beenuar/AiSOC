@@ -225,37 +225,91 @@ interface GraphCanvasProps {
   onSelect?: (node: GraphNode | null) => void;
 }
 
+/** Risk at or above this marks a node as hot enough to glow. */
+const GLOW_RISK_FLOOR = 85;
+
+/**
+ * The edges on the graph's critical path: every edge whose two endpoints
+ * are both high-risk (≥ 80), plus every edge that touches a critical
+ * alert. Derived from the response's own risk scores — nothing is
+ * invented; a tenant with no hot path gets no glow.
+ */
+export function criticalPathEdgeIds(graph: AttackGraph): Set<string> {
+  const risk = new Map(graph.nodes.map((n) => [n.id, n.riskScore ?? 0]));
+  const criticalAlerts = new Set(
+    graph.nodes.filter((n) => n.kind === 'alert' && n.severity === 'critical').map((n) => n.id),
+  );
+  const ids = new Set<string>();
+  for (const edge of graph.edges) {
+    const bothHot = (risk.get(edge.source) ?? 0) >= 80 && (risk.get(edge.target) ?? 0) >= 80;
+    const touchesCritical = criticalAlerts.has(edge.source) || criticalAlerts.has(edge.target);
+    if (bothHot || touchesCritical) ids.add(edge.id);
+  }
+  return ids;
+}
+
+function buildElements(graph: AttackGraph): ElementDefinition[] {
+  const critical = criticalPathEdgeIds(graph);
+  return [
+    ...graph.nodes.map((n) => ({
+      data: {
+        id: n.id,
+        label: n.label,
+        kind: n.kind,
+        color: KIND_COLORS[n.kind] ?? '#94a3b8',
+        shape: KIND_SHAPES[n.kind] ?? 'ellipse',
+        size: 24 + Math.min(36, (n.riskScore ?? 30) / 2),
+      },
+      classes: (n.riskScore ?? 0) >= GLOW_RISK_FLOOR || (n.kind === 'alert' && n.severity === 'critical') ? 'hot' : '',
+    })),
+    ...graph.edges.map((e) => ({
+      data: {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        label: e.label,
+      },
+      classes: critical.has(e.id) ? 'critical-path' : '',
+    })),
+  ];
+}
+
+/** fcose options shared by the initial layout and refresh transitions. */
+function fcoseLayout(animate: boolean, randomize: boolean): cytoscape.LayoutOptions {
+  return {
+    name: 'fcose',
+    animate,
+    animationDuration: 600,
+    randomize,
+    nodeRepulsion: 8000,
+    idealEdgeLength: 90,
+    gravity: 0.25,
+  } as unknown as cytoscape.LayoutOptions;
+}
+
 function GraphCanvas({ graph, onSelect }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
 
+  // The showpiece animates; the preference not to is absolute. Read once
+  // per mount — flipping the OS setting mid-session re-reads on remount.
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Mount once: instance, styles, handlers. Data refreshes do NOT pass
+  // through here — the 30-second poll used to destroy and recreate the
+  // whole canvas, which threw away the analyst's pan/zoom and restarted
+  // the simulation from random positions every tick.
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const elements: ElementDefinition[] = [
-      ...graph.nodes.map((n) => ({
-        data: {
-          id: n.id,
-          label: n.label,
-          kind: n.kind,
-          color: KIND_COLORS[n.kind] ?? '#94a3b8',
-          shape: KIND_SHAPES[n.kind] ?? 'ellipse',
-          size: 24 + Math.min(36, (n.riskScore ?? 30) / 2),
-        },
-      })),
-      ...graph.edges.map((e) => ({
-        data: {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          label: e.label,
-        },
-      })),
-    ];
-
     const cy = cytoscape({
       container: containerRef.current,
-      elements,
+      elements: buildElements(graphRef.current),
       wheelSensitivity: 0.25,
       style: [
         {
@@ -279,10 +333,29 @@ function GraphCanvas({ graph, onSelect }: GraphCanvasProps) {
           },
         },
         {
+          // Command-glow: high-risk nodes carry an underlay halo in their
+          // own kind color — cytoscape's underlay is the canvas version of
+          // the DOM glow tokens.
+          selector: 'node.hot',
+          style: {
+            'underlay-color': 'data(color)',
+            'underlay-opacity': 0.22,
+            'underlay-padding': 8,
+          },
+        },
+        {
           selector: 'node:selected',
           style: {
             'border-color': '#fbbf24',
             'border-width': 3,
+          },
+        },
+        {
+          // Focus treatment: everything outside the tapped node's
+          // neighborhood recedes so the path under investigation reads.
+          selector: '.dimmed',
+          style: {
+            opacity: 0.25,
           },
         },
         {
@@ -303,6 +376,18 @@ function GraphCanvas({ graph, onSelect }: GraphCanvasProps) {
           },
         },
         {
+          // The critical path glows severity-red and reads at a glance.
+          selector: 'edge.critical-path',
+          style: {
+            width: 2.5,
+            'line-color': '#ef4444',
+            'target-arrow-color': '#ef4444',
+            'underlay-color': '#ef4444',
+            'underlay-opacity': 0.18,
+            'underlay-padding': 4,
+          },
+        },
+        {
           selector: 'edge:selected',
           style: {
             'line-color': '#fbbf24',
@@ -311,25 +396,31 @@ function GraphCanvas({ graph, onSelect }: GraphCanvasProps) {
           },
         },
       ],
-      layout: {
-        name: 'fcose',
-        animate: true,
-        animationDuration: 600,
-        randomize: true,
-        nodeRepulsion: 8000,
-        idealEdgeLength: 90,
-        gravity: 0.25,
-      } as unknown as cytoscape.LayoutOptions,
+      layout: fcoseLayout(!reducedMotion, true),
     });
 
     cy.on('tap', 'node', (evt) => {
       const node = evt.target as NodeSingular;
-      const original = graph.nodes.find((n) => n.id === node.id());
+      const original = graphRef.current.nodes.find((n) => n.id === node.id());
       onSelect?.(original ?? null);
+      // Focus animation: dim everything outside the closed neighborhood
+      // and glide the viewport to it. Under reduced motion the dim still
+      // applies (it is a static emphasis) but the camera jumps.
+      const neighborhood = node.closedNeighborhood();
+      cy.elements().removeClass('dimmed');
+      cy.elements().difference(neighborhood).addClass('dimmed');
+      cy.stop();
+      cy.animate(
+        { fit: { eles: neighborhood, padding: 80 } },
+        { duration: reducedMotion ? 0 : 350, easing: 'ease-out' },
+      );
     });
 
     cy.on('tap', (evt) => {
-      if (evt.target === cy) onSelect?.(null);
+      if (evt.target === cy) {
+        onSelect?.(null);
+        cy.elements().removeClass('dimmed');
+      }
     });
 
     cyRef.current = cy;
@@ -337,7 +428,28 @@ function GraphCanvas({ graph, onSelect }: GraphCanvasProps) {
       cy.destroy();
       cyRef.current = null;
     };
-  }, [graph, onSelect]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once by design; data updates flow through the effect below.
+  }, [onSelect, reducedMotion]);
+
+  // Refresh transitions: diff the elements in place and let fcose glide
+  // the topology to its new shape (randomize=false keeps continuity), so
+  // a 30-second poll reads as the graph *evolving* rather than resetting.
+  const mountedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!mountedOnceRef.current) {
+      // Mount already laid these elements out; a second pass here would
+      // double-run the simulation on first paint.
+      mountedOnceRef.current = true;
+      return;
+    }
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.batch(() => {
+      cy.elements().remove();
+      cy.add(buildElements(graph));
+    });
+    cy.layout(fcoseLayout(!reducedMotion, false)).run();
+  }, [graph, reducedMotion]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }
