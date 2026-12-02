@@ -176,15 +176,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   builds broke on `main` the same day with `TypeError: extract needs input
   or file` from `tar@8.0.4`. `apps/mobile` returns to the 7.x line (7.5.24,
   the newest — OSV records the whole `>= 7.5.22` 7.x range as affected with
-  the 8.0.0 rewrite as the only patch), and GHSA-25mm-r35j-6hgm is
-  suppressed with the full reason and a 2027-02-28 expiry in both
+  the 8.0.0 rewrite as the only patch). The wave then kept rolling onto the
+  7.x line itself: sixteen more tar advisories published 2026-12-01/02 in
+  tranches (CVE-2026-140234 through -140252, one coordinated batch —
+  symlink-containment bypasses, PAX header parsing and injection defects, an
+  async-extraction deadlock, resource exhaustion, a zstd-magic crash), every
+  one again patched only in the 8.x rewrite, with no 7.x release following.
+  All seventeen are suppressed with full reasons and a shared 2027-02-28
+  expiry in both
   `scripts/security_audit_ignores.txt` and `.trivyignore.yaml`: the
-  vulnerable copy is local dev tooling fed registry tarballs (`apps/mobile`
-  is excluded from `pnpm-workspace.yaml` and built by no Dockerfile), the
-  defect is a sync-extraction hang after a failing entry, and the fix is
-  genuinely out of reach until a patched 7.x ships, `@expo/cli` adopts
-  tar 8, or the repo's node floor moves to 22 — whichever fires first
-  retires both entries.
+  vulnerable copy is local dev tooling fed npm-registry template tarballs
+  during prebuild — the trust domain of every installed devDependency, not
+  attacker-controlled archives (`apps/mobile` is excluded from
+  `pnpm-workspace.yaml` and built by no Dockerfile, so nothing ships) — and
+  the fix is genuinely out of reach until a patched 7.x ships, the Expo SDK
+  reaches a CLI without node-tar (`@expo/cli` >= 58 replaced tar with
+  `multitars`), or the repo's node floor moves to 22 — whichever fires
+  first retires all seventeen entries.
 
 ## [24.0.1] - 2026-11-30
 
