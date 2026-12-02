@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.1.0] - 2026-12-02
+
 ### Added
 
 - **The console caught up to its own marketing page** (the world-class UI

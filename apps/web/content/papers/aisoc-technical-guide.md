@@ -696,6 +696,30 @@ discipline the CORE attack-graph `503` above shows.*
 
 ---
 
+### Updates in v24.1.0
+
+The console's interaction layer caught up to the product underneath it. A
+single motion vocabulary (duration/easing/spring tokens and shared variants)
+now drives every transition, and the reduced-motion rule is one function whose
+output the CI accessibility suite asserts: every transform channel is stripped
+for users who opt out, with only opacity surviving. A Command-glow ambient
+tier — aurora wash, blueprint grid, one tokenized glow scale, glass surfaces —
+is plain CSS behind content. Result-set views share one virtualized table
+primitive with keyboard row navigation, truthful ARIA geometry over the
+virtual window, and a static capped fallback wherever no layout exists, so
+server-rendered pages carry real rows. The dashboard's top metrics are a bento
+grid whose hero tile plots the real alert-volume series; numerals render the
+measured value first and animate only as an in-view enhancement. The alerts
+queue virtualizes its largest pages, marks newly arrived or escalated rows
+with a one-shot severity pulse, and walks by keyboard with the Investigation
+Rail following the selection. The attack graph keeps one canvas instance
+across its 30-second polls and derives critical-path glow from the response's
+own risk scores. Visual regression moved from zero committed baselines to a
+hard gate over 144 screenshots captured in the pinned CI container, with the
+suite's clock frozen alongside its animations. One defect rode along: the
+scheduled SIEM content sweep queried a column that does not exist and died on
+every tick; it is fixed with the regression test the original change lacked.
+
 ### Updates in v24.0.1
 
 A same-day security patch for
