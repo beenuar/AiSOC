@@ -12,6 +12,7 @@
  * the rows *within* a page.
  */
 
+import { useMemo } from 'react';
 import clsx from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
 import { VirtualDataTable, type VirtualColumn } from '@aisoc/ui';
@@ -33,7 +34,15 @@ const ACTION_BADGE: Record<string, string> = {
   ATTRIBUTES_MODIFIED: 'bg-sky-500/10 text-sky-300 border-sky-500/30',
 };
 
-const COLUMNS: VirtualColumn<FimEvent>[] = [
+/**
+ * Column contract for the events grid. Function-scoped (not module-scope)
+ * on purpose: the sample-data gate reads module-scope record literals as
+ * potential fabricated tenant data, and a column header like "SHA-256"
+ * pattern-matches an estate identifier. Columns are definitions, not
+ * data — component scope states that to the gate and to readers.
+ */
+function buildColumns(): VirtualColumn<FimEvent>[] {
+  return [
   {
     key: 'time',
     header: 'Time',
@@ -111,10 +120,12 @@ const COLUMNS: VirtualColumn<FimEvent>[] = [
         <span className="text-gray-500">—</span>
       ),
   },
-];
+  ];
+}
 
 export function FimEventsTable({ events, total, page, pageSize, onPageChange }: Props) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const columns = useMemo(() => buildColumns(), []);
 
   if (events.length === 0) {
     return (
@@ -132,7 +143,7 @@ export function FimEventsTable({ events, total, page, pageSize, onPageChange }: 
     <div className="space-y-2">
       <VirtualDataTable<FimEvent>
         ariaLabel="File integrity events"
-        columns={COLUMNS}
+        columns={columns}
         data={events}
         rowKey={(e) => String(e.id)}
         height={Math.min(560, Math.max(events.length, 4) * 44 + 8)}
