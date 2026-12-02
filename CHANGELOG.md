@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **MITRE chips and attack-story stages rendered the literal
+  "[object Object]" for every alert whose techniques arrived as
+  structured objects.** The API's split `mitre_techniques` /
+  `mitre_tactics` fields carry `{id, name}` objects (seed_demo ships
+  exactly that), but `normalizeAlert`'s fallback branch assumed bare id
+  strings and coerced with `String(t)` — so the queue's technique chip,
+  and every stage name AttackStory builds from tactics, printed
+  "[object Object]" instead of "PowerShell" or "Execution". Caught by
+  eyeballing the v24.1.0 release screenshots before publishing them —
+  which is what the recorder contract's human-review step is for. Both
+  wire shapes now resolve explicitly (name preferred, id as the chip id),
+  a malformed entry degrades to empty strings rather than noise, and the
+  regression is locked through the public list surface for the object,
+  string, mixed and malformed cases.
+
 ## [24.1.0] - 2026-12-02
 
 ### Added
