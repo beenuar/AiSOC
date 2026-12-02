@@ -166,9 +166,11 @@ export function collapseToOpacity(variants: Variants): Variants {
     if (typeof state === 'function') {
       const resolver = state as (custom: unknown) => VariantState;
       collapsed[name] = ((custom: unknown) =>
-        stripMotionChannels(resolver(custom))) as Variants[string];
+        stripMotionChannels(resolver(custom))) as unknown as Variants[string];
     } else if (state && typeof state === 'object') {
-      collapsed[name] = stripMotionChannels(state as VariantState);
+      collapsed[name] = stripMotionChannels(
+        state as VariantState,
+      ) as unknown as Variants[string];
     }
   }
   return collapsed;

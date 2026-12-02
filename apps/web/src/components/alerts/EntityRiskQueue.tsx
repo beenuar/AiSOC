@@ -27,6 +27,7 @@ import {
 import { useLocale } from '@/components/i18n/LocaleProvider';
 import { demoFallback } from '@/lib/demoFallback';
 import { entityAlertsHref } from '@/lib/alertEntityFilter';
+import { Sparkline } from '@/components/viz';
 
 // ─── Visual config ───────────────────────────────────────────────────────────
 
@@ -376,6 +377,28 @@ function EntityRow({
           </span>
         </div>
       </div>
+
+      {/* Risk-contribution sparkline (UI program Phase 1): the raw points
+          of the entity's contributing alerts, oldest → newest — a real
+          series the API already returns, so the chip shows *how* this
+          entity earned its score (one spike vs a steady accumulation).
+          Fewer than two contributions renders nothing rather than a
+          fabricated flat line. */}
+      {record.contributions.length >= 2 && (
+        <span className={clsx('hidden shrink-0 sm:inline-flex', band.text)}>
+          <Sparkline
+            points={[...record.contributions]
+              .sort(
+                (a, b) =>
+                  new Date(a.observed_at).getTime() - new Date(b.observed_at).getTime(),
+              )
+              .map((contribution) => contribution.raw_points)}
+            width={72}
+            height={20}
+            ariaLabel={`Risk contributions over time for ${record.entity_value}`}
+          />
+        </span>
+      )}
 
       <ScoreBar score={record.score} threshold={record.threshold} />
 

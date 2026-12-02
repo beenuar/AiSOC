@@ -100,6 +100,17 @@ export function MotionListItem({ index = 0, children, ...rest }: MotionListItemP
   );
 }
 
+/**
+ * Whether the surrounding MotionList's first cascade already settled.
+ * Rows that are themselves motion components (e.g. a motion(Link) row that
+ * can't nest inside MotionListItem without breaking its own styling) read
+ * this to decide their `initial` — same rule, same single source.
+ */
+export function useListEntranceSettled(): boolean {
+  const { settled } = useContext(ListEntranceContext);
+  return settled();
+}
+
 /** Exported for tests: the cascade is considered settled after this long. */
 export const LIST_ENTRANCE_SETTLE_S = ROW_STAGGER_MAX_S + 0.4;
 /** Re-export so list consumers can compute their own delay math if needed. */

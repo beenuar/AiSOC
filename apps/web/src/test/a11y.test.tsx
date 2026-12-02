@@ -101,7 +101,15 @@ vi.mock("framer-motion", () => {
     on: vi.fn(() => () => {}),
   });
   return {
-    motion: new Proxy({}, { get: (_t, key: string) => factory(key as React.ElementType) }),
+    motion: new Proxy(
+      {},
+      {
+        get: (_t, key: string) =>
+          key === "create"
+            ? (component: React.ElementType) => factory(component)
+            : factory(key as React.ElementType),
+      }
+    ),
     AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     useReducedMotion: () => false,
     useInView: () => true,

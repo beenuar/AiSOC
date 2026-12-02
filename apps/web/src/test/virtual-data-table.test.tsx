@@ -9,7 +9,7 @@
  * are.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { VirtualDataTable, type VirtualColumn } from '@aisoc/ui';
 
