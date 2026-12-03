@@ -8,6 +8,7 @@ decommissioned on 2025-09-30 and now answers 404; the replacement is
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -17,6 +18,22 @@ import structlog
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
 
 logger = structlog.get_logger()
+
+_HEX = re.compile(r"\A[a-f0-9]+\Z")
+
+
+def _hex(value: Any, length: int) -> str:
+    """A lower-cased hex string of exactly ``length`` chars, or ``""``.
+
+    Rejects a placeholder like ``"N/A"`` or a truncated value so a bogus
+    indicator never reaches fusion.
+    """
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip().lower()
+    if len(candidate) == length and _HEX.match(candidate):
+        return candidate
+    return ""
 
 
 class CrowdStrikeConnector(BaseConnector):
@@ -232,6 +249,27 @@ class CrowdStrikeConnector(BaseConnector):
                 techniques.append(technique)
         description = (raw.get("description") or "").strip() or f"CrowdStrike detection on {hostname or 'unknown'}"
 
+        # The file hash is the IOC an EDR detection almost always carries. The
+        # Alerts API puts `sha256` (and sometimes `md5`) on the alert itself;
+        # the decommissioned Detects payload carried them under `behaviors[0]`.
+        # Consult both — as the RTR evidence projection does — validate and
+        # lower-case, and emit the canonical envelope keys the ingest
+        # normalizer projects into OCSF `file.fingerprints`. `md5` is
+        # best-effort: Falcon computes it on only some events.
+        def _pick_hash(key: str, length: int) -> str | None:
+            found = _hex(raw.get(key), length)
+            if found:
+                return found
+            for behavior in behaviors:
+                if isinstance(behavior, dict):
+                    found = _hex(behavior.get(key), length)
+                    if found:
+                        return found
+            return None
+
+        sha256 = _pick_hash("sha256", 64)
+        md5 = _pick_hash("md5", 32)
+
         return {
             "source": self.connector_id,
             "external_id": raw.get("composite_id") or raw.get("id") or raw.get("detection_id") or "",
@@ -242,6 +280,8 @@ class CrowdStrikeConnector(BaseConnector):
             "hostname": hostname,
             "actor": actor or None,
             "mitre_techniques": techniques,
+            "sha256": sha256,
+            "md5": md5,
             "raw_event": raw,
             "created_at": raw.get("created_timestamp"),
         }

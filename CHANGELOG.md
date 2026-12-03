@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A CrowdStrike detection surfaced no file-hash IOC — the connector
+  never lifted it.** The Falcon Alerts API carries the triggering file's
+  `sha256` (and, on some events, `md5`) on the alert itself or on each
+  `behaviors[]` entry, but `CrowdStrikeConnector.normalize` lifted host,
+  user, severity and techniques and left the hash buried in `raw_event`.
+  The connector now lifts `sha256`/`md5` into the canonical envelope —
+  consulting the alert then its behaviours (as the RTR evidence
+  projection does), validating hex and length, lower-casing, and
+  rejecting a placeholder like `"N/A"` so no bogus indicator is emitted.
+  Combined with the ingest normalizer's `file.fingerprints` projection,
+  the hash becomes a typed IOC for enrichment, retro-hunt and the
+  threat-intel confidence factor. Locked at the connector boundary for
+  the alert-level, behaviour-level, `md5`, lower-casing, placeholder and
+  absent cases.
+
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as
   structured objects.** The API's split `mitre_techniques` /
