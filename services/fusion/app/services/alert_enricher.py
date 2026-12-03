@@ -102,16 +102,34 @@ class AlertEnricher:
 
     @staticmethod
     def extract_iocs(alert: RawAlert) -> list[dict[str, str]]:
-        """Distinct (ioc_type, value) pairs from the alert's IOC fields."""
+        """Distinct (ioc_type, value) pairs from the alert's IOC fields.
+
+        The scalar IOC fields contribute one hash — the primary ``file_hash``
+        the promoter lifts from ``file.fingerprints[0]``. But an EDR file can
+        be known to a threat-intel feed, or to the tenant's own indicator
+        store, under *any* algorithm (a feed may list the MD5 while the alert's
+        strongest hash is the SHA-256). So every fingerprint carried in the
+        OCSF event — stored verbatim as ``raw_event`` — is emitted as a hash
+        IOC, deduplicated by value. Matching then hits whichever algorithm the
+        corpus holds, not only the primary one.
+        """
         seen: set[tuple[str, str]] = set()
         items: list[dict[str, str]] = []
+
+        def _add(ioc_type: str, value: str) -> None:
+            key = (ioc_type, value)
+            if key not in seen:
+                seen.add(key)
+                items.append({"ioc_type": ioc_type, "value": value})
+
         for field, ioc_type in _IOC_FIELDS:
             val = getattr(alert, field, None)
             if isinstance(val, str) and val.strip():
-                key = (ioc_type, val.strip())
-                if key not in seen:
-                    seen.add(key)
-                    items.append({"ioc_type": ioc_type, "value": val.strip()})
+                _add(ioc_type, val.strip())
+
+        for value in _fingerprint_values(getattr(alert, "raw_event", None)):
+            _add("hash", value)
+
         return items
 
     async def enrich(self, alert: RawAlert) -> dict[str, Any]:
@@ -240,6 +258,33 @@ class AlertEnricher:
                 "sources": sorted(source_matches.keys()),
             }
         return enrichments
+
+
+def _fingerprint_values(raw_event: Any) -> list[str]:
+    """Every ``file.fingerprints[*].value`` in an OCSF event, order preserved.
+
+    Read defensively: a missing or non-dict ``file``, a non-list
+    ``fingerprints``, or a malformed entry (not a dict, no ``value``, an empty
+    or non-string ``value``) contributes nothing rather than raising. The
+    promoter stores the whole OCSF event as ``raw_event``, so this is where the
+    file's full hash set lives after ingest projects it.
+    """
+    if not isinstance(raw_event, dict):
+        return []
+    file_obj = raw_event.get("file")
+    if not isinstance(file_obj, dict):
+        return []
+    fingerprints = file_obj.get("fingerprints")
+    if not isinstance(fingerprints, list):
+        return []
+    values: list[str] = []
+    for fp in fingerprints:
+        if not isinstance(fp, dict):
+            continue
+        value = fp.get("value")
+        if isinstance(value, str) and value.strip():
+            values.append(value.strip())
+    return values
 
 
 def _as_float(value: Any) -> float:

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An EDR alert was matched against threat intel on its strongest hash
+  alone.** `AlertEnricher.extract_iocs` emitted a single hash IOC — the
+  primary `file_hash` the promoter lifts from `file.fingerprints[0]` — so
+  a feed, or the tenant's own indicator store, that held the same file
+  under a different algorithm (the MD5 while the alert's strongest hash
+  was the SHA-256) never matched. Every `file.fingerprints` value carried
+  on the OCSF event (which the promoter stores verbatim as `raw_event`)
+  is now emitted as a hash IOC, deduplicated by value, so tenant and feed
+  enrichment hit whichever algorithm the corpus holds rather than only
+  the primary one. Read defensively — a missing or malformed
+  `file.fingerprints` contributes nothing and never raises — and with no
+  model or schema change. Locked through the public list surface for the
+  multi-hash, dedup, malformed and scalar-only cases.
+
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as
   structured objects.** The API's split `mitre_techniques` /
