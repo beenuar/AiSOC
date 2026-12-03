@@ -240,6 +240,28 @@ including an existing OpenAI-compatible server or a private endpoint.
 The shared endpoint applies to both model tiers; mixed-provider deployments
 needing different endpoints should configure them per alias in the YAML.
 
+### Another OpenAI-compatible hosted provider (example: Morse)
+
+A hosted service that speaks OpenAI Chat Completions uses the same `openai/`
+prefix: put its API base in `AISOC_LLM_API_BASE` and its key in
+`OPENAI_API_KEY`. For example, [Morse](https://trymorse.ai/inference) is a
+private, OpenAI-compatible API whose catalog leads with uncensored open-weight
+models:
+
+```dotenv
+OPENAI_API_KEY=<your-morse-key>
+AISOC_LLM_MODEL_FAST=openai/z-ai/glm-5.3-flash-uncensored
+AISOC_LLM_MODEL_DEEP=openai/z-ai/glm-5.3-uncensored
+AISOC_LLM_API_BASE=https://inference.trymorse.ai/v1
+```
+
+Keys come from [console.trymorse.ai](https://console.trymorse.ai), and
+`https://inference.trymorse.ai/v1/models` lists the current model ids. Because
+the endpoint is shared by both tiers, keep both models on the same provider.
+For one tenant only, use Settings → Deployment & AI instead: select `custom`,
+enter `https://inference.trymorse.ai/v1` as the endpoint and a model id from
+that list (or use *List models from endpoint*), and save the Morse key.
+
 ### Amazon Bedrock: instance role, existing profile, or bearer token
 
 Set the models and region for the account where the models are enabled:
