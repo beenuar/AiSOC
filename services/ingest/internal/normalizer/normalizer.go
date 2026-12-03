@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1215,9 +1216,17 @@ func normalizeTime(t string) string {
 // getNestedField retrieves a value from a nested map using dot notation
 func getNestedField(m map[string]interface{}, path string) interface{} {
 	parts := strings.SplitN(path, ".", 2)
-	val, ok := m[parts[0]]
+	key, index, indexed := splitPathSegment(parts[0])
+	val, ok := m[key]
 	if !ok {
 		return nil
+	}
+	if indexed {
+		list, ok := val.([]interface{})
+		if !ok || index < 0 || index >= len(list) {
+			return nil
+		}
+		val = list[index]
 	}
 	if len(parts) == 1 {
 		return val
@@ -1228,19 +1237,65 @@ func getNestedField(m map[string]interface{}, path string) interface{} {
 	return nil
 }
 
-// setNestedField sets a value in a nested map using dot notation
+// setNestedField sets a value in a nested map using dot notation. A segment of
+// the form `name[index]` descends into element `index` of the list under
+// `name`, creating (and nil-padding) the list as needed — so a destination
+// like `file.fingerprints[0].value` builds `{file: {fingerprints: [{value}]}}`
+// rather than a sibling map keyed by the literal string "fingerprints[0]"
+// (which left the real list absent for every reader that walks it, e.g. the
+// fusion promoter's file.fingerprints lookup).
 func setNestedField(m map[string]interface{}, path string, val interface{}) {
 	parts := strings.SplitN(path, ".", 2)
-	if len(parts) == 1 {
-		m[parts[0]] = val
+	key, index, indexed := splitPathSegment(parts[0])
+
+	if indexed {
+		list, _ := m[key].([]interface{})
+		for len(list) <= index {
+			list = append(list, nil)
+		}
+		if len(parts) == 1 {
+			list[index] = val
+		} else {
+			child, ok := list[index].(map[string]interface{})
+			if !ok {
+				child = map[string]interface{}{}
+			}
+			setNestedField(child, parts[1], val)
+			list[index] = child
+		}
+		m[key] = list
 		return
 	}
-	nested, ok := m[parts[0]].(map[string]interface{})
+
+	if len(parts) == 1 {
+		m[key] = val
+		return
+	}
+	nested, ok := m[key].(map[string]interface{})
 	if !ok {
 		nested = make(map[string]interface{})
-		m[parts[0]] = nested
+		m[key] = nested
 	}
 	setNestedField(nested, parts[1], val)
+}
+
+// _indexedPathSegment matches a dotted-path segment of the form `name[index]`,
+// e.g. "fingerprints[0]" — a key naming a list plus the element index into it.
+var _indexedPathSegment = regexp.MustCompile(`^(.+)\[(\d+)\]$`)
+
+// splitPathSegment separates one dotted-path segment into its map key and,
+// when the segment ends in `[N]`, the list index to descend into. ok is false
+// for an ordinary key, so plain paths keep their existing scalar behaviour.
+func splitPathSegment(segment string) (key string, index int, ok bool) {
+	matches := _indexedPathSegment.FindStringSubmatch(segment)
+	if matches == nil {
+		return segment, 0, false
+	}
+	idx, err := strconv.Atoi(matches[2])
+	if err != nil {
+		return segment, 0, false
+	}
+	return matches[1], idx, true
 }
 
 // firstIdentityString returns the first non-empty string among the given dotted
