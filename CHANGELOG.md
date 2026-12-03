@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SentinelOne alerts dropped the file hash — the one IOC nearly every
+  detection carries.** The Threats API hands `threatInfo.sha256` / `sha1` /
+  `md5` on each threat, but the connector's `normalize()` lifted only host,
+  user and the endpoint's own IP and left the hash inside `raw_event`, so every
+  S1 alert surfaced no typed hash IOC: nothing to enrich (VirusTotal), sweep
+  (retro-hunt) or score (the `threat_intel` confidence factor), and an operator
+  was told "no file hashes supplied" when one was supplied. `normalize()` now
+  emits a validated, lower-cased `sha256` / `sha1` / `md5` in the
+  canonical-envelope keys the pipeline already types as a hash (as the sibling
+  EDR connectors do); a behavioural detection with no hash emits empty, never a
+  guess.
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as
   structured objects.** The API's split `mitre_techniques` /
