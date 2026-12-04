@@ -1062,7 +1062,10 @@ function runPlaywrightSpec(specGlob: string, outputDir: string, label: string): 
   ];
   const env = {
     ...process.env,
-    AISOC_SCREENCAST_URL: "http://localhost:3000",
+    // The resolved web port, not a hardcoded 3000: the port auto-remap above
+    // (web 3000→next-free when busy) otherwise points the recorder at
+    // whatever else owns :3000 (issue #2172, defect 2).
+    AISOC_SCREENCAST_URL: `http://localhost:${allocatedPorts.web}`,
     AISOC_DISABLE_ANALYTICS: "1",
   };
   const r = spawnSync("pnpm", args, { cwd: ROOT, env, stdio: "inherit" });

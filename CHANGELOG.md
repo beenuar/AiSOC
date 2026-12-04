@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The console-visuals workflow can now actually detect what it captured.**
+  Its change detector ran `git diff --quiet` over the asset directories, and
+  `git diff` ignores untracked files — so a freshly captured asset under a
+  new filename vanished from the decision and every run reported
+  "byte-identical", including twice on release day. The detector now reads
+  `git status --porcelain`, which sees modified and new files alike. And the
+  recorder URL is no longer hardcoded to `http://localhost:3000` inside
+  `runPlaywrightSpec`: the same script's port auto-remap (web 3000→next-free
+  when busy) was pointing the recorder at whatever else owned :3000; it now
+  threads the resolved port. Defects 1 and 2 of #2172 — the demo-profile
+  service gap and the retired screencast shot list (defects 3 and 4) remain
+  open there.
 - **CI: the two-tenant replay (and four sibling ad-hoc installs) survive
   OpenTelemetry 1.46.0.** That release made `_logs.get_logger`'s
   version/schema parameters keyword-only while FastAPI 0.165 still passes
