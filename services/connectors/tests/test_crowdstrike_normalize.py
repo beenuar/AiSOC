@@ -64,6 +64,45 @@ class TestActor:
         assert event["title"] == "CrowdStrike Detection"
 
 
+_SHA256 = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"
+_MD5 = "d41d8cd98f00b204e9800998ecf8427e"
+
+
+class TestFileHash:
+    """The file hash is the IOC an EDR detection almost always carries. The
+    Alerts API puts ``sha256`` (and sometimes ``md5``) on the alert itself, and
+    the decommissioned Detects payload carried it under ``behaviors[0]`` — the
+    projection consults both, lower-cases and validates, and emits canonical
+    envelope keys so the ingest normalizer can surface it as a typed IOC."""
+
+    def test_sha256_on_the_alert_is_lifted(self):
+        event = _connector().normalize(_detection(sha256=_SHA256))
+        assert event.get("sha256") == _SHA256
+
+    def test_sha256_on_a_behavior_is_lifted(self):
+        event = _connector().normalize(_detection(behaviors=[{"display_name": "stage", "sha256": _SHA256}]))
+        assert event.get("sha256") == _SHA256
+
+    def test_md5_is_lifted(self):
+        event = _connector().normalize(_detection(md5=_MD5))
+        assert event.get("md5") == _MD5
+
+    def test_hash_is_lower_cased(self):
+        event = _connector().normalize(_detection(sha256=_SHA256.upper()))
+        assert event.get("sha256") == _SHA256
+
+    def test_a_placeholder_or_truncated_hash_is_rejected(self):
+        # "N/A" and a short string must never become a bogus indicator.
+        event = _connector().normalize(_detection(sha256="N/A", md5="123"))
+        assert event.get("sha256") is None
+        assert event.get("md5") is None
+
+    def test_absent_hash_is_none(self):
+        event = _connector().normalize(_detection())
+        assert event.get("sha256") is None
+        assert event.get("md5") is None
+
+
 class TestEnvelope:
     def test_still_emits_the_canonical_envelope(self):
         # `source` + `raw_event` is what makes the normalizer take the
