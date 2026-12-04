@@ -115,12 +115,18 @@ jobs:
         id: diff
         run: |
           set -euo pipefail
-          if git diff --quiet -- apps/web/public/screenshots apps/web/public/demo; then
+          # git status --porcelain, not git diff --quiet: a freshly captured
+          # asset under a new filename is an untracked file, which git diff
+          # ignores — the exact blindness that made every run report
+          # "byte-identical" regardless of what was captured (issue #2172,
+          # defect 1).
+          CHANGES="$(git status --porcelain -- apps/web/public/screenshots apps/web/public/demo)"
+          if [ -z "$CHANGES" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=visuals::Captured assets are byte-identical to what is committed — nothing to open a PR for."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- apps/web/public/screenshots apps/web/public/demo
+            echo "$CHANGES"
           fi
 
       - name: Open a PR with the refreshed assets
