@@ -2,10 +2,13 @@ package enricher
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIP2LocationEnrichIP_ParsesGeoASNAndProxyContext(t *testing.T) {
@@ -154,5 +157,40 @@ func TestIP2LocationErrors_NeverCarryTheKey(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("HTTP error leaked the key: %v", err)
+	}
+}
+
+// TestIP2LocationTransportErrorNeverCarriesTheKey pins the vendor-mandated
+// query-string credential to the error boundary: ip2location.io documents no
+// header form, a *url.Error stringifies the URL it failed on, and this class
+// has recurred three times in this package (Shodan, Anomali, DomainTools).
+// The transport error must carry neither the raw nor the query-escaped key —
+// in its text or in any *url.Error unwrapped from it — while the chain stays
+// unwrappable for errors.As callers.
+func TestIP2LocationTransportErrorNeverCarriesTheKey(t *testing.T) {
+	const key = "sk-live-SECRET+key/value"
+	c := NewIP2LocationClient(key)
+	c.baseURL = "http://127.0.0.1:1" // nothing listens: dial error carries the URL
+	c.httpClient.Timeout = 200 * time.Millisecond
+
+	_, err := c.EnrichIP(context.Background(), "8.8.8.8")
+	if err == nil {
+		t.Fatal("expected a transport error from a closed port")
+	}
+	text := err.Error()
+	for name, needle := range map[string]string{"raw": key, "query-escaped": url.QueryEscape(key)} {
+		if strings.Contains(text, needle) {
+			t.Fatalf("transport error text carries the %s key: %q", name, text)
+		}
+	}
+	var uerr *url.Error
+	if !errors.As(err, &uerr) {
+		t.Fatal("the chain must stay unwrappable: errors.As found no *url.Error")
+	}
+	if strings.Contains(uerr.URL, key) || strings.Contains(uerr.URL, url.QueryEscape(key)) {
+		t.Fatalf("the unwrapped url.Error still carries the key: %q", uerr.URL)
+	}
+	if !strings.Contains(uerr.URL, "key=REDACTED") {
+		t.Fatalf("expected the redaction marker in the unwrapped URL, got %q", uerr.URL)
 	}
 }
