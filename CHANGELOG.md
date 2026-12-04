@@ -9,19 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **CI: the two-tenant replay (and four sibling ad-hoc installs) survive
-  OpenTelemetry 1.46.0.** That release made `_logs.get_logger`'s
-  version/schema parameters keyword-only while FastAPI 0.165 still passes
-  them positionally from its telemetry middleware — so the first request
-  through any freshly-installed ASGI app died with `TypeError: get_logger()
-  takes 1 positional argument`, failing the route-tenant-scope gate on every
-  PR regardless of its content (first seen on #2183, then #2178; reproduced
-  on `main` with fastapi 0.165.1 + opentelemetry-api 1.46.0, and green again
-  the moment the API is capped `<1.46`). The five workflow installs that
-  float OpenTelemetry next to a capped FastAPI now bound it
-  `>=1.37,<1.46`; the cap lifts when FastAPI calls with keywords or OTel
-  restores the signature. Service images are untouched — they build from
-  locks.
+- **The console-visuals workflow can now actually detect what it captured.**
+  Its change detector ran `git diff --quiet` over the asset directories, and
+  `git diff` ignores untracked files — so a freshly captured asset under a
+  new filename vanished from the decision and every run reported
+  "byte-identical", including twice on release day. The detector now reads
+  `git status --porcelain`, which sees modified and new files alike. And the
+  recorder URL is no longer hardcoded to `http://localhost:3000` inside
+  `runPlaywrightSpec`: the same script's port auto-remap (web 3000→next-free
+  when busy) was pointing the recorder at whatever else owned :3000; it now
+  threads the resolved port. Defects 1 and 2 of #2172 — the demo-profile
+  service gap and the retired screencast shot list (defects 3 and 4) remain
+  open there.
 
 - **EDR alerts dropped the file hash — the one IOC nearly every detection
   carries — on its way to OCSF.** Two gaps in a row. The SentinelOne connector's
