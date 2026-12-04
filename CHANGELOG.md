@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
+  Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
+  moderate, three low) against `services/threatintel/poetry.lock`'s
+  transitive `filelock`; all fixed-in ≥ 4.3.0. Lock-only move, no
+  constraint change.
+
 - **EDR alerts dropped the file hash — the one IOC nearly every detection
   carries — on its way to OCSF.** Two gaps in a row. The SentinelOne connector's
   `normalize()` lifted only host, user and the endpoint's own IP and left the
