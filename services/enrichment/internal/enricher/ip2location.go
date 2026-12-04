@@ -3,6 +3,7 @@ package enricher
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -85,6 +86,20 @@ func (c *IP2LocationClient) EnrichIP(ctx context.Context, ip string) (*Enrichmen
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		// The sibling clients' remedy, exactly (see shodan.go): a
+		// *url.Error stringifies the URL it failed on, so rewrite the
+		// error's own RawQuery before wrapping — no copy of the key
+		// survives in the error or anything that later unwraps it, and
+		// `%w` keeps the chain intact for errors.As callers. scrub()
+		// stays as the fallback for non-url.Error shapes.
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			if u, perr := url.Parse(uerr.URL); perr == nil {
+				u.RawQuery = "key=REDACTED"
+				uerr.URL = u.String()
+			}
+			return nil, fmt.Errorf("IP2Location request failed: %w", err)
+		}
 		return nil, fmt.Errorf("IP2Location request failed: %s", c.scrub(err))
 	}
 	defer resp.Body.Close()
