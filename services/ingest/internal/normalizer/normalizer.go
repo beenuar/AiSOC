@@ -646,6 +646,76 @@ var _canonicalAliases = []struct {
 	{"http_request.url.text", []string{"http_url"}},
 }
 
+var _hexDigits = regexp.MustCompile(`^[a-f0-9]+$`)
+
+// validHex returns v as a lower-cased hex string of exactly length chars, or
+// "". A placeholder like "N/A", an empty string or a non-hex value is not a
+// hash and yields "" — an absent hash is never guessed.
+func validHex(v interface{}, length int) string {
+	s, ok := v.(string)
+	if !ok {
+		return ""
+	}
+	s = strings.ToLower(strings.TrimSpace(s))
+	if len(s) == length && _hexDigits.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
+// fileFingerprints builds the OCSF file.fingerprints list from the canonical
+// hash keys an EDR connector emits — sha256 / sha1 / md5, strongest first so
+// the single value every downstream reader keys on (the fusion promoter's
+// _first_file_hash and the lake writer's _first_hash both read
+// fingerprints[0].value) is the strongest available. A connector that emits
+// only a generic file_hash is typed by its hex length.
+//
+// This exists because the alias mechanism cannot build it: setNestedField
+// writes a scalar by dotted path and has no list syntax, so a
+// "file.fingerprints[0].value" destination writes a literal "fingerprints[0]"
+// key, not the list the promoter reads. The hash therefore reached no IOC, no
+// enrichment and no confidence score until projected here.
+func fileFingerprints(payload map[string]interface{}) []map[string]interface{} {
+	type hashSpec struct {
+		key    string
+		algoID int
+		algo   string
+		length int
+	}
+	specs := []hashSpec{
+		{"sha256", 3, "SHA-256", 64},
+		{"sha1", 2, "SHA-1", 40},
+		{"md5", 1, "MD5", 32},
+	}
+	var out []map[string]interface{}
+	seen := map[string]bool{}
+	add := func(algoID int, algo, value string) {
+		if value == "" || seen[value] {
+			return
+		}
+		seen[value] = true
+		out = append(out, map[string]interface{}{
+			"algorithm_id": algoID,
+			"algorithm":    algo,
+			"value":        value,
+		})
+	}
+	for _, s := range specs {
+		add(s.algoID, s.algo, validHex(payload[s.key], s.length))
+	}
+	// A connector that names only the generic file_hash: identify the
+	// algorithm by the hex length, and stop at the first that matches.
+	if fh, ok := payload["file_hash"]; ok {
+		for _, s := range specs {
+			if v := validHex(fh, s.length); v != "" {
+				add(s.algoID, s.algo, v)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // connectorTypeAliases maps a connector identifier the connectors service
 // actually declares onto the profile key that carries its vendor field map.
 //
@@ -920,6 +990,23 @@ func (n *Normalizer) Normalize(raw *RawEvent) (*NormalizedEvent, error) {
 		}
 		if val, found := firstIdentityString(raw.Payload, alias.sources); found {
 			setNestedField(ocsf, alias.dst, val)
+		}
+	}
+
+	// Project the file hash into OCSF file.fingerprints — the primary IOC on
+	// an EDR detection, which the fusion promoter and the lake writer read as
+	// fingerprints[0].value. EDR connectors emit it in the canonical envelope
+	// under sha256 / sha1 / md5 (or file_hash), but no alias carried it and the
+	// alias setter cannot build a list, so the hash became no IOC. Fill it only
+	// when a vendor profile has not already set the list.
+	if file, _ := ocsf["file"].(map[string]interface{}); file == nil || file["fingerprints"] == nil {
+		if fps := fileFingerprints(raw.Payload); len(fps) > 0 {
+			file, ok := ocsf["file"].(map[string]interface{})
+			if !ok {
+				file = map[string]interface{}{}
+				ocsf["file"] = file
+			}
+			file["fingerprints"] = fps
 		}
 	}
 
