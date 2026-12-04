@@ -27,11 +27,21 @@
 # never run the platform. It is kept only for screenshots and UI work.
 #
 # Included: postgres, redis, zookeeper, kafka, api, agents, realtime, web, seed
-# Absent:   ingest, fusion, connectors, enrichment, clickhouse, neo4j, qdrant,
-#           opensearch, threatintel, ueba, actions — i.e. most of the product
+# Absent:   ingest, fusion, connectors, enrichment, clickhouse, neo4j,
+#           opensearch, ueba, actions — i.e. most of the product
+#
+# The `visuals` profile adds threatintel + qdrant so the /threat-intel page
+# serves the live CISA KEV catalogue during screenshot/recording runs (the
+# feed is public and keyless; the data is real even though the alert queue
+# is seeded). It deliberately does NOT add fusion or neo4j: without the
+# ingest pipeline nothing feeds fusion's in-stream scoring or writes the
+# entity graph, so those two services would only produce honest-but-empty
+# panels. The entity-risk and attack-graph captures are made by hand against
+# a real pipeline stack instead — see apps/web/public/screenshots/README.md.
 #
 # Usage:
 #   pnpm aisoc:demo
+#   pnpm aisoc:demo --screenshots   # boots with --profile visuals
 #
 # Manual usage:
 #   docker compose -f infra/compose/docker-compose.demo.yml pull
@@ -69,6 +79,7 @@ volumes:
   postgres_demo_data:
   redis_demo_data:
   kafka_demo_data:
+  qdrant_demo_data:
 
 services:
   # ─── Infrastructure ─────────────────────────────────────────────────────────
@@ -208,6 +219,11 @@ services:
       # the api defaults to `http://agents:8000` and every playbook / case
       # investigation request 503s with "All connection attempts failed".
       AGENTS_SERVICE_URL: http://agents:8084
+      # Presented as the bearer credential when the api proxies
+      # /api/v1/threat-intel/* to the `visuals`-profile threatintel service,
+      # which fails closed without one. Development value, mirrored in the
+      # threatintel service below; harmless when the profile is not started.
+      AISOC_SERVICE_TOKEN: aisoc_demo_service_ci_secret
     networks:
       - aisoc-demo
     restart: unless-stopped
@@ -362,6 +378,67 @@ services:
       AGENTS_URL: http://agents:8084
       REALTIME_URL: http://realtime:4000
       NODE_ENV: production
+    networks:
+      - aisoc-demo
+    restart: unless-stopped
+
+  # ─── `visuals` profile — real threat intel beside the seeded console ────────
+  # Only the console-visuals capture path starts these
+  # (`pnpm aisoc:demo --screenshots` / `--record` pass `--profile visuals`).
+  # The CISA KEV catalogue is public and keyless, so the /threat-intel page in
+  # a capture shows genuinely live feed data — the one README surface the demo
+  # profile can make real by adding services. The API reaches the service via
+  # its default THREATINTEL_SERVICE_URL (http://threatintel:8005), so only the
+  # shared AISOC_SERVICE_TOKEN below is new wiring: the threat-intel service
+  # fails closed without a bearer credential, the api gateway presents that
+  # token when set, and the api's own environment (above) now carries the same
+  # development value.
+
+  qdrant:
+    # The store `services/threatintel` writes collected indicators to, and the
+    # one the /threat-intel page is served from. 245 MB image, ~80 MiB RSS.
+    profiles: ["visuals"]
+    image: qdrant/qdrant:v1.7.0
+    container_name: aisoc-demo-qdrant
+    volumes:
+      - qdrant_demo_data:/qdrant/storage
+    networks:
+      - aisoc-demo
+    healthcheck:
+      # threatintel creates its collections at startup, so it needs the store
+      # answering rather than merely existing. The image ships neither curl
+      # nor wget; a listener on 6333 (hex 18BD) is the thing being asserted.
+      test: ["CMD-SHELL", "grep -q ':18BD' /proc/net/tcp || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  threatintel:
+    profiles: ["visuals"]
+    image: ghcr.io/beenuar/aisoc-threatintel:${AISOC_TAG:-latest}
+    build:
+      context: ../../services/threatintel
+    container_name: aisoc-demo-threatintel
+    pull_policy: ${AISOC_PULL_POLICY:-missing}
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://:redis_dev_secret@redis:6379/7
+      QDRANT_URL: http://qdrant:6333
+      SECRET_KEY: dev_secret_key_change_in_production
+      # Must match the api's AISOC_SERVICE_TOKEN above: the indicators read
+      # path requires a bearer credential and fails closed without one.
+      AISOC_SERVICE_TOKEN: aisoc_demo_service_ci_secret
+      # The demo publishes nothing beyond loopback; said explicitly so the
+      # service's anonymous-shim refusal logic sees the real bind story.
+      AISOC_PUBLISHED_BIND_ADDRS: 127.0.0.1
     networks:
       - aisoc-demo
     restart: unless-stopped

@@ -31,9 +31,9 @@ vendor.
 
 ## What it looks like running
 
-<a href="apps/web/public/demo/demo.mp4"><img src="apps/web/public/demo/hero.gif" alt="AiSOC on one host: the alert queue filled by the pipeline, a local-model triage verdict in the investigation rail, and the risk-based entity queue naming the hosts each entity was seen on" /></a>
+<a href="apps/web/public/demo/demo.mp4"><img src="apps/web/public/demo/hero.gif" alt="The AiSOC alert workbench on a live stack: the queue the pipeline filled, with the Investigation Rail open on a critical alert" /></a>
 
-**[Watch the full walkthrough](apps/web/public/demo/demo.mp4)** — install to AI verdict on one server against the published images, terminal waits shortened and the recording saying so on screen. The recording and the stills below are both from a v23.5.0 run. ([step by step](apps/docs/docs/deployment/walkthrough.mdx) · [what is real](apps/web/public/screenshots/README.md))
+**[Watch the 90-second product tour](apps/web/public/demo/demo.mp4)** — sign-in to AI verdict against a live full-pipeline deployment of the published images, recorded at real speed with nothing seeded. The tour and five of the six stills below are from a 2026-12-04 run (console v24.1.0); the attack-graph still is the v23.5.0 full-profile capture its caption describes. ([shot list](docs/demo/SCREENCAST_SHOTLIST.md) · [deployment walkthrough](apps/docs/docs/deployment/walkthrough.mdx) · [what is real](apps/web/public/screenshots/README.md))
 
 | | |
 |---|---|

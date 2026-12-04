@@ -1,20 +1,28 @@
 name: Console visuals (screenshots + hero)
 
-# The README embeds four console tiles and a walkthrough thumbnail. All five
-# are placeholders: apps/web/public/screenshots/ holds SVGs and
-# apps/web/public/demo/ holds nothing but a .gitkeep. A SOC console with no
-# screenshot loses a visitor in ten seconds, and this is the most-viewed page
-# the project has.
+# The README embeds six console tiles plus the hero gif / walkthrough video.
+# A SOC console with no screenshot loses a visitor in ten seconds, and the
+# README is the most-viewed page the project has.
 #
-# The capture machinery already existed and was simply never automated:
-# `pnpm aisoc:demo --screenshots` boots the seeded stack, drives
-# apps/web/e2e/screenshots/console.spec.ts, and lifts the four PNGs into
-# apps/web/public/screenshots/. `--record` does the same for the screencast
-# and hero.gif. Both required a human to remember to run them, so nobody did.
+# What this workflow can refresh HONESTLY, and what it must not touch
+# (issue #2172, defect 3): `pnpm aisoc:demo --screenshots` boots the seeded
+# demo stack with the `visuals` compose profile and drives
+# apps/web/e2e/screenshots/readme-visuals.spec.ts — the recorder that writes
+# the exact names README.md embeds — for the four captures that stack can
+# produce truthfully: alerts-queue, soc-operations, ai-triage-verdict (all
+# seeded-console surfaces, labelled as such in the provenance table) and
+# threat-intel-kev (real even here: the profile's threat-intel service pulls
+# the live CISA KEV catalogue). The other two embeds — entity-risk-queue and
+# attack-graph — need the real pipeline feeding fusion's in-stream scoring
+# and the ingest graph writer; on this stack they would render honest-but-
+# empty panels, so they are captured by hand against a full-profile stack
+# and recorded in apps/web/public/screenshots/README.md.
 #
-# This workflow runs them on a clock and opens a PR with whatever changed, so
-# the visuals track the product instead of rotting. It never pushes straight
-# to main: a screenshot is a marketing surface and deserves a human look.
+# This workflow runs the capturable subset on a clock and opens a PR with
+# whatever changed, so the visuals track the product instead of rotting. It
+# never pushes straight to main: a screenshot is a marketing surface and
+# deserves a human look — and the reviewer updates the provenance table rows
+# for whatever the PR replaces.
 
 on:
   workflow_dispatch:
@@ -45,8 +53,15 @@ jobs:
   capture:
     name: Capture console visuals
     runs-on: ubuntu-latest
-    # Booting the full compose stack cold is the slow part; compose-smoke
-    # budgets 25 minutes for the same work.
+    # Measured on the 2026-12-02 runs: the seeded demo boot + capture leg was
+    # ~150s and the record leg ~110s on a cold runner. The visuals profile
+    # adds the threatintel (1.4 GB) and qdrant (245 MB) pulls plus a live KEV
+    # poll wait (≤2 min) on top of that. The alternative — booting the full
+    # pipeline profile so every capture is real — measures 6.5–8.5 min for
+    # the default-profile boot alone on compose-smoke's runners, before the
+    # full-profile stores, the model pull and pipeline convergence, which is
+    # why the two pipeline-dependent captures are hand-made instead (see the
+    # header). 45 minutes is generous headroom, not a budget.
     timeout-minutes: 45
     env:
       MODE: ${{ github.event.inputs.mode || 'screenshots' }}
@@ -91,14 +106,21 @@ jobs:
         run: pnpm aisoc:demo --record --no-open
 
       # Diagnostics before teardown — a failed capture is almost always a
-      # stack that never converged, and the compose logs say why.
+      # stack that never converged, and the compose logs say why. The -f and
+      # --profile must name what aisoc:demo actually booted: a bare
+      # `docker compose` here resolves the repo-root compose file, a
+      # different project entirely, and both steps silently no-op.
       - name: Dump stack logs on failure
         if: failure()
-        run: docker compose logs --tail 120 || true
+        run: >-
+          docker compose -f infra/compose/docker-compose.demo.yml
+          --profile visuals logs --tail 120 || true
 
       - name: Tear down the stack
         if: always()
-        run: docker compose down -v || true
+        run: >-
+          docker compose -f infra/compose/docker-compose.demo.yml
+          --profile visuals down -v || true
 
       - name: Upload captured assets
         if: always()
@@ -145,8 +167,9 @@ jobs:
           chore(visuals): refresh console screenshots from the seeded demo stack
 
           Captured by .github/workflows/console-visuals.yml (mode: ${MODE})
-          against a freshly booted demo stack on the seeded INC-RT-001
-          LockBit case.
+          against a freshly booted demo stack (visuals profile: the
+          threat-intel capture shows the live CISA KEV catalogue; the other
+          surfaces show the seeded dataset).
 
           Review the images before merging - this is a marketing surface.
           MSG
@@ -157,9 +180,21 @@ jobs:
           cat > "$RUNNER_TEMP/body.md" <<MSG
           Automated capture from the seeded demo stack (mode: \`${MODE}\`).
 
-          These are the images the README embeds above the fold. Please eyeball
-          all four before merging - a broken or empty-state screenshot is worse
-          than the placeholder it replaces.
+          These are images the README embeds above the fold. Before merging:
+
+          - **Eyeball every changed image.** A broken or empty-state capture
+            is worse than what it replaces.
+          - **Update the provenance table** in
+            \`apps/web/public/screenshots/README.md\` (and
+            \`apps/web/public/demo/README.md\` for recordings) for each
+            replaced asset: these captures come from the **seeded demo
+            stack** — except threat-intel-kev, whose rows are the live CISA
+            KEV catalogue served by the \`visuals\`-profile threat-intel
+            service — and the table must say what each image now shows.
+          - entity-risk-queue.png and attack-graph.png are deliberately
+            absent: the demo stack cannot produce them honestly, so they are
+            captured by hand against a full-profile stack (see the
+            provenance README).
 
           Generated by \`.github/workflows/console-visuals.yml\`, run
           \`${GITHUB_RUN_ID}\`.

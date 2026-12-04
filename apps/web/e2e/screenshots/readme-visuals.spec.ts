@@ -20,12 +20,18 @@ import { join } from "node:path";
 const OUT = (name: string) => join(test.info().outputDir, name);
 
 /**
- * UI login with the deterministic seeded demo user. The hosted demo's
- * silent auto-login only engages in demo mode with the API reachable at
- * its baked-in origin; a local capture stack with remapped ports needs
- * the honest front door.
+ * UI login through the real form. The hosted demo's silent auto-login only
+ * engages in demo mode with the API reachable at its baked-in origin; a
+ * local capture stack with remapped ports needs the honest front door.
+ * Credentials default to the deterministic seeded demo user and can be
+ * overridden (AISOC_SCREENCAST_EMAIL / AISOC_SCREENCAST_PASSWORD, same
+ * variables the screencast recorder reads) so the hand-capture procedure
+ * against a real full-profile stack — how entity-risk-queue.png and
+ * attack-graph.png are made — runs this exact spec rather than a one-off.
  */
 async function login(page: import("@playwright/test").Page): Promise<void> {
+  const emailValue = process.env.AISOC_SCREENCAST_EMAIL ?? "demo@example.com";
+  const passwordValue = process.env.AISOC_SCREENCAST_PASSWORD ?? "aisoc-demo";
   await page.goto("/login");
   await page.waitForLoadState("domcontentloaded");
   const email = page.locator('input[type="email"], input[name="email"]').first();
@@ -34,10 +40,10 @@ async function login(page: import("@playwright/test").Page): Promise<void> {
   // controlled forms gate their submit button on; fill() alone left the
   // button disabled.
   await email.click();
-  await email.pressSequentially("demo@example.com", { delay: 10 });
+  await email.pressSequentially(emailValue, { delay: 10 });
   const password = page.locator('input[type="password"]').first();
   await password.click();
-  await password.pressSequentially("aisoc-demo", { delay: 10 });
+  await password.pressSequentially(passwordValue, { delay: 10 });
   await password.press("Enter");
   await page
     .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
@@ -95,18 +101,24 @@ test("threat-intel-kev — the KEV-aware intel view", async ({ page }) => {
 });
 
 test("ai-triage-verdict — an alert's automated triage verdict", async ({ page }) => {
-  // Pull a real seeded alert id off the queue, then open its detail —
-  // the Automated Triage section is the payload this capture exists for.
+  // The verbatim model rationale renders in the Investigation Rail's
+  // "Automated triage" section, which lives in the rail's **Details** tab
+  // (InvestigationRail.tsx) — the alert detail page shows the verdict
+  // chips but not the model's own text, and the text is the payload this
+  // capture exists for. Select the first alert, switch the rail to
+  // Details, and let the triage section settle.
   await page.goto("/alerts?view=alerts");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(2_500);
-  const href = await page
-    .locator('a[href^="/alerts/"]')
-    .first()
-    .getAttribute("href")
-    .catch(() => null);
-  await page.goto(href ?? "/alerts");
-  await page.waitForLoadState("domcontentloaded");
-  await page.waitForTimeout(3_000);
+  const firstRow = page.locator('a[href^="/alerts/"]').first();
+  if (await firstRow.count()) {
+    await firstRow.click({ noWaitAfter: true }).catch(() => {});
+    await page.waitForTimeout(2_000);
+  }
+  const detailsTab = page.getByRole("tab", { name: "Details" }).first();
+  if (await detailsTab.count()) {
+    await detailsTab.click().catch(() => {});
+    await page.waitForTimeout(1_500);
+  }
   await page.screenshot({ path: OUT("ai-triage-verdict.png"), fullPage: false });
 });

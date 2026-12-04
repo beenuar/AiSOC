@@ -289,12 +289,12 @@ Separately and in CORE,
 polls the CISA Known Exploited Vulnerabilities catalogue — public, keyless,
 authoritative — into Qdrant, which is what the console's Threat Intelligence
 page reads. It is the only externally-sourced real data a fresh install has:
-1,725 entries were collected within a poll interval of `make up` on the stack
+1,814 indicators were in the store at the 2026-12-04 capture, collected within a poll interval of `make up` on the stack
 these captures came from.
 
-![1,725 real CISA KEV entries minutes after first boot](/img/console/threat-intel-kev.png)
+![1,814 real CISA KEV indicators, fetched live from the public catalogue](/img/console/threat-intel-kev.png)
 
-Note what the counters say. **1,725** is the store's count; **100** is the page
+Note what the counters say. **1,814** is the store's count; **100** is the page
 being displayed; and the two cards beneath are explicitly *of shown*. A page
 that reports its own length as the size of the corpus is a small lie that gets
 believed, so the page does not.
