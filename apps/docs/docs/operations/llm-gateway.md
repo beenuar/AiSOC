@@ -245,8 +245,7 @@ needing different endpoints should configure them per alias in the YAML.
 A hosted service that speaks OpenAI Chat Completions uses the same `openai/`
 prefix: put its API base in `AISOC_LLM_API_BASE` and its key in
 `OPENAI_API_KEY`. For example, [Morse](https://trymorse.ai/inference) is a
-private, OpenAI-compatible API whose catalog leads with uncensored open-weight
-models:
+hosted, OpenAI-compatible inference API:
 
 ```dotenv
 OPENAI_API_KEY=<your-morse-key>
