@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **EDR alerts dropped the file hash — the one IOC nearly every detection
+  carries — on its way to OCSF.** Two gaps in a row. The SentinelOne connector's
+  `normalize()` lifted only host, user and the endpoint's own IP and left the
+  hash inside `raw_event`; and even for the sibling EDR connectors that do emit
+  `sha256` / `sha1` / `md5` in the canonical envelope (`eset_protect`,
+  `cisco_meraki`, `cisco_secure_endpoint`, `withsecure_elements`), ingest
+  projected nothing — no canonical alias carried a hash, and the alias setter
+  cannot build the `file.fingerprints` *list* the pipeline reads (a
+  `file.fingerprints[0].value` destination writes a literal key, which is why
+  the `crowdstrike_falcon` profile's mapping was latently broken too). So every
+  such alert surfaced no typed hash IOC: nothing to enrich (VirusTotal), sweep
+  (retro-hunt) or score (the `threat_intel` confidence factor), and an operator
+  was told "no file hashes supplied" when one was supplied. Measured on a live
+  SentinelOne tenant: alerts carried the sha256 in `raw_event` while `iocs` was
+  `[]`. Now the connector emits a validated, lower-cased `sha256` / `sha1` /
+  `md5`, and the ingest normalizer projects those canonical hash keys (or a
+  generic `file_hash`, typed by length) into OCSF `file.fingerprints` — a
+  proper list, strongest hash first — for every canonical-envelope connector at
+  once. A behavioural detection with no hash, or a placeholder like `"N/A"`,
+  projects nothing, never a guess.
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as
   structured objects.** The API's split `mitre_techniques` /
