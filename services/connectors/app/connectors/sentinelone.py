@@ -5,6 +5,7 @@ Fetches threat detections from the SentinelOne Management Console API.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -45,6 +46,22 @@ _CONFIDENCE_SEVERITY = {
 def _severity(confidence: Any) -> str:
     value = str(confidence or "")
     return _CONFIDENCE_SEVERITY.get(value.lower()) or _SEVERITY_MAP.get(value, "medium")
+
+
+_HEX = re.compile(r"\A[a-f0-9]+\Z")
+
+
+def _hex(value: Any, length: int) -> str:
+    """A validated, lower-cased hash of exactly ``length`` hex chars, or ``""``.
+
+    The hash is the one IOC a SentinelOne threat carries on nearly every
+    detection, and it is emitted under the canonical-envelope keys the pipeline
+    already types as a hash (``sha256`` / ``sha1`` / ``md5``). Validation keeps a
+    placeholder like ``"N/A"`` or an empty behavioural detection from becoming a
+    bogus indicator — an absent hash is empty, never a guess.
+    """
+    s = str(value or "").strip().lower()
+    return s if len(s) == length and _HEX.match(s) else ""
 
 
 class SentinelOneConnector(BaseConnector):
@@ -164,6 +181,12 @@ class SentinelOneConnector(BaseConnector):
             "src_ip": agent_info.get("agentIpV4", agent_info.get("externalIp")),
             "hostname": agent_info.get("agentComputerName"),
             "actor": threat_info.get("processUser"),
+            # The file hash is the primary IOC on a SentinelOne detection; it is
+            # present on nearly every threat and was previously dropped into
+            # raw_event only. Lift it so it is enriched, swept and scored.
+            "sha256": _hex(threat_info.get("sha256"), 64),
+            "sha1": _hex(threat_info.get("sha1"), 40),
+            "md5": _hex(threat_info.get("md5"), 32),
             "raw_event": raw,
             "created_at": threat_info.get("createdAt"),
         }
