@@ -52,6 +52,7 @@ func main() {
 		GreyNoiseAPIKey:        cfg.GreyNoiseAPIKey,
 		ShodanAPIKey:           cfg.ShodanAPIKey,
 		IPInfoAPIKey:           cfg.IPInfoAPIKey,
+		IP2LocationAPIKey:      cfg.IP2LocationAPIKey,
 		VPNDetectionAPIKey:     cfg.VPNDetectionAPIKey,
 		URLScanAPIKey:          cfg.URLScanAPIKey,
 		CybleAPIKey:            cfg.CybleAPIKey,
@@ -81,6 +82,7 @@ func main() {
 		Bool("greynoise", cfg.GreyNoiseAPIKey != "").
 		Bool("shodan", cfg.ShodanAPIKey != "").
 		Bool("ipinfo", cfg.IPInfoAPIKey != "").
+		Bool("ip2location", cfg.IP2LocationAPIKey != "").
 		Bool("vpndetection", cfg.VPNDetectionAPIKey != "").
 		Bool("urlscan", cfg.URLScanAPIKey != "").
 		Bool("cyble", cfg.CybleAPIKey != "").

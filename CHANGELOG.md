@@ -48,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **IP2Location.io as an optional second IP-context provider in the
+  enrichment fan-out.** Country, region, city and ASN on the free plan, the
+  ISP name from the Starter plan, and VPN / Tor / data-center flags on the
+  Plus and Security plans — context and tags only, no risk score, mirroring
+  the IPinfo contract. A no-op until `IP2LOCATION_IO_API_KEY` is set. The
+  API authenticates with a query-string key (it documents no header form),
+  which this package's no-credentials-in-URLs rule otherwise forbids, so
+  every error path scrubs the key before wrapping — pinned by a test that
+  fails if a transport error or an echoing proxy body ever carries it.
+  (#2181)
+
 - **The console caught up to its own marketing page** (the world-class UI
   program, phases 0–4 in one pass). One motion vocabulary
   (`apps/web/src/lib/motion.ts`: duration/easing/spring tokens, shared

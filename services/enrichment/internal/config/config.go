@@ -23,6 +23,7 @@ type Config struct {
 	GreyNoiseAPIKey    string
 	URLScanAPIKey      string
 	IPInfoAPIKey       string
+	IP2LocationAPIKey  string
 	VPNDetectionAPIKey string
 
 	// External Threat Intel APIs — commercial
@@ -73,6 +74,7 @@ func Load() *Config {
 		GreyNoiseAPIKey:        getEnv("GREYNOISE_API_KEY", ""),
 		URLScanAPIKey:          getEnv("URLSCAN_API_KEY", ""),
 		IPInfoAPIKey:           getEnv("IPINFO_API_KEY", ""),
+		IP2LocationAPIKey:      getEnv("IP2LOCATION_IO_API_KEY", ""),
 		VPNDetectionAPIKey:     getEnv("VPNDETECTION_API_KEY", ""),
 		CybleAPIKey:            getEnv("CYBLE_API_KEY", ""),
 		CybleBaseURL:           getEnv("CYBLE_BASE_URL", ""),
