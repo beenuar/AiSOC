@@ -5,6 +5,7 @@ Fetches threat detections from the SentinelOne Management Console API.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -18,6 +19,30 @@ logger = structlog.get_logger()
 _PER_PAGE = 100
 # Bound on pages per poll so a misbehaving cursor cannot loop forever.
 _MAX_PAGES = 50
+
+# Vulnerability (Application Risk) pull. Live behaviour forced every choice here:
+#   * The endpoint has NO time-window filter (``updatedAt``/``createdAt`` are
+#     "Unknown field") and ``sortBy`` does not surface the worst first
+#     (``baseScore`` desc sorts NULL scores to the top). So instead of sorting,
+#     the sweep *filters to the high-value subset* with ``severities`` — the one
+#     value lever that works and is not Ranger-gated (unlike
+#     ``exploitedInTheWild``). The values are UPPER-CASED, the API's own casing.
+#   * CRITICAL is pulled before HIGH so criticals are never starved by the cap
+#     when a site holds more high-value findings than one poll should write.
+#   * Large pages time out (``limit=1000`` hung >400s); 100 is reliable.
+#   * The endpoint is ~40–60% flaky with transient 500s that succeed on retry,
+#     so a page is retried rather than abandoning the sweep.
+_VULN_PER_PAGE = 100
+_MAX_VULN_PAGES = 30
+_VULN_PAGE_RETRIES = 3
+_VULN_RETRY_BACKOFF_S = 1.0
+#: The high-value severities to ingest, in priority order (the API spells them
+#: upper-case). Medium/Low are the long low-value tail and are left out.
+_VULN_SEVERITIES = ("CRITICAL", "HIGH")
+#: Per-poll ceiling, mirroring ``app.vulnerabilities.MAX_FINDINGS_PER_SYNC`` — the
+#: sync truncates past it anyway, so stop fetching there rather than paging a
+#: huge site to no effect. CRITICAL-first means the kept rows are the worst ones.
+_VULN_FETCH_CAP = 2000
 
 _SEVERITY_MAP = {
     "Undefined": "info",
@@ -47,6 +72,28 @@ def _severity(confidence: Any) -> str:
     return _CONFIDENCE_SEVERITY.get(value.lower()) or _SEVERITY_MAP.get(value, "medium")
 
 
+# The Application Risk endpoint reports severity UPPER-CASED (``LOW``, ``HIGH``,
+# ``CRITICAL`` — observed live), not the title-case the threat stream uses. The
+# threat-side ``_severity`` / ``_SEVERITY_MAP`` miss those and silently default
+# every risk to ``medium``, so vulnerability severity is mapped case-insensitively
+# here against the five-tier ladder; an unrecognised value is ``info`` (honest
+# low) rather than a fabricated ``medium``.
+_VULN_SEVERITY = {
+    "critical": "critical",
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
+    "none": "info",
+    "undefined": "info",
+    "info": "info",
+    "informational": "info",
+}
+
+
+def _vuln_severity(value: Any) -> str:
+    return _VULN_SEVERITY.get(str(value or "").strip().lower(), "info")
+
+
 class SentinelOneConnector(BaseConnector):
     connector_id = "sentinelone"
     connector_name = "SentinelOne"
@@ -59,6 +106,10 @@ class SentinelOneConnector(BaseConnector):
         # kill + run_script are unsupported by the S1 API, so they're omitted.
         return (
             Capability.PULL_ALERTS,
+            # Application Risk findings (per-endpoint CVE state) → the scheduler
+            # detects `fetch_vulnerability_findings` and materialises them into
+            # `asset_vulnerabilities` (+ `assets`), not the alert stream.
+            Capability.PULL_VULNERABILITIES,
             Capability.ISOLATE_HOST,
             Capability.UNISOLATE_HOST,
             Capability.QUARANTINE_FILE,
@@ -84,8 +135,13 @@ class SentinelOneConnector(BaseConnector):
                     "site_id",
                     "string",
                     "Site ID",
-                    required=False,
-                    help_text="Optional. Limits results to a single site.",
+                    required=True,
+                    help_text=(
+                        "Required. One AiSOC tenant = one SentinelOne site. The token is "
+                        "account-scoped and spans every site (customer); without a site "
+                        "the poll would pull every customer's threats and CVEs under this "
+                        "one tenant, breaking isolation. Configure one connector per site."
+                    ),
                 ),
             ],
         )
@@ -115,13 +171,19 @@ class SentinelOneConnector(BaseConnector):
             return {"success": False, "connector": self.connector_id, "error": str(exc)}
 
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
+        # The token is account-scoped and spans every site (customer). Polling
+        # without a site pulls every customer's threats under this one tenant —
+        # a cross-tenant leak. Refuse rather than mis-attribute; the site is a
+        # required config field, so this only trips a mis-provisioned instance.
+        if not self._site_id:
+            logger.error("sentinelone.fetch_alerts.no_site_scope connector_id=%s", self.connector_id)
+            return []
         since = (datetime.now(UTC) - timedelta(seconds=since_seconds)).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
         params: dict[str, Any] = {
             "createdAt__gte": since,
             "limit": _PER_PAGE,
+            "siteIds": self._site_id,
         }
-        if self._site_id:
-            params["siteIds"] = self._site_id
 
         threats: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -167,3 +229,126 @@ class SentinelOneConnector(BaseConnector):
             "raw_event": raw,
             "created_at": threat_info.get("createdAt"),
         }
+
+    def normalize_vulnerability(self, row: dict[str, Any]) -> dict[str, Any] | None:
+        """Project one Application-Risk row (endpoint × CVE) into the
+        :func:`app.vulnerabilities.sync_findings` finding shape.
+
+        Returns ``None`` for a row without a CVE or an endpoint — the two
+        fields the sync would skip on — so they are counted there, not dropped
+        silently here.
+        """
+        cve = str(row.get("cveId") or "").strip().upper()
+        hostname = (row.get("endpointName") or "").strip()
+        if not cve.startswith("CVE-") or not hostname:
+            return None
+
+        raw_score = row.get("baseScore")
+        try:
+            cvss = float(raw_score) if raw_score not in (None, "") else None
+        except (TypeError, ValueError):
+            # A placeholder like "N/A" must not crash the poll or masquerade as
+            # a score. Absent is the truth.
+            cvss = None
+
+        app = (row.get("applicationName") or "").strip()
+        version = (row.get("applicationVersion") or "").strip()
+        title = f"{app} {version}".strip() + f": {cve}" if app else cve
+
+        return {
+            "cve_id": cve,
+            "hostname": hostname,
+            # The risks row carries no IP; a /agents join could add it later.
+            "ip_address": None,
+            "severity": _vuln_severity(row.get("severity")),
+            "cvss_score": cvss,
+            "title": title,
+            "source": self.connector_id,
+            "external_id": str(row.get("id") or "") or None,
+        }
+
+    async def fetch_vulnerability_findings(self) -> list[dict[str, Any]]:
+        """Pull per-endpoint CVE findings from the Application Risk endpoint.
+
+        One row per (endpoint, CVE), mapped to the sync shape so the scheduler
+        materialises ``assets`` + ``asset_vulnerabilities`` — reconciled
+        inventory (CVE↔asset), deliberately NOT the alert stream.
+
+        Scoped by the configured site (mandatory): the token spans every
+        site/customer, and an account-wide read both 500s at scale (millions of
+        rows) and would mix tenants. There is no time-window filter and no sort
+        that surfaces the worst first, so the sweep instead *filters to the
+        high-value subset* — ``severities=CRITICAL`` then ``HIGH`` — and stops at
+        the per-poll cap. CRITICAL is swept first so it is never crowded out of
+        the cap by a site's HIGH volume. Re-reads are idempotent (sync keys by
+        ``(tenant, asset, cve, source)`` and only moves ``last_found``). A
+        transient 500 (the endpoint is flaky) retries with backoff rather than
+        abandoning the sweep.
+        """
+        if not self._site_id:
+            logger.error("sentinelone.vulnerability_findings.no_site_scope connector_id=%s", self.connector_id)
+            return []
+
+        findings: list[dict[str, Any]] = []
+        url = f"{self._base_url}/web/api/v2.1/application-management/risks"
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for severity in _VULN_SEVERITIES:
+                if len(findings) >= _VULN_FETCH_CAP:
+                    break
+                params: dict[str, Any] = {
+                    "siteIds": self._site_id,
+                    "severities": severity,
+                    "limit": _VULN_PER_PAGE,
+                }
+                for _ in range(_MAX_VULN_PAGES):
+                    body = await self._get_risk_page(client, url, params)
+                    if body is None:
+                        # The page kept 500ing through its retries. Move on with
+                        # what we have; the next poll re-reads this severity.
+                        logger.warning(
+                            "sentinelone.vulnerability_findings.page_failed",
+                            severity=severity,
+                            have=len(findings),
+                        )
+                        break
+                    for row in body.get("data") or []:
+                        if isinstance(row, dict):
+                            finding = self.normalize_vulnerability(row)
+                            if finding is not None:
+                                findings.append(finding)
+                    if len(findings) >= _VULN_FETCH_CAP:
+                        break
+                    cursor = (body.get("pagination") or {}).get("nextCursor")
+                    if not cursor or not (body.get("data") or []):
+                        break
+                    params["cursor"] = cursor
+                else:
+                    logger.warning(
+                        "sentinelone.vulnerability_findings.page_cap_reached",
+                        severity=severity,
+                        pages=_MAX_VULN_PAGES,
+                        findings=len(findings),
+                    )
+        findings = findings[:_VULN_FETCH_CAP]
+        logger.info("sentinelone.vulnerability_findings", findings=len(findings), site_id=self._site_id)
+        return findings
+
+    async def _get_risk_page(self, client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        """GET one risks page, retrying transient 500s with backoff.
+
+        The Application Risk endpoint returns a 500 on roughly half of requests
+        even for a valid site-scoped query, and the same request succeeds on a
+        retry (observed live). Returns the parsed body, or ``None`` if every
+        attempt 500'd. A non-500 error status still raises — that is a real
+        problem (bad scope, auth), not the known flakiness.
+        """
+        for attempt in range(_VULN_PAGE_RETRIES):
+            resp = await client.get(url, headers=self._headers(), params=params)
+            if resp.status_code == 500:
+                if attempt + 1 < _VULN_PAGE_RETRIES:
+                    await asyncio.sleep(_VULN_RETRY_BACKOFF_S * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            body = resp.json()
+            return body if isinstance(body, dict) else {}
+        return None
