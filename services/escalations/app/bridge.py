@@ -57,6 +57,8 @@ ACK_GRACE_MINUTES = int(os.environ.get("ESC_CRITICAL_GRACE_MINUTES", "30"))
 CRIT_NAG_HOURS = int(os.environ.get("ESC_CRITICAL_NAG_HOURS", "4"))
 CRIT_MAX_NAGS = int(os.environ.get("ESC_CRITICAL_MAX_NAGS", "3"))
 DIGEST_HOUR_UTC = int(os.environ.get("ESC_DIGEST_HOUR_UTC", "8"))
+# Most critical pages one tick will send; the rest go on later ticks.
+CRIT_MAX_SENDS_PER_TICK = 50
 STATE_FILE = os.environ.get("ESC_STATE_FILE", "/data/escalation-state.json")
 
 # Exactly the non-terminal members of aisoc_cases' status CHECK constraint
@@ -182,12 +184,12 @@ def require_https_webhook(url: str) -> str:
     return url
 
 
-def fetch_unacked(cur, severity: str) -> list[Case]:
+def fetch_unacked(cur, severity: str, limit: int | None = 50) -> list[Case]:
     rows = cur.execute(
         "SELECT id, case_number, title, severity, opened_at FROM aisoc_cases "
         "WHERE acknowledged_at IS NULL AND lower(severity) = %s AND status = ANY(%s) "
-        "ORDER BY opened_at ASC LIMIT 50",
-        (severity, list(OPEN_STATUSES)),
+        "ORDER BY opened_at ASC LIMIT %s",  # a NULL limit means no limit
+        (severity, list(OPEN_STATUSES), limit),
     ).fetchall()
     out = []
     for r in rows:
@@ -224,7 +226,12 @@ def tick(state: dict) -> None:
     now = datetime.now(UTC)
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
         cur = conn.cursor()
-        for case in fetch_unacked(cur, "critical"):
+        sends = 0
+        # No query limit: cases that used up their nags stay unacknowledged, and
+        # a limit would let them crowd newer critical cases out of the result.
+        for case in fetch_unacked(cur, "critical", limit=None):
+            if sends >= CRIT_MAX_SENDS_PER_TICK:
+                break
             nag_d = state["escalations"].get(case.id)
             nag = NagState(**nag_d) if nag_d else None
             if not should_escalate_critical(case, nag, now):
@@ -233,6 +240,7 @@ def tick(state: dict) -> None:
             age = (now - case.opened_at).total_seconds() / 60
             code = post(TEAMS_URL, crit_payload(case, age, nag.count + 1))
             log(f"critical escalation {case.ref} HTTP {code}")
+            sends += 1
             nag.count += 1
             nag.last = now.isoformat()
             state["escalations"][case.id] = nag.__dict__

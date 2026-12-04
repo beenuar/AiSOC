@@ -1,0 +1,70 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from app import bridge
+
+
+class _Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+        self.result = []
+
+    def execute(self, _sql, params):
+        severity = params[0]
+        limit = params[2] if len(params) > 2 else 50  # the old query hardcoded 50
+        self.result = [r for r in self.rows if r["severity"] == severity][:limit]
+        return self
+
+    def fetchall(self):
+        return self.result
+
+
+class _Connection:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return None
+
+    def cursor(self):
+        return _Cursor(self.rows)
+
+
+def _row(number: int, hours_old: int) -> dict:
+    return {
+        "id": f"id-{number}",
+        "case_number": f"C-{number}",
+        "title": "t",
+        "severity": "critical",
+        "opened_at": datetime.now(UTC) - timedelta(hours=hours_old),
+    }
+
+
+@pytest.fixture
+def run_tick(monkeypatch):
+    def run(rows, escalations):
+        sent = []
+        monkeypatch.setattr(bridge.psycopg, "connect", lambda *_a, **_k: _Connection(rows))
+        monkeypatch.setattr(bridge, "post", lambda _url, payload: sent.append(payload["case_id"]) or 200)
+        monkeypatch.setattr(bridge, "save_state", lambda _state: None)
+        bridge.tick({"escalations": escalations, "digest_last": datetime.now(UTC).strftime("%Y-%m-%d")})
+        return sent
+
+    return run
+
+
+def test_exhausted_cases_do_not_hide_a_new_critical_case(run_tick):
+    old = [_row(i, 100) for i in range(50)]
+    last = (datetime.now(UTC) - timedelta(hours=50)).isoformat()
+    exhausted = {r["id"]: {"count": bridge.CRIT_MAX_NAGS, "last": last} for r in old}
+
+    assert run_tick([*old, _row(99, 1)], exhausted) == ["C-99"]
+
+
+def test_sends_per_tick_are_capped(run_tick):
+    rows = [_row(i, 2) for i in range(bridge.CRIT_MAX_SENDS_PER_TICK + 5)]
+
+    assert len(run_tick(rows, {})) == bridge.CRIT_MAX_SENDS_PER_TICK
