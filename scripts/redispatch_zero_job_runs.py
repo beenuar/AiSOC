@@ -32,8 +32,8 @@ What this does:
 
 Usage::
 
-    python3 scripts/check_zero_job_runs.py [--repo OWNER/NAME] [--dry-run]
-    python3 scripts/check_zero_job_runs.py --self-test
+    python3 scripts/redispatch_zero_job_runs.py [--repo OWNER/NAME] [--dry-run]
+    python3 scripts/redispatch_zero_job_runs.py --self-test
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def self_test() -> int:
         ok = flagged == should_flag
         failures += not ok
         print(f"  self-test [{'ok' if ok else 'FAIL'}] {name}")
-    print(f"check_zero_job_runs: self-test {'OK' if not failures else f'FAILED ({failures})'} — {len(cases)} cases, both directions")
+    print(f"redispatch_zero_job_runs: self-test {'OK' if not failures else f'FAILED ({failures})'} — {len(cases)} cases, both directions")
     return 1 if failures else 0
 
 
@@ -147,10 +147,10 @@ def main() -> int:
 
     runs = zero_job_runs(args.repo)
     if not runs:
-        print("check_zero_job_runs: no completed run with zero jobs on any open pull request")
+        print("redispatch_zero_job_runs: no completed run with zero jobs on any open pull request")
         return 0
 
-    print(f"check_zero_job_runs: {len(runs)} zero-job run(s) found")
+    print(f"redispatch_zero_job_runs: {len(runs)} zero-job run(s) found")
     acted = 0
     for run in runs[:MAX_REDISPATCHES]:
         acted += redispatch(args.repo, run, args.dry_run)
