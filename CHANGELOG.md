@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Customer Kafka input could skip an undelivered record after a transient
+  failure.** It now retries that record before fetching another, so a later
+  successful or poison record cannot advance the partition's committed offset
+  past it. Cancellation and permanent-error handling keep their existing roles.
+
 - **The demo re-anchor named two tables that do not exist, so it never ran
   once.** `_REANCHOR_TABLES` said `case_tasks` (the table is
   `aisoc_case_tasks`, whose columns are `due_at`/`updated_at`, not
