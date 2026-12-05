@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.2.0] - 2026-12-05
+
 ### Added
 
 - **SentinelOne now surfaces per-endpoint CVE findings as vulnerability
@@ -49,6 +51,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#2181)
 
 ### Fixed
+
+- **A workflow run that completed with zero jobs no longer strands its PR
+  behind a wall of green.** Runner-pool starvation of the two largest
+  matrices created runs that held no jobs for twenty minutes and were then
+  stamped `failure` — thirteen required contexts from one workflow never
+  reported, and branch protection read the queue's weather as a verdict on
+  the code (measured on #2174). A scheduled watchdog now re-dispatches
+  completed-with-zero-jobs runs, bounded per tick, with `cancelled`
+  excluded on purpose: a run superseded by concurrency has zero jobs *and*
+  a successor that carries the grading. It is a remediation loop, not a
+  gate — a re-dispatched run still has to pass on its own. (#2195)
 
 - **CI: the two-tenant replay (and four sibling ad-hoc installs) survive
   OpenTelemetry 1.46.0.** That release made `_logs.get_logger`'s
@@ -163,27 +176,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threat-intel confidence factor. Locked at the connector boundary for
   the alert-level, behaviour-level, `md5`, lower-casing, placeholder and
   absent cases.
-- **An indexed field-map destination wrote a literal key instead of
-  building a list.** A profile mapping whose destination names a list
-  element — `honeytoken`'s `honeytoken_id →
-  finding.related_events[0].uid`, and `crowdstrike_falcon`'s
-  `SHA256HashData → file.fingerprints[0].value` — went through
-  `setNestedField`, which split the path on `.` alone and so wrote a map
-  keyed by the literal string `"related_events[0]"` / `"fingerprints[0]"`
-  rather than element 0 of a real list. Any reader that walks the list
-  found nothing: the honeytoken trip's `finding.related_events` (live —
-  honeytoken trips are non-canonical and go through the profile) and, on
-  the raw-Falcon profile path, the fusion promoter's
-  `file.fingerprints[0].value`. The nested-field setter and getter now
-  parse a `name[index]` segment and build (and read back) a real list, so
-  a honeytoken trip carries its related-event id and the
-  `crowdstrike_falcon` profile mapping is repaired. The current
-  CrowdStrike connector emits a canonical envelope and does not use that
-  profile, so surfacing *its* file hash additionally needed the
-  connector-lift that landed just above. Locked through `Normalize` for
-  both profiles and at the setter directly; the full normalizer suite
-  stays green.
-
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as
   structured objects.** The API's split `mitre_techniques` /

@@ -4,7 +4,7 @@
   "rows": [
     {
       "date": "2026-12-02",
-      "agent_version": "v24.1.0",
+      "agent_version": "v24.2.0",
       "commit_sha": "9d6aae61",
       "substrate": true,
       "eval_mode": "substrate-only",

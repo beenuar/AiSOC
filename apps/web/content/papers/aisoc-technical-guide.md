@@ -696,6 +696,37 @@ discipline the CORE attack-graph `503` above shows.*
 
 ---
 
+### Updates in v24.2.0
+
+The security headline is GHSA-9cpj-pm43-5c25, reported with a working PoC and
+fixed the same day: the tenant-lake SQL rewriter resolved CTE names from a
+single global set, so a subquery's `WITH raw_events AS (SELECT 1)` shadowed
+the outer physical `raw_events` — no allowlist check, no tenant predicate,
+and the audit shared the same blind set. Resolution is now lexical, an
+explicit top-down scope walk with standard SQL's visibility rules (outer
+WITH names reach nested subqueries; a CTE body sees only earlier siblings,
+plus itself under RECURSIVE; an inner WITH never escapes), failing closed
+into the allowlist for anything the walk misses.
+
+The EDR file hash became a first-class IOC end to end: the SentinelOne and
+CrowdStrike connectors lift validated `sha256`/`sha1`/`md5` into the
+canonical envelope; the ingest normalizer projects them into OCSF
+`file.fingerprints` (the alias setter can now build a list — a
+`fingerprints[0].value` destination used to write a literal map key); and
+fuse-time enrichment matches every fingerprint algorithm against feeds and
+the tenant indicator store, not only the strongest. SentinelOne also
+contributes per-endpoint CVE findings as vulnerability inventory, and
+IP2Location.io joins the IP-context fan-out as an optional, context-only
+provider.
+
+Operationally: the escalation bridge no longer lets fifty nag-exhausted
+criticals hide a new one (the fetch is unbounded; the cap moved to sends per
+tick); CI caps `opentelemetry-api` below 1.46 wherever FastAPI floats beside
+it; a scheduled watchdog re-dispatches workflow runs that completed with
+zero jobs; and the console-visuals pipeline detects untracked captures and
+follows the remapped web port. MITRE technique chips render names again for
+alerts whose techniques arrive as objects.
+
 ### Updates in v24.1.0
 
 The console's interaction layer caught up to the product underneath it. A
