@@ -279,3 +279,93 @@ async def test_every_promotion_statement_renders_its_parameters() -> None:
             assert not leftovers, f"{name}: {leftovers} were never substituted — they reach the driver as literal text"
     finally:
         await engine.dispose()
+
+
+# --- Promotion gate: CVSS>9 alone must NOT mint a triage alert (noise). ---
+# A raw high-CVSS CVE with no exploitation, no KEV/IOC and an open (not overdue)
+# patch window is vulnerability-management backlog, not an incident — it lives
+# in the inventory, not the alert queue. Only exploited / KEV-IOC / patch-overdue
+# promote. These run the scheduler's real MARK_OVERDUE→PROMOTE sequence.
+
+
+async def _seed_one(conn, tenant_id: uuid.UUID, *, cve: str, cvss: float, is_exploited: bool, due_offset_days: int) -> None:
+    await conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": str(tenant_id)})
+    await conn.execute(
+        text("INSERT INTO tenants (id, name, slug) VALUES (CAST(:tid AS uuid), :n, :s) ON CONFLICT (id) DO NOTHING"),
+        {"tid": str(tenant_id), "n": f"gate-{tenant_id.hex[:8]}", "s": f"gate-{tenant_id.hex[:8]}"},
+    )
+    asset_id = uuid.uuid4()
+    await conn.execute(
+        text(
+            "INSERT INTO assets (id, tenant_id, asset_type, name, criticality) "
+            "VALUES (CAST(:aid AS uuid), CAST(:tid AS uuid), 'host', :name, 'high')"
+        ),
+        {"aid": str(asset_id), "tid": str(tenant_id), "name": f"web-{asset_id.hex[:6]}"},
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO asset_vulnerabilities (tenant_id, asset_id, cve_id, title, severity, cvss_score, "
+            "is_exploited, source, patch_due_date, patch_status) VALUES (CAST(:tid AS uuid), CAST(:aid AS uuid), "
+            ":cve, 't', 'critical', :cvss, :exp, 'qualys', "
+            "(NOW() AT TIME ZONE 'UTC')::date + CAST(:off AS integer), 'tracked')"
+        ),
+        {"tid": str(tenant_id), "aid": str(asset_id), "cve": cve, "cvss": cvss, "exp": is_exploited, "off": due_offset_days},
+    )
+
+
+async def _candidate_cves(conn, tenant_id: uuid.UUID) -> set[str]:
+    await conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": str(tenant_id)})
+    await conn.execute(text(MARK_OVERDUE_SQL), {"tenant_id": tenant_id})
+    rows = (await conn.execute(text(PROMOTE_CANDIDATES_SQL), {"tenant_id": tenant_id})).fetchall()
+    return {str(r.cve_id).upper() for r in rows}
+
+
+async def test_high_cvss_alone_is_not_promoted() -> None:
+    """CVSS 9.9, not exploited, patch window still open → NOT a candidate."""
+    engine = create_async_engine(DSN)
+    tenant_id = uuid.uuid4()
+    try:
+        async with engine.begin() as conn:
+            await _seed_one(conn, tenant_id, cve="CVE-2026-9001", cvss=9.9, is_exploited=False, due_offset_days=30)
+        async with engine.begin() as conn:
+            cands = await _candidate_cves(conn, tenant_id)
+        assert "CVE-2026-9001" not in cands, "a high-CVSS-only CVE was promoted to the alert queue (noise)"
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": str(tenant_id)})
+            await conn.execute(text("DELETE FROM tenants WHERE id = CAST(:tid AS uuid)"), {"tid": str(tenant_id)})
+        await engine.dispose()
+
+
+async def test_exploited_low_cvss_is_still_promoted() -> None:
+    """is_exploited=TRUE, CVSS 5.0, window open → still a candidate."""
+    engine = create_async_engine(DSN)
+    tenant_id = uuid.uuid4()
+    try:
+        async with engine.begin() as conn:
+            await _seed_one(conn, tenant_id, cve="CVE-2026-9002", cvss=5.0, is_exploited=True, due_offset_days=30)
+        async with engine.begin() as conn:
+            cands = await _candidate_cves(conn, tenant_id)
+        assert "CVE-2026-9002" in cands, "an actively-exploited CVE was not promoted"
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": str(tenant_id)})
+            await conn.execute(text("DELETE FROM tenants WHERE id = CAST(:tid AS uuid)"), {"tid": str(tenant_id)})
+        await engine.dispose()
+
+
+async def test_overdue_low_cvss_is_still_promoted() -> None:
+    """patch window closed yesterday, not exploited, CVSS 5.0 → still a candidate."""
+    engine = create_async_engine(DSN)
+    tenant_id = uuid.uuid4()
+    try:
+        async with engine.begin() as conn:
+            await _seed_one(conn, tenant_id, cve="CVE-2026-9003", cvss=5.0, is_exploited=False, due_offset_days=-1)
+        async with engine.begin() as conn:
+            cands = await _candidate_cves(conn, tenant_id)
+        assert "CVE-2026-9003" in cands, "an overdue-patch-window CVE was not promoted"
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": str(tenant_id)})
+            await conn.execute(text("DELETE FROM tenants WHERE id = CAST(:tid AS uuid)"), {"tid": str(tenant_id)})
+        await engine.dispose()
