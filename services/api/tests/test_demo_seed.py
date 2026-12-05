@@ -249,9 +249,7 @@ def test_reanchor_tables_exist_in_the_migration_set() -> None:
     from app.scripts.seed_demo import _REANCHOR_TABLES
 
     migrations = Path(__file__).resolve().parents[1] / "migrations"
-    sql = "\n".join(
-        p.read_text(encoding="utf-8", errors="replace") for p in sorted(migrations.glob("*.sql"))
-    )
+    sql = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted(migrations.glob("*.sql")))
 
     for table, columns in _REANCHOR_TABLES:
         create = re.search(
