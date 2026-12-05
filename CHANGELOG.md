@@ -37,9 +37,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuse (and log) rather than issue an account-wide request when it is absent.
   One AiSOC tenant maps to one SentinelOne site. (Operational note: an existing
   site-less SentinelOne connector stops ingesting until a `site_id` is set.)
+- **IP2Location.io as an optional second IP-context provider in the
+  enrichment fan-out.** Country, region, city and ASN on the free plan, the
+  ISP name from the Starter plan, and VPN / Tor / data-center flags on the
+  Plus and Security plans — context and tags only, no risk score, mirroring
+  the IPinfo contract. A no-op until `IP2LOCATION_IO_API_KEY` is set. The
+  API authenticates with a query-string key (it documents no header form),
+  which this package's no-credentials-in-URLs rule otherwise forbids, so
+  every error path scrubs the key before wrapping — pinned by a test that
+  fails if a transport error or an echoing proxy body ever carries it.
+  (#2181)
 
 ### Fixed
 
+- **CI: the two-tenant replay (and four sibling ad-hoc installs) survive
+  OpenTelemetry 1.46.0.** That release made `_logs.get_logger`'s
+  version/schema parameters keyword-only while FastAPI 0.165 still passes
+  them positionally from its telemetry middleware — so the first request
+  through any freshly-installed ASGI app died with `TypeError: get_logger()
+  takes 1 positional argument`, failing the route-tenant-scope gate on every
+  PR regardless of its content (first seen on #2183, then #2178; reproduced
+  on `main` with fastapi 0.165.1 + opentelemetry-api 1.46.0, and green again
+  the moment the API is capped `<1.46`). The five workflow installs that
+  float OpenTelemetry next to a capped FastAPI now bound it
+  `>=1.37,<1.46`; the cap lifts when FastAPI calls with keywords or OTel
+  restores the signature. Service images are untouched — they build from
+  locks.
+- **Security: the tar-7.x wave's fourth tranche, plus two old-glob
+  advisories, suppressed with the standing rationale.** GHSA-9239-v992-p74f
+  (tar <8.0.0 unbounded decompression memory, high; patched only in the 8.x
+  major that breaks `@expo/cli`), GHSA-c6wh-w8c3-cv3g (ancient transitive
+  globs under build tooling; the modern `ignore`-API behavior at issue
+  postdates them) and GHSA-3924-r96c-gp9w (minimatch, low) — all build-time,
+  nothing ships, all expiring 2027-02-28 with the rest of the wave.
+- **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
+  Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
+  moderate, three low) against `services/threatintel/poetry.lock`'s
+  transitive `filelock`; all fixed-in ≥ 4.3.0. Lock-only move, no
+  constraint change.
+
+- **Field-map list indexes are capped at 64.** The new list-building setter
+  nil-pads up to the named index; profiles are repo-authored config, but a
+  typo like `fingerprints[999999999]` would have allocated a billion-slot
+  slice on the first mapped event. Past the cap the destination writes
+  nothing — the same contract as a malformed segment.
+
+- **An indexed field-map destination wrote a literal key instead of
+  building a list.** A profile mapping whose destination names a list
+  element — `honeytoken`'s `honeytoken_id →
+  finding.related_events[0].uid`, and `crowdstrike_falcon`'s
+  `SHA256HashData → file.fingerprints[0].value` — went through
+  `setNestedField`, which split the path on `.` alone and so wrote a map
+  keyed by the literal string `"related_events[0]"` / `"fingerprints[0]"`
+  rather than element 0 of a real list. Any reader that walks the list
+  found nothing: the honeytoken trip's `finding.related_events` (live —
+  honeytoken trips are non-canonical and go through the profile) and, on
+  the raw-Falcon profile path, the fusion promoter's
+  `file.fingerprints[0].value`. The nested-field setter and getter now
+  parse a `name[index]` segment and build (and read back) a real list, so
+  a honeytoken trip carries its related-event id and the
+  `crowdstrike_falcon` profile mapping is repaired. The current
+  CrowdStrike connector emits a canonical envelope and does not use that
+  profile, so surfacing *its* file hash additionally needs a
+  connector-lift — tracked separately. Locked through `Normalize` for
+  both profiles and at the setter directly; the full normalizer suite
+  stays green.
 - **An EDR alert was matched against threat intel on its strongest hash
   alone.** `AlertEnricher.extract_iocs` emitted a single hash IOC — the
   primary `file_hash` the promoter lifts from `file.fingerprints[0]` — so

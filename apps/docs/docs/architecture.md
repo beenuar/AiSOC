@@ -214,8 +214,8 @@ rules** against each event.
 The rules the engine runs are compiled into
 [`app/data/detection_ruleset.json`](https://github.com/beenuar/AiSOC/blob/main/services/fusion/app/data/detection_ruleset.json)
 and its imported counterpart beside it. The YAML under `detections/` is a
-*projection* of those, not the engine's input — 7,407 rules are on disk and
-2,966 load, which is why the corpus figure and the executable figure are
+*projection* of those, not the engine's input — 7,408 rules are on disk and
+3,026 load, which is why the corpus figure and the executable figure are
 published separately. See
 [the detection truth table](https://github.com/beenuar/AiSOC/blob/main/docs/detections/truth-table.md).
 

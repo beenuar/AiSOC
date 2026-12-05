@@ -1,6 +1,9 @@
 package normalizer
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 // A field map destination like `file.fingerprints[0].value` declares a list:
 // the value belongs to element 0 of `file.fingerprints`. The promoter and the
@@ -115,5 +118,22 @@ func TestHoneytokenRelatedEventBuildsList(t *testing.T) {
 	elem, ok := events[0].(map[string]interface{})
 	if !ok || elem["uid"] != id {
 		t.Errorf("related_events[0] = %#v, want {uid: %s}", events[0], id)
+	}
+}
+
+func TestSetNestedFieldListIndexIsCapped(t *testing.T) {
+	// A typo'd destination like fingerprints[999999999] must not allocate a
+	// billion-slot slice — past the cap the write is dropped entirely, the
+	// same contract as a malformed segment: never a guess.
+	m := map[string]interface{}{}
+	setNestedField(m, "file.fingerprints[999999999].value", "abc")
+	if _, ok := m["file"]; ok {
+		t.Fatalf("a destination past the index cap must write nothing, got %v", m)
+	}
+
+	// The cap itself is inclusive and generous headroom over real profiles.
+	setNestedField(m, "list["+strconv.Itoa(maxFieldMapListIndex)+"]", "edge")
+	if got := len(m["list"].([]interface{})); got != maxFieldMapListIndex+1 {
+		t.Fatalf("inclusive cap: want len %d, got %d", maxFieldMapListIndex+1, got)
 	}
 }

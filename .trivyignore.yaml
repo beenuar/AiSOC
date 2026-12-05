@@ -198,3 +198,31 @@ vulnerabilities:
     paths:
       - "apps/mobile/pnpm-lock.yaml"
     expired_at: 2027-02-28
+  - id: GHSA-9239-v992-p74f
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140229 # alias of GHSA-9239-v992-p74f
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-c6wh-w8c3-cv3g
+    paths:
+      - "pnpm-lock.yaml"
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-144291 # alias of GHSA-c6wh-w8c3-cv3g
+    paths:
+      - "pnpm-lock.yaml"
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-3924-r96c-gp9w
+    paths:
+      - "pnpm-lock.yaml"
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-141514 # alias of GHSA-3924-r96c-gp9w
+    paths:
+      - "pnpm-lock.yaml"
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
