@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `>=1.37,<1.46`; the cap lifts when FastAPI calls with keywords or OTel
   restores the signature. Service images are untouched — they build from
   locks.
+- **Security: the tar-7.x wave's fourth tranche, plus two old-glob
+  advisories, suppressed with the standing rationale.** GHSA-9239-v992-p74f
+  (tar <8.0.0 unbounded decompression memory, high; patched only in the 8.x
+  major that breaks `@expo/cli`), GHSA-c6wh-w8c3-cv3g (ancient transitive
+  globs under build tooling; the modern `ignore`-API behavior at issue
+  postdates them) and GHSA-3924-r96c-gp9w (minimatch, low) — all build-time,
+  nothing ships, all expiring 2027-02-28 with the rest of the wave.
 - **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
   Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
   moderate, three low) against `services/threatintel/poetry.lock`'s
