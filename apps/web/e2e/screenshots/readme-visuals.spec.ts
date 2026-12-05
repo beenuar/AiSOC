@@ -50,6 +50,27 @@ async function login(page: import("@playwright/test").Page): Promise<void> {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
 }
 
+/** Login with a bounded readiness retry.
+
+The demo seeder finishes AFTER the web/API health gates open — run
+47497138566's one real capture was the file's LAST leg because the
+credential only existed by then, and run 47507025566 failed honestly at
+the first leg's login for the same reason. Each attempt is a fresh
+/login navigation; the bound keeps a genuinely broken stack loud (total
+~2 min, well under the seeder's worst observed finish). */
+async function loginWhenSeeded(page: import("@playwright/test").Page): Promise<void> {
+  const attempts = 8;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await login(page);
+      return;
+    } catch (err) {
+      if (attempt >= attempts) throw err;
+      await page.waitForTimeout(15_000);
+    }
+  }
+}
+
 /** Refuse to capture anything unless the authenticated chrome is on screen.
 
 Two layers on purpose: login() already hard-fails on a stuck /login URL,
@@ -73,7 +94,7 @@ let page: import("@playwright/test").Page;
 
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
-  await login(page);
+  await loginWhenSeeded(page);
   await assertAuthenticated(page);
 });
 

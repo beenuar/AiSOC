@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Capture logins raced the demo seeder** — the stack's health gates open
+  before the seeded credential exists, which is why run 47497138566's one
+  real capture was the file's *last* leg and the hardened guard's first
+  proof run failed honestly at its first login. Both capture specs now
+  retry login on a fresh navigation with a bounded window (~2 minutes)
+  before failing loudly; the authenticated-chrome gate per leg is
+  unchanged.
+
 - **Three README captures shipped as the sign-in page, byte-identical**
   (pipeline run 47497138566, caught at image review before merge). Two
   layered causes: the capture specs swallowed a failed login
