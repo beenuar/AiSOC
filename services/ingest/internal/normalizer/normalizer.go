@@ -665,16 +665,19 @@ func validHex(v interface{}, length int) string {
 
 // fileFingerprints builds the OCSF file.fingerprints list from the canonical
 // hash keys an EDR connector emits — sha256 / sha1 / md5, strongest first so
-// the single value every downstream reader keys on (the fusion promoter's
-// _first_file_hash and the lake writer's _first_hash both read
-// fingerprints[0].value) is the strongest available. A connector that emits
-// only a generic file_hash is typed by its hex length.
+// fingerprints[0].value — the one value the fusion promoter's
+// _first_file_hash and the lake writer's _first_hash read — is the strongest
+// available. A connector that emits only a generic file_hash is typed by its
+// hex length.
 //
-// This exists because the alias mechanism cannot build it: setNestedField
-// writes a scalar by dotted path and has no list syntax, so a
-// "file.fingerprints[0].value" destination writes a literal "fingerprints[0]"
-// key, not the list the promoter reads. The hash therefore reached no IOC, no
-// enrichment and no confidence score until projected here.
+// This exists because canonical-envelope events bypass the profile field maps
+// entirely, and because a single scalar mapping cannot build the full
+// algorithm-tagged list ({algorithm_id, algorithm, value} per hash, strongest
+// first) from several hash keys at once. setNestedField originally had no
+// list syntax either — a "file.fingerprints[0].value" destination wrote a
+// literal "fingerprints[0]" key — which is why the hash reached no IOC, no
+// enrichment and no confidence score until projected here; the setter has
+// since learned `name[index]` segments, but only the profile path uses it.
 func fileFingerprints(payload map[string]interface{}) []map[string]interface{} {
 	type hashSpec struct {
 		key    string

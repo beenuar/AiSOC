@@ -128,6 +128,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threat-intel confidence factor. Locked at the connector boundary for
   the alert-level, behaviour-level, `md5`, lower-casing, placeholder and
   absent cases.
+- **An indexed field-map destination wrote a literal key instead of
+  building a list.** A profile mapping whose destination names a list
+  element — `honeytoken`'s `honeytoken_id →
+  finding.related_events[0].uid`, and `crowdstrike_falcon`'s
+  `SHA256HashData → file.fingerprints[0].value` — went through
+  `setNestedField`, which split the path on `.` alone and so wrote a map
+  keyed by the literal string `"related_events[0]"` / `"fingerprints[0]"`
+  rather than element 0 of a real list. Any reader that walks the list
+  found nothing: the honeytoken trip's `finding.related_events` (live —
+  honeytoken trips are non-canonical and go through the profile) and, on
+  the raw-Falcon profile path, the fusion promoter's
+  `file.fingerprints[0].value`. The nested-field setter and getter now
+  parse a `name[index]` segment and build (and read back) a real list, so
+  a honeytoken trip carries its related-event id and the
+  `crowdstrike_falcon` profile mapping is repaired. The current
+  CrowdStrike connector emits a canonical envelope and does not use that
+  profile, so surfacing *its* file hash additionally needed the
+  connector-lift that landed just above. Locked through `Normalize` for
+  both profiles and at the setter directly; the full normalizer suite
+  stays green.
 
 - **MITRE chips and attack-story stages rendered the literal
   "[object Object]" for every alert whose techniques arrived as

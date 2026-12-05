@@ -1,13 +1,13 @@
 ---
 sidebar_position: 3
 title: Detection rule library
-description: How /detection lists the 2,614 rules the detection engine runs, where they come from, and what disabling one actually does.
+description: How /detection lists the 3,119 rules the detection engine runs, where they come from, and what disabling one actually does.
 ---
 
 # Detection rule library
 
 `/detection` lists every rule the fusion detection engine loads, together with
-any rule this tenant has authored. On a default install that is **2,614
+any rule this tenant has authored. On a default install that is **3,119
 rules**, and the number on the page is derived from the same artefacts the
 engine reads rather than from a second count.
 
@@ -17,9 +17,9 @@ Four artefacts, all generated and all committed:
 
 | Artefact | Rules | Loaded by |
 | --- | --- | --- |
-| `detection_ruleset.json` | 741 | `DetectionEngine` — stateless `match_when` |
-| `detection_ruleset_imported.json` | 1,770 | `DetectionEngine` — translated upstream corpus |
-| `windowed_ruleset.json` | 72 | `load_window_rules()` (70) and `load_sequence_rules()` (2) |
+| `detection_ruleset.json` | 1,196 | `DetectionEngine` — stateless `match_when` |
+| `detection_ruleset_imported.json` | 1,830 | `DetectionEngine` — translated upstream corpus |
+| `windowed_ruleset.json` | 90 | `load_window_rules()` (75) and `load_sequence_rules()` (15) |
 | `windowed_builtin_rules.json` | 3 | `load_window_rules()`, declared in fusion's Python |
 
 The engine's own copies live under `services/fusion/app/data/`. The API carries
