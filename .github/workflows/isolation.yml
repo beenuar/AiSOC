@@ -130,10 +130,18 @@ jobs:
       # ClickHouse deps do not: `lightgbm`, `scikit-learn`, `numpy` and
       # `clickhouse-driver` are all imported inside functions, so they stay
       # out of this job rather than adding minutes to it.
+      # `opentelemetry-api` is capped below 1.46: that release made
+      # `_logs.get_logger`'s version/schema parameters keyword-only while
+      # FastAPI 0.165 still passes them positionally from its telemetry
+      # middleware, so any request through the replay app dies with
+      # `TypeError: get_logger() takes 1 positional argument`. The cap comes
+      # off when FastAPI calls it with keywords (or OTel restores the
+      # signature); nothing in this job uses 1.46 features.
       - name: Install deps
         run: >-
           pip install --quiet
           pytest pytest-asyncio httpx "fastapi>=0.117,<0.166" pydantic
+          "opentelemetry-api>=1.37,<1.46"
           structlog "redis>=5,<6" "pydantic-settings>=2.1,<3"
           "aiokafka>=0.10,<0.15" "asyncpg>=0.29,<0.31" "cryptography>=46,<51"
           "sqlalchemy[asyncio]>=2,<3" aiosqlite "langchain-core>=1.2.22,<2" "langchain-openai>=0.2.0,<2"
