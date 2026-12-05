@@ -216,6 +216,16 @@ def test_private_and_documentation_addresses_are_not_indicators() -> None:
     assert extract_indicators(text) == []
 
 
+def test_names_under_a_documentation_domain_are_not_indicators() -> None:
+    text = "www.example.com https://api.example.org/v1 alice@mail.example.net"
+    assert extract_indicators(text) == []
+
+
+def test_a_name_that_only_ends_like_a_documentation_domain_is_an_indicator() -> None:
+    found = {i.type: i.value for i in extract_indicators("notexample.com")}
+    assert found["domain"] == "notexample.com"
+
+
 def test_a_public_address_and_a_real_domain_are_indicators_the_control() -> None:
     found = {i.type: i.value for i in extract_indicators("93.184.216.34 and bad-host.fixture-c2.net")}
     assert found["ipv4"] == "93.184.216.34"
