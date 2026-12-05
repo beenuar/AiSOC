@@ -66,6 +66,68 @@ def test_extract_iocs_deduplicates_and_types():
     assert sum(1 for i in items if i["value"] == "1.2.3.4") == 1
 
 
+_SHA256 = "a" * 64
+_SHA1 = "b" * 40
+_MD5 = "c" * 32
+
+
+def _edr_alert(**kw) -> RawAlert:
+    """An EDR alert whose OCSF event carries the file's full fingerprint set.
+
+    This mirrors what the ingest normalizer projects into ``file.fingerprints``
+    and what the promoter stores verbatim as ``raw_event`` — strongest hash
+    first, so ``fingerprints[0].value`` is the ``file_hash`` the promoter lifts.
+    """
+    fps = [
+        {"algorithm_id": 3, "algorithm": "SHA-256", "value": _SHA256},
+        {"algorithm_id": 2, "algorithm": "SHA-1", "value": _SHA1},
+        {"algorithm_id": 1, "algorithm": "MD5", "value": _MD5},
+    ]
+    return _alert(file_hash=_SHA256, raw_event={"file": {"fingerprints": fps}}, **kw)
+
+
+def test_extract_iocs_emits_every_fingerprint_hash():
+    # A feed or the tenant's own store may carry the file by any algorithm, so
+    # every fingerprint — not only the primary file_hash — becomes a hash IOC.
+    items = AlertEnricher.extract_iocs(_edr_alert())
+    hashes = {i["value"] for i in items if i["ioc_type"] == "hash"}
+    assert hashes == {_SHA256, _SHA1, _MD5}
+
+
+def test_extract_iocs_does_not_duplicate_primary_fingerprint():
+    # file_hash == fingerprints[0].value — it must appear exactly once, and the
+    # three distinct fingerprints produce three hash IOCs, no dupes.
+    items = AlertEnricher.extract_iocs(_edr_alert())
+    assert sum(1 for i in items if i["value"] == _SHA256) == 1
+    assert sum(1 for i in items if i["ioc_type"] == "hash") == 3
+
+
+def test_extract_iocs_skips_malformed_fingerprints_keeps_valid_siblings():
+    alert = _alert(
+        file_hash=_SHA256,
+        raw_event={
+            "file": {
+                "fingerprints": [
+                    {"algorithm": "SHA-256", "value": _SHA256},  # valid primary
+                    {"algorithm": "SHA-1", "value": _SHA1},  # valid sibling
+                    {"algorithm": "MD5", "value": ""},  # empty -> skip
+                    {"algorithm": "MD5"},  # no value -> skip
+                    "not-a-dict",  # junk -> skip
+                    {"value": 12345},  # non-str -> skip
+                ]
+            }
+        },
+    )
+    hashes = {i["value"] for i in AlertEnricher.extract_iocs(alert) if i["ioc_type"] == "hash"}
+    assert hashes == {_SHA256, _SHA1}
+
+
+def test_extract_iocs_no_fingerprints_keeps_scalar_hash():
+    # Vendor-asserted / non-EDR alert: no raw_event fingerprints, scalar only.
+    items = AlertEnricher.extract_iocs(_alert(file_hash="abcd"))
+    assert [i for i in items if i["ioc_type"] == "hash"] == [{"ioc_type": "hash", "value": "abcd"}]
+
+
 def test_to_enrichments_malicious_result_produces_ti_hit_and_fires_scorer():
     results = [
         {
