@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Three README captures shipped as the sign-in page, byte-identical**
+  (pipeline run 47497138566, caught at image review before merge). Two
+  layered causes: the capture specs swallowed a failed login
+  (`.catch(() => {})` on the post-login wait) and then screenshotted
+  whatever was on screen; and per-leg logins tripped the login throttle on
+  the CI stack, so the first leg authenticated and the next three were
+  refused. The README-visuals spec now logs in once for the whole serial
+  file and every leg passes a hard authenticated-chrome gate before any
+  shutter (the account-menu button renders only for a stored session); the
+  screencast's login wait is unswallowed with the same gate, so an
+  unauthenticated leg fails loudly instead of recording the login page.
+
 ### Added
 
 - **SentinelOne now surfaces per-endpoint CVE findings as vulnerability
