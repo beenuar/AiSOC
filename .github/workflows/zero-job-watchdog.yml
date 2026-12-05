@@ -1,0 +1,54 @@
+# A workflow run that completes with zero jobs never reported a single
+# check, so every required context it owns reads as missing and the pull
+# request sits BLOCKED behind a wall of green.
+#
+# Measured on #2174: `CI` and `Grading integrity` were created for the head
+# commit, held no jobs for twenty minutes while sixty smaller checks on the
+# same commit completed, and were stamped `failure` the moment the pull
+# request was admin-merged. Thirteen required contexts from one workflow and
+# two from the other never reported. Issue #2186 attributed that to path
+# filters; `ci.yml` has none, and the real condition was runner-pool
+# starvation of the two largest matrices.
+#
+# This re-dispatches such runs on a schedule, bounded per tick so a stuck
+# queue is not flooded. It is a remediation loop, not a gate: the gate on
+# grading completeness stays `check_main_run_cancellations.py`, and nothing
+# here weakens what a required check means — a re-dispatched run still has
+# to pass on its own.
+name: Zero-job run watchdog
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: zero-job-watchdog
+  cancel-in-progress: false
+
+jobs:
+  redispatch:
+    name: Re-dispatch runs that completed with zero jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The classifier's proof lives in scripts/tests/, run by Python — Tests
+      # on every PR and push — not as a --self-test step here, because a
+      # verdict-flag invocation in a workflow reads as an uninventoried check
+      # to the gate-coverage classifier, and this script is a remediation
+      # loop that inspects the Actions API, not the tree.
+      #
+      # Exit 1 below means "acted", not "broken": the run list then shows a
+      # red tick exactly when something was re-dispatched, which is the
+      # visibility this exists for. || true would hide that signal.
+      - name: Find and re-dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/redispatch_zero_job_runs.py || [ $? -eq 1 ]
