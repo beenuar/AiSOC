@@ -202,17 +202,3 @@ pnpm|GHSA-72fp-85cc-g945|tar >=7.5.22 <8.0.0 crashes the process with an uncaugh
 pnpm|GHSA-p96f-8xj2-g85p|tar >=7.0.0 <8.0.0 ReadEntry pending PAX size reapplication permits metadata-body file smuggling (moderate; suppressed to keep the audit at zero findings and retire the whole tar-7.x wave as one unit); patched only in 8.0.0. Same copy and basis as GHSA-25mm-r35j-6hgm above: apps/mobile dev tooling via @expo/cli extracting registry template tarballs, nothing ships; tar 8 breaks @expo/cli's v7 extract call and needs node >=22 vs the repo's >=20. Retire with the entry above.|2027-02-28
 pnpm|GHSA-xm6h-2993-3ch9|tar <8.0.0 PathReservations.getDirs() quadratic memory amplification via unbounded symlink linkpath depth (uncatchable OOM) — DoS-class; patched only in 8.0.0. Same copy and basis as GHSA-25mm-r35j-6hgm above: apps/mobile dev tooling via @expo/cli extracting registry template tarballs, nothing ships; tar 8 breaks @expo/cli's v7 extract call and needs node >=22 vs the repo's >=20. Retire with the entry above.|2027-02-28
 pnpm|GHSA-9hmx-4f52-v64x|tar <8.0.0 decompression within the ratio limit buffers in memory without backpressure and zero-size entries queue without bound — DoS-class; patched only in 8.0.0. Same copy and basis as GHSA-25mm-r35j-6hgm above: apps/mobile dev tooling via @expo/cli extracting registry template tarballs, nothing ships; tar 8 breaks @expo/cli's v7 extract call and needs node >=22 vs the repo's >=20. Retire with the entry above.|2027-02-28
-
-# ── 2026-12-05 ───────────────────────────────────────────────────────────────
-# tar < 8.0.0 DoS (unbounded memory allocation bypassing
-# maxDecompressionRatio). The only vulnerable resolution is tar 7.5.24 inside
-# apps/mobile, reached solely through @expo/cli 54 (the Expo dev/build CLI,
-# never shipped product code), and the input it extracts is npm tarballs the
-# developer's own prebuild requested — not attacker-controlled data. The fix
-# release is a new major, and forcing it was MEASURED to break the consumer:
-# with tar pinned 8.1.3 via override, `expo prebuild` dies in
-# extractNpmTarballAsync with "TypeError: extract needs input or file"
-# (tar 8 changed the extract() signature), failing both Mobile CI jobs —
-# run 47458172318. Suppressed until Expo ships a CLI on tar >= 8; re-check
-# expo/expo-cli releases at expiry rather than re-dating this line.
-pnpm|GHSA-9239-v992-p74f|tar<8 only via @expo/cli build tooling; tar 8 override measurably breaks expo prebuild (extract API change); waiting on upstream expo release|2027-03-04
