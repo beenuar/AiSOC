@@ -52,6 +52,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Capture logins raced the demo seeder** — the stack's health gates open
+  before the seeded credential exists, which is why run 47497138566's one
+  real capture was the file's *last* leg and the hardened guard's first
+  proof run failed honestly at its first login. Both capture specs now
+  retry login on a fresh navigation with a bounded window (~2 minutes)
+  before failing loudly; the authenticated-chrome gate per leg is
+  unchanged.
+
 - **Names under the RFC 6761 documentation domains are no longer extracted
   as threat-intel indicators** (reported and fixed by @dhananjay6561 in
   #2206, closing #2205). `_routable_domain()` matched the reserved names
