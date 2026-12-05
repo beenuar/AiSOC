@@ -45,18 +45,49 @@ async function login(page: import("@playwright/test").Page): Promise<void> {
   await password.click();
   await password.pressSequentially(passwordValue, { delay: 10 });
   await password.press("Enter");
-  await page
-    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
-    .catch(() => {});
+  // Swallowing this wait is how three README captures shipped as the login
+  // page (run 47497138566): an unauthenticated leg must FAIL, never shoot.
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
+}
+
+/** Refuse to capture anything unless the authenticated chrome is on screen.
+
+Two layers on purpose: login() already hard-fails on a stuck /login URL,
+and this catches the other shape — a route that bounced back to the login
+form after navigation. The account-menu button renders only for a stored
+session (#2154). */
+async function assertAuthenticated(page: import("@playwright/test").Page): Promise<void> {
+  await page.locator('button[aria-label^="Account menu"]').first().waitFor({ state: "visible", timeout: 15_000 });
 }
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeEach(async ({ page }) => {
+/** One page, one login, for the whole file (the documented serial pattern).
+
+A per-test login tripped the house login-throttle on the CI stack — the
+first leg authenticated and the next three were refused, which is exactly
+the one-real-three-login-pages commit the pipeline pushed (run
+47497138566). Serial mode already pins this file to one worker; sharing
+the page makes the session span every leg with a single login. */
+let page: import("@playwright/test").Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
   await login(page);
+  await assertAuthenticated(page);
 });
 
-test("alerts-queue — the alert grid with the Investigation Rail", async ({ page }) => {
+test.afterAll(async () => {
+  await page?.close();
+});
+
+test.beforeEach(async () => {
+  // The per-leg refusal gate: a session that expired or bounced mid-file
+  // fails the leg here rather than shipping a login-page capture.
+  await assertAuthenticated(page);
+});
+
+test("alerts-queue — the alert grid with the Investigation Rail", async () => {
   await page.goto("/alerts?view=alerts");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(3_000);
@@ -70,14 +101,14 @@ test("alerts-queue — the alert grid with the Investigation Rail", async ({ pag
   await page.screenshot({ path: OUT("alerts-queue.png"), fullPage: false });
 });
 
-test("entity-risk-queue — the RBA entity queue", async ({ page }) => {
+test("entity-risk-queue — the RBA entity queue", async () => {
   await page.goto("/alerts");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(3_000);
   await page.screenshot({ path: OUT("entity-risk-queue.png"), fullPage: false });
 });
 
-test("attack-graph — live topology with critical-path glow", async ({ page }) => {
+test("attack-graph — live topology with critical-path glow", async () => {
   await page.goto("/graph");
   await page.waitForLoadState("domcontentloaded");
   // fcose needs a beat to settle its layout before the frame is worth
@@ -86,21 +117,21 @@ test("attack-graph — live topology with critical-path glow", async ({ page }) 
   await page.screenshot({ path: OUT("attack-graph.png"), fullPage: false });
 });
 
-test("soc-operations — the operations dashboard", async ({ page }) => {
+test("soc-operations — the operations dashboard", async () => {
   await page.goto("/dashboards/operations");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(3_000);
   await page.screenshot({ path: OUT("soc-operations.png"), fullPage: false });
 });
 
-test("threat-intel-kev — the KEV-aware intel view", async ({ page }) => {
+test("threat-intel-kev — the KEV-aware intel view", async () => {
   await page.goto("/threat-intel");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(3_000);
   await page.screenshot({ path: OUT("threat-intel-kev.png"), fullPage: false });
 });
 
-test("ai-triage-verdict — an alert's automated triage verdict", async ({ page }) => {
+test("ai-triage-verdict — an alert's automated triage verdict", async () => {
   // The verbatim model rationale renders in the Investigation Rail's
   // "Automated triage" section, which lives in the rail's **Details** tab
   // (InvestigationRail.tsx) — the alert detail page shows the verdict

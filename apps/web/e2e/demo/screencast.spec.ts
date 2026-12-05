@@ -63,9 +63,11 @@ async function signIn(page: Page): Promise<void> {
   await passwordField.click();
   await passwordField.pressSequentially(password, { delay: 20 });
   await passwordField.press("Enter");
-  await page
-    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
-    .catch(() => {});
+  // Never swallow this: a recording that starts unauthenticated walks the
+  // login page for its whole runtime (the defect-4 gif was literally a 404;
+  // a swallowed login is the same class). Fail the leg instead.
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
+  await page.locator('button[aria-label^="Account menu"]').first().waitFor({ state: "visible", timeout: 15_000 });
 }
 
 test.describe.configure({ mode: "serial" });
