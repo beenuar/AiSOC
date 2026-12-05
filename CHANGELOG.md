@@ -136,6 +136,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a malformed entry degrades to empty strings rather than noise, and the
   regression is locked through the public list surface for the object,
   string, mixed and malformed cases.
+- **New critical cases were never escalated once 50 older ones had used
+  up their nags.** The escalation bridge's critical sweep fetched the 50
+  oldest unacknowledged cases; cases already at `CRIT_MAX_NAGS` stay
+  unacknowledged and in open statuses, so they occupied every slot
+  forever while `should_escalate_critical` skipped them one by one — a
+  newer critical case never entered the result set and no page was ever
+  sent for it. The critical sweep now fetches without a limit and a new
+  `CRIT_MAX_SENDS_PER_TICK` cap pages a backlog oldest-first across
+  ticks instead of flooding the webhook; the HIGH digest query keeps its
+  limit. Found, reproduced failing-first and fixed by a first-time
+  community contributor; locked by tick-level tests with a faked
+  database and webhook.
 
 ## [24.1.0] - 2026-12-02
 
