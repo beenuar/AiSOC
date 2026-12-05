@@ -149,6 +149,39 @@ def _is_disallowed_address(ip: ipaddress._BaseAddress, *, allow_private: bool) -
     return False, ""
 
 
+def _remedy(reason: str, *, allow_private: bool) -> str:
+    """One actionable sentence for the refusal classes operators actually hit.
+
+    A refusal that names only its mechanism reads as a dead end — the
+    home-lab shape of this (discussion #2182) is an operator pointing a
+    connector at ``localhost``, setting ``AISOC_SSRF_ALLOW_PRIVATE=1``
+    because the name of the flag sounds like it should help, and restarting
+    in a loop while the guard keeps saying "loopback address". Loopback and
+    private-range refusals therefore carry their remedies. The always-blocked
+    classes (link-local / metadata / reserved / multicast / unspecified) stay
+    remedy-free on purpose: they are the attack surface this guard exists
+    for, and there is deliberately no knob to suggest.
+    """
+    if reason.startswith("loopback"):
+        return (
+            " Inside an AiSOC container, 'localhost' is the container itself — not the "
+            "machine the service runs on. Reach a host-side service by the host's LAN IP "
+            "(admitted when AISOC_SSRF_ALLOW_PRIVATE=1), by its compose service name on a "
+            "shared Docker network, or by host.docker.internal. AISOC_SSRF_ALLOW_PRIVATE "
+            "never admits loopback; a deliberate loopback tunnel needs "
+            "AISOC_SSRF_ALLOW_HOSTS=<hostname>."
+        )
+    if reason.startswith("private") and not allow_private:
+        return (
+            " Private ranges are refused by default. For an on-prem or home-lab deployment "
+            "whose destination genuinely lives on this network, set "
+            "AISOC_SSRF_ALLOW_PRIVATE=1 (admits all private ranges) or "
+            "AISOC_SSRF_ALLOW_HOSTS=<hostname> (admits just this host), then restart "
+            "so every service re-reads it."
+        )
+    return ""
+
+
 def _coerce_ip(value: str) -> ipaddress._BaseAddress | None:
     """Try to parse ``value`` as an IP address (v4 or v6), return None if not."""
     try:
@@ -254,7 +287,10 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None) -> str
     if literal_ip is not None:
         blocked_flag, reason = _is_disallowed_address(literal_ip, allow_private=allow_private)
         if blocked_flag:
-            raise SSRFError(f"host {host!r} is blocked: {reason}")
+            raise SSRFError(
+                f"host {host!r} is blocked: {reason}."
+                f"{_remedy(reason, allow_private=allow_private)}"
+            )
         return url
 
     # Otherwise, resolve the hostname and validate every returned address.
@@ -262,7 +298,10 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None) -> str
     for ip in addresses:
         blocked_flag, reason = _is_disallowed_address(ip, allow_private=allow_private)
         if blocked_flag:
-            raise SSRFError(f"hostname {host!r} resolves to a blocked address {ip} ({reason})")
+            raise SSRFError(
+                f"hostname {host!r} resolves to a blocked address {ip} ({reason})."
+                f"{_remedy(reason, allow_private=allow_private)}"
+            )
 
     return url
 
