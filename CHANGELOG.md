@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An indexed field-map destination wrote a literal key instead of
+  building a list.** A profile mapping whose destination names a list
+  element — `honeytoken`'s `honeytoken_id →
+  finding.related_events[0].uid`, and `crowdstrike_falcon`'s
+  `SHA256HashData → file.fingerprints[0].value` — went through
+  `setNestedField`, which split the path on `.` alone and so wrote a map
+  keyed by the literal string `"related_events[0]"` / `"fingerprints[0]"`
+  rather than element 0 of a real list. Any reader that walks the list
+  found nothing: the honeytoken trip's `finding.related_events` (live —
+  honeytoken trips are non-canonical and go through the profile) and, on
+  the raw-Falcon profile path, the fusion promoter's
+  `file.fingerprints[0].value`. The nested-field setter and getter now
+  parse a `name[index]` segment and build (and read back) a real list, so
+  a honeytoken trip carries its related-event id and the
+  `crowdstrike_falcon` profile mapping is repaired. The current
+  CrowdStrike connector emits a canonical envelope and does not use that
+  profile, so surfacing *its* file hash additionally needs a
+  connector-lift — tracked separately. Locked through `Normalize` for
+  both profiles and at the setter directly; the full normalizer suite
+  stays green.
+- **An EDR alert was matched against threat intel on its strongest hash
+  alone.** `AlertEnricher.extract_iocs` emitted a single hash IOC — the
+  primary `file_hash` the promoter lifts from `file.fingerprints[0]` — so
+  a feed, or the tenant's own indicator store, that held the same file
+  under a different algorithm (the MD5 while the alert's strongest hash
+  was the SHA-256) never matched. Every `file.fingerprints` value carried
+  on the OCSF event (which the promoter stores verbatim as `raw_event`)
+  is now emitted as a hash IOC, deduplicated by value, so tenant and feed
+  enrichment hit whichever algorithm the corpus holds rather than only
+  the primary one. Read defensively — a missing or malformed
+  `file.fingerprints` contributes nothing and never raises — and with no
+  model or schema change. Locked through the public list surface for the
+  multi-hash, dedup, malformed and scalar-only cases.
+
 - **The console-visuals workflow can now actually detect what it captured.**
   Its change detector ran `git diff --quiet` over the asset directories, and
   `git diff` ignores untracked files — so a freshly captured asset under a
