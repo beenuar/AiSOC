@@ -70,6 +70,22 @@ async function signIn(page: Page): Promise<void> {
   await page.locator('button[aria-label^="Account menu"]').first().waitFor({ state: "visible", timeout: 15_000 });
 }
 
+/** Bounded readiness retry: the demo seeder finishes after the health
+gates open, so the first login attempts can precede the credential —
+retry on a fresh /login navigation, then fail loudly (see
+readme-visuals.spec.ts for the measured incident). */
+async function loginWhenSeeded(page: import("@playwright/test").Page): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await loginWhenSeeded(page);
+      return;
+    } catch (err) {
+      if (attempt >= 8) throw err;
+      await page.waitForTimeout(15_000);
+    }
+  }
+}
+
 test.describe.configure({ mode: "serial" });
 
 test("90s product walkthrough", async ({ page }, testInfo) => {
