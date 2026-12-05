@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Customer Kafka input could skip an undelivered record after a transient
+  failure.** It now retries that record before fetching another, so a later
+  successful or poison record cannot advance the partition's committed offset
+  past it. Cancellation and permanent-error handling keep their existing roles.
+
 ## [24.2.0] - 2026-12-05
 
 ### Added

@@ -277,6 +277,7 @@ func (s *Source) run(ctx context.Context) {
 	s.health.MarkAttached()
 	defer func() { s.health.MarkDetached("loop exited") }()
 
+consume:
 	for {
 		select {
 		case <-ctx.Done():
@@ -305,46 +306,55 @@ func (s *Source) run(ctx context.Context) {
 			continue
 		}
 
-		if err := s.handle(ctx, msg); err != nil {
-			class, wait := s.health.RecordFailure(err)
-			switch class {
-			case streamhealth.ClassPoison:
-				// One record is unreadable and the subscription is fine.
-				// Committed so the loop does not re-read it forever, which
-				// is the other way a poison record stops a working
-				// consumer.
-				s.commit(ctx, msg)
-				continue
-			case streamhealth.ClassPermanent:
+		// FetchMessage advances even when the previous offset was not
+		// committed. Hold this record until it is handled: committing a later
+		// offset in its partition would also acknowledge this one.
+		for {
+			if ctx.Err() != nil || s.stopping() {
 				return
-			case streamhealth.ClassTransient:
-				// Not committed: a transient publish failure means this
-				// record has not been delivered, and committing it would
-				// lose it. Kafka is the one input in this service that can
-				// withhold an acknowledgement, which is exactly why syslog
-				// cannot.
-				if !streamhealth.SleepFor(ctx, s.stopCh, wait) {
-					return
-				}
-				continue
-			default:
-				// Named rather than folded into the transient arm: a class
-				// this switch has never heard of is a change in
-				// streamhealth that nobody propagated here, and treating
-				// it as transient would retry something that may well be
-				// permanent.
-				log.Error().Str("class", string(class)).Str("source", s.cfg.Name).
-					Msg("kafka_input: unhandled failure class; treating as transient but this needs a code change")
-				if !streamhealth.SleepFor(ctx, s.stopCh, wait) {
-					return
-				}
-				continue
 			}
-		}
+			if err := s.handle(ctx, msg); err != nil {
+				class, wait := s.health.RecordFailure(err)
+				switch class {
+				case streamhealth.ClassPoison:
+					// One record is unreadable and the subscription is fine.
+					// Committed so the loop does not re-read it forever, which
+					// is the other way a poison record stops a working
+					// consumer.
+					s.commit(ctx, msg)
+					continue consume
+				case streamhealth.ClassPermanent:
+					return
+				case streamhealth.ClassTransient:
+					// Not committed: a transient publish failure means this
+					// record has not been delivered, and committing it would
+					// lose it. Kafka is the one input in this service that can
+					// withhold an acknowledgement, which is exactly why syslog
+					// cannot.
+					if !streamhealth.SleepFor(ctx, s.stopCh, wait) {
+						return
+					}
+					continue
+				default:
+					// Named rather than folded into the transient arm: a class
+					// this switch has never heard of is a change in
+					// streamhealth that nobody propagated here, and treating
+					// it as transient would retry something that may well be
+					// permanent.
+					log.Error().Str("class", string(class)).Str("source", s.cfg.Name).
+						Msg("kafka_input: unhandled failure class; treating as transient but this needs a code change")
+					if !streamhealth.SleepFor(ctx, s.stopCh, wait) {
+						return
+					}
+					continue
+				}
+			}
 
-		s.health.RecordMessage()
-		recordsAccepted.WithLabelValues(s.cfg.Name).Inc()
-		s.commit(ctx, msg)
+			s.health.RecordMessage()
+			recordsAccepted.WithLabelValues(s.cfg.Name).Inc()
+			s.commit(ctx, msg)
+			continue consume
+		}
 	}
 }
 
