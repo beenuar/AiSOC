@@ -36,7 +36,9 @@
  * Exit codes:
  *   0 = success, browser opened
  *   1 = failed to start the stack
- *   2 = stack started but data could not be seeded or investigated
+ *   2 = stack started but the requested work failed (seed/investigation,
+ *       or a --record / --screenshots capture that produced nothing —
+ *       the console-visuals workflow depends on this being non-zero)
  *   3 = success but exceeded --budget-ms (acceptance regression)
  */
 import { execSync, spawnSync } from "node:child_process";
@@ -123,13 +125,17 @@ interface Flags {
   //                  (H.264 + AAC) and renders hero.gif via ffmpeg,
   //                  then copies all three into apps/web/public/demo/.
   //
-  //   --screenshots  runs apps/web/e2e/screenshots/console.spec.ts
-  //                  and copies the four PNGs into
-  //                  apps/web/public/screenshots/01-alerts-queue.png
-  //                  through 04-marketplace.png.
+  //   --screenshots  runs apps/web/e2e/screenshots/readme-visuals.spec.ts
+  //                  (grep-limited to the four captures a seeded stack can
+  //                  refresh honestly) and copies those PNGs — the exact
+  //                  names README.md embeds — into
+  //                  apps/web/public/screenshots/.
+  //
+  // Both modes boot the `visuals` compose profile (threatintel + qdrant)
+  // so the /threat-intel surface serves the live CISA KEV catalogue.
   //
   // Both modes require ffmpeg on PATH (for --record only) and the
-  // Playwright Chromium binary installed (`pnpm --filter apps/web exec
+  // Playwright Chromium binary installed (`pnpm --filter @aisoc/web exec
   // playwright install --with-deps chromium` if it isn't).
   record: boolean;
   screenshots: boolean;
@@ -171,7 +177,8 @@ ${c.bold("Flags:")}
 ${c.bold("Exit codes:")}
   0  success, browser opened
   1  failed to start the stack
-  2  stack started but data could not be seeded or investigated
+  2  stack started but the requested work failed (seed, investigation,
+     or a requested capture that produced nothing)
   3  success but exceeded --budget-ms (acceptance regression)
 `);
 }
@@ -437,13 +444,42 @@ async function allocatePorts(): Promise<{
   return { ports, reassigned };
 }
 
-async function fetchJson(url: string, timeoutMs = 5000): Promise<any | null> {
+async function fetchJson(
+  url: string,
+  timeoutMs = 5000,
+  headers: Record<string, string> = {}
+): Promise<any | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(url, { signal: ctrl.signal, headers });
     if (!res.ok) return null;
     return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// The deterministic seeded console credential (see seed_demo.py). The cases
+// list — like every tenant read on the API — requires authentication, so the
+// orchestrator logs in the same way the console does rather than assuming a
+// dev-mode bypass that no longer exists. Returning null is fine: callers
+// degrade to the unauthenticated behaviour (warn + generic deeplink).
+async function demoBearerToken(): Promise<string | null> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`http://localhost:${allocatedPorts.api}/api/v1/auth/login`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "demo@example.com", password: "aisoc-demo" }),
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body?.access_token === "string" ? body.access_token : null;
   } catch {
     return null;
   } finally {
@@ -595,9 +631,13 @@ function pullImages(flags: Flags): boolean {
     return true;
   }
   step(2, 7, `Pulling prebuilt images from ghcr.io (tag: ${flags.tag})`);
-  const code = runStream("docker", ["compose", "-f", COMPOSE_FILE, "pull"], {
-    AISOC_TAG: flags.tag,
-  });
+  const code = runStream(
+    "docker",
+    ["compose", "-f", COMPOSE_FILE, ...profileArgs(flags), "pull"],
+    {
+      AISOC_TAG: flags.tag,
+    }
+  );
   if (code !== 0) {
     console.error(
       c.yellow(
@@ -608,6 +648,13 @@ function pullImages(flags: Flags): boolean {
     flags.rebuild = true;
   }
   return true;
+}
+
+// The capture modes need the /threat-intel page backed by something real, so
+// they boot the `visuals` compose profile (threatintel + qdrant — the live
+// CISA KEV feed, public and keyless). A plain demo boot stays slim.
+function profileArgs(flags: Flags): string[] {
+  return flags.screenshots || flags.record ? ["--profile", "visuals"] : [];
 }
 
 function portEnv(ports: PortMap): NodeJS.ProcessEnv {
@@ -630,7 +677,7 @@ async function startStack(flags: Flags): Promise<boolean> {
   // surfaced in the script's own output instead of buried in a docker
   // compose error wall. Module-level so the rest of the script can read
   // the resolved values without threading them through every signature.
-  const args = ["compose", "-f", COMPOSE_FILE, "up", "-d"];
+  const args = ["compose", "-f", COMPOSE_FILE, ...profileArgs(flags), "up", "-d"];
   if (flags.rebuild) args.push("--build");
 
   const maxAttempts = 3;
@@ -790,8 +837,11 @@ async function findSeededCase(
       ? `Locating the DEMO-004 ransomware case (--demo-quick)`
       : "Locating the showcase ransomware investigation"
   );
-  // The dev-mode auth bypass returns the demo user/tenant for unauthenticated
-  // requests when ENV=development, so we can hit /v1/cases without a token.
+  // Every tenant read on the API requires authentication (the dev-mode
+  // bypass this loop used to lean on is gone — the two release-day runs on
+  // issue #2172 each sat through this loop's full 60s and then reported "no
+  // seeded cases visible" over a database that held 43 of them). Log in as
+  // the deterministic seeded demo user, exactly like the console does.
   //
   // In full-seed mode we look for INC-RT-001 (in-flight LockBit 3.0 with a
   // running PlaybookRun + decision-graph artifacts). In --demo-quick mode
@@ -799,18 +849,26 @@ async function findSeededCase(
   // set, which is the visually-loudest incident and the one the screencast
   // lands on. If the expected showcase is missing we fall back to the first
   // case in the list and log a warning so it shows up in CI logs.
+  let token: string | null = null;
   for (let attempt = 0; attempt < 30; attempt++) {
+    // Re-try the login inside the poll loop: on a cold stack the seeder may
+    // not have created the demo user yet on the first iterations.
+    if (!token) token = await demoBearerToken();
     // Pull the full first page (default page_size on the API is plenty
     // larger than the seed's ~16 cases). Filtering server-side by
     // case_number would be cleaner but the cases list endpoint doesn't
     // currently expose that filter, and the volume is trivially small.
     const res = await fetchJson(
       `http://localhost:${allocatedPorts.api}/api/v1/cases?page_size=50`,
-      4000
+      4000,
+      token ? { authorization: `Bearer ${token}` } : {}
     );
-    if (res && Array.isArray(res.items) && res.items.length > 0) {
-      const found = res.items.find((item: any) => item.case_number === showcase);
-      const target = found ?? res.items[0];
+    // The route's response_model is a bare list; tolerate an envelope too so
+    // a future pagination change doesn't silently bring this symptom back.
+    const items: any[] = Array.isArray(res) ? res : Array.isArray(res?.items) ? res.items : [];
+    if (items.length > 0) {
+      const found = items.find((item: any) => item.case_number === showcase);
+      const target = found ?? items[0];
       const safeId = sanitizeCaseId(target.id);
       if (!safeId) {
         log(c.yellow("warn") + " API returned a non-UUID case ID — skipping");
@@ -1044,7 +1102,12 @@ function hasBinary(bin: string): boolean {
   }
 }
 
-function runPlaywrightSpec(specGlob: string, outputDir: string, label: string): boolean {
+function runPlaywrightSpec(
+  specGlob: string,
+  outputDir: string,
+  label: string,
+  grep?: string
+): boolean {
   // We deliberately invoke pnpm filter so the Playwright config in
   // apps/web/playwright.config.ts owns the codec / viewport / video
   // settings — this script stays a thin orchestrator.
@@ -1052,7 +1115,12 @@ function runPlaywrightSpec(specGlob: string, outputDir: string, label: string): 
   mkdirSync(outputDir, { recursive: true });
   const args = [
     "--filter",
-    "apps/web",
+    // The package NAME, not the directory: under the pinned pnpm 8.15.1 a
+    // bare `apps/web` selector matches no project at all, pnpm prints one
+    // line and runs nothing — which is how both capture legs of the
+    // 2026-12-02 console-visuals runs silently recorded zero assets while
+    // the workflow stayed green (issue #2172).
+    "@aisoc/web",
     "exec",
     "playwright",
     "test",
@@ -1060,6 +1128,7 @@ function runPlaywrightSpec(specGlob: string, outputDir: string, label: string): 
     "--reporter=line",
     `--output=${outputDir}`,
   ];
+  if (grep) args.push(`--grep=${grep}`);
   const env = {
     ...process.env,
     // The resolved web port, not a hardcoded 3000: the port auto-remap above
@@ -1131,20 +1200,26 @@ function transcodeWebmToMp4AndGif(): boolean {
     return false;
   }
 
-  // The hero.gif is a 10s loop of the most visually arresting shot
-  // (Shot 2 — Investigation timeline). We grab seconds 14-24 of the
-  // screencast and scale to 720px wide with palettegen for clean
+  // The hero.gif is a 10s loop of the most visually arresting stretch
+  // (Shot 2 — the Investigation Rail opening beside the alert queue;
+  // see docs/demo/SCREENCAST_SHOTLIST.md). The sign-in segment makes
+  // wall-clock drift of a few seconds normal, so the window is
+  // env-tunable: render, extract frames, LOOK at them, and adjust —
+  // the previous cut's fixed window landed on ten seconds of 404 page
+  // (issue #2172, defect 4). Scaled to 720px with palettegen for clean
   // GIF colour quantisation. ≤ 5 MB target so it stays inline-friendly
   // in the README.
-  log(`${c.dim("→")} ffmpeg render → ${gif}`);
+  const gifStart = process.env.AISOC_HERO_GIF_START ?? "26";
+  const gifDuration = process.env.AISOC_HERO_GIF_DURATION ?? "10";
+  log(`${c.dim("→")} ffmpeg render → ${gif} (window ${gifStart}s +${gifDuration}s)`);
   const gifr = spawnSync(
     "ffmpeg",
     [
       "-y",
       "-ss",
-      "14",
+      gifStart,
       "-t",
-      "10",
+      gifDuration,
       "-i",
       src,
       "-vf",
@@ -1165,33 +1240,85 @@ function transcodeWebmToMp4AndGif(): boolean {
 
 async function recordScreencast(flags: Flags): Promise<boolean> {
   void flags;
+  // The shot list closes on the threat-intel page; give the live KEV poll
+  // the same chance to land that the screenshot path gets.
+  await waitForThreatIntel();
   if (!runPlaywrightSpec("demo/screencast.spec.ts", SCREENCAST_TMP_DIR, "screencast")) {
     return false;
   }
   return transcodeWebmToMp4AndGif();
 }
 
+// The README captures the seeded demo stack can refresh HONESTLY. The other
+// two embeds — entity-risk-queue.png and attack-graph.png — need the real
+// pipeline feeding fusion's in-stream scoring and the ingest graph writer;
+// on this stack they would render honest-but-empty panels, and committing an
+// empty state over a real capture is a regression, so the pipeline must not
+// touch them. They are captured by hand against a full-profile stack and
+// documented in apps/web/public/screenshots/README.md (issue #2172, defect 3).
+const CI_REFRESHABLE_SCREENSHOTS = [
+  "alerts-queue.png",
+  "soc-operations.png",
+  "ai-triage-verdict.png",
+  // Real even here: the `visuals` compose profile runs the threat-intel
+  // service against the live CISA KEV catalogue (public, keyless).
+  "threat-intel-kev.png",
+];
+
+// Wait for the threat-intel surface to serve real feed rows before capturing.
+// The service polls CISA shortly after startup; until that lands, the page
+// honestly reports a degraded/empty store — which would make a truthful but
+// useless threat-intel-kev.png. Non-fatal on timeout: the capture proceeds
+// and the reviewer sees the degraded frame for what it is.
+async function waitForThreatIntel(): Promise<void> {
+  const token = await demoBearerToken();
+  if (!token) {
+    log(c.yellow("warn") + " could not log in to poll the threat-intel surface");
+    return;
+  }
+  await waitFor(
+    "threat-intel indicators (live CISA KEV poll)",
+    async () => {
+      const res = await fetchJson(
+        `http://localhost:${allocatedPorts.api}/api/v1/threat-intel/indicators?limit=1`,
+        4000,
+        { authorization: `Bearer ${token}` }
+      );
+      return res !== null && res.degraded !== true && (res.total ?? 0) > 0;
+    },
+    120_000,
+    5000
+  );
+}
+
 async function captureScreenshots(flags: Flags): Promise<boolean> {
   void flags;
-  if (!runPlaywrightSpec("screenshots/console.spec.ts", SCREENSHOTS_TMP_DIR, "screenshots")) {
+  await waitForThreatIntel();
+  // readme-visuals.spec.ts records the exact names README.md embeds (the
+  // older console.spec.ts records a numbered 01–04 set nothing references —
+  // issue #2172, defect 1's filename half). The grep keeps the run to the
+  // tests whose captures this stack can refresh honestly.
+  const grep = CI_REFRESHABLE_SCREENSHOTS.map((n) => n.replace(/\.png$/, "")).join("|");
+  if (
+    !runPlaywrightSpec(
+      "screenshots/readme-visuals.spec.ts",
+      SCREENSHOTS_TMP_DIR,
+      "screenshots",
+      grep
+    )
+  ) {
     return false;
   }
-  // The screenshots spec writes a known set of PNG names directly
-  // into SCREENSHOTS_TMP_DIR; we copy them up to the public surface
-  // so the README image refs resolve.
+  // The spec writes a known set of PNG names directly into
+  // SCREENSHOTS_TMP_DIR; we copy them up to the public surface so the
+  // README image refs resolve.
   if (!existsSync(SCREENSHOTS_TMP_DIR)) {
     console.error(c.red(`screenshots tmp directory missing: ${SCREENSHOTS_TMP_DIR}`));
     return false;
   }
   mkdirSync(SCREENSHOTS_PUBLIC_DIR, { recursive: true });
-  const expected = [
-    "01-alerts-queue.png",
-    "02-investigation-rail.png",
-    "03-hunt-workbench.png",
-    "04-marketplace.png",
-  ];
   let copied = 0;
-  for (const name of expected) {
+  for (const name of CI_REFRESHABLE_SCREENSHOTS) {
     // Playwright writes screenshots inside a per-test directory; we
     // walk the tmp dir flat-search style to handle either layout.
     const candidates = readdirSync(SCREENSHOTS_TMP_DIR, { recursive: true })
@@ -1208,8 +1335,10 @@ async function captureScreenshots(flags: Flags): Promise<boolean> {
     copied += 1;
     log(`${c.green("✓")} ${dst}`);
   }
-  if (copied !== expected.length) {
-    console.error(c.red(`expected ${expected.length} screenshots, copied ${copied}`));
+  if (copied !== CI_REFRESHABLE_SCREENSHOTS.length) {
+    console.error(
+      c.red(`expected ${CI_REFRESHABLE_SCREENSHOTS.length} screenshots, copied ${copied}`)
+    );
     return false;
   }
   return true;
@@ -1258,17 +1387,28 @@ async function main() {
 
   // Phase 2 quick-win: visual asset capture. We do these BEFORE
   // openInBrowser so a `--record` user doesn't end up with a browser
-  // window in the recording. A failure here is non-fatal — the demo
-  // is still up and the user can re-run the capture step out of band.
+  // window in the recording. The stack stays up either way so the user
+  // can re-run the capture out of band — but a requested capture that
+  // produced nothing must surface as a non-zero exit: the monthly
+  // console-visuals workflow swallowed exactly this failure for months
+  // and reported "byte-identical" over a run that recorded zero assets
+  // (issue #2172).
+  let captureFailed = false;
   if (flags.record) {
     startPhase("Recording screencast");
     const ok = await recordScreencast(flags);
-    if (!ok) console.error(c.yellow("screencast capture failed; demo is still running"));
+    if (!ok) {
+      captureFailed = true;
+      console.error(c.red("screencast capture failed; the demo stack is still running"));
+    }
   }
   if (flags.screenshots) {
     startPhase("Capturing screenshots");
     const ok = await captureScreenshots(flags);
-    if (!ok) console.error(c.yellow("screenshot capture failed; demo is still running"));
+    if (!ok) {
+      captureFailed = true;
+      console.error(c.red("screenshot capture failed; the demo stack is still running"));
+    }
   }
 
   await openInBrowser(seededCase, flags);
@@ -1288,6 +1428,10 @@ async function main() {
     // the run "regression" rather than "broken". The stack is left
     // running so the human can poke at the slow step.
     process.exit(3);
+  }
+  if (captureFailed) {
+    // Exit 2: the stack is fine, the task the caller asked for is not.
+    process.exit(2);
   }
   process.exit(0);
 }

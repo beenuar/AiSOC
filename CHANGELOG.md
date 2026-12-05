@@ -52,6 +52,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Three README captures shipped as the sign-in page, byte-identical**
+  (pipeline run 47497138566, caught at image review before merge). Two
+  layered causes: the capture specs swallowed a failed login
+  (`.catch(() => {})` on the post-login wait) and then screenshotted
+  whatever was on screen; and per-leg logins tripped the login throttle on
+  the CI stack, so the first leg authenticated and the next three were
+  refused. The README-visuals spec now logs in once for the whole serial
+  file and every leg passes a hard authenticated-chrome gate before any
+  shutter (the account-menu button renders only for a stored session); the
+  screencast's login wait is unswallowed with the same gate, so an
+  unauthenticated leg fails loudly instead of recording the login page.
+- **The crawl indicator extractor drops names under the documentation
+  domains, not only exact matches.** `_routable_domain()` refused
+  `example.com` / `.org` / `.net` only when the host matched exactly, so
+  `www.example.com`, `https://api.example.org/v1` and
+  `alice@mail.example.net` still minted domain, URL and email indicators
+  from documentation prose. RFC 6761 reserves the names *and everything
+  under them*; the extractor now agrees. (#2206)
+
 - **A workflow run that completed with zero jobs no longer strands its PR
   behind a wall of green.** Runner-pool starvation of the two largest
   matrices created runs that held no jobs for twenty minutes and were then
@@ -83,6 +102,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   globs under build tooling; the modern `ignore`-API behavior at issue
   postdates them) and GHSA-3924-r96c-gp9w (minimatch, low) — all build-time,
   nothing ships, all expiring 2027-02-28 with the rest of the wave.
+- **Security: root-lock `minimatch` 11.0.9 → 11.0.10** (GHSA-3924-r96c-gp9w,
+  low: proto key bypasses cache-key weighting in the shared matcher cache).
+  The root override floor moves `>=11.0.7` → `>=11.0.10`, mirroring the
+  mobile lock, which already resolved 11.0.10; the landed tarball's
+  integrity hash was verified against the registry's own record. The two
+  remaining alerts on this advisory family target `glob@7.2.3` /
+  `tar@7.5.24` under React Native/Expo build tooling, where the standing
+  recorded rationale applies (the modern `ignore`-API behavior postdates
+  glob 7; tar's only patched major breaks `@expo/cli`) — dismissed with
+  those reasons rather than force-bumped across majors.
 - **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
   Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
   moderate, three low) against `services/threatintel/poetry.lock`'s
@@ -129,6 +158,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model or schema change. Locked through the public list surface for the
   multi-hash, dedup, malformed and scalar-only cases.
 
+- **The console-visuals pipeline can refresh every README embed it is
+  honestly able to produce — and the ones it cannot are now hand-captured
+  and said so** (closes the rest of #2172, defects 3 and 4 plus the seeder
+  race). Four fixes and a refresh. The capture leg's `pnpm --filter
+  apps/web` selector matched no project under the pinned pnpm 8.15.1, so
+  both capture legs of every run executed zero Playwright tests while the
+  workflow stayed green — the deeper mechanism behind months of
+  "byte-identical" reports; the filter now names the package
+  (`@aisoc/web`) and a requested capture that produces nothing exits
+  non-zero instead of warning and passing. The screenshots mode now drives
+  `readme-visuals.spec.ts` (the recorder that writes the names README.md
+  embeds) grep-limited to the four captures a seeded stack can produce
+  truthfully, with a new `visuals` compose profile (threatintel + qdrant)
+  so the threat-intel capture shows the live CISA KEV catalogue;
+  `entity-risk-queue.png` and `attack-graph.png` stay deliberately outside
+  the workflow's reach because the demo stack cannot feed fusion's
+  in-stream scoring or the ingest graph writer, and an honest-but-empty
+  panel must never replace a populated real capture. The screencast spec
+  walked the retired `/dashboard/*` routes — the recorded hero.gif was
+  literally ten seconds of 404 page — and now follows a rewritten
+  `SCREENCAST_SHOTLIST.md` through the current console (sign-in, alert
+  workbench, Investigation Rail, a verbatim local-model verdict, the
+  entity-risk queue, cases, live KEV, dashboard), with the gif window
+  env-tunable and frame-verified. The demo seeder's `tenants_pkey` crash
+  on every `aisoc:demo` boot was the designed-in race between the compose
+  one-shot seed container and the orchestrator's safety-net re-run — both
+  now serialize on a transaction-scoped advisory lock taken before any
+  read — and the orchestrator's case poll authenticates as the seeded demo
+  user and reads the list shape the API actually returns, instead of
+  waiting 60 s over a database that held 43 cases and reporting none. Five
+  README captures, the technical-guide figures and the hero media were
+  re-captured from a live full-pipeline stack with real local-model
+  verdicts, with the provenance tables beside the assets rewritten to say
+  per-row what each image shows and counted figures (1,814 live KEV
+  indicators) recounted at capture time.
 - **The console-visuals workflow can now actually detect what it captured.**
   Its change detector ran `git diff --quiet` over the asset directories, and
   `git diff` ignores untracked files — so a freshly captured asset under a
@@ -138,9 +202,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recorder URL is no longer hardcoded to `http://localhost:3000` inside
   `runPlaywrightSpec`: the same script's port auto-remap (web 3000→next-free
   when busy) was pointing the recorder at whatever else owned :3000; it now
-  threads the resolved port. Defects 1 and 2 of #2172 — the demo-profile
-  service gap and the retired screencast shot list (defects 3 and 4) remain
-  open there.
+  threads the resolved port. Defects 1 and 2 of #2172; the demo-profile
+  service gap and the retired screencast shot list (defects 3 and 4) are
+  closed by the entry above.
 
 - **EDR alerts dropped the file hash — the one IOC nearly every detection
   carries — on its way to OCSF.** Two gaps in a row. The SentinelOne connector's

@@ -472,7 +472,7 @@ surprises you.
 host, an IP — and scores that entity over a decaying window, so the thing that
 appears in five alerts rises above five unrelated single alerts. New in
 v23.5.0, each row now names the hosts the entity was **seen on**: `j.doe` on
-`WS-FINANCE-04`, `sso-gateway-01` carrying two alerts of its own. The host set
+`WS-FINANCE-04`, `sso-gateway-01` carrying four alerts of its own. The host set
 is bounded and least-recently-seen-evicted, computed by fusion rather than
 guessed at the display layer, and it is the difference between "this account is
 risky" and "this account is risky, and here is where to go look."*
@@ -521,7 +521,7 @@ what was observed rather than a confirmed account of what caused what.
 ![A real local-model triage verdict](apps/web/public/screenshots/ai-triage-verdict.png)
 
 *A verdict from the bundled local `llama3.2:3b-instruct-q4_K_M`: true
-positive, confidence 85/100, groundedness **not assessed**, and the model's
+positive, confidence 80/100, groundedness **not assessed**, and the model's
 own rationale verbatim. No hosted provider was configured.*
 
 What the agent does and does not do:
@@ -591,7 +591,7 @@ attribute to a credential precisely because it is silent.
 
 ![The CISA KEV catalogue](apps/web/public/screenshots/threat-intel-kev.png)
 
-*1,782 real Known Exploited Vulnerabilities entries, fetched from the public
+*1,814 real Known Exploited Vulnerabilities indicators, fetched live from the public
 CISA catalogue at capture time. Not synthetic, not ours, unmodified — and the
 page distinguishes the catalogue size from the hundred rows it is showing.*
 
@@ -723,8 +723,11 @@ Operationally: the escalation bridge no longer lets fifty nag-exhausted
 criticals hide a new one (the fetch is unbounded; the cap moved to sends per
 tick); CI caps `opentelemetry-api` below 1.46 wherever FastAPI floats beside
 it; a scheduled watchdog re-dispatches workflow runs that completed with
-zero jobs; and the console-visuals pipeline detects untracked captures and
-follows the remapped web port. MITRE technique chips render names again for
+zero jobs; and the console-visuals pipeline closed all four of its defects —
+untracked-capture detection, the remapped-port thread, profile-aware
+service boot, and a shot list rewritten against the current IA — then
+gained a hard authenticated-chrome gate after its first hardened run
+shipped sign-in-page captures that image review caught. MITRE technique chips render names again for
 alerts whose techniques arrive as objects.
 
 ### Updates in v24.1.0

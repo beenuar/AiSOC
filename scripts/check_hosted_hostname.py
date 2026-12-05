@@ -139,7 +139,10 @@ ALLOWED: dict[str, tuple[int, str]] = {
     # button is the most visible link a repository has, so the example was
     # replaced with an empty list and a rule rather than exempted.
     ".github/ISSUE_TEMPLATE/benchmark_submission.yml": (2, _MANAGED_DEPLOY),
-    "apps/web/e2e/demo/screencast.spec.ts": (1, _MANAGED_DEPLOY),
+    # apps/web/e2e/demo/screencast.spec.ts carried one occurrence in its
+    # header ("defaults to <hosted host>") until the issue-#2172 rewrite
+    # removed the stale claim along with the retired routes; the exemption
+    # went with it.
     # --- marketing surface, served from the hosted site --------------------
     # 2026-11-22 QA: every *actionable* occurrence — mailtos at the domain
     # (which publishes no MX record, so all of them bounced), deep links

@@ -332,7 +332,7 @@ def _canonical(kind: str, raw: str) -> str | None:
 
 
 def _routable_domain(host: str) -> bool:
-    if not host or host in _NON_ROUTABLE_DOMAINS:
+    if not host or any(host == name or host.endswith(f".{name}") for name in _NON_ROUTABLE_DOMAINS):
         return False
     suffix = host.rpartition(".")[2]
     return suffix not in _NON_ROUTABLE_TLDS
