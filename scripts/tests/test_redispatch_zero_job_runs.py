@@ -25,6 +25,14 @@ import pytest
 
 _MODULE = Path(__file__).resolve().parents[1] / "redispatch_zero_job_runs.py"
 _spec = importlib.util.spec_from_file_location("redispatch_zero_job_runs", _MODULE)
+# `spec_from_file_location` returns None for an unimportable path, and a spec
+# can carry no loader. Both are unreachable for a file this repository ships
+# beside this test, but a bare `exec_module` on either raises AttributeError
+# several frames from the cause -- and mypy is right to refuse the implicit
+# dereference. Same guard this repository added to the connector loader when
+# the identical pattern shipped there.
+if _spec is None or _spec.loader is None:
+    raise RuntimeError(f"redispatch_zero_job_runs is not importable from {_MODULE}")
 _mod = importlib.util.module_from_spec(_spec)
 sys.modules["redispatch_zero_job_runs"] = _mod
 _spec.loader.exec_module(_mod)
