@@ -11,9 +11,9 @@ now parses the vendor's ISO-8601 string into an aware datetime at the boundary.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from app.workforce_store import _parse_timestamp
+from app.workforce_store import _parse_date, _parse_timestamp
 
 
 def test_parses_a_z_suffixed_microsecond_timestamp() -> None:
@@ -42,3 +42,30 @@ def test_unparseable_is_none_not_a_crash() -> None:
     # A placeholder must drop to None, never raise mid-sync.
     assert _parse_timestamp("never") is None
     assert _parse_timestamp("N/A") is None
+
+
+# Worker start_date/end_date are `date` columns, bound the same broken way as
+# last_seen was (`CAST(:x AS date)` with a string) -> the same asyncpg DataError
+# on the first live HR sync. Parsed to a `datetime.date` (not a datetime: a
+# termination date is a calendar date in a jurisdiction, not an instant, so it
+# must not be tz-shifted).
+
+
+def test_parses_a_plain_calendar_date() -> None:
+    assert _parse_date("2021-03-01") == date(2021, 3, 1)
+
+
+def test_takes_the_date_part_without_tz_shifting() -> None:
+    # An ISO datetime must yield its literal calendar date, never move a day
+    # across a timezone boundary.
+    assert _parse_date("2021-03-01T23:30:00Z") == date(2021, 3, 1)
+
+
+def test_date_absent_is_none() -> None:
+    assert _parse_date(None) is None
+    assert _parse_date("") is None
+
+
+def test_date_unparseable_is_none() -> None:
+    assert _parse_date("never") is None
+    assert _parse_date("N/A") is None

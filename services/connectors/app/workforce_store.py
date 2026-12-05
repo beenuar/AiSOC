@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -51,6 +51,24 @@ def _parse_timestamp(value: str | None) -> datetime | None:
         return None
 
 
+def _parse_date(value: str | None) -> date | None:
+    """A worker's start/end date as a ``date``, or ``None``.
+
+    Worker ``start_date`` / ``end_date`` are ``date`` columns, and the upsert
+    bound ``CAST(:x AS date)`` with the vendor's raw string — the same asyncpg
+    rejection as ``last_seen``. Parse to a ``datetime.date`` (not a datetime): a
+    termination date is a calendar date in a jurisdiction, not an instant, so it
+    must not be tz-shifted. The date part is taken literally; a missing or
+    unparseable value becomes ``None`` rather than raising mid-sync.
+    """
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
 _UPSERT_WORKER = text(
     """
     INSERT INTO workforce_members (
@@ -59,7 +77,7 @@ _UPSERT_WORKER = text(
         worker_type, title, last_synced_at
     ) VALUES (
         CAST(:tenant_id AS uuid), :connector_type, :external_id, :email, :display_name,
-        :status, CAST(:start_date AS date), CAST(:end_date AS date),
+        :status, :start_date, :end_date,
         :manager_external_id, :department, :worker_type, :title, NOW()
     )
     ON CONFLICT (tenant_id, connector_type, external_id) DO UPDATE SET
@@ -170,8 +188,8 @@ async def sync_workforce(
                     "email": (worker.email or None),
                     "display_name": worker.display_name,
                     "status": worker.status,
-                    "start_date": worker.start_date,
-                    "end_date": worker.end_date,
+                    "start_date": _parse_date(worker.start_date),
+                    "end_date": _parse_date(worker.end_date),
                     "manager_external_id": worker.manager_external_id,
                     "department": worker.department,
                     "worker_type": worker.worker_type,
