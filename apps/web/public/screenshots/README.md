@@ -17,33 +17,40 @@ make up          # CORE: 16 long-running services, no credentials of any kind
 make smoke       # one real event through the real spine
 ```
 
-The console was then driven with Playwright at 1440×900, signed in as the
-administrator `make up` created, and the security events were loaded through
-the setup wizard's **Load sample data**, which pushes them through the same
-documented ingest endpoint a real connector uses rather than inserting rows.
-The console attributes every resulting alert to `aisoc_sample`, which is
-visible in the captures themselves — that label is the point, not decoration.
+The console was then driven with Playwright at 1440×900
+(`apps/web/e2e/screenshots/readme-visuals.spec.ts`, signed in through the
+real login form), and the security events were loaded through the setup
+wizard's **Load sample data**, which pushes them through the same documented
+ingest endpoint a real connector uses rather than inserting rows. The console
+attributes every resulting alert to `aisoc_sample`, which is visible in the
+captures themselves — that label is the point, not decoration.
 
 What is real in these images, stated precisely:
 
-- **The deployment.** Sixteen containers on `make up`, the images built from
-  this repository, Postgres/Kafka/Qdrant/Ollama running locally. The single
-  attack-graph tile that needs Neo4j was captured from the same release under
-  `make up-full`, noted in its row below.
+- **The deployment.** The full pipeline on a single host, the images pulled
+  from `ghcr.io/beenuar/*` and built from this repository,
+  Postgres/Kafka/Qdrant/Ollama running locally. The single attack-graph tile
+  that needs Neo4j was captured with the `full`-profile Neo4j running, noted
+  in its row below.
 - **The pipeline.** Normalization, detection, promotion, correlation,
   entity-risk rollup and alerting were all performed by the running services.
   No row was seeded into the database.
-- **The threat intelligence.** 1,782 CISA Known Exploited Vulnerabilities
-  entries, fetched from the public catalogue at capture time. Not ours, not
-  synthetic, unmodified.
-- **The AI verdict.** Produced by the bundled local `llama3.2:3b-instruct-q4_K_M`
-  through the LiteLLM gateway, with real token counts and latency in the
-  Investigation Ledger — measured at ~1,245 prompt tokens and ~25 s per
-  triage on CPU for these events. Not a hosted provider — no key was
+- **The threat intelligence.** CISA Known Exploited Vulnerabilities entries,
+  fetched live from the public catalogue by the threat-intel service — 1,814
+  indicators in the store at the 2026-12-04 capture, and the count is in the
+  image. Not ours, not synthetic, unmodified.
+- **The AI verdicts.** Produced by the bundled local
+  `llama3.2:3b-instruct-q4_K_M` through the LiteLLM gateway, with real token
+  counts and latency in the ledger — measured at 1,039–1,201 prompt / 89–119
+  completion tokens and 191–218 s per triage on the shared, heavily loaded
+  capture host (the same model measured ~25 s per triage on an otherwise idle
+  CPU for the v23.5.0 set; the spread is the machine, not the model). Four of
+  the five alerts carry a live model verdict; the fifth carries the
+  deterministic fallback, and the rail's verbatim rendering is what lets a
+  reader tell which path answered. Not a hosted provider — no key was
   configured, and none has ever been exercised here.
-- **The cases.** The two open cases were created from their alerts through the
-  console's own escalate / add-to-case flow, and the related-cases panel
-  resolves them from a genuinely shared alert — not a seeded relationship.
+- **The cases.** The two open cases were created from their alerts through
+  the console's own case-creation flow — not inserted rows.
 - **The empty and degraded states.** Genuinely empty and genuinely degraded.
   They are as much of the product as the populated ones.
 
@@ -54,12 +61,26 @@ they are.
 
 ## The captures
 
-Unless a row says otherwise, every image below was captured from a v23.5.0
-stack on 2026-11-18 and the console footer in it reads `v23.5.0`. The stack
-also carried the two fixes shipped in the same pull request as this refresh
-(the generated threat-intel service token reaching both ends, and the
-`?status=open` case filter), without which the cases tiles could not have been
-produced honestly.
+Two main capture generations live in this table — a row not marked otherwise
+is from the first, and the three v23.9.0 configuration captures carry their
+own section at the bottom:
+
+- **2026-11-18, v23.5.0** — the original set, captured from a `make up` stack
+  on that release; the console footer in those images reads `v23.5.0`. That
+  stack also carried the two fixes shipped in the same pull request as that
+  refresh (the generated threat-intel service token reaching both ends, and
+  the `?status=open` case filter).
+- **2026-12-04, v24.1.x** — five rows refreshed while closing issue #2172,
+  from a long-running full-pipeline stack on `ghcr.io` `latest` images built
+  2026-12-04 (web `sha256:632b9309…`, api `sha256:9a67e6d5…`; the console
+  footer in those images reads `v24.1.0`, and the schema carried migrations
+  through 184). The five `aisoc_sample` scenarios were pushed through
+  `POST /api/v1/onboarding/sample-data` — the setup wizard's **Load sample
+  data**, the same documented ingest path a connector uses — and everything
+  downstream (detection, fusion, entity-risk scoring, local-model triage) is
+  the running services' own work. The session signed in as a capture-only
+  administrator created for the occasion and removed afterwards; no demo
+  seeder ran, and demo mode was off.
 
 | File | Surface | What is worth seeing |
 |---|---|---|
@@ -67,16 +88,16 @@ produced honestly.
 | `byok-bedrock.png` | `/settings?tab=deployment` | **New in v23.9.0.** The same picker on **AWS Bedrock**, with its own reason for not being listable: foundation models are enumerated on the control plane under different credentials from the runtime call. |
 | `onboarding-model.png` | `/onboarding` | **New in v23.9.0.** The setup wizard's *Choose where the AI runs* step with the BYOK form open **inline**. It previously linked out to Settings; the same component now renders in place. The step is `done` out of the box because a local model ships and runs. |
 | `dashboard.png` | `/dashboard` | Operations funnel over real counts. `MTTD` and `MTTR` read *not measured* rather than `0`; signal/noise is a real 80%. |
-| `alerts-queue.png` | `/alerts` → Alerts tab | The five alerts the pipeline produced, each attributed to the `aisoc_sample` source that fed it, every one `triaged` by the local model. |
-| `entity-risk-queue.png` | `/alerts` → Entities tab | **New in v23.5.0.** The risk-based queue rolls each alert up to the entity it touched and shows, under every row, the hosts that entity was *seen on* — `j.doe@example.com` on `WS-FINANCE-04`, `sso-gateway-01` carrying two alerts — the feature this release added. |
-| `investigation-rail.png` | `/alerts` → row | The rail's Story view beside the queue. Evidence counts (`aisoc_sample`, Connector, Host, Rule, User) and a fusion confidence of `56/100`; Progression says *No ATT&CK tactic is mapped … a gap in the detection's metadata rather than a statement about the activity.* |
-| `ai-triage-verdict.png` | `/alerts` → row → Details | A real local-model verdict: `true positive`, triage confidence 80/100, groundedness *not assessed*, and the model's own rationale verbatim — naming the host, the 0.00 vendor risk score and why it escalated anyway. |
-| `threat-intel-kev.png` | `/threat-intel` | 1,782 real KEV entries; the page distinguishes the catalogue size from the hundred rows it is showing. |
-| `soc-operations.png` | `/dashboards/operations` | Pipeline health, *"Every panel is driven by a live API response; a panel with no data says so rather than showing a placeholder."* Connector fleet empty, `Nothing rejected` over the window. |
+| `alerts-queue.png` | `/alerts` → Alerts tab | **2026-12-04, v24.1.x.** The five alerts the pipeline produced from the sample scenarios, each attributed to the `aisoc_sample` source that fed it, every one `triaged` — with the Investigation Rail open on the critical encoded-PowerShell alert (risk 80), its Progression honestly reporting that no ATT&CK tactic is mapped. |
+| `entity-risk-queue.png` | `/alerts` → Entities tab | **2026-12-04, v24.1.x.** The risk-based queue the fusion service scored in-stream from those alerts: 10 active entities, 22 contributing alerts in the decay window, `WS-FINANCE-04` and `j.doe@example.com` at risk 79 (HIGH), and under every row the hosts that entity was *seen on* — `sso-gateway-01` carrying four alerts. This surface requires the real pipeline: the seeded demo stack cannot produce it, which is why the console-visuals workflow does not refresh it. |
+| `investigation-rail.png` | `/alerts` → row | The rail's Story view beside the queue. Evidence counts (`aisoc_sample`, Connector, Host, Rule, User) and a fusion confidence of `56/100`; Progression says *No ATT&CK tactic is mapped … a gap in the detection's metadata rather than a statement about the activity.* (2026-11-18, v23.5.0.) |
+| `ai-triage-verdict.png` | `/alerts` → row → rail Details tab | **2026-12-04, v24.1.x.** A real local-model verdict rendered verbatim: `true positive`, confidence 80/100, groundedness *not assessed* — and the model's own rationale naming the encoded PowerShell, the hostname IOC (`WS-FINANCE-04`) and why it judged the detection legitimate. 1,0xx prompt tokens and its latency are in the ledger; see "The AI verdicts" above. |
+| `threat-intel-kev.png` | `/threat-intel` | **2026-12-04, v24.1.x.** 1,814 real KEV indicators fetched live from CISA's public catalogue by the threat-intel service at capture time; the page distinguishes the store size from the hundred rows it is showing. |
+| `soc-operations.png` | `/dashboards/operations` | **2026-12-04, v24.1.x.** The live funnel over the capture run — 5 events of interest → 5 alerts, signal/noise 75%, `MTTO` reading *not measured* rather than `0` — with the connector fleet honestly empty (`No connectors configured`) and `Nothing rejected` over the window. *"Every panel is driven by a live API response; a panel with no data says so rather than showing a placeholder."* |
 | `connector-wizard.png` | `/connectors` | The connector surface with nothing connected: counters at zero rather than hidden, and `Universal capture (push)` offered for vendors with no connector of their own. |
 | `cases.png` | `/cases` | A real caseload: four cases, two open and two closed, counted by status, each with its linked alert count. |
 | `case-related-cases.png` | `/cases/{id}` → Overview | **New in v23.5.0.** The related-cases panel surfaces the sibling investigation that shares an alert — ranked by shared alerts then observables — beside the case's own timeline, linked alert and tasks. |
-| `attack-graph.png` | `/graph` | **Captured under `make up-full` on the same v23.5.0 release**, Neo4j live: the entity graph over real ingested telemetry — users, hosts, IPs and network paths, colour-coded by type, auto-refreshing as events arrive. The populated view needs the `full` profile; this is a genuine v23.5.0 capture, not a back-level one. |
+| `attack-graph.png` | `/graph` | **Captured under `make up-full` on the v23.5.0 release**, Neo4j live: the entity graph over real ingested telemetry — users, hosts, IPs and network paths, colour-coded by type, auto-refreshing as events arrive. The populated view needs the `full` profile, which is also why the console-visuals workflow does not refresh it. Deliberately kept at v23.5.0 in the 2026-12-04 refresh: the sample-scenario run produced real nodes but no session edges, and a sparser real capture would have replaced a richer real one. |
 | `attack-graph-core-degraded.png` | `/graph` | The same page in CORE, where Neo4j is not running: it names the failure (*not part of this deployment … bring it up with `make up-full`*, `HTTP 503`) instead of drawing an invented graph. |
 | `federated-search.png` | `/federated-search` | Honest empty state — no SIEM connected, and it says which it would query. |
 | `playbooks.png` | `/playbooks` | The playbook library: 64 playbooks, split into 52 shipped pack entries and 12 custom, filterable by MITRE tactic and integration. |
@@ -86,10 +107,26 @@ produced honestly.
 
 ## Refreshing them
 
-`.github/workflows/console-visuals.yml` can regenerate console tiles on a
-schedule, but it drives the **seeded demo stack**. Anything it produces is
-demo-mode output and must be labelled as such wherever it appears — which is
-why the captures above were taken by hand against a real CORE stack instead.
+`.github/workflows/console-visuals.yml` regenerates a **subset** of these
+tiles monthly — `alerts-queue`, `soc-operations`, `ai-triage-verdict` and
+`threat-intel-kev` — by booting the seeded demo stack with the `visuals`
+compose profile and running `readme-visuals.spec.ts`. It opens a PR; it never
+pushes to main. Two honesty rules bind that path:
+
+- Three of those four surfaces show the **seeded demo dataset** when captured
+  there (threat-intel is the exception — the `visuals` profile's threat-intel
+  service fetches the live CISA KEV catalogue, so those rows are real on any
+  stack). Merging such a PR means updating each replaced row above to say
+  what the image now shows. The rows as written describe hand captures from a
+  real pipeline stack; do not leave that text under a demo-stack image.
+- `entity-risk-queue` and `attack-graph` are **deliberately outside** the
+  workflow's reach: they need fusion scoring real events and the ingest graph
+  writer, and on the demo stack they render honest-but-empty panels that must
+  never replace populated real captures. They are refreshed by hand — boot a
+  full-profile stack, load sample data, and run the same
+  `readme-visuals.spec.ts` with `AISOC_SCREENCAST_URL` (and the
+  `AISOC_SCREENCAST_EMAIL` / `AISOC_SCREENCAST_PASSWORD` overrides) pointed
+  at it, which is how the 2026-12-04 generation above was made.
 
 Two things to do in the same commit as a refresh, because both have already
 been missed once:

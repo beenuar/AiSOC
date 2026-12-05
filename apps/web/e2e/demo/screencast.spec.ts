@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 /**
  * 90-second demo screencast recorder.
@@ -10,93 +10,124 @@ import { test, expect } from "@playwright/test";
  * narration timing here MUST be reflected in the shot list as part of
  * the same PR — there is no other doc downstream.
  *
- * The CI workflow `.github/workflows/screencast.yml` invokes this
- * spec under `pnpm exec playwright test demo/screencast.spec.ts`. It
- * runs against a deployed AiSOC URL (defaults to `tryaisoc.com`); set
- * `AISOC_SCREENCAST_URL` to point at a preview deploy when recording
- * against an unreleased build.
+ * It runs against whatever `AISOC_SCREENCAST_URL` points at (the
+ * playwright config defaults it to the local console on :3000, and
+ * `pnpm aisoc:demo --record` threads the resolved web port in). The
+ * routes below are the console's current information architecture —
+ * `/alerts`, `/cases`, `/threat-intel` — top-level, not under
+ * `/dashboard/*`: the previous cut of this spec walked that retired
+ * prefix and recorded ninety seconds of 404 page (issue #2172,
+ * defect 4).
  *
  * What this spec deliberately does NOT do:
  *   * Assert business behaviour. It's a recorder, not a test. If a
  *     selector goes missing, the recorder still completes and the
  *     resulting video shows the failure visually — the QA value is the
  *     human-reviewed cut, not a green check.
- *   * Mutate state. It only navigates and idles. Action-execution
- *     coverage lives in the Phase 4.8 e2e suite.
+ *   * Mutate state. It only signs in, navigates and idles. Action-
+ *     execution coverage lives in the Phase 4.8 e2e suite.
  */
 
-const PRE_ROLL_MS = 2_000; // 0:00 → 0:02
-const SHOT1_MS = 12_000; // 0:02 → 0:14 (Alert arrival)
-const SHOT2_MS = 16_000; // 0:14 → 0:30 (Investigation timeline)
-const SHOT3_MS = 14_000; // 0:30 → 0:44 (Tool calls + audit)
-const SHOT4_MS = 14_000; // 0:44 → 0:58 (Human approval)
-const SHOT5_MS = 12_000; // 0:58 → 1:10 (Action executor)
-const SHOT6_MS = 10_000; // 1:10 → 1:20 (Compliance + report)
-const OUTRO_MS = 10_000; // 1:20 → 1:30
+const PRE_ROLL_MS = 2_000; // 0:00 → 0:02 (wordmark)
+const SIGN_IN_MS = 4_000; // 0:02 → 0:06 (the honest front door)
+const SHOT1_MS = 12_000; // 0:06 → 0:18 (Alert queue, two-pane workbench)
+const SHOT2_MS = 14_000; // 0:18 → 0:32 (Investigation Rail)
+const SHOT3_MS = 14_000; // 0:32 → 0:46 (AI triage verdict)
+const SHOT4_MS = 10_000; // 0:46 → 0:56 (Entity-risk queue)
+const SHOT5_MS = 10_000; // 0:56 → 1:06 (Cases)
+const SHOT6_MS = 12_000; // 1:06 → 1:18 (Threat intel — live CISA KEV)
+const OUTRO_MS = 8_000; // 1:18 → 1:26 (wordmark)
+
+/**
+ * UI sign-in through the real login form — same approach as
+ * `screenshots/readme-visuals.spec.ts`: the hosted demo's silent
+ * auto-login only engages in demo mode with the API reachable at its
+ * baked-in origin, so a local capture stack needs the honest front
+ * door. Credentials default to the deterministic seeded demo user and
+ * can be overridden for recording against a non-demo stack. The
+ * password never appears on screen — the form masks it.
+ */
+async function signIn(page: Page): Promise<void> {
+  const email = process.env.AISOC_SCREENCAST_EMAIL ?? "demo@example.com";
+  const password = process.env.AISOC_SCREENCAST_PASSWORD ?? "aisoc-demo";
+  await page.goto("/login");
+  await page.waitForLoadState("domcontentloaded");
+  const emailField = page.locator('input[type="email"], input[name="email"]').first();
+  if (!(await emailField.count())) return; // already authenticated
+  // pressSequentially drives the real keydown/input/change path some
+  // controlled forms gate their submit button on; fill() alone left the
+  // button disabled.
+  await emailField.click();
+  await emailField.pressSequentially(email, { delay: 20 });
+  const passwordField = page.locator('input[type="password"]').first();
+  await passwordField.click();
+  await passwordField.pressSequentially(password, { delay: 20 });
+  await passwordField.press("Enter");
+  await page
+    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
+    .catch(() => {});
+}
 
 test.describe.configure({ mode: "serial" });
 
 test("90s product walkthrough", async ({ page }, testInfo) => {
-  // The base URL is set from AISOC_SCREENCAST_URL via the playwright
-  // config; we just navigate to the marketing page first so the
-  // pre-roll uses the wordmark as a clean opening frame.
-  await page.goto("/");
-  await page.waitForLoadState("networkidle");
+  // --- Pre-roll: the sign-in card as the opening frame. An unauthenticated
+  // session is redirected here from `/` anyway, so this is the honest first
+  // frame of the product — the front door, not a splash screen.
+  await page.goto("/login");
+  await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(PRE_ROLL_MS);
 
-  // --- Shot 1: alerts list ---
-  await page.goto("/dashboard/alerts");
+  // --- Sign in (kept in the cut: the front door is part of the product) ---
+  await signIn(page);
+  await page.waitForTimeout(SIGN_IN_MS);
+
+  // --- Shot 1: the alert queue, two-pane workbench ---
+  // `?view=alerts` selects the alert grid; the bare route defaults to the
+  // entity-risk queue, which gets its own shot below.
+  await page.goto("/alerts?view=alerts");
   await page.waitForLoadState("domcontentloaded");
-  // We never block on a selector — the recorder must finish even if
-  // the seed dataset shape changes. The shot list timings are wall-
-  // clock, not event-driven.
+  // We never block hard on a selector — the recorder must finish even if
+  // the data shape changes. The shot list timings are wall-clock, not
+  // event-driven.
   await page.waitForTimeout(SHOT1_MS);
 
-  // --- Shot 2: open the most-recent alert ---
-  const firstAlert = page
-    .locator("[data-testid='alert-row']")
-    .first();
+  // --- Shot 2: open the Investigation Rail beside the queue ---
+  const firstAlert = page.locator('a[href^="/alerts/"]').first();
+  const firstAlertHref = await firstAlert.getAttribute("href").catch(() => null);
   if (await firstAlert.count()) {
-    await firstAlert.click({ trial: false }).catch(() => undefined);
+    await firstAlert.click({ noWaitAfter: true }).catch(() => undefined);
   }
   await page.waitForTimeout(SHOT2_MS);
 
-  // --- Shot 3: open the tool-call rail ---
-  const toolCallRail = page.locator(
-    "[data-testid='investigation-tool-calls']",
-  );
-  if (await toolCallRail.count()) {
-    await toolCallRail
-      .scrollIntoViewIfNeeded()
-      .catch(() => undefined);
-  }
+  // --- Shot 3: the alert's automated triage verdict ---
+  await page.goto(firstAlertHref ?? "/alerts?view=alerts");
+  await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(SHOT3_MS);
 
-  // --- Shot 4: trigger the approval modal ---
-  const approveButton = page.locator(
-    "[data-testid='action-approve']",
-  );
-  if (await approveButton.count()) {
-    await approveButton.first().click({ trial: false }).catch(() => undefined);
-  }
+  // --- Shot 4: the risk-based entity queue (the /alerts default view) ---
+  await page.goto("/alerts");
+  await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(SHOT4_MS);
 
-  // --- Shot 5: action executor running ---
-  // No interaction — we just hold on the executor card while the
-  // recorder rolls.
+  // --- Shot 5: cases ---
+  await page.goto("/cases");
+  await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(SHOT5_MS);
 
-  // --- Shot 6: compliance + report ---
-  await page.goto("/dashboard/compliance");
+  // --- Shot 6: threat intelligence — the live CISA KEV catalogue ---
+  await page.goto("/threat-intel");
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(SHOT6_MS);
 
-  // --- Outro: back to the marketing wordmark ---
-  await page.goto("/");
-  await page.waitForLoadState("networkidle");
+  // --- Outro: the operations dashboard — the whole deployment at a glance
+  // as the closing frame. (`/` for an authenticated session redirects here;
+  // named explicitly so the closing shot is deterministic.)
+  await page.goto("/dashboard");
+  await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(OUTRO_MS);
 
-  // Capture a poster frame at the wordmark.
+  // Capture a poster frame at the dashboard.
   const posterPath = testInfo.outputPath("demo-poster.png");
   await page.screenshot({ path: posterPath, fullPage: false });
   expect(posterPath).toBeTruthy();

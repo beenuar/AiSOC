@@ -2,13 +2,16 @@ import { test } from "@playwright/test";
 import { join } from "node:path";
 
 /**
- * README hero screenshots — Phase 2 quick-win on-ramp.
+ * Legacy numbered console captures (01–04) — manual use only.
  *
- * Captures the four product views the slim README embeds above the
- * fold (`apps/web/public/screenshots/0{1..4}-*.png`). Each test below
- * writes one PNG directly into the Playwright test-output directory;
- * `scripts/aisoc-demo.ts --screenshots` lifts those PNGs into
- * `apps/web/public/screenshots/` once the run is green.
+ * This recorder predates `readme-visuals.spec.ts` and writes a numbered
+ * set (`0{1..4}-*.png`) that **nothing embeds**: README.md references
+ * unnumbered names, and `scripts/aisoc-demo.ts --screenshots` drives
+ * `readme-visuals.spec.ts` instead (issue #2172, defect 1 — the
+ * filename drift between this spec and the README is exactly how the
+ * monthly refresh captured images nothing used). Kept for ad-hoc
+ * captures of these four views; if you want to refresh what the README
+ * shows, you want the other spec.
  *
  * Designed to run against a seeded local demo
  * (`pnpm aisoc:demo --no-open` keeps the stack up); set
@@ -16,10 +19,8 @@ import { join } from "node:path";
  *
  * Like the screencast spec, these tests are recorders, not assertions.
  * A missing selector still produces a screenshot (of whatever the page
- * actually renders) — the human reviews the four PNGs before they
- * land on `main`. The CI gate ensures all four files exist; visual
- * regression for the four PNGs themselves lives in the Storybook
- * `visual` project.
+ * actually renders) — a human reviews anything before it lands on
+ * `main`.
  */
 
 const OUT = (name: string) => join(test.info().outputDir, name);

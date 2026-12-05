@@ -3280,10 +3280,34 @@ async def _reanchor_demo_data(session, tenant: Tenant) -> float:
     return shift_seconds
 
 
+# Two seeders race on every `pnpm aisoc:demo` boot by design: the compose
+# file's one-shot `seed` container fires when the api turns healthy, and the
+# orchestrator re-runs the seeder as a safety net moments later. Both open
+# their transaction, both SELECT the demo tenant, both see nothing (neither
+# has committed), and both INSERT — the loser dies with `duplicate key value
+# violates unique constraint "tenants_pkey"`, which is exactly what the two
+# release-day console-visuals runs on issue #2172 logged. The fix is to
+# serialize whole seed runs, not to sprinkle ON CONFLICT over every insert:
+# a transaction-scoped advisory lock makes the second seeder wait out the
+# first and then see a fully seeded database, so its run is the no-op the
+# idempotency checks were always written to produce. The lock key is an
+# arbitrary constant; it only has to be the same in every seeder.
+_SEED_ADVISORY_LOCK_KEY = 0x41534F43  # "ASOC"
+
+
+async def _acquire_seed_lock(session) -> None:
+    """Serialize concurrent seed runs (transaction-scoped, self-releasing)."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:key)"),
+        {"key": _SEED_ADVISORY_LOCK_KEY},
+    )
+
+
 async def _run_full_seed() -> None:
     print("[seed] connecting to database…", flush=True)
     async with AsyncSessionLocal() as session:
         try:
+            await _acquire_seed_lock(session)
             tenant = await _ensure_tenant(session)
             user = await _ensure_user(session, tenant)
             new_connectors = await _seed_connectors(session, tenant)
@@ -3316,6 +3340,7 @@ async def _run_quick_seed(clock: datetime) -> None:
     print(f"[seed] --demo-quick mode (clock={clock.isoformat()})", flush=True)
     async with AsyncSessionLocal() as session:
         try:
+            await _acquire_seed_lock(session)
             tenant = await _ensure_tenant(session)
             user = await _ensure_user(session, tenant)
             connectors = await _seed_demo_quick_connectors(session, tenant, clock=clock)
