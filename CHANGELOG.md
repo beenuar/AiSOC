@@ -268,6 +268,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Tenant-lake SQL rewriter: CTE names are now resolved by lexical scope,
+  closing a cross-tenant isolation bypass** (GHSA-9cpj-pm43-5c25, reported by
+  @archidoge0). `rewrite_for_tenant()` collected CTE aliases globally across
+  the whole AST, so a subquery declaring `WITH raw_events AS (SELECT 1)` made
+  the rewriter treat the *outer physical* `raw_events` as a CTE reference —
+  no `ALLOWED_TABLES` check and no injected `tenant_id` predicate — and the
+  post-rewrite audit, sharing the same global set, passed the result. The
+  same mechanism bypassed the allowlist for arbitrary table names and let a
+  self-shadowing CTE (`WITH raw_events AS (SELECT … FROM raw_events)`) read
+  the physical table unscoped from inside its own body. Scope resolution is
+  now an explicit top-down walk (`_scoped_cte_names`): a bare name counts as
+  a CTE reference only where that CTE is lexically in scope — WITH names are
+  visible in their attached query and its subqueries, a CTE body sees only
+  names declared earlier in its own WITH clause (its own name only under
+  `WITH RECURSIVE`), and unmapped tables fail closed as physical reads. The
+  audit re-derives scope from the reparsed rendering rather than reusing the
+  rewriter's map. Five regression tests pin the PoC, the allowlist arm, the
+  self-shadow variant, and the legitimate scoping patterns that must keep
+  working (CTE chains, CTEs referenced from WHERE subqueries).
+
 - **cross-spawn cleared from the critical command-injection range in every
   lockfile that held it** ([#2147](https://github.com/beenuar/AiSOC/pull/2147)).
   GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files;

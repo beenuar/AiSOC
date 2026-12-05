@@ -318,6 +318,96 @@ def test_cte_alias_not_treated_as_real_table() -> None:
     assert "aisoc.highs" not in result.referenced_tables
 
 
+def test_inner_scope_cte_cannot_shadow_outer_physical_table() -> None:
+    """A subquery's CTE must not strip the outer physical table's predicate.
+
+    Regression for GHSA-9cpj-pm43-5c25: CTE aliases were collected globally
+    across the whole AST, so declaring ``WITH raw_events AS (SELECT 1)``
+    inside a join subquery made the rewriter treat the *outer* physical
+    ``raw_events`` as a CTE reference — no allowlist check, no tenant
+    predicate — and the audit, sharing the same global set, passed it.
+    """
+    sql = """
+        SELECT a.*
+        FROM raw_events a
+        JOIN (WITH raw_events AS (SELECT 1 AS x) SELECT x FROM raw_events) sub ON true
+    """
+    result = rewrite_for_tenant(sql, TENANT_ID)
+    # The outer read is a physical table: it must be recorded, schema-
+    # qualified, and tenant-scoped.
+    assert "aisoc.raw_events" in result.referenced_tables
+    assert _count_predicates(result.sql, TENANT_ID) >= 1
+    # The outer SELECT specifically must carry the predicate — the inner
+    # constant CTE contributes none, so the single occurrence has to be
+    # in the outer WHERE, after the join.
+    outer_where = result.sql.lower().split(" on true", 1)[-1]
+    assert re.search(rf"tenant_id\s*=\s*'{TENANT_ID}'", outer_where, flags=re.IGNORECASE)
+
+
+def test_inner_scope_cte_cannot_bypass_allowlist() -> None:
+    """The same shadowing shape must not smuggle a non-allowlisted table.
+
+    Second arm of GHSA-9cpj-pm43-5c25: with global alias collection the
+    outer ``FROM secrets`` skipped the allowlist entirely because a
+    subquery declared a CTE of the same name.
+    """
+    sql = """
+        SELECT s.*
+        FROM secrets s
+        JOIN (WITH secrets AS (SELECT 1 AS x) SELECT x FROM secrets) sub ON true
+    """
+    with pytest.raises(LakeSqlForbiddenError, match="allowlist"):
+        rewrite_for_tenant(sql, TENANT_ID)
+
+
+def test_self_shadowing_cte_body_reads_physical_table_scoped() -> None:
+    """A CTE named after a lake table reads the physical table *scoped*.
+
+    In standard SQL a non-recursive CTE's own name is not in scope inside
+    its body, so ``WITH raw_events AS (SELECT … FROM raw_events)`` reads
+    the physical table there. The global alias set classified that inner
+    reference as a CTE self-reference and left it unscoped and
+    un-allowlisted — the self-shadowing variant of GHSA-9cpj-pm43-5c25.
+    """
+    sql = """
+        WITH raw_events AS (SELECT id FROM raw_events)
+        SELECT * FROM raw_events
+    """
+    result = rewrite_for_tenant(sql, TENANT_ID)
+    assert "aisoc.raw_events" in result.referenced_tables
+    # The body's physical read carries the predicate; the outer SELECT
+    # references the CTE alias and adds none.
+    assert _count_predicates(result.sql, TENANT_ID) >= 1
+    # And the body's table was schema-qualified like any physical read.
+    assert "aisoc.raw_events" in result.sql.lower()
+
+
+def test_cte_referencing_earlier_cte_still_allowed() -> None:
+    """Lexical scoping must keep legitimate CTE chains working."""
+    sql = """
+        WITH a AS (SELECT id FROM aisoc.raw_events),
+             b AS (SELECT id FROM a)
+        SELECT * FROM b
+    """
+    result = rewrite_for_tenant(sql, TENANT_ID)
+    assert result.referenced_tables == frozenset({"aisoc.raw_events"})
+    assert _count_predicates(result.sql, TENANT_ID) >= 1
+
+
+def test_cte_visible_inside_where_subquery() -> None:
+    """A CTE declared on the outer query is in scope in its subqueries."""
+    sql = """
+        WITH h AS (SELECT id FROM aisoc.raw_events WHERE severity = 'high')
+        SELECT * FROM aisoc.raw_events WHERE id IN (SELECT id FROM h)
+    """
+    result = rewrite_for_tenant(sql, TENANT_ID)
+    assert result.referenced_tables == frozenset({"aisoc.raw_events"})
+    # Two physical reads (CTE body + outer SELECT) → two predicates; the
+    # ``FROM h`` reference inside the IN-subquery must not be treated as
+    # a table and must not raise.
+    assert _count_predicates(result.sql, TENANT_ID) >= 2
+
+
 def test_union_branches_each_get_predicate() -> None:
     """UNION must filter each branch independently."""
     sql = """
