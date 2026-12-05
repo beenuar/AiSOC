@@ -70,6 +70,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   globs under build tooling; the modern `ignore`-API behavior at issue
   postdates them) and GHSA-3924-r96c-gp9w (minimatch, low) — all build-time,
   nothing ships, all expiring 2027-02-28 with the rest of the wave.
+- **Security: root-lock `minimatch` 11.0.9 → 11.0.10** (GHSA-3924-r96c-gp9w,
+  low: proto key bypasses cache-key weighting in the shared matcher cache).
+  The root override floor moves `>=11.0.7` → `>=11.0.10`, mirroring the
+  mobile lock, which already resolved 11.0.10; the landed tarball's
+  integrity hash was verified against the registry's own record. The two
+  remaining alerts on this advisory family target `glob@7.2.3` /
+  `tar@7.5.24` under React Native/Expo build tooling, where the standing
+  recorded rationale applies (the modern `ignore`-API behavior postdates
+  glob 7; tar's only patched major breaks `@expo/cli`) — dismissed with
+  those reasons rather than force-bumped across majors.
 - **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
   Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
   moderate, three low) against `services/threatintel/poetry.lock`'s
