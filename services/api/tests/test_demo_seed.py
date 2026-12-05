@@ -230,3 +230,41 @@ def test_demo_quick_seed_persists_four_cases() -> None:
         assert sources == EXPECTED_CONNECTOR_SOURCES[key], (
             f"{key}: persisted connector_sources={sorted(sources)} does not match contract={sorted(EXPECTED_CONNECTOR_SOURCES[key])}"
         )
+
+
+def test_reanchor_tables_exist_in_the_migration_set() -> None:
+    """Every (table, column) the re-anchor shifts must exist in a migration.
+
+    The re-anchor runs one UPDATE per entry inside a single transaction, so a
+    single fictional name aborts the whole shift: nothing re-anchors, the
+    hosted demo's rolling windows age out, and the daily cron fails forever —
+    which is exactly what shipped when the list said `case_tasks` (the table
+    is `aisoc_case_tasks`, and its columns are `due_at`/`updated_at`, not
+    `due_date`/`completed_at`) and `case_timeline` (`case_timeline_events`).
+    Pin each name against the SQL that creates it.
+    """
+    import re
+    from pathlib import Path
+
+    from app.scripts.seed_demo import _REANCHOR_TABLES
+
+    migrations = Path(__file__).resolve().parents[1] / "migrations"
+    sql = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted(migrations.glob("*.sql")))
+
+    for table, columns in _REANCHOR_TABLES:
+        create = re.search(
+            rf"CREATE TABLE (?:IF NOT EXISTS )?{re.escape(table)}\s*\(([^;]*?)\);",
+            sql,
+            re.IGNORECASE | re.DOTALL,
+        )
+        assert create, f"no migration creates {table!r}"
+        body = create.group(1)
+        # Columns may also arrive via later ALTERs; accept either source.
+        for col in columns:
+            in_create = re.search(rf"^\s*{re.escape(col)}\s", body, re.MULTILINE)
+            in_alter = re.search(
+                rf"ALTER TABLE (?:IF EXISTS )?{re.escape(table)}[\s\S]{{0,200}}?ADD COLUMN (?:IF NOT EXISTS )?{re.escape(col)}\b",
+                sql,
+                re.IGNORECASE,
+            )
+            assert in_create or in_alter, f"{table}.{col} exists in no migration"
