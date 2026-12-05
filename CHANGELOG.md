@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Field-map list indexes are capped at 64.** The new list-building setter
+  nil-pads up to the named index; profiles are repo-authored config, but a
+  typo like `fingerprints[999999999]` would have allocated a billion-slot
+  slice on the first mapped event. Past the cap the destination writes
+  nothing — the same contract as a malformed segment.
+
 - **An indexed field-map destination wrote a literal key instead of
   building a list.** A profile mapping whose destination names a list
   element — `honeytoken`'s `honeytoken_id →
