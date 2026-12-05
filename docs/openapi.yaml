@@ -6277,16 +6277,22 @@ paths:
       - graph
       summary: Traverse an alert into identity, asset, cloud, business and threat
         context
-      description: 'Resolve one alert into the five dimensions an investigation needs.
+      description: 'Resolve one alert into the six dimensions an investigation needs.
 
 
-        Each dimension runs as its own bounded, tenant-scoped traversal, and they
+        Five dimensions are bounded, tenant-scoped Neo4j traversals that run
 
-        run concurrently. A dimension that fails or times out names itself in
+        concurrently; a dimension that fails or times out names itself in
 
-        ``errors`` while the rest still return: this is on the hot path of every
+        ``errors`` while the rest still return. The sixth — device posture — is
 
-        escalated alert, so one slow leg must not take the bundle with it.
+        the CORE half (issue #2218): the alert''s hostnames read host-keyed from
+
+        ``workforce_devices`` in Postgres, so an EDR device row with no owner
+
+        email still reaches triage, and a CORE deployment with no Neo4j at all
+
+        still answers the question the inventory can answer.
 
 
         Returns 200 with ``partial: true`` rather than an error status when some
@@ -34928,6 +34934,12 @@ components:
             type: object
           type: array
           title: Threat
+        devices:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Devices
         dimensions_resolved:
           type: integer
           title: Dimensions Resolved

@@ -22,7 +22,11 @@ from app.services import graph_service
 from app.services.context_import import import_context
 from app.services.incident_context import get_identity_context_for_accounts, get_incident_context
 from app.services.investigation_tools import BACKED_TOOLS, TOOLS, dispatch
-from app.services.workforce_context import get_workforce_context_for_accounts
+from app.services.workforce_context import (
+    device_narrative_lines,
+    get_device_context_for_hosts,
+    get_workforce_context_for_accounts,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -611,6 +615,13 @@ class IncidentContextResponse(BaseModel):
     cloud: list[dict[str, Any]] = Field(default_factory=list)
     business: list[dict[str, Any]] = Field(default_factory=list)
     threat: list[dict[str, Any]] = Field(default_factory=list)
+    # Device posture for the alert's hosts, read host-keyed from the CORE
+    # entity store (`workforce_devices`, migration 131's hostname index).
+    # Separate from `assets`, which is the Neo4j traversal: on a CORE
+    # deployment the graph answers nothing, and even on `full` the device
+    # inventory lives in Postgres — an owner-less EDR row (issue #2218) is
+    # reachable only through this read.
+    devices: list[dict[str, Any]] = Field(default_factory=list)
     dimensions_resolved: int = 0
     partial: bool = False
     errors: list[str] = Field(default_factory=list)
@@ -624,22 +635,80 @@ class IncidentContextResponse(BaseModel):
 )
 async def incident_context(
     alert_id: str,
+    db: DBSession,
     current_user: CurrentUser = Depends(get_current_user),
 ) -> IncidentContextResponse:
-    """Resolve one alert into the five dimensions an investigation needs.
+    """Resolve one alert into the six dimensions an investigation needs.
 
-    Each dimension runs as its own bounded, tenant-scoped traversal, and they
-    run concurrently. A dimension that fails or times out names itself in
-    ``errors`` while the rest still return: this is on the hot path of every
-    escalated alert, so one slow leg must not take the bundle with it.
+    Five dimensions are bounded, tenant-scoped Neo4j traversals that run
+    concurrently; a dimension that fails or times out names itself in
+    ``errors`` while the rest still return. The sixth — device posture — is
+    the CORE half (issue #2218): the alert's hostnames read host-keyed from
+    ``workforce_devices`` in Postgres, so an EDR device row with no owner
+    email still reaches triage, and a CORE deployment with no Neo4j at all
+    still answers the question the inventory can answer.
 
     Returns 200 with ``partial: true`` rather than an error status when some
     dimensions failed — the caller asked for context and got some.
     """
-    context = await get_incident_context(alert_id, str(current_user.tenant_id))
+    tenant_id = str(current_user.tenant_id)
+    context = await get_incident_context(alert_id, tenant_id)
     payload = context.as_dict()
     payload["narrative"] = context.narrative_lines()
+
+    devices: list[dict[str, Any]] = []
+    hosts = await _alert_hostnames(db, alert_id, tenant_id)
+    if hosts:
+        devices = await get_device_context_for_hosts(db, tenant_id, hosts)
+    payload["devices"] = devices
+    if devices:
+        payload["narrative"] = list(payload["narrative"]) + device_narrative_lines(devices)
     return IncidentContextResponse(**payload)
+
+
+_ALERT_HOSTS = text(
+    """
+    SELECT entities, affected_hosts
+      FROM alerts
+     WHERE id = CAST(:alert_id AS uuid)
+       AND tenant_id = CAST(:tenant_id AS uuid)
+    """
+)
+
+
+async def _alert_hostnames(db: Any, alert_id: str, tenant_id: str) -> list[str]:
+    """The hostnames an alert names, from its own row. Never raises.
+
+    ``entities`` is the production field (the fusion sink writes
+    ``{"type": "host", "value": …}``); ``affected_hosts`` is populated by the
+    demo seeder only, and is unioned in so seeded alerts resolve too. An
+    ``alert_id`` that is not a UUID has no row here by construction — the
+    graph traversal may still answer for it, so it is a skip, not an error.
+    """
+    try:
+        uuid.UUID(alert_id)
+    except (ValueError, AttributeError, TypeError):
+        return []
+    try:
+        result = await db.execute(_ALERT_HOSTS, {"alert_id": alert_id, "tenant_id": tenant_id})
+        row = result.mappings().first()
+    except Exception as exc:  # noqa: BLE001 - device context is advisory
+        logger.warning(
+            "incident_context.alert_hosts unavailable error=%s",
+            str(exc).replace("\r", "").replace("\n", " ")[:200],
+        )
+        return []
+    if row is None:
+        return []
+
+    hosts: list[str] = []
+    for entity in row.get("entities") or []:
+        if isinstance(entity, dict) and entity.get("type") == "host" and entity.get("value"):
+            hosts.append(str(entity["value"]))
+    for host in row.get("affected_hosts") or []:
+        if isinstance(host, str) and host.strip():
+            hosts.append(host)
+    return hosts
 
 
 class InvestigationToolRequest(BaseModel):

@@ -143,6 +143,44 @@ class TestFetch:
         assert result.threat[0]["actor"] == "Example Group"
         assert not result.partial
 
+    async def test_devices_land_as_their_own_dimension(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The host-keyed device read (issue #2218) reaches the bundle.
+
+        The payload's device row deliberately has no ``owner_email`` — the
+        SentinelOne shape — and deliberately is the *only* populated slot:
+        on a CORE deployment the five Neo4j dimensions answer nothing, and a
+        device-only bundle must still count as content or the one dimension
+        CORE can answer would never reach a prompt.
+        """
+        payload = {
+            "identities": [],
+            "assets": [],
+            "cloud": [],
+            "business": [],
+            "threat": [],
+            "devices": [
+                {
+                    "hostname": "WS-FIN-04",
+                    "owner_email": None,
+                    "compliance_state": "non_compliant",
+                    "encrypted": False,
+                    "edr_agent_health": "degraded",
+                    "provider": "sentinelone",
+                }
+            ],
+            "narrative": ["- Device: WS-FIN-04, **compliance non_compliant**, **disk not encrypted**"],
+            "partial": False,
+            "errors": [],
+        }
+        _patch_client(monkeypatch, FakeClient(payload))
+        builder = ContextBundleBuilder()
+        result = await builder._fetch_incident_context("tenant-a", {"id": "alert-1"})
+
+        assert result.devices[0]["hostname"] == "WS-FIN-04"
+        assert result.devices[0]["owner_email"] is None
+        assert result.dimensions_resolved == 1
+        assert result.has_content
+
     async def test_the_request_carries_the_service_credential_shape(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The exact credential the API's service auth reads, nothing else.
 

@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Device inventory now reaches triage by hostname — an owner-less EDR row
+  is no longer invisible** (issue #2218, reported by @43n51c). Migration 131
+  indexed `lower(hostname)` on `workforce_devices` and nothing ever issued
+  that query: the table's only reader was keyed on `owner_email`, so a
+  device row written by an EDR whose inventory names no per-device owner
+  (SentinelOne reports a last-logged-in username, which the connector
+  rightly refuses to present as ownership) could never reach an
+  investigation. `get_device_context_for_hosts` is the host-keyed sibling of
+  the account reader, and the incident-context endpoint now resolves the
+  alert's own hostnames (the fusion sink's `entities` rows, plus the demo
+  seeder's `affected_hosts`) through it — a sixth `devices` dimension beside
+  the five Neo4j traversals, carried into the triage bundle and rendered
+  into the prompt with the verdict-changing facts (non-compliance, missing
+  disk encryption, unhealthy EDR agent) stated loudly. On a CORE deployment
+  the five graph dimensions answer nothing, so this is also the first
+  incident-context dimension `make up` can answer at all. Advisory and
+  fail-soft like every context read: an unreadable table degrades to the
+  other dimensions, never takes the bundle down.
+
 - **SSRF-guard refusals now say what to do, not only what happened**
   (discussion #2182). The home-lab shape: a connector pointed at
   `localhost`, `AISOC_SSRF_ALLOW_PRIVATE=1` set because the flag's name
