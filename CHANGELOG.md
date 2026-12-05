@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Device-inventory sync crashed when a device carried a `last_seen`.**
+  `workforce_devices.last_seen` is a `timestamptz`, and the store bound
+  `CAST(:last_seen AS timestamptz)` with the raw ISO-8601 **string** a
+  connector carries on `DeviceRecord.last_seen`. Under asyncpg — the engine the
+  scheduler runs — that parameter is typed as timestamptz and a `str` is
+  rejected with a `DataError`, so every device sync carrying a `last_seen`
+  raised and persisted nothing. No test reached it: the suite covers connector
+  parsing and scheduler dispatch, never the INSERT through asyncpg, and no
+  device connector had run against a live database. The store now parses the
+  vendor string into an aware `datetime` at the boundary (`Z`→`+00:00`; a
+  missing or unparseable value becomes `NULL` rather than raising). Note: the
+  worker `start_date`/`end_date` binds use the identical `CAST(:x AS date)`
+  shape with a string and carry the same latent defect for any live HR
+  connector — tracked separately, not changed here.
+
 - **SSRF-guard refusals now say what to do, not only what happened**
   (discussion #2182). The home-lab shape: a connector pointed at
   `localhost`, `AISOC_SSRF_ALLOW_PRIVATE=1` set because the flag's name
