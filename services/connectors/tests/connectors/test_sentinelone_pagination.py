@@ -46,7 +46,7 @@ async def test_fetch_alerts_reads_every_page(monkeypatch: pytest.MonkeyPatch) ->
         return httpx.Response(200, json={"data": data, "pagination": {"nextCursor": next_cursor, "totalItems": 230}})
 
     _patch_client(monkeypatch, handler)
-    out = await SentinelOneConnector(api_token="t", base_url="https://s1.example").fetch_alerts()  # noqa: S106 — test
+    out = await SentinelOneConnector(api_token="t", base_url="https://s1.example", site_id="site-1").fetch_alerts()  # noqa: S106 — test
 
     assert seen_cursors == [None, "cursor-2", "cursor-3"]
     assert len(out) == 230
@@ -63,10 +63,29 @@ async def test_fetch_alerts_stops_without_cursor(monkeypatch: pytest.MonkeyPatch
         return httpx.Response(200, json={"data": [_threat(1)], "pagination": {"nextCursor": None}})
 
     _patch_client(monkeypatch, handler)
-    out = await SentinelOneConnector(api_token="t", base_url="https://s1.example").fetch_alerts()  # noqa: S106 — test
+    out = await SentinelOneConnector(api_token="t", base_url="https://s1.example", site_id="site-1").fetch_alerts()  # noqa: S106 — test
 
     assert calls == 1
     assert [e["external_id"] for e in out] == ["t-1"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_alerts_refuses_without_a_site(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The token spans every site/customer. Polling threats without a site would
+    pull every customer's detections under this one tenant — a cross-tenant leak.
+    Refuse without issuing a request."""
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={"data": [_threat(1)], "pagination": {"nextCursor": None}})
+
+    _patch_client(monkeypatch, handler)
+    out = await SentinelOneConnector(api_token="t", base_url="https://s1.example").fetch_alerts()  # noqa: S106 — test
+
+    assert out == []
+    assert calls == 0, "a site-less threats poll must not hit the account-wide endpoint"
 
 
 @pytest.mark.asyncio

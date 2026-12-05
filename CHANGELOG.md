@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **SentinelOne now surfaces per-endpoint CVE findings as vulnerability
+  inventory, not just threat alerts.** The connector gained
+  `PULL_VULNERABILITIES`: `fetch_vulnerability_findings()` reads the Singularity
+  Application Risk endpoint (`/web/api/v2.1/application-management/risks`, one
+  row per endpoint × CVE) and maps each row to the shared finding shape, so the
+  scheduler materialises `assets` + `asset_vulnerabilities` — the CVE↔asset link
+  KEV-exposure and triage grounding depend on, from an EDR already deployed,
+  with no new credential. The pull is **scoped by the configured site**: the
+  token spans every site/customer, so it reads one site (one tenant) at a time.
+  No delta window is used — the vendor's published time filters exist
+  (`riskUpdatedDate__gte` / `detectionDate__gte`), but a clock-derived window
+  with no checkpoint is this platform's recorded data-loss class, and no sort
+  surfaces the worst first — so the sweep **re-reads the high-value subset
+  whole each poll** — `severities=CRITICAL` then `HIGH` (the API's own
+  upper-case values; not SKU-gated, unlike the exploited-in-the-wild filter) —
+  and stops at a per-poll cap, CRITICAL swept first so it is never crowded
+  out. Medium/Low (the long low-value tail) are left out.
+  Pages are small (the endpoint times out on large ones) and a transient `500`
+  (it is flaky under load) is retried with backoff rather than abandoning the
+  sweep; re-reads are idempotent.
+- **The SentinelOne connector's `site_id` is now required, closing a
+  cross-tenant leak.** The API token is account-scoped and spans every site
+  (customer); a connector with no site pulled every customer's threats — and
+  now CVEs — under the one AiSOC tenant it is bound to. `site_id` is now a
+  required config field, and both `fetch_alerts` and `fetch_vulnerability_findings`
+  refuse (and log) rather than issue an account-wide request when it is absent.
+  One AiSOC tenant maps to one SentinelOne site. (Operational note: an existing
+  site-less SentinelOne connector stops ingesting until a `site_id` is set.)
 - **IP2Location.io as an optional second IP-context provider in the
   enrichment fan-out.** Country, region, city and ASN on the free plan, the
   ISP name from the Starter plan, and VPN / Tor / data-center flags on the
@@ -170,6 +198,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a malformed entry degrades to empty strings rather than noise, and the
   regression is locked through the public list surface for the object,
   string, mixed and malformed cases.
+- **New critical cases were never escalated once 50 older ones had used
+  up their nags.** The escalation bridge's critical sweep fetched the 50
+  oldest unacknowledged cases; cases already at `CRIT_MAX_NAGS` stay
+  unacknowledged and in open statuses, so they occupied every slot
+  forever while `should_escalate_critical` skipped them one by one — a
+  newer critical case never entered the result set and no page was ever
+  sent for it. The critical sweep now fetches without a limit and a new
+  `CRIT_MAX_SENDS_PER_TICK` cap pages a backlog oldest-first across
+  ticks instead of flooding the webhook; the HIGH digest query keeps its
+  limit. Found, reproduced failing-first and fixed by a first-time
+  community contributor; locked by tick-level tests with a faked
+  database and webhook.
 
 ## [24.1.0] - 2026-12-02
 

@@ -3207,6 +3207,7 @@
   {
     "capabilities": [
       "pull_alerts",
+      "pull_vulnerabilities",
       "isolate_host",
       "unisolate_host",
       "quarantine_file"
@@ -3231,10 +3232,10 @@
         "type": "string"
       },
       {
-        "help_text": "Optional. Limits results to a single site.",
+        "help_text": "Required. One AiSOC tenant = one SentinelOne site. The token is account-scoped and spans every site (customer); without a site the poll would pull every customer's threats and CVEs under this one tenant, breaking isolation. Configure one connector per site.",
         "label": "Site ID",
         "name": "site_id",
-        "required": false,
+        "required": true,
         "type": "string"
       }
     ]
