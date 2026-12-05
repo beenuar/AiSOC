@@ -54,7 +54,11 @@ class _RecordingSession:
 @pytest.mark.parametrize(
     "entry",
     [
-        lambda: seed_demo._run_full_seed(),
+        # Factories, not coroutines: each parametrized run needs a fresh
+        # coroutine object, and building one at collection time would be
+        # awaited once and reused. The quick-seed case stays a lambda to
+        # bind its clock argument.
+        seed_demo._run_full_seed,
         lambda: seed_demo._run_quick_seed(datetime(2026, 1, 1, tzinfo=UTC)),
     ],
     ids=["full-seed", "demo-quick"],
