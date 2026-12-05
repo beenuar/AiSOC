@@ -20,7 +20,7 @@ state in Redis so it survives a fusion restart and works across replicas.
 
 ## What it detects today
 
-**72 rules**, in `services/fusion/app/data/windowed_ruleset.json`. That file is
+**90 rules**, in `services/fusion/app/data/windowed_ruleset.json`. That file is
 the authority; the breakdown below is re-derivable from it and nothing else
 restates the list, because a hand-maintained table of rule names is the thing
 that goes stale first. This section used to name five — the original hardcoded
