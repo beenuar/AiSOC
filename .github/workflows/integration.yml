@@ -700,7 +700,7 @@ jobs:
           structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
-          "opentelemetry-instrumentation-fastapi"
+          "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
           "opentelemetry-instrumentation-httpx"
           "strawberry-graphql[fastapi]"
           neo4j redis celery httpx aiofiles email-validator
@@ -761,7 +761,7 @@ jobs:
           structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
-          "opentelemetry-instrumentation-fastapi"
+          "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
           "strawberry-graphql[fastapi]"
           neo4j redis celery httpx aiofiles email-validator "PyJWT>=2.8,<3"
           "sqlglot>=30,<31" aiosqlite "croniter>=2.0,<7.0"
@@ -2077,7 +2077,7 @@ jobs:
           structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
-          "opentelemetry-instrumentation-fastapi"
+          "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
           "strawberry-graphql[fastapi]"
           neo4j redis celery httpx aiofiles email-validator "PyJWT>=2.8,<3"
           "sqlglot>=30,<31" aiosqlite "croniter>=2.0,<7.0"

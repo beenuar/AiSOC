@@ -31,6 +31,7 @@ type Enricher struct {
 	gnClient      *GreyNoiseClient
 	shodanClient  *ShodanClient
 	ipinfoClient  *IPInfoClient
+	ip2locClient  *IP2LocationClient
 	vpndClient    *VPNDetectionClient
 	urlscanClient *URLScanClient
 
@@ -59,6 +60,7 @@ type Config struct {
 	GreyNoiseAPIKey    string
 	ShodanAPIKey       string
 	IPInfoAPIKey       string
+	IP2LocationAPIKey  string
 	VPNDetectionAPIKey string
 	URLScanAPIKey      string
 
@@ -97,6 +99,7 @@ func New(cfg Config) *Enricher {
 		gnClient:      NewGreyNoiseClient(cfg.GreyNoiseAPIKey),
 		shodanClient:  NewShodanClient(cfg.ShodanAPIKey),
 		ipinfoClient:  NewIPInfoClient(cfg.IPInfoAPIKey),
+		ip2locClient:  NewIP2LocationClient(cfg.IP2LocationAPIKey),
 		vpndClient:    NewVPNDetectionClient(cfg.VPNDetectionAPIKey),
 		urlscanClient: NewURLScanClient(cfg.URLScanAPIKey),
 
@@ -226,6 +229,7 @@ func (e *Enricher) enrichIP(ctx context.Context, ip string) (*EnrichmentResult, 
 		{"greynoise", func() (*EnrichmentResult, error) { return e.gnClient.EnrichIP(ctx, ip) }},
 		{"shodan", func() (*EnrichmentResult, error) { return e.shodanClient.EnrichIP(ctx, ip) }},
 		{"ipinfo", func() (*EnrichmentResult, error) { return e.ipinfoClient.EnrichIP(ctx, ip) }},
+		{"ip2location", func() (*EnrichmentResult, error) { return e.ip2locClient.EnrichIP(ctx, ip) }},
 		{"vpndetection", func() (*EnrichmentResult, error) { return e.vpndClient.EnrichIP(ctx, ip) }},
 		{"cyble", func() (*EnrichmentResult, error) { return e.cybleClient.EnrichIP(ctx, ip) }},
 		{"recorded-future", func() (*EnrichmentResult, error) { return e.rfClient.EnrichIP(ctx, ip) }},

@@ -1334,7 +1334,23 @@ func getNestedField(m map[string]interface{}, path string) interface{} {
 // rather than a sibling map keyed by the literal string "fingerprints[0]"
 // (which left the real list absent for every reader that walks it, e.g. the
 // fusion promoter's file.fingerprints lookup).
+// maxFieldMapListIndex caps the list element a field-map destination may name.
+// Profiles are repo-authored config — this is not an attacker surface — but the
+// setter nil-pads the list up to the named index, so a profile typo like
+// `fingerprints[999999999]` would allocate a billion-slot slice on the first
+// mapped event. Real profiles use [0]; 64 is generous headroom. A destination
+// past the cap writes nothing, same contract as a malformed segment.
+const maxFieldMapListIndex = 64
+
 func setNestedField(m map[string]interface{}, path string, val interface{}) {
+	// Validate every segment before mutating anything: a destination that
+	// names an over-cap index anywhere in the path writes nothing at all —
+	// not even empty ancestor maps on the way down.
+	for _, segment := range strings.Split(path, ".") {
+		if _, index, indexed := splitPathSegment(segment); indexed && index > maxFieldMapListIndex {
+			return
+		}
+	}
 	parts := strings.SplitN(path, ".", 2)
 	key, index, indexed := splitPathSegment(parts[0])
 

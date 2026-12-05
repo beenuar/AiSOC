@@ -25,7 +25,7 @@ env:
     boto3 clickhouse-driver
     opentelemetry-sdk opentelemetry-api
     opentelemetry-exporter-otlp-proto-grpc
-    "opentelemetry-instrumentation-fastapi"
+    "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
     "strawberry-graphql[fastapi]" httpx email-validator "PyJWT>=2.8,<3"
     "sqlglot>=30,<31" "regex>=2024.5.15"
 
