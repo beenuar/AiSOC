@@ -20,7 +20,7 @@ SentinelOne threat detections via the Management Console API.
 |-------|-------|------|----------|---------|-------|
 | `api_token` | API Token | secret | yes | — | **encrypted at rest** |
 | `base_url` | Base URL | string | yes | — | — |
-| `site_id` | Site ID | string | no | — | Optional. Limits results to a single site. |
+| `site_id` | Site ID | string | yes | — | Required. One AiSOC tenant = one SentinelOne site. The token is account-scoped and spans every site (customer); without a site the poll would pull every customer's threats and CVEs under this one tenant, breaking isolation. Configure one connector per site. |
 
 :::note Credential handling
 `api_token` is encrypted at rest by the credential vault before the row is written, and decrypted only at poll time. The value is never logged and never returned by the API — a read of the saved connector shows the field as set, not its contents. See [credential vault](../operations/credentials.md).
