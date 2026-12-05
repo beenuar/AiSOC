@@ -224,12 +224,19 @@ def rewrite_for_tenant(
     if not isinstance(root, exp.Select | exp.Union | exp.With):
         raise LakeSqlSyntaxError(f"expected a SELECT / WITH / UNION statement; got {type(root).__name__}")
 
-    # ── Step 3: collect CTE aliases ──────────────────────────────────
+    # ── Step 3: resolve CTE scope per table reference ─────────────────
     # CTE names are *aliases*, not real tables, so a reference like
     # ``FROM highs`` after ``WITH highs AS (…)`` should not be checked
     # against the allowlist (and gets no predicate — its data is already
-    # tenant-filtered inside the CTE body).
-    cte_aliases = {cte.alias_or_name for cte in tree.find_all(exp.CTE)}
+    # tenant-filtered inside the CTE body). Resolution must be *lexical*:
+    # a bare name is a CTE reference only where that CTE is in scope at
+    # the reference's exact position. This used to be a single global
+    # name set collected with ``tree.find_all(exp.CTE)``, which let an
+    # attacker declare ``WITH raw_events AS (SELECT 1)`` inside a
+    # subquery and have the *outer* physical ``raw_events`` inherit the
+    # skip — no allowlist check, no tenant predicate, and the audit
+    # (which shared the same set) passed it (GHSA-9cpj-pm43-5c25).
+    cte_scopes = _scoped_cte_names(tree)
 
     # ── Step 4: walk every Select and rewrite ────────────────────────
     referenced: set[str] = set()
@@ -249,7 +256,7 @@ def rewrite_for_tenant(
             raise LakeSqlSyntaxError("SELECT clause has no projection expressions")
 
     for select in selects:
-        _validate_and_rewrite_select(select, tenant_id, cte_aliases, referenced)
+        _validate_and_rewrite_select(select, tenant_id, cte_scopes, referenced)
 
     # ── Step 5: clamp the outer LIMIT ────────────────────────────────
     _clamp_outer_limit(root, effective_cap)
@@ -257,7 +264,7 @@ def rewrite_for_tenant(
     rewritten = tree.sql(dialect="clickhouse")
 
     # ── Step 6: audit the result before handing it to ClickHouse ─────
-    _audit_tenant_scope(tree, rewritten, tenant_id, cte_aliases, referenced)
+    _audit_tenant_scope(tree, rewritten, tenant_id, cte_scopes, referenced)
 
     return RewriteResult(
         sql=rewritten,
@@ -280,10 +287,129 @@ def _resolve_row_cap(row_cap: int | None) -> int:
     return row_cap
 
 
+def _scoped_cte_names(tree: exp.Expression) -> dict[int, frozenset[str]]:
+    """Map each ``exp.Table`` node (by ``id``) to the CTE names lexically in
+    scope at that exact reference.
+
+    The scope rules encoded here are standard SQL's (ClickHouse follows
+    them):
+
+    * a WITH clause's names are visible throughout the query it is attached
+      to, including nested subqueries;
+    * inside a CTE body, only CTEs declared *earlier* in the same WITH
+      clause are visible — plus the CTE's own name under ``WITH RECURSIVE``;
+    * an inner WITH extends scope for its own query only, never for the
+      enclosing query.
+
+    The last rule is the security-relevant one. Collecting aliases globally
+    (``tree.find_all(exp.CTE)``) let a subquery's ``WITH raw_events AS
+    (SELECT 1)`` shadow the *outer* physical ``raw_events``, stripping both
+    the allowlist check and the tenant predicate — and the audit, sharing
+    the same global set, waved the result through (GHSA-9cpj-pm43-5c25).
+    The same set also let ``WITH raw_events AS (SELECT * FROM raw_events)``
+    read the physical table unscoped from inside its own definition, since
+    a non-recursive CTE's own name is *not* in scope in its body.
+
+    Implemented as an explicit top-down walk — no parent pointers, no
+    sqlglot optimizer imports — for the same reason :func:`_from_clause`
+    exists: this module's guarantees must not ride on sqlglot internals
+    that were never a stable contract. Lookups fall back to "no CTEs in
+    scope", so a table this walk somehow missed is treated as a physical
+    table and fails closed into the allowlist and the audit.
+    """
+    scopes: dict[int, frozenset[str]] = {}
+    _walk_scope(tree, frozenset(), scopes)
+    return scopes
+
+
+def _walk_scope(
+    node: exp.Expression,
+    in_scope: frozenset[str],
+    scopes: dict[int, frozenset[str]],
+) -> None:
+    """Record ``in_scope`` for every Table under ``node`` (see above)."""
+    if isinstance(node, exp.Table):
+        scopes[id(node)] = in_scope
+        # A Table node can still carry nested expressions (function-shaped
+        # tables); anything inside sees the same scope.
+        _walk_scope_into_children(node, in_scope, scopes, skip=None, skip_key=None)
+        return
+
+    with_node = node if isinstance(node, exp.With) else _attached_with(node)
+
+    if with_node is None:
+        _walk_scope_into_children(node, in_scope, scopes, skip=None, skip_key=None)
+        return
+
+    # Visit each CTE body with only the names declared before it, in
+    # declaration order (plus its own name under WITH RECURSIVE).
+    recursive = bool(with_node.args.get("recursive"))
+    declared: list[str] = []
+    for cte in with_node.expressions:
+        name = cte.alias_or_name
+        body_scope = in_scope | frozenset(declared)
+        if recursive and name:
+            body_scope |= {name}
+        _walk_scope_into_children(cte, body_scope, scopes, skip=None, skip_key=None)
+        if name:
+            declared.append(name)
+
+    # The attached query body sees every declared name. Two AST shapes:
+    # the WITH hangs off the query node (``select.args["with"]``) — skip
+    # that child, it was fully handled above — or the WITH *is* the root
+    # and the query hangs off it — skip its ``expressions`` (the CTEs).
+    body_scope = in_scope | frozenset(declared)
+    if with_node is node:
+        _walk_scope_into_children(node, body_scope, scopes, skip=None, skip_key="expressions")
+    else:
+        _walk_scope_into_children(node, body_scope, scopes, skip=with_node, skip_key=None)
+
+
+def _attached_with(node: exp.Expression) -> exp.With | None:
+    """Return this node's attached WITH clause, whatever sqlglot calls it.
+
+    Same hazard as :func:`_from_clause`: the arg key is not a stable
+    interface (sqlglot has stored this clause under both ``"with"`` and
+    ``"with_"``). A missed key here fails *closed* — no CTE would be in
+    scope, so every CTE reference would be rejected by the allowlist —
+    but breaking every legitimate WITH query is still breakage, so the
+    node type is the authority and the key names are only a fast path.
+    """
+    for key in ("with", "with_"):
+        candidate = node.args.get(key)
+        if isinstance(candidate, exp.With):
+            return candidate
+    for value in node.args.values():
+        if isinstance(value, exp.With):
+            return value
+    return None
+
+
+def _walk_scope_into_children(
+    node: exp.Expression,
+    in_scope: frozenset[str],
+    scopes: dict[int, frozenset[str]],
+    skip: exp.Expression | None,
+    skip_key: str | None,
+) -> None:
+    """Recurse into ``node``'s child expressions, minus the skipped branch."""
+    for key, child in node.args.items():
+        if key == skip_key:
+            continue
+        if isinstance(child, exp.Expression):
+            if child is skip:
+                continue
+            _walk_scope(child, in_scope, scopes)
+        elif isinstance(child, list):
+            for item in child:
+                if isinstance(item, exp.Expression) and item is not skip:
+                    _walk_scope(item, in_scope, scopes)
+
+
 def _validate_and_rewrite_select(
     select: exp.Select,
     tenant_id: uuid.UUID,
-    cte_aliases: set[str],
+    cte_scopes: dict[int, frozenset[str]],
     referenced: set[str],
 ) -> None:
     """Enforce table policy and inject the tenant predicate on one Select.
@@ -317,8 +443,10 @@ def _validate_and_rewrite_select(
 
         # CTE references: allowed, but skipped (no allowlist check, no
         # predicate injection — the CTE body already has its own SELECT
-        # and is rewritten on its own visit).
-        if not table.db and bare_name in cte_aliases:
+        # and is rewritten on its own visit). Only a CTE that is lexically
+        # in scope at *this* reference counts; a same-named CTE declared
+        # in some unrelated subquery must not shadow a physical table.
+        if not table.db and bare_name in cte_scopes.get(id(table), frozenset()):
             continue
 
         full = _qualified_name(table)
@@ -444,12 +572,14 @@ def _where_clause(select: exp.Select) -> exp.Expression | None:
     return None
 
 
-def _census_tables(tree: exp.Expression, cte_aliases: set[str]) -> tuple[set[str], bool]:
+def _census_tables(tree: exp.Expression, cte_scopes: dict[int, frozenset[str]]) -> tuple[set[str], bool]:
     """Every real table the statement references, counted independently.
 
     Deliberately does not reuse the FROM/JOIN walk. Its whole job is to
     disagree with that walk when the walk goes blind, so sharing its
-    assumptions would make it decorative.
+    assumptions would make it decorative. The CTE-scope map *is* shared —
+    but its misses fail closed (an unmapped table is counted as physical),
+    so a blind spot there surfaces as a refusal, never as a pass.
     """
     names: set[str] = set()
     saw_function = False
@@ -459,7 +589,7 @@ def _census_tables(tree: exp.Expression, cte_aliases: set[str]) -> tuple[set[str
             continue
         if not table.name:
             continue
-        if not table.db and table.name in cte_aliases:
+        if not table.db and table.name in cte_scopes.get(id(table), frozenset()):
             continue
         names.add(_qualified_name(table))
     return names, saw_function
@@ -469,7 +599,7 @@ def _audit_tenant_scope(
     tree: exp.Expression,
     rendered: str,
     tenant_id: uuid.UUID,
-    cte_aliases: set[str],
+    cte_scopes: dict[int, frozenset[str]],
     referenced: set[str],
 ) -> None:
     """Refuse to return SQL whose tenant scoping cannot be demonstrated.
@@ -485,7 +615,7 @@ def _audit_tenant_scope(
     3. Every rendered SELECT that reads a real table carries the tenant in
        its own WHERE, so a partially-scoped UNION cannot pass either.
     """
-    census, saw_function = _census_tables(tree, cte_aliases)
+    census, saw_function = _census_tables(tree, cte_scopes)
 
     if saw_function:
         raise LakeSqlForbiddenError("ClickHouse table functions are not allowed in lake queries")
@@ -510,9 +640,15 @@ def _audit_tenant_scope(
     except sqlglot.errors.ParseError as exc:  # pragma: no cover - we generated this SQL
         raise LakeSqlIsolationError(f"refusing to execute: rewritten SQL no longer parses ({exc})") from exc
 
-    reparsed_ctes = {cte.alias_or_name for cte in reparsed.find_all(exp.CTE)}
+    # Scope is re-derived from the reparsed tree (never reused from the
+    # pre-rewrite walk) so this check cannot inherit a rewrite-side bug —
+    # and resolution is lexical here too, or the rendered form of the
+    # shadowing attack would read as "every bare name is a CTE".
+    reparsed_scopes = _scoped_cte_names(reparsed)
     for select in reparsed.find_all(exp.Select):
-        reads_real_table = any(t.name and not (not t.db and t.name in reparsed_ctes) for t in _direct_tables(select))
+        reads_real_table = any(
+            t.name and not (not t.db and t.name in reparsed_scopes.get(id(t), frozenset())) for t in _direct_tables(select)
+        )
         if not reads_real_table:
             continue
         where = _where_clause(select)
