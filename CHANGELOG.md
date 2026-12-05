@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SSRF-guard refusals now say what to do, not only what happened**
+  (discussion #2182). The home-lab shape: a connector pointed at
+  `localhost`, `AISOC_SSRF_ALLOW_PRIVATE=1` set because the flag's name
+  sounds like it should help, and a restart loop against a guard that keeps
+  answering "loopback address". A loopback refusal now explains that inside
+  a container `localhost` is the container itself, names the three ways to
+  reach a host-side service, and states that `AISOC_SSRF_ALLOW_PRIVATE`
+  never admits loopback (`AISOC_SSRF_ALLOW_HOSTS` is the deliberate-tunnel
+  escape); a private-range refusal names both knobs. The always-blocked
+  classes (link-local / metadata / reserved) stay remedy-free on purpose —
+  there is deliberately no knob to suggest for the attack surface itself.
+  Compose now maps `host.docker.internal:host-gateway` on the five
+  guard-running services so the suggested name exists on plain Linux, not
+  only Docker Desktop — opening nothing by itself, since it resolves to a
+  private address the guard still gates. The env-vars doc gains the
+  home-lab recipe and stops claiming the flag re-admits link-local (it
+  never has — that is the cloud-metadata range).
+
 - **Customer Kafka input could skip an undelivered record after a transient
   failure.** It now retries that record before fetching another, so a later
   successful or poison record cannot advance the partition's committed offset

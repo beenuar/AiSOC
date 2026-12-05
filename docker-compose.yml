@@ -370,6 +370,16 @@ services:
   # ─── Application Services ────────────────────────────────────────────────────
 
   api:
+    # `host.docker.internal` resolves to the Docker host from inside a
+    # container on Docker Desktop, but on plain Linux the name does not exist
+    # unless compose maps it — so the remedy the SSRF-guard refusals suggest
+    # for reaching a host-side service (discussion #2182) worked on one
+    # platform and not the other. `host-gateway` maps it everywhere. This
+    # opens nothing by itself: the name resolves to a private gateway
+    # address, which the guard still refuses unless the operator set
+    # AISOC_SSRF_ALLOW_PRIVATE=1 or named the host in AISOC_SSRF_ALLOW_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build:
       context: ./services/api
       dockerfile: Dockerfile
@@ -788,6 +798,16 @@ services:
     restart: unless-stopped
 
   agents:
+    # `host.docker.internal` resolves to the Docker host from inside a
+    # container on Docker Desktop, but on plain Linux the name does not exist
+    # unless compose maps it — so the remedy the SSRF-guard refusals suggest
+    # for reaching a host-side service (discussion #2182) worked on one
+    # platform and not the other. `host-gateway` maps it everywhere. This
+    # opens nothing by itself: the name resolves to a private gateway
+    # address, which the guard still refuses unless the operator set
+    # AISOC_SSRF_ALLOW_PRIVATE=1 or named the host in AISOC_SSRF_ALLOW_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build:
       context: ./services/agents
       dockerfile: Dockerfile
@@ -1285,6 +1305,16 @@ services:
     restart: unless-stopped
 
   actions:
+    # `host.docker.internal` resolves to the Docker host from inside a
+    # container on Docker Desktop, but on plain Linux the name does not exist
+    # unless compose maps it — so the remedy the SSRF-guard refusals suggest
+    # for reaching a host-side service (discussion #2182) worked on one
+    # platform and not the other. `host-gateway` maps it everywhere. This
+    # opens nothing by itself: the name resolves to a private gateway
+    # address, which the guard still refuses unless the operator set
+    # AISOC_SSRF_ALLOW_PRIVATE=1 or named the host in AISOC_SSRF_ALLOW_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Response execution, and the only service that holds the read-only vendor
     # verbs an investigation pivots through.
     #
@@ -1333,6 +1363,16 @@ services:
     restart: unless-stopped
 
   connectors:
+    # `host.docker.internal` resolves to the Docker host from inside a
+    # container on Docker Desktop, but on plain Linux the name does not exist
+    # unless compose maps it — so the remedy the SSRF-guard refusals suggest
+    # for reaching a host-side service (discussion #2182) worked on one
+    # platform and not the other. `host-gateway` maps it everywhere. This
+    # opens nothing by itself: the name resolves to a private gateway
+    # address, which the guard still refuses unless the operator set
+    # AISOC_SSRF_ALLOW_PRIVATE=1 or named the host in AISOC_SSRF_ALLOW_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Scheduled vendor polling, the 84-connector registry, and the fan-out
     # target for federated SIEM search.
     #
@@ -1428,6 +1468,16 @@ services:
     restart: unless-stopped
 
   threatintel:
+    # `host.docker.internal` resolves to the Docker host from inside a
+    # container on Docker Desktop, but on plain Linux the name does not exist
+    # unless compose maps it — so the remedy the SSRF-guard refusals suggest
+    # for reaching a host-side service (discussion #2182) worked on one
+    # platform and not the other. `host-gateway` maps it everywhere. This
+    # opens nothing by itself: the name resolves to a private gateway
+    # address, which the guard still refuses unless the operator set
+    # AISOC_SSRF_ALLOW_PRIVATE=1 or named the host in AISOC_SSRF_ALLOW_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # CORE — the only thing in the default install that puts *real*, externally
     # sourced security data in front of a new user on day one.
     #

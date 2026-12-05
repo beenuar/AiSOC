@@ -469,3 +469,53 @@ class TestOperatorAllowHosts:
         monkeypatch.delenv("AISOC_SSRF_ALLOW_HOSTS", raising=False)
         with pytest.raises(SSRFError):
             validate_outbound_url("http://127.0.0.1:8089/")
+
+
+class TestRefusalsSayWhatToDo:
+    """A refusal that names only its mechanism is a dead end (discussion #2182).
+
+    The home-lab shape: an operator points a connector at ``localhost``, sets
+    ``AISOC_SSRF_ALLOW_PRIVATE=1`` because the flag's name sounds like it
+    should help, and restarts in a loop while the guard repeats "loopback
+    address". Loopback and private-range refusals must therefore carry their
+    remedies — and the always-blocked classes must not, because there is
+    deliberately no knob to suggest for the attack surface itself.
+    """
+
+    def test_loopback_refusal_names_the_container_trap_and_the_remedies(self, monkeypatch):
+        monkeypatch.delenv("AISOC_SSRF_ALLOW_PRIVATE", raising=False)
+        with pytest.raises(SSRFError) as exc:
+            validate_outbound_url("http://localhost:9200")
+        msg = str(exc.value)
+        assert "loopback" in msg
+        assert "container itself" in msg
+        assert "host.docker.internal" in msg
+        assert "AISOC_SSRF_ALLOW_HOSTS" in msg
+        assert "never admits loopback" in msg
+
+    def test_loopback_hint_survives_allow_private(self, monkeypatch):
+        # The exact confusion reported: the flag is set and loopback is still
+        # refused — the message must say the flag does not cover loopback.
+        monkeypatch.setenv("AISOC_SSRF_ALLOW_PRIVATE", "1")
+        with pytest.raises(SSRFError) as exc:
+            validate_outbound_url("http://127.0.0.1:9200")
+        assert "never admits loopback" in str(exc.value)
+
+    def test_private_refusal_names_both_knobs(self, monkeypatch):
+        monkeypatch.delenv("AISOC_SSRF_ALLOW_PRIVATE", raising=False)
+        with pytest.raises(SSRFError) as exc:
+            validate_outbound_url("http://192.168.1.50:9200")
+        msg = str(exc.value)
+        assert "AISOC_SSRF_ALLOW_PRIVATE=1" in msg
+        assert "AISOC_SSRF_ALLOW_HOSTS" in msg
+
+    def test_metadata_refusals_offer_no_knob(self, monkeypatch):
+        # Link-local is the metadata range; suggesting a remedy for it would
+        # be teaching the attack. Same for the blocklist literal.
+        monkeypatch.setenv("AISOC_SSRF_ALLOW_PRIVATE", "1")
+        with pytest.raises(SSRFError) as exc:
+            validate_outbound_url("http://169.254.1.1/")
+        assert "AISOC_SSRF_ALLOW" not in str(exc.value)
+        with pytest.raises(SSRFError) as exc2:
+            validate_outbound_url("http://169.254.169.254/")
+        assert "AISOC_SSRF_ALLOW" not in str(exc2.value)
