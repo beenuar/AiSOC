@@ -723,8 +723,11 @@ Operationally: the escalation bridge no longer lets fifty nag-exhausted
 criticals hide a new one (the fetch is unbounded; the cap moved to sends per
 tick); CI caps `opentelemetry-api` below 1.46 wherever FastAPI floats beside
 it; a scheduled watchdog re-dispatches workflow runs that completed with
-zero jobs; and the console-visuals pipeline detects untracked captures and
-follows the remapped web port. MITRE technique chips render names again for
+zero jobs; and the console-visuals pipeline closed all four of its defects —
+untracked-capture detection, the remapped-port thread, profile-aware
+service boot, and a shot list rewritten against the current IA — then
+gained a hard authenticated-chrome gate after its first hardened run
+shipped sign-in-page captures that image review caught. MITRE technique chips render names again for
 alerts whose techniques arrive as objects.
 
 ### Updates in v24.1.0
