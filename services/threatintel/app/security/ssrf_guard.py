@@ -287,10 +287,7 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None) -> str
     if literal_ip is not None:
         blocked_flag, reason = _is_disallowed_address(literal_ip, allow_private=allow_private)
         if blocked_flag:
-            raise SSRFError(
-                f"host {host!r} is blocked: {reason}."
-                f"{_remedy(reason, allow_private=allow_private)}"
-            )
+            raise SSRFError(f"host {host!r} is blocked: {reason}.{_remedy(reason, allow_private=allow_private)}")
         return url
 
     # Otherwise, resolve the hostname and validate every returned address.
@@ -299,8 +296,7 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None) -> str
         blocked_flag, reason = _is_disallowed_address(ip, allow_private=allow_private)
         if blocked_flag:
             raise SSRFError(
-                f"hostname {host!r} resolves to a blocked address {ip} ({reason})."
-                f"{_remedy(reason, allow_private=allow_private)}"
+                f"hostname {host!r} resolves to a blocked address {ip} ({reason}).{_remedy(reason, allow_private=allow_private)}"
             )
 
     return url
