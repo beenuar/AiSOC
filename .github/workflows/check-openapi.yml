@@ -16,8 +16,15 @@ on:
 # pyproject.toml so it stays in sync manually; a future improvement would be to
 # generate requirements.txt via `poetry export`.
 env:
+  # fastapi is exact-pinned to what services/api/poetry.lock resolves: the
+  # generated schema changes between fastapi patch releases (0.165.1 added a
+  # `format` field to multipart bodies the day it shipped and redded every
+  # open PR against a spec generated under 0.165.0), and an open range here
+  # means this gate grades PRs with whatever released that morning. The
+  # check itself reads the lock and names the mismatch when these drift —
+  # bump this pin in the same commit as the lock.
   OPENAPI_DEPS: >-
-    "fastapi>=0.117,<0.166" uvicorn pydantic "pydantic[email]" pydantic-settings
+    "fastapi==0.165.0" uvicorn pydantic "pydantic[email]" pydantic-settings
     "sqlalchemy[asyncio]" asyncpg structlog
     "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]"
     tenacity pyyaml prometheus-client

@@ -216,11 +216,10 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("tools/detection_import/splunk_importer.py", "detections/cloud/foo.yml"): (
         "An illustrative path in a docstring showing how a category is derived from a rule path."
     ),
-    ("scripts/aisoc-demo.ts", "apps/web/public/screenshots/01-alerts-queue.png"): (
-        "An output destination, not an existing file: `--screenshots` writes the four PNGs there "
-        "from a live stack. The directory ships SVG placeholders until someone runs it, which "
-        "apps/web/public/screenshots/README.md states."
-    ),
+    # scripts/aisoc-demo.ts carried an exception here for the numbered
+    # 01-alerts-queue.png output path until the issue-#2172 rewrite pointed
+    # `--screenshots` at readme-visuals.spec.ts, whose outputs are the
+    # committed README names — real files the scanner resolves unaided.
 }
 
 
