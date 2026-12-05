@@ -224,14 +224,7 @@ def rewrite_for_tenant(
     if not isinstance(root, exp.Select | exp.Union | exp.With):
         raise LakeSqlSyntaxError(f"expected a SELECT / WITH / UNION statement; got {type(root).__name__}")
 
-    # ── Step 3: collect CTE aliases ──────────────────────────────────
-    # CTE names are *aliases*, not real tables, so a reference like
-    # ``FROM highs`` after ``WITH highs AS (…)`` should not be checked
-    # against the allowlist (and gets no predicate — its data is already
-    # tenant-filtered inside the CTE body).
-    cte_aliases = {cte.alias_or_name for cte in tree.find_all(exp.CTE)}
-
-    # ── Step 4: walk every Select and rewrite ────────────────────────
+    # ── Step 3: walk every Select and rewrite ────────────────────────
     referenced: set[str] = set()
     selects = list(tree.find_all(exp.Select))
     if not selects:
@@ -249,7 +242,7 @@ def rewrite_for_tenant(
             raise LakeSqlSyntaxError("SELECT clause has no projection expressions")
 
     for select in selects:
-        _validate_and_rewrite_select(select, tenant_id, cte_aliases, referenced)
+        _validate_and_rewrite_select(select, tenant_id, referenced)
 
     # ── Step 5: clamp the outer LIMIT ────────────────────────────────
     _clamp_outer_limit(root, effective_cap)
@@ -257,7 +250,7 @@ def rewrite_for_tenant(
     rewritten = tree.sql(dialect="clickhouse")
 
     # ── Step 6: audit the result before handing it to ClickHouse ─────
-    _audit_tenant_scope(tree, rewritten, tenant_id, cte_aliases, referenced)
+    _audit_tenant_scope(tree, rewritten, tenant_id, referenced)
 
     return RewriteResult(
         sql=rewritten,
@@ -283,7 +276,6 @@ def _resolve_row_cap(row_cap: int | None) -> int:
 def _validate_and_rewrite_select(
     select: exp.Select,
     tenant_id: uuid.UUID,
-    cte_aliases: set[str],
     referenced: set[str],
 ) -> None:
     """Enforce table policy and inject the tenant predicate on one Select.
@@ -317,8 +309,10 @@ def _validate_and_rewrite_select(
 
         # CTE references: allowed, but skipped (no allowlist check, no
         # predicate injection — the CTE body already has its own SELECT
-        # and is rewritten on its own visit).
-        if not table.db and bare_name in cte_aliases:
+        # and is rewritten on its own visit).  Only CTEs lexically in
+        # scope at this table reference count; a CTE defined inside a
+        # subquery must not shadow an outer physical table.
+        if _is_cte_reference(table):
             continue
 
         full = _qualified_name(table)
@@ -444,7 +438,7 @@ def _where_clause(select: exp.Select) -> exp.Expression | None:
     return None
 
 
-def _census_tables(tree: exp.Expression, cte_aliases: set[str]) -> tuple[set[str], bool]:
+def _census_tables(tree: exp.Expression) -> tuple[set[str], bool]:
     """Every real table the statement references, counted independently.
 
     Deliberately does not reuse the FROM/JOIN walk. Its whole job is to
@@ -459,17 +453,61 @@ def _census_tables(tree: exp.Expression, cte_aliases: set[str]) -> tuple[set[str
             continue
         if not table.name:
             continue
-        if not table.db and table.name in cte_aliases:
+        if _is_cte_reference(table):
             continue
         names.add(_qualified_name(table))
     return names, saw_function
+
+
+def _select_directly_containing(table: exp.Table) -> exp.Select | None:
+    """Return the SELECT whose FROM/JOIN directly references ``table``."""
+    node: exp.Expression | None = table.parent
+    while node is not None:
+        if isinstance(node, exp.Select) and table in _direct_tables(node):
+            return node
+        node = node.parent
+    return None
+
+
+def _with_clause_for_select(select: exp.Select) -> exp.With | None:
+    """The WITH clause whose query body is ``select`` (not a CTE definition)."""
+    for key in ("with_", "with"):
+        node = select.args.get(key)
+        if isinstance(node, exp.With):
+            return node
+    parent = select.parent
+    if isinstance(parent, exp.With) and parent.this is select:
+        return parent
+    if isinstance(parent, exp.Union):
+        grand = parent.parent
+        if isinstance(grand, exp.With) and grand.this is parent:
+            return grand
+    return None
+
+
+def _is_cte_reference(table: exp.Table) -> bool:
+    """True when ``table`` names a CTE alias in lexical scope."""
+    if table.db:
+        return False
+    bare_name = table.name
+    if not bare_name:
+        return False
+    containing = _select_directly_containing(table)
+    if containing is None:
+        return False
+    with_clause = _with_clause_for_select(containing)
+    if with_clause is None:
+        return False
+    for cte_expr in with_clause.expressions:
+        if isinstance(cte_expr, exp.CTE) and cte_expr.alias_or_name == bare_name:
+            return True
+    return False
 
 
 def _audit_tenant_scope(
     tree: exp.Expression,
     rendered: str,
     tenant_id: uuid.UUID,
-    cte_aliases: set[str],
     referenced: set[str],
 ) -> None:
     """Refuse to return SQL whose tenant scoping cannot be demonstrated.
@@ -485,7 +523,7 @@ def _audit_tenant_scope(
     3. Every rendered SELECT that reads a real table carries the tenant in
        its own WHERE, so a partially-scoped UNION cannot pass either.
     """
-    census, saw_function = _census_tables(tree, cte_aliases)
+    census, saw_function = _census_tables(tree)
 
     if saw_function:
         raise LakeSqlForbiddenError("ClickHouse table functions are not allowed in lake queries")
@@ -510,9 +548,8 @@ def _audit_tenant_scope(
     except sqlglot.errors.ParseError as exc:  # pragma: no cover - we generated this SQL
         raise LakeSqlIsolationError(f"refusing to execute: rewritten SQL no longer parses ({exc})") from exc
 
-    reparsed_ctes = {cte.alias_or_name for cte in reparsed.find_all(exp.CTE)}
     for select in reparsed.find_all(exp.Select):
-        reads_real_table = any(t.name and not (not t.db and t.name in reparsed_ctes) for t in _direct_tables(select))
+        reads_real_table = any(t.name and not _is_cte_reference(t) for t in _direct_tables(select))
         if not reads_real_table:
             continue
         where = _where_clause(select)

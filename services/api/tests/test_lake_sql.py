@@ -302,6 +302,26 @@ def test_predicate_injected_on_cte_body() -> None:
     assert _count_predicates(result.sql, TENANT_ID) >= 1
 
 
+def test_inner_subquery_cte_cannot_shadow_outer_physical_table() -> None:
+    """A CTE inside a join subquery must not skip tenant scope on the outer FROM.
+
+    Global CTE-alias collection treated the inner ``WITH raw_events`` as
+    shadowing the outer physical ``raw_events``, which dropped the tenant
+    predicate on every tenant's lake data.
+    """
+    sql = """
+        SELECT a.*
+        FROM raw_events a
+        JOIN (
+            WITH raw_events AS (SELECT 1 AS x)
+            SELECT x FROM raw_events
+        ) sub ON true
+    """
+    result = rewrite_for_tenant(sql, TENANT_ID)
+    assert "aisoc.raw_events" in result.referenced_tables
+    assert _count_predicates(result.sql, TENANT_ID) >= 1
+
+
 def test_cte_alias_not_treated_as_real_table() -> None:
     """A CTE alias must not be mistaken for a non-allowlisted table.
 
