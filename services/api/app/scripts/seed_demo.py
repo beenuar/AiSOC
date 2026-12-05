@@ -3236,8 +3236,8 @@ _REANCHOR_TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("aisoc_cases", ("created_at", "updated_at", "closed_at", "assigned_at", "sla_deadline")),
-    ("case_tasks", ("created_at", "due_date", "completed_at")),
-    ("case_timeline", ("created_at",)),
+    ("aisoc_case_tasks", ("created_at", "updated_at", "due_at")),
+    ("case_timeline_events", ("created_at",)),
     ("remediation_gate_log", ("created_at",)),
 )
 

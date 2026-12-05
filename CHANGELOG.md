@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The demo re-anchor named two tables that do not exist, so it never ran
+  once.** `_REANCHOR_TABLES` said `case_tasks` (the table is
+  `aisoc_case_tasks`, whose columns are `due_at`/`updated_at`, not
+  `due_date`/`completed_at`) and `case_timeline`
+  (`case_timeline_events`). The shift runs as one transaction, so the first
+  fictional name aborted all of it: alerts and cases froze at first-seed
+  time, every rolling window aged out within a day, and the daily cron
+  failed forever — the "seeder flake" footnoted on #2172 and the staleness
+  v24.2.0's release captures had to re-anchor by hand. Each (table, column)
+  pair is now pinned against the migration that creates it, with the broken
+  names recorded failing.
+
 ## [24.2.0] - 2026-12-05
 
 ### Added
