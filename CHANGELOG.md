@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **SentinelOne now surfaces per-endpoint CVE findings as vulnerability
+  inventory, not just threat alerts.** The connector gained
+  `PULL_VULNERABILITIES`: `fetch_vulnerability_findings()` reads the Singularity
+  Application Risk endpoint (`/web/api/v2.1/application-management/risks`, one
+  row per endpoint × CVE) and maps each row to the shared finding shape, so the
+  scheduler materialises `assets` + `asset_vulnerabilities` — the CVE↔asset link
+  KEV-exposure and triage grounding depend on, from an EDR already deployed,
+  with no new credential. The pull is **scoped by the configured site**: the
+  token spans every site/customer, so it reads one site (one tenant) at a time.
+  No delta window is used — the vendor's published time filters exist
+  (`riskUpdatedDate__gte` / `detectionDate__gte`), but a clock-derived window
+  with no checkpoint is this platform's recorded data-loss class, and no sort
+  surfaces the worst first — so the sweep **re-reads the high-value subset
+  whole each poll** — `severities=CRITICAL` then `HIGH` (the API's own
+  upper-case values; not SKU-gated, unlike the exploited-in-the-wild filter) —
+  and stops at a per-poll cap, CRITICAL swept first so it is never crowded
+  out. Medium/Low (the long low-value tail) are left out.
+  Pages are small (the endpoint times out on large ones) and a transient `500`
+  (it is flaky under load) is retried with backoff rather than abandoning the
+  sweep; re-reads are idempotent.
+- **The SentinelOne connector's `site_id` is now required, closing a
+  cross-tenant leak.** The API token is account-scoped and spans every site
+  (customer); a connector with no site pulled every customer's threats — and
+  now CVEs — under the one AiSOC tenant it is bound to. `site_id` is now a
+  required config field, and both `fetch_alerts` and `fetch_vulnerability_findings`
+  refuse (and log) rather than issue an account-wide request when it is absent.
+  One AiSOC tenant maps to one SentinelOne site. (Operational note: an existing
+  site-less SentinelOne connector stops ingesting until a `site_id` is set.)
+
 ### Fixed
 
 - **An EDR alert was matched against threat intel on its strongest hash
