@@ -10,9 +10,10 @@ import "testing"
 //
 // Before this, the EDR connectors lifted the hash into the canonical envelope
 // but ingest projected nothing: no canonical alias maps a hash, and the alias
-// mechanism could not build it anyway (setNestedField has no list syntax, so a
-// "file.fingerprints[0].value" destination writes a literal key, never a
-// list). So file.fingerprints stayed empty and the hash was never an IOC,
+// mechanism could not build it anyway (setNestedField had no list syntax at
+// the time, so a "file.fingerprints[0].value" destination wrote a literal
+// key, never a list — it has since learned `name[index]` segments). So
+// file.fingerprints stayed empty and the hash was never an IOC,
 // never enriched (VirusTotal), never swept (retro-hunt) and never scored
 // (threat_intel confidence). Measured on a live SentinelOne tenant: alerts
 // carried the sha256 in raw_event while iocs was [].

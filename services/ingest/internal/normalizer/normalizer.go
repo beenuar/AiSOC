@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -664,16 +665,19 @@ func validHex(v interface{}, length int) string {
 
 // fileFingerprints builds the OCSF file.fingerprints list from the canonical
 // hash keys an EDR connector emits — sha256 / sha1 / md5, strongest first so
-// the single value every downstream reader keys on (the fusion promoter's
-// _first_file_hash and the lake writer's _first_hash both read
-// fingerprints[0].value) is the strongest available. A connector that emits
-// only a generic file_hash is typed by its hex length.
+// fingerprints[0].value — the one value the fusion promoter's
+// _first_file_hash and the lake writer's _first_hash read — is the strongest
+// available. A connector that emits only a generic file_hash is typed by its
+// hex length.
 //
-// This exists because the alias mechanism cannot build it: setNestedField
-// writes a scalar by dotted path and has no list syntax, so a
-// "file.fingerprints[0].value" destination writes a literal "fingerprints[0]"
-// key, not the list the promoter reads. The hash therefore reached no IOC, no
-// enrichment and no confidence score until projected here.
+// This exists because canonical-envelope events bypass the profile field maps
+// entirely, and because a single scalar mapping cannot build the full
+// algorithm-tagged list ({algorithm_id, algorithm, value} per hash, strongest
+// first) from several hash keys at once. setNestedField originally had no
+// list syntax either — a "file.fingerprints[0].value" destination wrote a
+// literal "fingerprints[0]" key — which is why the hash reached no IOC, no
+// enrichment and no confidence score until projected here; the setter has
+// since learned `name[index]` segments, but only the profile path uses it.
 func fileFingerprints(payload map[string]interface{}) []map[string]interface{} {
 	type hashSpec struct {
 		key    string
@@ -1302,9 +1306,17 @@ func normalizeTime(t string) string {
 // getNestedField retrieves a value from a nested map using dot notation
 func getNestedField(m map[string]interface{}, path string) interface{} {
 	parts := strings.SplitN(path, ".", 2)
-	val, ok := m[parts[0]]
+	key, index, indexed := splitPathSegment(parts[0])
+	val, ok := m[key]
 	if !ok {
 		return nil
+	}
+	if indexed {
+		list, ok := val.([]interface{})
+		if !ok || index < 0 || index >= len(list) {
+			return nil
+		}
+		val = list[index]
 	}
 	if len(parts) == 1 {
 		return val
@@ -1315,19 +1327,65 @@ func getNestedField(m map[string]interface{}, path string) interface{} {
 	return nil
 }
 
-// setNestedField sets a value in a nested map using dot notation
+// setNestedField sets a value in a nested map using dot notation. A segment of
+// the form `name[index]` descends into element `index` of the list under
+// `name`, creating (and nil-padding) the list as needed — so a destination
+// like `file.fingerprints[0].value` builds `{file: {fingerprints: [{value}]}}`
+// rather than a sibling map keyed by the literal string "fingerprints[0]"
+// (which left the real list absent for every reader that walks it, e.g. the
+// fusion promoter's file.fingerprints lookup).
 func setNestedField(m map[string]interface{}, path string, val interface{}) {
 	parts := strings.SplitN(path, ".", 2)
-	if len(parts) == 1 {
-		m[parts[0]] = val
+	key, index, indexed := splitPathSegment(parts[0])
+
+	if indexed {
+		list, _ := m[key].([]interface{})
+		for len(list) <= index {
+			list = append(list, nil)
+		}
+		if len(parts) == 1 {
+			list[index] = val
+		} else {
+			child, ok := list[index].(map[string]interface{})
+			if !ok {
+				child = map[string]interface{}{}
+			}
+			setNestedField(child, parts[1], val)
+			list[index] = child
+		}
+		m[key] = list
 		return
 	}
-	nested, ok := m[parts[0]].(map[string]interface{})
+
+	if len(parts) == 1 {
+		m[key] = val
+		return
+	}
+	nested, ok := m[key].(map[string]interface{})
 	if !ok {
 		nested = make(map[string]interface{})
-		m[parts[0]] = nested
+		m[key] = nested
 	}
 	setNestedField(nested, parts[1], val)
+}
+
+// _indexedPathSegment matches a dotted-path segment of the form `name[index]`,
+// e.g. "fingerprints[0]" — a key naming a list plus the element index into it.
+var _indexedPathSegment = regexp.MustCompile(`^(.+)\[(\d+)\]$`)
+
+// splitPathSegment separates one dotted-path segment into its map key and,
+// when the segment ends in `[N]`, the list index to descend into. ok is false
+// for an ordinary key, so plain paths keep their existing scalar behaviour.
+func splitPathSegment(segment string) (key string, index int, ok bool) {
+	matches := _indexedPathSegment.FindStringSubmatch(segment)
+	if matches == nil {
+		return segment, 0, false
+	}
+	idx, err := strconv.Atoi(matches[2])
+	if err != nil {
+		return segment, 0, false
+	}
+	return matches[1], idx, true
 }
 
 // firstIdentityString returns the first non-empty string among the given dotted
