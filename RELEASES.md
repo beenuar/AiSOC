@@ -80,7 +80,28 @@ This file mirrors what used to live in the "What's new" section of [`README.md`]
 
 ## What's new
 
-`VERSION` is `24.1.0`. The **v24.1.0** release (2026-12-02) is the world-class
+`VERSION` is `24.2.0`. The **v24.2.0** release (2026-12-05) is the
+security-response minor: the tenant-lake SQL rewriter resolves CTE names by
+lexical scope (GHSA-9cpj-pm43-5c25, reported with a PoC and fixed the same
+day — a subquery's `WITH raw_events AS (SELECT 1)` no longer strips the
+allowlist check and tenant predicate off the outer physical table), and the
+EDR file hash becomes a first-class IOC end to end: SentinelOne and
+CrowdStrike lift validated hashes into the canonical envelope, ingest
+projects them into OCSF `file.fingerprints` through a field-map setter that
+can finally build a list (index-capped at 64), and fusion matches every
+fingerprint algorithm, not only the strongest. SentinelOne adds per-endpoint
+CVE findings as vulnerability inventory; IP2Location.io joins the IP-context
+fan-out, context-only; new critical cases stop starving behind fifty
+nag-exhausted ones; CI caps `opentelemetry-api` below 1.46 beside floating
+FastAPI installs and re-dispatches workflow runs that completed with zero
+jobs; the console-visuals pipeline sees untracked captures and follows the
+remapped web port; and MITRE technique chips render names instead of
+`[object Object]` for object-shaped techniques. Twelve defects fixed;
+dependency honesty holds at zero open alerts (filelock 4.3.3, a minimatch
+floor override, and the tar-7.x wave's tranches 4–5 suppressed on the
+standing Expo rationale, expiring 2027-02-28).
+
+Previously, `VERSION` was `24.1.0`. The **v24.1.0** release (2026-12-02) is the world-class
 UI program executed end to end: a console motion system with a CI-asserted
 reduced-motion collapse, the Command-glow ambient tier (aurora, grid, one
 glow scale, glass surfaces), a virtualized data-table primitive with keyboard
