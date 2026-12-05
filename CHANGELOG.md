@@ -7,7 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **IP2Location.io as an optional second IP-context provider in the
+  enrichment fan-out.** Country, region, city and ASN on the free plan, the
+  ISP name from the Starter plan, and VPN / Tor / data-center flags on the
+  Plus and Security plans — context and tags only, no risk score, mirroring
+  the IPinfo contract. A no-op until `IP2LOCATION_IO_API_KEY` is set. The
+  API authenticates with a query-string key (it documents no header form),
+  which this package's no-credentials-in-URLs rule otherwise forbids, so
+  every error path scrubs the key before wrapping — pinned by a test that
+  fails if a transport error or an echoing proxy body ever carries it.
+  (#2181)
+
 ### Fixed
+
+- **CI: the two-tenant replay (and four sibling ad-hoc installs) survive
+  OpenTelemetry 1.46.0.** That release made `_logs.get_logger`'s
+  version/schema parameters keyword-only while FastAPI 0.165 still passes
+  them positionally from its telemetry middleware — so the first request
+  through any freshly-installed ASGI app died with `TypeError: get_logger()
+  takes 1 positional argument`, failing the route-tenant-scope gate on every
+  PR regardless of its content (first seen on #2183, then #2178; reproduced
+  on `main` with fastapi 0.165.1 + opentelemetry-api 1.46.0, and green again
+  the moment the API is capped `<1.46`). The five workflow installs that
+  float OpenTelemetry next to a capped FastAPI now bound it
+  `>=1.37,<1.46`; the cap lifts when FastAPI calls with keywords or OTel
+  restores the signature. Service images are untouched — they build from
+  locks.
+- **Security: `filelock` 4.2.4 → 4.3.3 in the threatintel lock.** Six
+  Dependabot alerts (GHSA-jcf5-mpj4-xfg8 and the 4.3.0 batch — three
+  moderate, three low) against `services/threatintel/poetry.lock`'s
+  transitive `filelock`; all fixed-in ≥ 4.3.0. Lock-only move, no
+  constraint change.
 
 - **Field-map list indexes are capped at 64.** The new list-building setter
   nil-pads up to the named index; profiles are repo-authored config, but a
