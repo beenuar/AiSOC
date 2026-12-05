@@ -78,17 +78,13 @@ def zero_job_runs(repo: str) -> list[ZeroJobRun]:
     prs = json.loads(_gh(["api", f"repos/{repo}/pulls?state=open&per_page=50"]))
     for pr in prs:
         sha = pr["head"]["sha"]
-        runs = json.loads(
-            _gh(["api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"])
-        ).get("workflow_runs", [])
+        runs = json.loads(_gh(["api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"])).get("workflow_runs", [])
         for run in runs:
             if run.get("status") != "completed":
                 continue
             if run.get("conclusion") not in ZERO_JOB_CONCLUSIONS:
                 continue
-            jobs = json.loads(
-                _gh(["api", f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=1"])
-            )
+            jobs = json.loads(_gh(["api", f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=1"]))
             if jobs.get("total_count", 0) == 0:
                 found.append(
                     ZeroJobRun(
@@ -135,10 +131,7 @@ def self_test() -> int:
         ok = flagged == should_flag
         failures += not ok
         print(f"  self-test [{'ok' if ok else 'FAIL'}] {name}")
-    print(
-        f"check_zero_job_runs: self-test {'OK' if not failures else f'FAILED ({failures})'}"
-        f" — {len(cases)} cases, both directions"
-    )
+    print(f"check_zero_job_runs: self-test {'OK' if not failures else f'FAILED ({failures})'} — {len(cases)} cases, both directions")
     return 1 if failures else 0
 
 
