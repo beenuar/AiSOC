@@ -423,6 +423,12 @@ class IncidentContextDimensions(BaseModel):
     cloud: list[dict[str, Any]] = Field(default_factory=list)
     business: list[dict[str, Any]] = Field(default_factory=list)
     threat: list[dict[str, Any]] = Field(default_factory=list)
+    # Device posture for the alert's hosts, from the CORE entity store's
+    # host-keyed read (issue #2218). Distinct from ``assets`` (the Neo4j
+    # traversal): an EDR device row with no owner email reaches triage only
+    # through this dimension, and on a CORE deployment it is the only one of
+    # the six with a data source at all.
+    devices: list[dict[str, Any]] = Field(default_factory=list)
     narrative: list[str] = Field(default_factory=list)
     # True when some dimensions could not be read. Without this an agent
     # cannot distinguish "this alert has no context" from "we could not
@@ -432,7 +438,7 @@ class IncidentContextDimensions(BaseModel):
 
     @property
     def dimensions_resolved(self) -> int:
-        return sum(1 for d in (self.identities, self.assets, self.cloud, self.business, self.threat) if d)
+        return sum(1 for d in (self.identities, self.assets, self.cloud, self.business, self.threat, self.devices) if d)
 
     @property
     def has_content(self) -> bool:
@@ -963,6 +969,7 @@ class ContextBundleBuilder:
             cloud=payload.get("cloud") or [],
             business=payload.get("business") or [],
             threat=payload.get("threat") or [],
+            devices=payload.get("devices") or [],
             narrative=payload.get("narrative") or [],
             partial=bool(payload.get("partial")),
             errors=payload.get("errors") or [],

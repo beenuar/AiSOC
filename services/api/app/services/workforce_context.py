@@ -83,6 +83,34 @@ _DEVICES_FOR_OWNERS = text(
     """
 )
 
+#: The host-keyed read of the same table. Migration 131 created
+#: ``idx_workforce_devices_hostname ON (tenant_id, lower(hostname))`` for
+#: exactly this query, and until issue #2218 nothing issued it: the only
+#: reader above is keyed on ``owner_email``, so a device row written by an
+#: EDR whose inventory carries no per-device owner (SentinelOne reports a
+#: last-logged-in username, which is neither an email nor ownership, and the
+#: connector rightly refuses to fabricate one) could never reach triage.
+#: An alert names a host far more often than it names the host's owner, so
+#: this is the read the incident bundle actually needs.
+_DEVICES_FOR_HOSTS = text(
+    """
+    SELECT owner_email,
+           hostname,
+           compliance_state,
+           os_name,
+           os_version,
+           encrypted,
+           edr_agent_health,
+           connector_type,
+           last_seen
+      FROM workforce_devices
+     WHERE tenant_id = CAST(:tenant_id AS uuid)
+       AND lower(hostname) = ANY(CAST(:hosts AS text[]))
+     ORDER BY last_seen DESC NULLS LAST
+     LIMIT :limit
+    """
+)
+
 
 async def get_workforce_context_for_accounts(
     session: Any,
@@ -171,6 +199,97 @@ async def get_workforce_context_for_accounts(
             }
         )
     return rows
+
+
+async def get_device_context_for_hosts(
+    session: Any,
+    tenant_id: str,
+    hosts: list[str],
+    *,
+    limit: int = MAX_ROWS,
+) -> list[dict[str, Any]]:
+    """Device posture for these hostnames, for this tenant. Never raises.
+
+    The host-centric sibling of :func:`get_workforce_context_for_accounts`:
+    an EDR alert names a host, and the device's compliance state, disk
+    encryption and agent health change a verdict whether or not anyone knows
+    who owns the machine. ``owner_email`` is returned when the inventory
+    source knew one and is ``None`` otherwise — absent, never fabricated.
+
+    Fail-soft like every context read on the triage path: an empty list is
+    "no device inventory for these hosts" or "the table was unreadable", and
+    the caller that needs the distinction counts its own reads.
+    """
+    normalised = sorted({h.strip().lower() for h in hosts if isinstance(h, str) and h.strip()})
+    if not normalised:
+        return []
+
+    try:
+        result = await session.execute(
+            _DEVICES_FOR_HOSTS,
+            {"tenant_id": tenant_id, "hosts": normalised, "limit": max(1, limit)},
+        )
+        devices = [dict(row) for row in result.mappings()]
+    except Exception as exc:  # noqa: BLE001 - device context is advisory
+        logger.warning(
+            "device_context.unavailable error=%s",
+            str(exc).replace("\r", "").replace("\n", " ")[:300],
+        )
+        return []
+
+    return [
+        {
+            "hostname": device.get("hostname"),
+            "owner_email": device.get("owner_email"),
+            "compliance_state": device.get("compliance_state"),
+            "os_name": device.get("os_name"),
+            "os_version": device.get("os_version"),
+            "encrypted": device.get("encrypted"),
+            "edr_agent_health": device.get("edr_agent_health"),
+            "provider": device.get("connector_type"),
+            "last_seen": _as_iso(device.get("last_seen")),
+            # Stated like the account join above: this link was made by
+            # matching the alert's hostname string against the inventory's,
+            # case-insensitively, and nothing stronger.
+            "match": "hostname",
+            "source": "entity_store",
+        }
+        for device in devices
+    ]
+
+
+def device_narrative_lines(devices: list[dict[str, Any]]) -> list[str]:
+    """Prompt-ready lines for device posture, verdict-changing facts first.
+
+    Composed here rather than in the endpoint so the renderer and the reader
+    stay one unit, and rendered in the same register as
+    ``IncidentContext.narrative_lines``: only facts that move a verdict, with
+    the loud ones bolded the way the departed-employee line is.
+    """
+    lines: list[str] = []
+    for device in devices[:5]:
+        bits = [str(device.get("hostname") or "unknown host")]
+        if device.get("owner_email"):
+            bits.append(f"owned by {device['owner_email']}")
+        state = device.get("compliance_state")
+        if state and str(state).lower() not in ("compliant", "in_grace_period"):
+            bits.append(f"**compliance {state}**")
+        elif state:
+            bits.append(f"compliance {state}")
+        if device.get("encrypted") is False:
+            bits.append("**disk not encrypted**")
+        health = device.get("edr_agent_health")
+        if health and str(health).lower() not in ("healthy", "ok", "online"):
+            bits.append(f"**EDR agent {health}**")
+        if device.get("os_name"):
+            version = f" {device['os_version']}" if device.get("os_version") else ""
+            bits.append(f"{device['os_name']}{version}")
+        if device.get("last_seen"):
+            bits.append(f"last seen {str(device['last_seen'])[:10]}")
+        if device.get("provider"):
+            bits.append(f"via {device['provider']}")
+        lines.append("- Device: " + ", ".join(bits))
+    return lines
 
 
 def _as_date_string(value: Any) -> str | None:
