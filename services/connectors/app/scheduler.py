@@ -279,7 +279,9 @@ class ConnectorScheduler:
         # Patch-window promotion (docs/cve-patch-policy.md rule 5): the ONLY
         # path from asset_vulnerabilities back into the alert queue. Every
         # 6h it flips due-tracked rows to overdue and raises one grouped
-        # alert per CVE that is overdue, CVSS>9, KEV, or exploited.
+        # alert per CVE that is overdue, KEV-listed, actively exploited, or
+        # matching live CVE intel. CVSS alone deliberately does not promote —
+        # see PROMOTE_CANDIDATES_SQL's header for the reasoning.
         self._scheduler.add_job(
             self._promote_overdue_findings,
             "interval",
@@ -1309,8 +1311,9 @@ class ConnectorScheduler:
         1. flip ``tracked`` rows past their due date to ``overdue``;
         2. auto-resolve promoted alerts whose CVE vanished from the open
            inventory (patch day done);
-        3. select the candidate CVEs — overdue, CVSS>9, exploited, or
-           KEV-listed — grouped per CVE with host roll-up;
+        3. select the candidate CVEs — overdue, exploited/KEV-listed, or
+           matching live CVE intel; CVSS alone deliberately does not
+           promote — grouped per CVE with host roll-up;
         4. upsert one alert per CVE keyed by ``vuln-promo:<cve>`` so the
            partial unique index makes re-promotion a touch, not a duplicate
            (this is the "1 CVE on 4 hosts is 1 alert" rule).
