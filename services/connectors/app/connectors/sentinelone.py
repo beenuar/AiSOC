@@ -14,6 +14,7 @@ import httpx
 import structlog
 
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
+from app.workforce import DeviceRecord
 
 logger = structlog.get_logger()
 
@@ -47,6 +48,15 @@ _VULN_SEVERITIES = ("CRITICAL", "HIGH")
 #: sync truncates past it anyway, so stop fetching there rather than paging a
 #: huge site to no effect. CRITICAL-first means the kept rows are the worst ones.
 _VULN_FETCH_CAP = 2000
+
+# Device inventory (managed agents). The ``/agents`` endpoint is a full
+# snapshot per poll — inventory, not a delta stream — so the sweep re-reads the
+# whole site each time; the upsert keyed by ``(tenant, connector, external_id)``
+# makes a re-read idempotent. Large pages are reliable here (unlike the Risk
+# endpoint), so a 1000-row page keeps a big site to ~tens of requests; the page
+# cap only guards against a cursor that never terminates.
+_DEVICE_PER_PAGE = 1000
+_MAX_DEVICE_PAGES = 60
 
 _SEVERITY_MAP = {
     "Undefined": "info",
@@ -114,6 +124,27 @@ def _vuln_severity(value: Any) -> str:
     return _VULN_SEVERITY.get(str(value or "").strip().lower(), "info")
 
 
+# SentinelOne reports no single "agent health" field; it reports a set of
+# booleans. This folds them into one honest token by precedence — each input is
+# a real reported state, so the result is a faithful summary, not a guess. A
+# device that reports none of these signals is ``None`` (not "healthy").
+_HEALTH_SIGNALS = ("isActive", "isUpToDate", "infected", "isDecommissioned", "isUninstalled")
+
+
+def _agent_health(agent: dict[str, Any]) -> str | None:
+    if all(agent.get(k) is None for k in _HEALTH_SIGNALS):
+        return None
+    if agent.get("infected"):
+        return "infected"
+    if agent.get("isDecommissioned") or agent.get("isUninstalled"):
+        return "decommissioned"
+    if agent.get("isActive") is False:
+        return "inactive"
+    if agent.get("isUpToDate") is False:
+        return "outdated"
+    return "healthy"
+
+
 class SentinelOneConnector(BaseConnector):
     connector_id = "sentinelone"
     connector_name = "SentinelOne"
@@ -130,6 +161,10 @@ class SentinelOneConnector(BaseConnector):
             # detects `fetch_vulnerability_findings` and materialises them into
             # `asset_vulnerabilities` (+ `assets`), not the alert stream.
             Capability.PULL_VULNERABILITIES,
+            # Managed-agent inventory (`fetch_devices`) → the scheduler
+            # materialises it into `workforce_devices` (owner/OS/encryption/
+            # EDR agent health), reconciled device state, not the alert stream.
+            Capability.PULL_DEVICE_INVENTORY,
             Capability.ISOLATE_HOST,
             Capability.UNISOLATE_HOST,
             Capability.QUARANTINE_FILE,
@@ -379,3 +414,79 @@ class SentinelOneConnector(BaseConnector):
             body = resp.json()
             return body if isinstance(body, dict) else {}
         return None
+
+    def normalize_device(self, agent: dict[str, Any]) -> DeviceRecord | None:
+        """Project one SentinelOne agent into a :class:`DeviceRecord`.
+
+        Returns ``None`` for an agent with no id — the field ``sync_workforce``
+        would reject anyway — so the row is dropped at the boundary.
+        """
+        external_id = str(agent.get("id") or "").strip()
+        if not external_id:
+            return None
+
+        encrypted = agent.get("encryptedApplications")
+        return DeviceRecord(
+            external_id=external_id,
+            hostname=(agent.get("computerName") or "").strip() or None,
+            # S1 reports ``lastLoggedInUserName`` ("DOMAIN\\user"), which is
+            # neither an email nor a stable owner id. Leave owner fields empty
+            # rather than fabricate an address the console never gave.
+            owner_email=None,
+            owner_external_id=None,
+            # S1 is an EDR, not an MDM: it reports no policy-compliance state.
+            # "unknown" is honest; deriving it from agent health would overload
+            # the field with a different meaning.
+            compliance_state="unknown",
+            os_name=(agent.get("osName") or "").strip() or None,
+            os_version=(agent.get("osRevision") or "").strip() or None,
+            # Tri-state: only a real boolean sets it; a device S1 did not report
+            # on is None, never a fabricated False (which reads as "unencrypted").
+            encrypted=(encrypted if isinstance(encrypted, bool) else None),
+            edr_agent_health=_agent_health(agent),
+            serial_number=(str(agent.get("serialNumber") or "").strip() or None),
+            last_seen=(str(agent.get("lastActiveDate") or "").strip() or None),
+        )
+
+    async def fetch_devices(self) -> list[DeviceRecord]:
+        """Pull managed-agent inventory from ``/web/api/v2.1/agents``.
+
+        One row per endpoint, mapped to :class:`DeviceRecord` so the scheduler
+        materialises ``workforce_devices`` — reconciled device state (owner, OS,
+        encryption, EDR agent health), deliberately NOT the alert stream.
+
+        Scoped by the configured site (mandatory): the token spans every
+        site/customer, and an account-wide read would mix tenants. A full
+        snapshot is read each poll (inventory, not a delta); the upsert keyed by
+        ``(tenant, connector, external_id)`` makes a re-read idempotent.
+        """
+        if not self._site_id:
+            logger.error("sentinelone.fetch_devices.no_site_scope", connector_id=self.connector_id)
+            return []
+
+        records: list[DeviceRecord] = []
+        url = f"{self._base_url}/web/api/v2.1/agents"
+        params: dict[str, Any] = {"siteIds": self._site_id, "limit": _DEVICE_PER_PAGE}
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for _ in range(_MAX_DEVICE_PAGES):
+                resp = await client.get(url, headers=self._headers(), params=params)
+                resp.raise_for_status()
+                body = resp.json()
+                page = body.get("data") or []
+                for agent in page:
+                    if isinstance(agent, dict):
+                        record = self.normalize_device(agent)
+                        if record is not None:
+                            records.append(record)
+                cursor = (body.get("pagination") or {}).get("nextCursor")
+                if not cursor or not page:
+                    break
+                params["cursor"] = cursor
+            else:
+                logger.warning(
+                    "sentinelone.fetch_devices.page_cap_reached",
+                    pages=_MAX_DEVICE_PAGES,
+                    devices=len(records),
+                )
+        logger.info("sentinelone.fetch_devices", devices=len(records), site_id=self._site_id)
+        return records

@@ -3208,6 +3208,7 @@
     "capabilities": [
       "pull_alerts",
       "pull_vulnerabilities",
+      "pull_device_inventory",
       "isolate_host",
       "unisolate_host",
       "quarantine_file"
