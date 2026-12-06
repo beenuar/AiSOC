@@ -7,6 +7,7 @@ AiSOC — open-source AI Security Operations Center (AGPL-3.0)
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 
 import structlog
@@ -25,6 +26,8 @@ _IOC_TYPES = {
     "network-traffic",
     "vulnerability",
 }
+
+_PATTERN_CLAUSE_RE = re.compile(r"([^\s\[]+?):([^\s=]+?)\s*=\s*'([^']+)'")
 
 # Mappings from STIX relationship types
 _REL_USES = "uses"
@@ -89,11 +92,7 @@ class StixParser:
         iocs: list[dict[str, Any]] = []
 
         # Extract values from STIX pattern  e.g. [ipv4-addr:value = '1.2.3.4']
-        import re
-
-        # Simple regex extraction
-        for match in re.finditer(r"\[(\S+):(\S+)\s*=\s*'([^']+)'\]", pattern):
-            obj_type, prop, value = match.groups()
+        for obj_type, prop, value in _PATTERN_CLAUSE_RE.findall(pattern):
             ioc_type = self._map_stix_type(obj_type, prop)
             if not ioc_type:
                 continue
