@@ -24,10 +24,21 @@ MARK_OVERDUE_SQL = """
 
 #: The promotion candidate set: one row per CVE (the CVE is the unit an
 #: analyst tracks; hosts roll up into ``affected_hosts``) that is
-#: open AND (overdue, CVSS>9, KEV-listed, or actively exploited) —
-#: exactly the policy's rule-5 exception path. ``MAX``/``bool_or``
-#: aggregates pick the worst-case representation; the per-CVE grouping is
-#: why 1 CVE on 4 hosts is one alert instead of four.
+#: open AND (overdue, KEV-listed, or actively exploited) — exactly the
+#: policy's rule-5 exception path. ``MAX``/``bool_or`` aggregates pick the
+#: worst-case representation; the per-CVE grouping is why 1 CVE on 4 hosts is
+#: one alert instead of four.
+#:
+#: CVSS is deliberately NOT a trigger. A raw high-CVSS CVE with no exploitation,
+#: no KEV/IOC match and an open (not-yet-overdue) patch window is
+#: vulnerability-management backlog, not an incident: it belongs in the
+#: `asset_vulnerabilities` inventory and the exposure views, not the triage
+#: queue. Promoting every CVSS>9 finding floods the queue (a single fleet can
+#: carry hundreds of distinct CVSS>9 CVEs) and buries real detections —
+#: conflating vuln-management with detection/response. CVSS still sets the
+#: promoted alert's severity and ranks the inventory; it just does not, alone,
+#: mint a triage alert. A high-CVSS CVE still promotes the moment it becomes
+#: exploited/KEV-listed or its remediation SLA (patch window) is breached.
 #:
 #: KEV join note: ``threat_intel_iocs`` is empty unless a tenant posts to
 #: it, so the EXISTS clause contributes nothing on a stock install. It is
@@ -53,7 +64,6 @@ PROMOTE_CANDIDATES_SQL = """
        AND v.remediated_at IS NULL
        AND (
              v.patch_status IN ('overdue', 'promoted')
-             OR (v.cvss_score IS NOT NULL AND v.cvss_score > 9)
              OR v.is_exploited
              OR EXISTS (
                     SELECT 1 FROM threat_intel_iocs i

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A raw high-CVSS CVE no longer promotes itself to a triage alert.** The
+  vulnerability-promotion sweep (`PROMOTE_CANDIDATES_SQL`, the only path from
+  `asset_vulnerabilities` into the alert queue) triggered on
+  `patch_status overdue OR cvss_score > 9 OR is_exploited OR an active CVE-IOC`.
+  The `cvss_score > 9` arm fired immediately on ingest for the bulk of a fleet's
+  findings — a single site can carry hundreds of distinct CVSS>9 CVEs with no
+  exploitation signal — flooding the triage queue with vulnerability-management
+  backlog and burying real detections, conflating two different workflows. The
+  gate now promotes only what is actionable **now**: actively exploited /
+  KEV-listed (`is_exploited`), an active CVE threat-intel match, or a breached
+  remediation SLA (`patch_status` overdue). CVSS still sets the promoted alert's
+  severity and ranks the inventory; it no longer, alone, mints a triage alert.
+  The non-exploited bulk stays where it belongs — the `asset_vulnerabilities`
+  inventory and the exposure views. A high-CVSS CVE still promotes the instant
+  it becomes exploited or its patch window closes. Behaviour verified
+  before/after against a real Postgres (CVSS-9.9-only no longer a candidate;
+  exploited and overdue still are).
+
 ### Fixed
 
 - **Workforce sync crashed on any temporal field (device `last_seen`, worker

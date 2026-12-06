@@ -425,9 +425,11 @@ class TestThePromotionContract:
         for sql in (MARK_OVERDUE_SQL, PROMOTE_CANDIDATES_SQL, UPSERT_ALERT_SQL):
             assert "tenant_id" in sql, "every statement is tenant-scoped"
         # The exception path is spelled in the candidate query, not in a
-        # prompt: overdue OR CVSS>9 OR exploited OR KEV.
+        # prompt: overdue OR exploited OR KEV/IOC. CVSS is deliberately NOT a
+        # trigger (a raw high-CVSS CVE is inventory, not a triage alert — see
+        # the candidate-query docstring); it still sets severity and ranks.
         assert "patch_status IN ('overdue', 'promoted')" in PROMOTE_CANDIDATES_SQL
-        assert "cvss_score > 9" in PROMOTE_CANDIDATES_SQL
+        assert "cvss_score > 9" not in PROMOTE_CANDIDATES_SQL
         assert "is_exploited" in PROMOTE_CANDIDATES_SQL
         assert "threat_intel_iocs" in PROMOTE_CANDIDATES_SQL
         # one grouped alert per CVE via the idempotency key
