@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **SentinelOne now contributes managed-device inventory, not just alerts and
+  CVEs.** The connector declares `PULL_DEVICE_INVENTORY` and pulls
+  `/web/api/v2.1/agents`, mapping each agent to the shared `DeviceRecord` so the
+  scheduler reconciles it into `workforce_devices` — hostname, OS, disk
+  encryption (tri-state: a device S1 did not evaluate stays unknown, never a
+  fabricated "unencrypted"), and a derived EDR agent-health token folded from
+  S1's own `infected` / `isActive` / `isUpToDate` / decommissioned booleans by
+  precedence. Compliance stays `unknown`: S1 is an EDR, not an MDM, and reports
+  no policy-compliance state, so none is invented; owner stays empty because S1
+  reports a last-logged-in username, not device ownership. The pull is scoped to
+  the configured site (mandatory) on the same account-spanning token as the
+  alert and vulnerability pulls, so one site's inventory cannot leak into another
+  tenant. Inventory is read as a full snapshot each poll; the upsert keyed by
+  `(tenant, connector, external_id)` makes the re-read idempotent. With the
+  host-keyed device reader now on the incident-context path, this posture reaches
+  triage: a host/EDR alert surfaces the device's compliance, encryption and
+  EDR-agent health in the verdict.
+
 ### Changed
 
 - **A raw high-CVSS CVE no longer promotes itself to a triage alert.** The
