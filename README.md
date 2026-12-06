@@ -112,6 +112,9 @@ Bringing existing detections? `packages/aisoc-migrate` translates Splunk SPL, Se
 rather than approximating** what it cannot carry, because an almost-right rule is harder to find than a missing one: of the
 2,005 Splunk rules bundled here 1,734 translate and 1,711 of those are partial ([what that means](apps/docs/docs/migration/from-splunk.md)).
 
+
+- [Feodo Botnet Threat Intel MCP](https://www.mcpstamp.com/free-servers/feodo-botnet-threat-intel-mcp/) - Free MCP server for enriching alerts with abuse.ch Feodo Tracker botnet C2 indicators.
+
 ## How it works
 
 Ingest normalizes to a common shape and stamps an **activity projection** on every event — actor, action, resource, location, outcome, with `actor.kind` read from each vendor's own documented field rather than inferred — then Kafka carries it.
