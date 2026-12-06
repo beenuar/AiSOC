@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -33,6 +34,41 @@ from app.workforce import (
 
 logger = logging.getLogger(__name__)
 
+
+def _parse_timestamp(value: str | None) -> datetime | None:
+    """A device's ``last_seen`` as an aware datetime, or ``None``.
+
+    ``DeviceRecord.last_seen`` is the vendor's ISO-8601 string, but the column
+    is ``timestamptz`` and the scheduler's engine is asyncpg, which types the
+    bind parameter as timestamptz and rejects a ``str``. Parse at the boundary;
+    a missing or unparseable value becomes ``None`` rather than raising mid-sync.
+    """
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _parse_date(value: str | None) -> date | None:
+    """A worker's start/end date as a ``date``, or ``None``.
+
+    Worker ``start_date`` / ``end_date`` are ``date`` columns, and the upsert
+    bound ``CAST(:x AS date)`` with the vendor's raw string — the same asyncpg
+    rejection as ``last_seen``. Parse to a ``datetime.date`` (not a datetime): a
+    termination date is a calendar date in a jurisdiction, not an instant, so it
+    must not be tz-shifted. The date part is taken literally; a missing or
+    unparseable value becomes ``None`` rather than raising mid-sync.
+    """
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
 _UPSERT_WORKER = text(
     """
     INSERT INTO workforce_members (
@@ -41,7 +77,7 @@ _UPSERT_WORKER = text(
         worker_type, title, last_synced_at
     ) VALUES (
         CAST(:tenant_id AS uuid), :connector_type, :external_id, :email, :display_name,
-        :status, CAST(:start_date AS date), CAST(:end_date AS date),
+        :status, :start_date, :end_date,
         :manager_external_id, :department, :worker_type, :title, NOW()
     )
     ON CONFLICT (tenant_id, connector_type, external_id) DO UPDATE SET
@@ -68,7 +104,7 @@ _UPSERT_DEVICE = text(
         CAST(:tenant_id AS uuid), :connector_type, :external_id, :hostname, :owner_email,
         :owner_external_id, :compliance_state, :os_name, :os_version,
         :encrypted, :edr_agent_health, :serial_number,
-        CAST(:last_seen AS timestamptz), NOW()
+        :last_seen, NOW()
     )
     ON CONFLICT (tenant_id, connector_type, external_id) DO UPDATE SET
         hostname = EXCLUDED.hostname,
@@ -152,8 +188,8 @@ async def sync_workforce(
                     "email": (worker.email or None),
                     "display_name": worker.display_name,
                     "status": worker.status,
-                    "start_date": worker.start_date,
-                    "end_date": worker.end_date,
+                    "start_date": _parse_date(worker.start_date),
+                    "end_date": _parse_date(worker.end_date),
                     "manager_external_id": worker.manager_external_id,
                     "department": worker.department,
                     "worker_type": worker.worker_type,
@@ -188,7 +224,7 @@ async def sync_workforce(
                     "encrypted": device.encrypted,
                     "edr_agent_health": device.edr_agent_health,
                     "serial_number": device.serial_number,
-                    "last_seen": device.last_seen,
+                    "last_seen": _parse_timestamp(device.last_seen),
                 },
             )
             report.devices += 1
