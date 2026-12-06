@@ -1,6 +1,7 @@
 package inbox
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -132,6 +133,31 @@ func (t *Template) Apply(payload map[string]any, tenantID, connectorRef, receive
 
 	ocsf["tenant_uid"] = tenantID
 	ocsf["source_connector_id"] = connectorRef
+
+	// Preserve the original payload, for templates that ask for it. The
+	// connector path does this unconditionally in normalizer.Normalize
+	// (`ocsf["raw_data"] = json.Marshal(raw.Payload)`); the inbox path
+	// builds its OCSF event here instead of going through Normalize, so
+	// without this the vendor payload was DROPPED entirely.
+	//
+	// That is invisible for a vendor whose shape the template maps, and
+	// total for one it does not: a Vault audit device posts
+	// {"type":...,"auth":{...},"request":{...},"response":{...}}, which
+	// matches no field in generic-json.yaml — the event landed with
+	// severity Unknown and an empty body, and the lake's raw_payload column
+	// was empty too, so there was nothing left to pivot on (measured
+	// 2026-12-06 on mainboss, 187 events over 3 minutes).
+	//
+	// Opt-in per template (retain_raw_data), because a template whose
+	// field map is a SELECTION relies on the unmapped fields being absent
+	// from the event — see Template.RetainRawData for the agentmetry
+	// account-claim case. Written last so a template that does set
+	// raw_data explicitly still wins.
+	if t.RetainRawData {
+		if rawBytes, err := json.Marshal(payload); err == nil {
+			ocsf["raw_data"] = string(rawBytes)
+		}
+	}
 
 	return ocsf
 }

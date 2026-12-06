@@ -5,12 +5,22 @@
 # Operators reach for this template when they have a webhook source
 # that doesn't match anything in the catalog; better to ingest with a
 # best-effort projection than refuse the event.
+#
+# retain_raw_data: this template is the "keep everything" fallback, so the
+# whole vendor payload is carried in raw_data. Its field map above is a
+# best-effort projection, not a selection: it names the common shapes and
+# leaves the rest, and without the raw copy a source whose shape matches
+# nothing (a Vault audit device posts {type,auth,request,response}) produced
+# an event with an empty body and an empty raw_payload column in the lake —
+# 187 of them over 3 minutes, measured 2026-12-06 on mainboss. Templates
+# whose field map IS a selection (agentmetry) do not set this flag.
 id: generic-json
 vendor_name: Generic
 product_name: Generic JSON
 class_uid: 2001
 class_name: Security Finding
 activity_id: 1
+retain_raw_data: true
 field_map:
   title: finding.title
   message: message

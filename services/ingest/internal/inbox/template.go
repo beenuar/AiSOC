@@ -115,6 +115,31 @@ type Template struct {
 	// Useful for vendor-specific tags ("source": "pagerduty.events.v2")
 	// that downstream detection content keys on.
 	Constants map[string]any `yaml:"constants,omitempty"`
+
+	// RetainRawData copies the original vendor payload into the event's
+	// raw_data field, so nothing the template did not map is lost.
+	//
+	// It is OFF by default and that default is deliberate. A template
+	// whose field map is a SELECTION — not a projection of everything —
+	// relies on the unmapped fields being absent from the event: the
+	// agentmetry template maps account.domain / account.source /
+	// account.organization_id and deliberately does NOT map
+	// account.email, account.account_id, account.user_id or
+	// account.future_credential, because those claims must not reach the
+	// normalized output (pinned by
+	// TestAgentmetryContextKeepsReportedAccountSeparateFromOperator). A
+	// blanket raw copy would re-introduce exactly what the selection
+	// removed.
+	//
+	// Turn it on for a template whose contract is "best effort, keep
+	// everything": generic-json is the fallback for vendors with no
+	// dedicated mapping, and its own header says it "stamps everything
+	// else as raw_data so detection content can still pivot". Without it
+	// a Vault audit device — {type,auth,request,response}, matching no
+	// generic-json field — produced an event with an empty body and an
+	// empty raw_payload column in the lake (measured 2026-12-06 on
+	// mainboss: 187 events over 3 minutes, all empty).
+	RetainRawData bool `yaml:"retain_raw_data,omitempty"`
 }
 
 // Registry holds the loaded templates indexed by ID.
