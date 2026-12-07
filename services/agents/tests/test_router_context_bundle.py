@@ -31,6 +31,7 @@ _AGENTS_ROOT = Path(__file__).resolve().parents[1]
 if str(_AGENTS_ROOT) not in sys.path:
     sys.path.insert(0, str(_AGENTS_ROOT))
 
+from app import agents as agents_pkg  # noqa: E402
 from app.agents import identity_agent  # noqa: E402
 from app.context.bundle import ContextBundle, IncidentContextDimensions  # noqa: E402
 from app.investigator import bundle_prompt  # noqa: E402
@@ -101,8 +102,6 @@ async def test_router_run_prefetches_context_bundle(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(bundle_prompt, "prefetch_context_bundle_dict", _fake_prefetch)
 
-    import app.agents as agents_pkg
-
     async def _escalating_auto_triage(state: InvestigationState) -> InvestigationState:
         state.status = AgentStatus.RUNNING  # do not auto-close
         state.confidence = 0.4
@@ -136,6 +135,6 @@ async def test_router_run_prefetches_context_bundle(monkeypatch: pytest.MonkeyPa
         },
     )
 
-    final, _info = await RouterOrchestrator().run(state, topology="sequential")
+    await RouterOrchestrator().run(state, topology="sequential")
 
     assert seen.get("context_bundle") == sentinel, "run() did not prefetch the incident-context bundle into state before fan-out"
