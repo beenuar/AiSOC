@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.3.0] - 2026-12-07
+
 ### Added
 
 - **SentinelOne now contributes managed-device inventory, not just alerts and
@@ -28,6 +30,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   EDR-agent health in the verdict.
 
 ### Changed
+
+- **The Dependabot wave of 2026-12-07 landed as five family folds, not
+  thirty-two singles.** Actions pins moved SHA-verified against their
+  upstream tag objects (setup-node v7.2.0 across 25 sites, action-gh-release
+  v3.0.5); the Go otel/go-redis family built, vetted and tested on both
+  modules; the npm next-16.5.0 ecosystem landed with its lock diff audited
+  scoped and the tarball integrity checked against the registry; the Python
+  fold moved **fastapi 0.165.2 uniformly across all thirteen service locks**
+  (a patch that changes emitted OpenAPI must not split the fleet — the
+  committed spec gains the `format: binary` it implies) and re-verified the
+  tenant-isolation suites plus the GHSA-9cpj-pm43-5c25 PoC against the new
+  sqlglot; realtime's otel/ws/eslint rode its own lock. Six bumps were
+  **declined with recorded reasons**: cryptography 51 (a deliberate `<51`
+  cap at seven declaration sites, no advisory), uvicorn 0.55 (capped
+  `<0.55`, the heterogeneous uvicorn fleet reconciles as its own PR),
+  the exact-pinned `vaid-mint` attestation verifier, and the storybook 11
+  major (144 visual-regression baselines pin the storybook runtime). The
+  tar-7.x wave gained its sixth tranche the same day: two fresh
+  quadratic-getDirs advisories (GHSA-5qxq-cgm8-6j7r, GHSA-343g-5v7x-x325),
+  both high, both patched only in tar 8, suppressed with the standing
+  rationale and the wave's 2027-02-28 expiry.
+
+- **The LLM-gateway docs' OpenAI-compatible example names no vendor.** The
+  section had become a billboard — a hosted provider merged its own brand
+  into the slot, and a rival submitted a swap days later. It now shows the
+  generic shape on `example.com` placeholders and states the standing rule:
+  a provider earns a named section by a distinct wire protocol or
+  authentication mechanism (as Bedrock and Vertex do), never by asking.
 
 - **A raw high-CVSS CVE no longer promotes itself to a triage alert.** The
   vulnerability-promotion sweep (`PROMOTE_CANDIDATES_SQL`, the only path from
@@ -99,6 +129,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   incident-context dimension `make up` can answer at all. Advisory and
   fail-soft like every context read: an unreadable table degrades to the
   other dimensions, never takes the bundle down.
+
+- **A TAXII indicator with `OR`/`AND` inside one bracket was dropped whole,
+  and a parenthesized comparison leaked `(` into the IOC type** (reported
+  and fixed by @dhananjay6561 in #2226 and #2231, the second caught by
+  @kubbsdev in review). The STIX pattern regex demanded the closing `]`
+  immediately after the quoted value, so multi-comparison observations
+  yielded no IOCs silently; the per-comparison rewrite then let the
+  observable-type capture start on a grouping paren, typing the first
+  clause `(ipv4-addr`. Both parsers — `parsers/stix.py` and the OpenCTI
+  client's `parse_pattern` — now share the bracket-and-paren-excluding
+  clause regex, pinned by tests for flat groups, nesting, and a group
+  opened after `AND` on each side.
+
+- **Three note-severity CodeQL findings in a new test file deadlocked the
+  repo-wide zero-alerts gate** — the recorded class where every open PR
+  blocks until the source branch is fixed. The router-bundle test's inline
+  `import app.agents` (beside the module's existing `from app.agents`
+  import) is hoisted into its `E402` block, and an unused
+  `final, _info = …` binding is discarded outright; the alerts were
+  dismissed pointing at the fix so the gate released the moment it merged.
 
 - **SSRF-guard refusals now say what to do, not only what happened**
   (discussion #2182). The home-lab shape: a connector pointed at
