@@ -183,6 +183,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SentinelOne threats now carry their MITRE ATT&CK techniques into triage.**
+  SentinelOne nests ATT&CK under `indicators[].tactics[].techniques[].id`, not a
+  top-level field, and the ingest normaliser's technique extractor scans only
+  top-level keys — so every S1 alert reached triage with `mitre_techniques: []`
+  and the agent reported "no MITRE techniques mapped" for threats SentinelOne had
+  already tagged. The connector now lifts the nested technique IDs onto the
+  envelope's `mitre_techniques`, which the existing projection carries through to
+  the alert and the triage prompt. On a live pull, 206 of 213 real threats now
+  carry techniques (the other 7 have no indicators); extraction is deduped,
+  sorted, and skips malformed indicators rather than failing a poll.
+
 - **Device posture and incident context now reach the RouterOrchestrator triage
   path, not only the fused-alert consumer.** `RouterOrchestrator.run` seeded the
   investigation and fanned out to the identity/cloud/phishing/insider sub-agents
