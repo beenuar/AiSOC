@@ -32,6 +32,6 @@
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.31",
     "clsx": "^2.1.0",
-    "lucide-react": "^1.82.0"
+    "lucide-react": "^1.87.0"
   }
 }
