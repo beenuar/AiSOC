@@ -42,6 +42,129 @@ function fmtPct(n?: number): string {
   return `${(n * 100).toFixed(1)}%`;
 }
 
+/**
+ * The loop, measured (depth 3.7). Each tile renders its figure only when
+ * its denominator exists; otherwise it says "not measured" with the
+ * backend's reason — a 0.0% acceptance over zero decisions would read as
+ * "everything was rejected".
+ */
+function ProposalMetricsStrip() {
+  const { data, error } = useSWR('detection-proposal-metrics', () =>
+    detectionProposalsApi.metrics(),
+  );
+  if (error) {
+    return (
+      <div className="rounded-lg border border-gray-800 bg-gray-900/40 px-4 py-3 text-xs text-gray-500">
+        Proposal metrics unavailable ({String((error as Error).message ?? error)}).
+      </div>
+    );
+  }
+  if (!data) return <Skeleton className="h-16 w-full" />;
+
+  const acc = data.acceptance;
+  const lat = data.decision_latency_hours;
+  const noise = data.backtest_noise;
+
+  const tile = (label: string, value: string, sub: string) => (
+    <div className="flex-1 min-w-[160px] rounded-lg border border-gray-800 bg-gray-900/40 px-4 py-3">
+      <div className="text-[11px] uppercase tracking-wide text-gray-500">{label}</div>
+      <div className="mt-0.5 text-lg font-semibold text-gray-100">{value}</div>
+      <div className="text-[11px] text-gray-500">{sub}</div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-wrap gap-3" data-testid="proposal-metrics">
+      {tile(
+        'Acceptance',
+        acc.rate === null ? 'not measured' : fmtPct(acc.rate),
+        acc.rate === null
+          ? acc.not_measured ?? ''
+          : `${acc.accepted} accepted / ${acc.decided} decided`,
+      )}
+      {tile(
+        'Decision latency',
+        lat.median === null ? 'not measured' : `${lat.median}h median`,
+        lat.median === null
+          ? lat.not_measured ?? ''
+          : `p90 ${lat.p90}h over ${lat.decided} decided`,
+      )}
+      {tile(
+        'Backtest noise',
+        noise.median_hit_rate === null ? 'not measured' : fmtPct(noise.median_hit_rate),
+        noise.median_hit_rate === null
+          ? noise.not_measured ?? ''
+          : `median would-fire rate · max ${fmtPct(noise.max_hit_rate ?? undefined)} · ${noise.proposals_with_backtest} backtested`,
+      )}
+      {tile('Gap → proposal', 'not measured', data.gap_to_proposal.not_measured)}
+    </div>
+  );
+}
+
+/**
+ * Ranked coverage gaps — the reason to start a proposal, surfaced where
+ * proposals are made. Read-only by design: ranking a gap and drafting a
+ * rule are different authorities.
+ */
+function CoverageGapsPanel() {
+  const { data, error } = useSWR('detection-coverage-gaps', () =>
+    detectionProposalsApi.coverageGaps(8),
+  );
+  if (error) {
+    return (
+      <div className="rounded-lg border border-gray-800 bg-gray-900/40 px-4 py-3 text-xs text-gray-500">
+        Coverage gaps unavailable ({String((error as Error).message ?? error)}).
+      </div>
+    );
+  }
+  if (!data) return <Skeleton className="h-20 w-full" />;
+
+  return (
+    <div
+      className="rounded-lg border border-gray-800 bg-gray-900/40 px-4 py-3"
+      data-testid="coverage-gaps"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-medium text-gray-200">
+          Where your connected sources lack rules
+        </h2>
+        <span className="text-[11px] text-gray-500">
+          {data.total_gaps} gap{data.total_gaps === 1 ? '' : 's'} ranked over{' '}
+          {data.connected_connectors.length} connected source
+          {data.connected_connectors.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      {data.gaps.length === 0 ? (
+        <p className="mt-2 text-xs text-gray-500">{data.note}</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-gray-800/60">
+          {data.gaps.map((g) => (
+            <li
+              key={`${g.connector_id}:${g.family}:${g.kind}`}
+              className="flex items-start gap-3 py-2"
+            >
+              <span className="mt-0.5 rounded bg-gray-800 px-1.5 py-0.5 text-[10px] text-gray-300">
+                {g.product}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm text-gray-200">{g.family}</div>
+                <div className="text-[11px] text-gray-500">{g.reason}</div>
+              </div>
+              <Link
+                href="/detection/new"
+                className="shrink-0 rounded border border-blue-800 px-2 py-1 text-[11px] text-blue-300 hover:bg-blue-900/30"
+                title={`Open the rule editor. This gap: ${g.product} / ${g.family}.`}
+              >
+                Open rule editor
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function DetectionProposalsView() {
   const [filter, setFilter] = useState<DetectionProposalStatus | 'all'>('all');
 
@@ -164,6 +287,10 @@ export function DetectionProposalsView() {
           </Link>
         </div>
       </div>
+
+      <ProposalMetricsStrip />
+
+      <CoverageGapsPanel />
 
       <div className="flex flex-wrap gap-2">
         {(['all', ...(Object.keys(STATUS_COPY) as DetectionProposalStatus[])] as Array<

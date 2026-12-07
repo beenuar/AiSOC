@@ -57,6 +57,7 @@ from app.services.backtest import backtest_rule, fetch_lake_events
 from app.services.detection_coverage_gaps import rank_gaps
 from app.services.detection_eval import evaluate_candidate_rule
 from app.services.github import create_detection_pr
+from app.services.proposal_metrics import compute_proposal_metrics
 
 router = APIRouter(prefix="/detection-proposals", tags=["detection_rules", "dac"])
 
@@ -450,6 +451,29 @@ async def list_coverage_gaps(
             "is not a statement that coverage is complete."
         ),
     }
+
+
+@router.get("/metrics")
+async def proposal_metrics(
+    current_user: Annotated[AuthUser, Depends(require_permission("rules:read"))],
+    db: DBSession,
+) -> dict[str, Any]:
+    """The loop, measured (depth 3.7).
+
+    Acceptance rate over *decided* proposals (undecided rows are work in
+    progress, not a denominator; zero decided publishes ``rate: null`` with
+    the reason, never 0.0), decision latency over rows carrying both
+    timestamps, and backtest noise over proposals that actually ran one.
+    Gap→proposal time is published as not measured with the reason: no
+    gap-first-seen exists anywhere to measure from.
+
+    Tenant-scoped like every read here; the computation lives in
+    ``app/services/proposal_metrics.py`` and is graded by its own suite.
+    """
+    _ensure_dac_enabled()
+    result = await db.execute(select(DetectionRuleProposal).where(DetectionRuleProposal.tenant_id == current_user.tenant_id))
+    rows = list(result.scalars().all())
+    return compute_proposal_metrics(rows)
 
 
 @router.get("", response_model=list[ProposalResponse])
