@@ -31,7 +31,7 @@ _AGENTS_ROOT = Path(__file__).resolve().parents[1]
 if str(_AGENTS_ROOT) not in sys.path:
     sys.path.insert(0, str(_AGENTS_ROOT))
 
-import app.agents as agents_pkg  # noqa: E402
+from app import agents as agents_pkg  # noqa: E402
 from app.agents import identity_agent  # noqa: E402
 from app.context.bundle import ContextBundle, IncidentContextDimensions  # noqa: E402
 from app.investigator import bundle_prompt  # noqa: E402
