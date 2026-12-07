@@ -49,6 +49,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Device posture and incident context now reach the RouterOrchestrator triage
+  path, not only the fused-alert consumer.** `RouterOrchestrator.run` seeded the
+  investigation and fanned out to the identity/cloud/phishing/insider sub-agents
+  but never populated `state.context_bundle`, and those agents read only their
+  `bundle` argument — which the router never passed. So an alert whose host had a
+  `workforce_devices` row ("EDR agent infected", "disk not encrypted") carried
+  that verdict-changing posture into the investigator agents the
+  `fused_alert_consumer` feeds, but **not** into the sub-agents on
+  `POST /api/v1/cases/{id}/triage`: the two triage paths disagreed on what
+  context the model saw. The router now prefetches the bundle onto `state` after
+  the auto-close check and before fan-out — the same `prefetch_context_bundle_dict`
+  the consumer uses — and the four sub-agents fold in `state.context_bundle` when
+  no bundle object is passed. The prefetch is fail-soft (a context-store outage
+  degrades to "no bundle", never a failed triage) and runs only for an alert that
+  was not auto-closed, so a high-confidence false positive pays nothing.
+
 - **Workforce sync crashed on any temporal field (device `last_seen`, worker
   `start_date`/`end_date`).** The store bound `CAST(:last_seen AS timestamptz)`
   and `CAST(:start_date AS date)` / `CAST(:end_date AS date)` with the raw
