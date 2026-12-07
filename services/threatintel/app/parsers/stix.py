@@ -27,7 +27,7 @@ _IOC_TYPES = {
     "vulnerability",
 }
 
-_PATTERN_CLAUSE_RE = re.compile(r"([^\s\[]+?):([^\s=]+?)\s*=\s*'([^']+)'")
+_PATTERN_CLAUSE_RE = re.compile(r"([^\s\[\]()]+?):([^\s=]+?)\s*=\s*'([^']+)'")
 
 # Mappings from STIX relationship types
 _REL_USES = "uses"
