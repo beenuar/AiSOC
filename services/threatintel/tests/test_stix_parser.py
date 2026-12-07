@@ -38,3 +38,31 @@ def test_separate_brackets() -> None:
 
 def test_no_spaces_around_equals() -> None:
     assert _iocs("[ipv4-addr:value='198.51.100.7']") == [("ipv4-addr", "198.51.100.7")]
+
+
+def test_parenthesized_comparisons() -> None:
+    pattern = "[(ipv4-addr:value = '192.0.2.1' OR ipv4-addr:value = '198.51.100.7') OR ipv4-addr:value = '203.0.113.9']"
+    assert _iocs(pattern) == [
+        ("ipv4-addr", "192.0.2.1"),
+        ("ipv4-addr", "198.51.100.7"),
+        ("ipv4-addr", "203.0.113.9"),
+    ]
+
+
+def test_nested_parentheses() -> None:
+    pattern = "[((domain-name:value = 'bad.test' OR url:value = 'http://bad.test/a') AND ipv4-addr:value = '192.0.2.5')]"
+    assert _iocs(pattern) == [
+        ("domain-name", "bad.test"),
+        ("url", "http://bad.test/a"),
+        ("ipv4-addr", "192.0.2.5"),
+    ]
+
+
+def test_group_opened_after_and() -> None:
+    sha = "b" * 64
+    pattern = f"[ipv4-addr:value = '192.0.2.1' AND (domain-name:value = 'bad.test' OR file:hashes.'SHA-256' = '{sha}')]"
+    assert _iocs(pattern) == [
+        ("ipv4-addr", "192.0.2.1"),
+        ("domain-name", "bad.test"),
+        ("file-hash:SHA-256", sha),
+    ]

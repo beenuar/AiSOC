@@ -65,6 +65,19 @@ class TestParsePattern:
         result = parse_pattern("[ipv4-addr:value = '1.2.3.4' OR ipv4-addr:value = '5.6.7.8']")
         assert result == [("ipv4-addr", "1.2.3.4"), ("ipv4-addr", "5.6.7.8")]
 
+    def test_parenthesized_clauses(self) -> None:
+        result = parse_pattern("[(ipv4-addr:value = '192.0.2.1' OR ipv4-addr:value = '198.51.100.7') OR ipv4-addr:value = '203.0.113.9']")
+        assert result == [("ipv4-addr", "192.0.2.1"), ("ipv4-addr", "198.51.100.7"), ("ipv4-addr", "203.0.113.9")]
+
+    def test_nested_parentheses(self) -> None:
+        result = parse_pattern("[((domain-name:value = 'evil.example' OR url:value = 'http://evil.example/a') AND mutex:name = 'm1')]")
+        assert result == [("domain-name", "evil.example"), ("url", "http://evil.example/a"), ("mutex", "m1")]
+
+    def test_group_opened_after_and(self) -> None:
+        h = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        result = parse_pattern(f"[ipv4-addr:value = '192.0.2.1' AND (domain-name:value = 'evil.example' OR file:hashes.'SHA-256' = '{h}')]")
+        assert result == [("ipv4-addr", "192.0.2.1"), ("domain-name", "evil.example"), ("file-hash:SHA-256", h)]
+
     def test_unmapped_type_falls_back(self) -> None:
         result = parse_pattern("[x-custom-type:value = 'abc']")
         assert result == [("x-custom-type:value", "abc")]

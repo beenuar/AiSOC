@@ -74,9 +74,10 @@ query AiSocIndicators($first: Int!, $after: ID, $filters: FilterGroup) {
 """
 
 # One STIX comparison clause inside a pattern: <type>:<prop> = '<value>'.
-# Leading '[' excluded: pattern strings arrive as "[ipv4-addr:value = '...']"
-# and the bracket must not leak into the observable-type capture.
-_PATTERN_CLAUSE_RE = re.compile(r"([^\s\[]+?):([^\s=]+?)\s*=\s*'([^']+)'")
+# Brackets and parens excluded: pattern strings arrive as
+# "[ipv4-addr:value = '...']", comparisons may be grouped in parens, and
+# neither must leak into the observable-type capture.
+_PATTERN_CLAUSE_RE = re.compile(r"([^\s\[\]()]+?):([^\s=]+?)\s*=\s*'([^']+)'")
 
 # (observable-type, property) -> AiSOC IOC vocabulary, mirroring
 # app.parsers.stix.StixParser._map_stix_type so every feed produces the
