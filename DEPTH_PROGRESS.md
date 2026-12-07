@@ -14,6 +14,35 @@ the negative control showing that reverting it fails again.
 - **Plan captured at:** `90ea2fd`. Figures in the plan body are hints at that
   commit; Phase 0.2 below re-derives each one and the tree wins.
 
+## Reconciliation, 2026-12-07
+
+The same failure as 2026-10-09, at larger scale: **thirteen items read
+`[ ]`, `[~]` or `[!]` here while the tree carries them finished**, most
+closed under the wave-2 plan whose own tracker recorded them while this
+file's phase lists were never re-ticked, and four phase lists carried stale
+unticked duplicate lines beside their own ticked entries (parallel-lane
+editing artifacts: 2.4/2.5, 4.2, 9.4/9.3, 9.5, 9.6). Reconciled against the
+tree at `26d3cede4` (v24.3.0) by three parallel audits plus hand
+verification, each tick below confirmed by the artefact being present on
+`main`, not by a merged title.
+
+Flipped to `[x]` with evidence in place: 2.5, 2.6, 3.6 (973 ≥ 800,
+CI-gated), 4.1, 5.5 (174 arms ≥ 150 by the 0.2 measure), 6.3 (#1585), 6.4
+(#1601 — the `[!]` blocker was resolved by a later pass), 6.6, 8.1 (both
+D14 shortfalls shipped since; D14 annotated as overtaken). Rewritten as
+honest partials with the remainder named: 3.7 (loop shipped and governed;
+the measurement surface and a console consumer of coverage-gaps remain),
+5.6 (drafter live end to end; the preview-against-a-chosen-past-alert flow
+remains), 6.5 (eight rules shipped, not four; the three remaining targets
+are producer-blocked, with the D5 label→event promoter the actionable
+unlock). Unchanged because they are honestly blocked on operator-held
+resources, with the block stated in the product: 0.3's hosted-model matrix
+(funded keys), 4.4 (a cloud instance), 9.4's Teams leg (an Entra app
+registration with admin consent), 9.6's push leg (APNs `.p8` / FCM service
+account). Bookkeeping: migrations 145 and 148–150, claimed for wave-2
+7.3/7.4/7.5, were never created — the work landed without new tables — so
+those claim-table rows are released.
+
 ## Reconciliation, 2026-10-09
 
 Eleven items had merged to `main` and every one still read `[ ]` here. The
@@ -455,6 +484,13 @@ tests that fail against the previous parser.
 
 ### D14 -- 4.6 is not started, and 4.5 is half done. Neither is claimed
 
+**Overtaken (2026-12-07 reconciliation):** both shortfalls have since
+shipped — 4.6 as the dependency-free i18n implementation under
+`apps/web/src/lib/i18n/` (Arabic RTL pilot, `LanguagePanel` switcher,
+`check_i18n_keys.py` gated in `ci.yml`) and 4.5's six operator pages under
+`apps/web/src/components/settings/`. The text below is the honest record of
+the state when this deviation was written and stands unedited.
+
 Stated plainly rather than folded into a tick.
 
 **4.6 internationalisation** (gap-closure 13.4) is **not started**. It asks
@@ -832,10 +868,18 @@ endpoint produces once triage falls through to its deterministic scorer.
 - [x] **2.4** Sessions per principal — one producer in the activity
   projection, three consumers (Postgres, ClickHouse, Neo4j), held by
   `check_session_projection.py`
-- [ ] **2.5** `__posture_snapshot__` collectors (AWS, Azure, GCP, Workspace, GitHub)
-- [ ] **2.4** Sessions per principal
 - [x] **2.5** `__posture_snapshot__` collectors (AWS, Azure, GCP, Workspace, GitHub)
-- [ ] **2.6** Use the posture everywhere
+- [x] **2.6** Use the posture everywhere — closed under wave-2 Phase 1.1:
+  the actor's privilege tier rides every alert
+  (`services/fusion/app/services/identity_privilege_context.py`, migration
+  124), triage and investigation carry the "what this identity can do" tool
+  (`services/agents/app/tools/customer_tools.py`,
+  `app/investigator/investigation_tools.py`), and the posture context module
+  (`services/agents/app/context/cloud_posture.py`) is pinned by
+  `test_posture_triage_context.py`. Blast radius consumes the
+  escalation/data-access/cross-account evidence fields from
+  `effective_permissions/identity_privilege.py` rather than a literal
+  "effective permissions" edge — recorded here rather than relabelled.
 - [x] **2.7** Entity context in CORE (ADR first) — ADR-0010 accepted;
   Postgres in CORE, Neo4j stays in `full`
 
@@ -903,12 +947,31 @@ endpoint produces once triage falls through to its deterministic scorer.
   baseline earned from replayed traffic** with no `full` service running —
   the phase's second "Done when", as an assertion. The decorative-clause
   control caught a rule of this lane's own that was a bare anomaly (D22).
-- [ ] **3.6** 395 → at least 800 cloud, identity, SaaS and code conditions
-- [ ] **3.7** Detection engineering agent (gap-closure Phase 9 / parity 6.2)
+- [x] **3.6** 395 → at least 800 cloud, identity, SaaS and code conditions —
+  closed under wave-2 Phase 2.1 (569 → 907) and grown since: **973 on this
+  tree** (cloud 553, identity 159, saas 208, code 53), counted by
+  `scripts/project_stats.py::_scenario_conditions` with `SCENARIO_TARGET =
+  800` asserted and the `SCENARIO_FLOOR = 907` ratchet, run under `--check`
+  in `golden-pipeline.yml` and `validate-detections.yml`. The gate asserts
+  the total rather than each per-source minimum; D6 records the two minimums
+  the tree cannot feed (Zoom has no connector; ServiceNow is
+  incident-table-only).
+- [~] **3.7** Detection engineering agent (gap-closure Phase 9 / parity 6.2) —
+  re-homed to wave-2 Phase 2.5 and substantially shipped: coverage-gap
+  ranking against the tenant's enabled connectors
+  (`services/api/app/services/detection_coverage_gaps.py`,
+  `GET /api/v1/detection-proposals/coverage-gaps`), NL propose → eval →
+  replay backtest → DRAFT proposal with a separate approver
+  (`nl_detection.py`, `backtest.py`, migrations 082/084,
+  `test_detection_separation_of_duties.py`), and FP-rate tuning
+  (`rule_tuning.py`, `detection_tuner.py`). The autonomous gap→draft writer
+  is a recorded authority-boundary refusal, not a gap. **Open remainder:**
+  the measurement surface (proposals accepted, gap-to-proposal time,
+  backtest noise — nothing publishes these, measured or "not measured") and
+  a console consumer of the coverage-gaps endpoint.
 
 ## Phase 4: Collection and scale
 
-- [ ] **4.1** Cloud-native collection (S3+SQS org trail, Pub/Sub, Event Hubs)
 - [x] **4.2** Standard inputs (syslog, OTLP, Kafka, TAXII 2.1). **All four
   bullets closed.** The syslog bullet landed earlier (its entry is below
   and is unchanged); the three that were open are done here.
@@ -1012,7 +1075,6 @@ endpoint produces once triage falls through to its deterministic scorer.
   synthesised from the Avro specification rather than recorded from a live
   hub, and the Data Lake Gen2 listing path has never run against a real
   storage account. The claim row is `PARTIAL` for exactly that reason.
-- [ ] **4.2** Standard inputs (syslog, OTLP, Kafka, TAXII 2.1)
 - [x] **4.3** Retention the tenant chooses. **All three bullets
   closed.** The lake TTL is now a 400-day ceiling rather than a fixed 90
   days, in `001_init.sql`, in the tiering DELETE and in a `MODIFY TTL`
@@ -1241,8 +1303,23 @@ endpoint produces once triage falls through to its deterministic scorer.
   against real Postgres. 20 new offline tests, 12 live, 5 SCIM; shipped
   playbook `user-verification-containment.playbook.json`. Deviation D15
   records the `wait` defect this item found and fixed.
-- [ ] **5.5** Executor arms 74 → at least 150
-- [ ] **5.6** Plain-language playbooks
+- [x] **5.5** Executor arms 74 → at least 150 — closed under wave-2 Phase
+  6.1: **174 concrete arm classes** (175 including the abstract base) across
+  `services/actions/app/live_actions/` (`cloud_saas_arms.py` 62,
+  `builtins.py` 58, `vendor_breadth.py` 17, `investigation_reads.py` 17,
+  `ai_estate_arms.py` 14, `notify_arms.py` 3, `osquery_arms.py` 3), counted
+  by the same measure 0.2 pinned at the 74 baseline. 70 distinct capability
+  verbs against 33 at baseline; 76 `CapabilityContract` entries with
+  rollback/reverse-capability coverage; mock-vendor tests per family.
+- [~] **5.6** Plain-language playbooks — the T3.7 drafter is live end to
+  end: `services/agents/app/playbook/nl_drafter.py` (schema-validated
+  draft, lands `enabled: false`, deterministic substrate path plus LLM
+  path), `POST /api/v1/playbooks/draft-from-nl`
+  (`services/agents/app/api/playbooks.py`), and the console "Draft from
+  prompt" dialog in `PlaybooksView.tsx`. **Open remainder:** the spec's
+  preview-against-a-chosen-past-alert flow — no endpoint or surface lets a
+  reviewer pick a past alert and simulate the draft against it (the run
+  route's `dry_run` exists but takes no draft-plus-alert composition).
 
 ## Phase 6: AI agent security
 
@@ -1336,10 +1413,57 @@ endpoint produces once triage falls through to its deterministic scorer.
   assume their EDR covers it. Separately, no osquery agent runs in CI: the
   pack is asserted to load and to select the columns the recorder reads, but
   no test has watched a real `osqueryd` execute one of its queries.
-- [ ] **6.3** Provider coverage beyond OpenAI and Anthropic
-- [ ] **6.4** Agent identity and baselines (parity 6.7)
-- [ ] **6.5** AI rule pack
-- [ ] **6.6** AI containment and kill-switch
+- [x] **6.3** Provider coverage beyond OpenAI and Anthropic — closed under
+  wave-2 Phase 7.1 (#1585): `services/connectors/app/connectors/llm_usage.py`
+  reads six providers (OpenAI, Anthropic, Gemini-in-Workspace via Admin SDK
+  Reports, GitHub Copilot via the org audit's `copilot` namespace, Microsoft
+  Copilot via O365 RecordTypes 261/284, Entra consent via Graph
+  `directoryAudits`), with the compliance/usage half in `ai_gateway.py` and
+  migration 146. Wave-2 D3 records the one vendor-side limit: OpenAI's
+  compliance-API reference is unreachable (Cloudflare 403), so the
+  compliance feed is one-provider by CHECK constraint. This item is the
+  AI-audit-telemetry axis; the v23.9.0 Gemini/Vertex/Bedrock gateway
+  families are a different capability and neither satisfy nor depend on it.
+- [x] **6.4** Agent identity and baselines (parity 6.7) — the wave-2 `[!]`
+  ("identity must come before baselines") was a refusal to ship half, and a
+  later pass (#1601) delivered both halves:
+  `services/agents/app/security/agent_identity.py` (short-lived per-run
+  identity, least-privilege scope table), the tool registry default-denying
+  a call naming no identity (`app/tools/registry.py`), and per-agent
+  baselines (`services/fusion/app/services/baselines.py`
+  `SUB_PRINCIPAL_FIELDS["agent"]` → `baseline_agent_volume_z` plus eight
+  derived fields). Migrations 148–150 were claimed and never created —
+  identity is in-process and baselines ride the existing store — so those
+  claim rows are released, not pending.
+- [~] **6.5** AI rule pack — **eight rules shipped across two passes**, not
+  the four this file recorded: the control-plane four
+  (`llm-copilot-content-exclusion-changed`,
+  `llm-copilot-agent-mcp-config-changed`, `llm-ai-app-granted-write-scope`,
+  `llm-copilot-bulk-resource-access`) and the baseline-backed four
+  (`ai-agent-new-high-risk-tool`, `ai-agent-guardrail-violation-rate`,
+  `ai-agent-token-spend-anomaly`, `ai-gateway-key-spend-anomaly`), all
+  spec-generated into `services/fusion/app/data/detection_ruleset.json`
+  (24 `ai-`/`llm-` rules live) and replay-proven
+  (`test_ai_rule_pack_replay.py`, `test_ai_rule_pack_baseline_replay.py`).
+  **Open remainder, each producer-blocked:** provider-key-from-new-ASN (no
+  provider audit feed here carries a source IP); secrets/PII-labelled chat
+  events (labels exist in migration 146, the D5 label→event promoter is not
+  implemented — no `labels_has_any` in the ruleset); credential-store reads
+  from EDR/osquery file telemetry (only the community tool-call variant
+  `ai-agent-credential-file-read.yaml` covers the target today).
+- [x] **6.6** AI containment and kill-switch — closed under wave-2 Phase
+  7.5: 14 arms in `services/actions/app/live_actions/ai_estate_arms.py`
+  (token revoke/restore across OpenAI, Anthropic and the gateway, spend
+  caps, role demotion, workspace removal, read-backs; per-provider
+  reversibility stated honestly — OpenAI deletes, so no rollback), OAuth
+  revocation and process kill deliberately reusing the Workspace/Entra/Okta
+  and EDR arms (pinned by `test_ai_estate_arms.py`), and the approval-gated
+  `ai-agent-kill-switch` playbook pack shipped `enabled: false`. Distinct
+  from the platform-wide autonomy stop at
+  `services/actions/app/services/kill_switch.py`. Residual gaps recorded in
+  wave-2 D4/D5: the new verbs are not reachable from `PostActionVerifier`
+  (so none can be AUTOMATIC) and the playbook sits outside the benchmark
+  corpus.
 
 ## Phase 7: Phishing operations
 
@@ -1349,8 +1473,18 @@ endpoint produces once triage falls through to its deterministic scorer.
 
 ## Phase 8: Enterprise gates
 
-- [~] **8.1** Identity and administration. Five of six sub-items done, each
-  in its own pull request; the shortfall is itemised in D14 below.
+- [x] **8.1** Identity and administration. All six sub-items done. Five
+  landed each in its own pull request; the two D14 shortfalls have since
+  closed and D14 is overtaken: **4.6 internationalisation** shipped as a
+  dependency-free implementation (`apps/web/src/lib/i18n/` with `en` and the
+  Arabic RTL pilot locale, `LocaleProvider.tsx` handling direction,
+  `LanguagePanel.tsx` as the switcher, `TranslatedSurfaces.test.tsx` over
+  the five scoped surfaces, and `scripts/check_i18n_keys.py` gating missing
+  and unused keys in `ci.yml`), and **4.5's six operator pages** are all
+  built and tested under `apps/web/src/components/settings/`
+  (`BrandingPanel`, `ScimTokensPanel`, `RetentionPanel`, `UsersView` for
+  organisation members and grants, `RulePacksPanel`, `DelegationsPanel`;
+  `OperatorPanels.test.tsx`).
   - [x] parity 4.1 — a containerised Keycloak signs somebody in over **OIDC**
     and **SAML**, both legs **observed to pass** (#1327). The SSO claim row
     moves PARTIAL → GATED on that evidence, not on a relabel.
@@ -1449,9 +1583,6 @@ endpoint produces once triage falls through to its deterministic scorer.
   web). The live suite earned its keep immediately: it caught that
   `aisoc_cases.alert_ids` is `uuid[]` while the two columns beside it are
   JSONB, which a stand-in would have accepted.
-- [ ] **9.4** War rooms
-
-- [ ] **9.3** Case depth (parity 5.6 remainder)
 - [~] **9.4** War rooms. **Slack is complete; Teams is built and
   maintainer-blocked, and the block is stated in the product rather than
   here.** One action (`POST /war-rooms/cases/{id}`, and a console panel on
@@ -1479,7 +1610,6 @@ endpoint produces once triage falls through to its deterministic scorer.
   themselves have therefore never run against a real tenant. Neither has the
   Slack path against a real workspace: it is covered by 17 tests against a
   fake client, and no Slack token exists here.
-- [ ] **9.5** Hunt to report
 - [x] **9.5** Hunt to report. A natural-language hunt or a retro-hunt
   sighting becomes a stored report answering what, how, where and when, with
   ledger citations, readable as JSON or HTML and exportable as PDF through
@@ -1504,7 +1634,6 @@ endpoint produces once triage falls through to its deterministic scorer.
   in asyncpg instead of coercing. Each would have shipped under a SQLite
   stand-in, and the middle one would have cited an empty set on every
   report.
-- [ ] **9.6** Native responder
 - [~] **9.6** Native responder. **Two of three bullets closed; the third is
   maintainer-blocked and the block is in the product, not in this note.**
   *Device build:* `mobile.yml` gains an Android job that runs
