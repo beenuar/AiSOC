@@ -20,7 +20,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.playbook import (
     Playbook,
@@ -32,6 +32,8 @@ from app.playbook import (
 )
 from app.playbook import engine as engine_module
 from app.playbook import pause as playbook_pause
+from app.playbook.alert_trigger import AlertLookupError, alert_context_from_row, fetch_alert_row
+from app.playbook.nl_drafter import _validate_against_schema
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
@@ -211,6 +213,62 @@ async def draft_playbook_from_nl(req: DraftFromNLRequest) -> dict:
 
     result = await draft_from_nl(prompt, allow_llm=bool(req.allow_llm))
     return result.to_dict()
+
+
+class PreviewRequest(BaseModel):
+    """Depth 5.6 — a draft playbook and the past alert to rehearse it on."""
+
+    playbook: dict[str, Any]
+    alert_id: str
+
+
+@router.post("/preview", summary="Preview a draft playbook against a chosen past alert")
+async def preview_playbook(body: PreviewRequest, principal: ScopedPrincipal) -> dict:
+    """Dry-run a *draft* against a real alert's context, storing nothing.
+
+    The draft rides in the request body — it does not have to be saved
+    first, because the whole point is to read what it would do before it
+    earns a row. The alert is fetched from the API under the caller's
+    tenant, the trigger context is built by the same adapter shape the
+    live alert trigger uses (pinned by test to be field-identical), and
+    the engine runs with ``dry_run=True``: every step is graded, nothing
+    dispatches, and the run comes back inline rather than via polling,
+    because a preview is a question, not a job.
+    """
+
+    _require_role(principal, _MAY_RUN, verb="Previewing a playbook", permission="playbooks:execute")
+    tenant_id = str(scoped_tenant_or_403(principal))
+
+    ok, schema_error = _validate_against_schema(body.playbook)
+    if not ok:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Draft refused by the playbook schema (one step minimum, known step types): {schema_error}",
+        )
+    try:
+        pb = Playbook(**body.playbook)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=f"Draft refused by the playbook model: {exc.error_count()} invalid field(s)") from exc
+
+    alert_id = (body.alert_id or "").strip()
+    if not alert_id:
+        raise HTTPException(status_code=400, detail="alert_id is required")
+    try:
+        row = await fetch_alert_row(tenant_id, alert_id)
+    except AlertLookupError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    context = _execution_context(alert_context_from_row(row, tenant_id=tenant_id), tenant_id)
+    run = await PlaybookEngine().run(pb, context, dry_run=True)
+    return {
+        "run": run.to_dict(),
+        "context": context,
+        "alert": {
+            "id": str(row.get("id") or alert_id),
+            "title": row.get("title") or "",
+            "severity": row.get("severity"),
+        },
+    }
 
 
 # ---------------------------------------------------------------------------

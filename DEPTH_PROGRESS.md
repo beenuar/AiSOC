@@ -1322,15 +1322,24 @@ endpoint produces once triage falls through to its deterministic scorer.
   by the same measure 0.2 pinned at the 74 baseline. 70 distinct capability
   verbs against 33 at baseline; 76 `CapabilityContract` entries with
   rollback/reverse-capability coverage; mock-vendor tests per family.
-- [~] **5.6** Plain-language playbooks — the T3.7 drafter is live end to
-  end: `services/agents/app/playbook/nl_drafter.py` (schema-validated
-  draft, lands `enabled: false`, deterministic substrate path plus LLM
-  path), `POST /api/v1/playbooks/draft-from-nl`
-  (`services/agents/app/api/playbooks.py`), and the console "Draft from
-  prompt" dialog in `PlaybooksView.tsx`. **Open remainder:** the spec's
-  preview-against-a-chosen-past-alert flow — no endpoint or surface lets a
-  reviewer pick a past alert and simulate the draft against it (the run
-  route's `dry_run` exists but takes no draft-plus-alert composition).
+- [x] **5.6** Plain-language playbooks — all three clauses of the spec's
+  sentence. The T3.7 drafter produces the schema-valid draft that lands
+  `enabled: false` (`services/agents/app/playbook/nl_drafter.py`,
+  `POST /api/v1/playbooks/draft-from-nl`, the console "Draft from prompt"
+  dialog); the 2026-12-07 remainder — *previews it against a chosen past
+  alert* — is closed by `POST /api/v1/playbooks/preview`: the draft rides
+  the request body unsaved, the alert is fetched under the caller's tenant,
+  the trigger context is built by `alert_context_from_row` and pinned
+  field-for-field to the live trigger's `alert_context` (a preview that
+  reads different fields rehearses a different play), and the engine runs
+  `dry_run=True` synchronously — the API's 404 passes through so the route
+  is no existence oracle, a lookup failure answers 502 saying *lookup
+  failure, not an absence of evidence*, and `PlaybookRun.to_dict` now
+  carries `dry_run` so a stored preview is distinguishable in `/runs`.
+  Console: "Preview vs alert" in the editor works on unsaved drafts with
+  an alert picker and per-step dry-run results. 7 backend tests (suite
+  errored on the missing symbols pre-implementation), 3 dialog tests,
+  playbook/engine suites 457 green.
 
 ## Phase 6: AI agent security
 

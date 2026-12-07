@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 import useSWR, { mutate } from 'swr';
 import { PlaybookFlowCanvas } from './PlaybookFlowCanvas';
 import { StepInspector } from './StepInspector';
+import PreviewAgainstAlertDialog from './PreviewAgainstAlertDialog';
 import type { Playbook, PlaybookStep, StepType } from './types';
 import { STEP_TYPE_META } from './stepColors';
 import { AUTHORABLE_STEP_TYPES, defaultParamsFor } from './stepSchemas';
@@ -152,6 +153,7 @@ export function PlaybookEditor({ playbookId }: PlaybookEditorProps) {
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
   const [showAddStep, setShowAddStep] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [editMeta, setEditMeta] = useState(false);
 
   const selectedStep = useMemo(
@@ -365,6 +367,13 @@ export function PlaybookEditor({ playbookId }: PlaybookEditorProps) {
             className="text-xs px-3 py-1.5 rounded border border-blue-700 text-blue-400 hover:bg-blue-900/30 transition-colors"
           >
             + Add Step
+          </button>
+          <button
+            onClick={() => setShowPreview(true)}
+            className="text-xs px-3 py-1.5 rounded border border-purple-800 text-purple-300 hover:bg-purple-900/30 transition-colors"
+            title="Dry-run this draft — unsaved edits included — on a chosen past alert's context"
+          >
+            Preview vs alert
           </button>
           <button
             onClick={handleRun}
@@ -599,6 +608,14 @@ export function PlaybookEditor({ playbookId }: PlaybookEditorProps) {
       </div>
 
       {/* ── Add Step Modal ── */}
+      {showPreview && (
+        <PreviewAgainstAlertDialog
+          open
+          onClose={() => setShowPreview(false)}
+          playbook={playbook}
+        />
+      )}
+
       {showAddStep && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
