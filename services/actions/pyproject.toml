@@ -21,7 +21,7 @@ structlog = ">=24.1,<27.0"
 httpx = ">=0.27,<0.30"
 aiokafka = ">=0.10,<0.16"
 python-dateutil = "^4.0.0"
-cryptography = ">=46,<51"
+cryptography = ">=46,<52"
 
 # Optional VAID badge plugin (beenuar/AiSOC#1739), off by default
 # (AISOC_VAID_PLUGIN_ENABLED). `app.security.vaid_verifier` imports this
