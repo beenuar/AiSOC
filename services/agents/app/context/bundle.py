@@ -1065,6 +1065,36 @@ class ContextBundleBuilder:
         pass
 
 
+def prompt_context_lines_for(
+    bundle: ContextBundle | None,
+    state_context_bundle: dict[str, Any] | ContextBundle | None,
+) -> list[str]:
+    """Prompt context lines from an explicit ``bundle``, else ``state.context_bundle``.
+
+    The investigator pipeline passes a :class:`ContextBundle` object to a
+    sub-agent as its ``bundle`` argument. The RouterOrchestrator path does not:
+    it prefetches the bundle onto ``state.context_bundle`` (a JSON dict) before
+    fanning out, the same way ``fused_alert_consumer`` feeds the investigator
+    agents. A sub-agent must fold in that context — device posture (issue #2218)
+    and the five incident-context dimensions — regardless of which path invoked
+    it, or an EDR alert's verdict-changing posture reaches one triage path and
+    not the other.
+
+    Fail-soft: an unparseable ``state.context_bundle`` yields no lines rather
+    than raising on the triage critical path.
+    """
+    resolved = bundle
+    if resolved is None and state_context_bundle:
+        if isinstance(state_context_bundle, ContextBundle):
+            resolved = state_context_bundle
+        else:
+            try:
+                resolved = ContextBundle.model_validate(state_context_bundle)
+            except Exception:  # noqa: BLE001 - advisory context, never fatal
+                return []
+    return resolved.prompt_context_lines() if resolved is not None else []
+
+
 # Module-level convenience for callers that just want a one-shot build.
 async def build_context_bundle(state: Any, **kwargs: Any) -> ContextBundle:
     """Build a :class:`ContextBundle` for the given investigation state."""

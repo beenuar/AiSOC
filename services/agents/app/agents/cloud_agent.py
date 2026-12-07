@@ -16,7 +16,7 @@ from typing import Any
 import structlog
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.context import ContextBundle
+from app.context import ContextBundle, prompt_context_lines_for
 from app.investigator.prompt_sanitizer import sanitize_text, wrap_untrusted
 from app.llm import safe_ainvoke
 from app.llm.factory import make_chat_model
@@ -164,7 +164,7 @@ async def run_cloud(
     state.iteration_count += 1
 
     base_context = _build_cloud_context(state)
-    bundle_lines = bundle.prompt_context_lines() if bundle is not None else []
+    bundle_lines = prompt_context_lines_for(bundle, state.context_bundle)
     prompt_context = base_context + (("\n" + "\n".join(bundle_lines)) if bundle_lines else "")
 
     llm = make_chat_model("investigation", temperature=0.0, max_tokens=768)

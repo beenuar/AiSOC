@@ -27,6 +27,7 @@ from .bundle import (
     UEBABaseline,
     build_context_bundle,
     extract_entities,
+    prompt_context_lines_for,
 )
 
 __all__ = [
@@ -38,5 +39,6 @@ __all__ = [
     "ThreatIntelMatch",
     "UEBABaseline",
     "build_context_bundle",
+    "prompt_context_lines_for",
     "extract_entities",
 ]

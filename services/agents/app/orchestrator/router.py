@@ -732,6 +732,25 @@ class RouterOrchestrator:
             )
             return state, info
 
+        # 2b. Prefetch the incident-context bundle so the sub-agents' prompts
+        # carry device posture (issue #2218) and the five entity dimensions —
+        # the same context ``fused_alert_consumer`` feeds the investigator
+        # agents. Without this the RouterOrchestrator path triaged blind to an
+        # alerting host's EDR agent health / disk encryption. Done after the
+        # auto-close check so a high-confidence FP never pays for it;
+        # ``_run_parallel`` deep-copies state per branch, so each branch
+        # carries it. Prefetch is fail-soft (returns {} on error), so a
+        # context-store outage degrades to "no bundle", never a failed triage.
+        if not state.context_bundle:
+            from app.investigator import bundle_prompt
+
+            state.context_bundle = await bundle_prompt.prefetch_context_bundle_dict(
+                case_id=str(state.incident_id),
+                tenant_id=str(state.tenant_id),
+                alert_summary=state.alert_summary or "",
+                raw_alert=state.raw_alert or {},
+            )
+
         # 3. Classify which sub-agents to trigger.
         signals = classify_signals(state)
         state.add_finding(f"Router: classified signals={signals}, topology={mode}")
