@@ -61,6 +61,7 @@ from typing import Any
 
 import structlog
 
+from app.investigator import bundle_prompt
 from app.models.state import AgentStatus, InvestigationState
 
 logger = structlog.get_logger()
@@ -742,8 +743,6 @@ class RouterOrchestrator:
         # carries it. Prefetch is fail-soft (returns {} on error), so a
         # context-store outage degrades to "no bundle", never a failed triage.
         if not state.context_bundle:
-            from app.investigator import bundle_prompt
-
             state.context_bundle = await bundle_prompt.prefetch_context_bundle_dict(
                 case_id=str(state.incident_id),
                 tenant_id=str(state.tenant_id),
