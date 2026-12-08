@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Secrets or personal data labelled in an AI chat now raises an alert**
+  (wave-2 D5, implemented as decided). The compliance collector's content
+  labels lived in Postgres while the detection engine evaluates a stream,
+  so no rule could clause on them. The collector now emits one event per
+  *newly* labelled conversation — inserted, or the label set changed,
+  decided against the stored row so the per-pass re-read cannot mint one
+  alert per poll — through the same ingest door a connector uses, with
+  delivery counted on the collection result and a failed push recorded as
+  an error naming exactly what detection did not see (the labels persist
+  either way). The event is flat and clause-able and carries only the
+  stored masked snippet. `llm-chat-content-secret-or-pii` clauses
+  `labels_has_any: [secrets, personal_data]` on the classifier's own
+  vocabulary — `regulated`/`financial` stay exposures — and is replayed
+  through the real engine on fixtures that are the committed output of the
+  real builder, drift-checked on the API side, with a financial-only
+  negative twin. Executable rules 3,026 → 3,027; counted surfaces
+  recounted.
 - **A draft playbook can be rehearsed on a real alert before it earns a
   row** (depth 5.6's missing clause). `POST /api/v1/playbooks/preview`
   takes the draft in the request body — unsaved, never stored — fetches

@@ -134,6 +134,7 @@
   "application/llm-ai-app-granted-write-scope": "det-application-089",
   "application/llm-anthropic-workspace-created": "det-application-076",
   "application/llm-api-key-created": "det-application-071",
+  "application/llm-chat-content-secret-or-pii": "det-application-208",
   "application/llm-copilot-agent-mcp-config-changed": "det-application-088",
   "application/llm-copilot-bulk-resource-access": "det-application-090",
   "application/llm-copilot-content-exclusion-changed": "det-application-087",

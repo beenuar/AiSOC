@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-11-29T21:48:43Z",
+  "generated": "2026-12-08T06:22:18Z",
   "categories": [
     {
       "id": "playbooks",
@@ -20,27 +20,27 @@
     }
   ],
   "stats": {
-    "total": 7589,
+    "total": 7590,
     "playbooks": 89,
     "playbook_packs": 64,
-    "detections": 7408,
+    "detections": 7409,
     "plugins": 92,
-    "verified": 1467,
+    "verified": 1468,
     "community": 2,
     "by_tier": {
       "beta": 7,
       "community": 2,
       "imported": 6113,
-      "stable": 1467
+      "stable": 1468
     },
     "detections_by_tier": {
       "community": 2,
       "imported": 6113,
-      "stable": 1293
+      "stable": 1294
     },
-    "executable": 3207,
+    "executable": 3208,
     "quarantined": 4382,
-    "executable_detections": 3026,
+    "executable_detections": 3027,
     "reference_only_detections": 4382,
     "not_a_detection": 181
   },
@@ -321,7 +321,7 @@
       "T1550.002": 6,
       "T1550.003": 3,
       "T1550.004": 1,
-      "T1552": 9,
+      "T1552": 10,
       "T1552.001": 19,
       "T1552.002": 3,
       "T1552.004": 7,
@@ -443,7 +443,7 @@
       "T1686.003": 10,
       "T1689": 1
     },
-    "total_with_mitre": 2890,
+    "total_with_mitre": 2891,
     "unique_techniques_all_rules": 494,
     "techniques_all_rules": {
       "T1001.003": 2,
@@ -775,7 +775,7 @@
       "T1550.002": 7,
       "T1550.003": 9,
       "T1550.004": 2,
-      "T1552": 26,
+      "T1552": 27,
       "T1552.001": 42,
       "T1552.002": 7,
       "T1552.003": 3,
@@ -1114,7 +1114,7 @@
         "T1550.002": 2,
         "T1550.003": 1,
         "T1550.004": 1,
-        "T1552": 6,
+        "T1552": 7,
         "T1552.001": 15,
         "T1552.004": 2,
         "T1552.005": 1,
@@ -36727,6 +36727,31 @@
       "executable": true,
       "path": "detections/application/slack-sso-setting-changed.yaml",
       "sha256": "f6f96a224db90e561988d6ef893bc4a30e759c3682afe8434b64985fa6bd827a"
+    },
+    {
+      "id": "det-application-208",
+      "type": "detection",
+      "name": "Secrets or Personal Data Labelled in an AI Chat",
+      "description": "A conversation with a hosted AI assistant was labelled as containing a secret or personal data by the tenant's own opted-in compliance classification (wave-2 D5: the label reaches the stream as one event per newly labelled conversation, so this fires once per conversation, not once per poll). The event carries the shape names and the already-masked bounded snippet \u2014 never the conversation. A secret pasted into a chat is a credential disclosed to an external processor and should rotate.",
+      "version": "1.0.0",
+      "author": "AiSOC",
+      "tags": [
+        "tlp.white"
+      ],
+      "severity": "high",
+      "category": "application",
+      "mitre_techniques": [
+        "T1552"
+      ],
+      "log_source": "ai_chat_compliance",
+      "playbook": "tpl-credential-access",
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "enabled": true,
+      "executable": true,
+      "path": "detections/application/llm-chat-content-secret-or-pii.yaml",
+      "sha256": "cbf8921604a33d370a60364f54f3f07bbc99ff53884058f508f7906785f8291b"
     },
     {
       "id": "det-cloud-001",

@@ -50,6 +50,12 @@
 # entries that have rotted, so pinning it drops every pin that was still
 # landing. That mistake was made here and caught by the scan going red on
 # five findings that had been suppressed correctly a moment earlier.
+#
+# 2026-12-08 (wave-2 D5): one inserted rule — `llm-chat-content-secret-or-pii`,
+# a slug that names what it detects, like its neighbours — shifted every line
+# again; the 28 pins were re-derived to these 29 with the allow-list moved
+# aside at CI's own gitleaks 8.21.2, per the note above. The values are still
+# rule ids.
 detections/rule-ids.lock.json:generic-api-key:5
 detections/rule-ids.lock.json:generic-api-key:7
 detections/rule-ids.lock.json:generic-api-key:8
@@ -72,12 +78,13 @@ detections/rule-ids.lock.json:generic-api-key:123
 detections/rule-ids.lock.json:generic-api-key:126
 detections/rule-ids.lock.json:generic-api-key:133
 detections/rule-ids.lock.json:generic-api-key:136
-detections/rule-ids.lock.json:generic-api-key:138
-detections/rule-ids.lock.json:generic-api-key:153
-detections/rule-ids.lock.json:generic-api-key:178
-detections/rule-ids.lock.json:generic-api-key:202
-detections/rule-ids.lock.json:generic-api-key:1277
-detections/rule-ids.lock.json:generic-api-key:1290
+detections/rule-ids.lock.json:generic-api-key:137
+detections/rule-ids.lock.json:generic-api-key:139
+detections/rule-ids.lock.json:generic-api-key:154
+detections/rule-ids.lock.json:generic-api-key:179
+detections/rule-ids.lock.json:generic-api-key:203
+detections/rule-ids.lock.json:generic-api-key:1278
+detections/rule-ids.lock.json:generic-api-key:1291
 
 # Positive test fixture for the `jwt-none-alg` detection rule. This file is
 # *expected* to contain a JWT with `alg: none` because the detection engine

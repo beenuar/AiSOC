@@ -57,6 +57,7 @@ from app.models.ai_chat_compliance import (
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.ai_chat_compliance.client import AiChatComplianceClient, ComplianceKeyTypeError
 from app.services.ai_inventory import score_risk
+from app.services.ai_label_events import build_label_event, post_label_events
 from app.services.ai_repo_scan import RepoAiArtifact, scan_repository
 from app.services.hosted_agents import HostedAgentClient
 
@@ -83,6 +84,11 @@ class CollectionResult:
     projects: int = 0
     events: int = 0
     content_labels: int = 0
+    #: Newly labelled conversations whose event reached the ingest door
+    #: this pass (wave-2 D5). A label stored with no event is one the
+    #: detection engine cannot see; an emit failure is an `errors` entry,
+    #: never a silent zero.
+    label_events_emitted: int = 0
     assets: int = 0
     #: Stated rather than inferred from a zero. "Nothing was collected"
     #: and "we could not collect" are different answers.
@@ -168,6 +174,7 @@ async def collect_chat_compliance(db: Any, tenant_id: uuid.UUID) -> CollectionRe
         if not config.content_labels_enabled:
             result.skipped["content"] = "content classification is off; it is a second, narrower opt-in"
         else:
+            pending_label_events: list[dict[str, Any]] = []
             try:
                 for ref in (await client.list_chats())[:MAX_CHATS_PER_PASS]:
                     classification = await client.classify_chat(ref.external_id)
@@ -178,12 +185,26 @@ async def collect_chat_compliance(db: Any, tenant_id: uuid.UUID) -> CollectionRe
                     # fragment of a conversation that showed nothing, which
                     # is precisely what this feature must not accumulate.
                     if classification.labels:
-                        await _upsert_content_label(db, tenant_id, config.provider, ref, classification, now)
+                        await upsert_and_maybe_emit_label(
+                            db, tenant_id, config.provider, ref, classification, now, pending=pending_label_events
+                        )
                         result.content_labels += 1
             except ComplianceKeyTypeError as exc:
                 result.skipped["content"] = str(exc)
             except Exception as exc:  # noqa: BLE001
                 result.errors.append(f"content: {type(exc).__name__}: {exc}")
+            # The labels are persisted either way; the stream event is how
+            # the detection engine sees them (wave-2 D5), so a failed push
+            # is an error on the record, never a silent absence.
+            if pending_label_events:
+                try:
+                    result.label_events_emitted += await post_label_events(pending_label_events, str(tenant_id))
+                except Exception as exc:  # noqa: BLE001
+                    result.errors.append(
+                        f"label events: {len(pending_label_events)} newly labelled conversation(s) were stored "
+                        f"but their stream events were not delivered ({type(exc).__name__}: {exc}); detection "
+                        f"rules clausing on labels did not see them this pass"
+                    )
 
     config.last_collected_at = now
     config.last_error = "; ".join(result.errors) if result.errors else None
@@ -261,7 +282,44 @@ async def _upsert_project(db: Any, tenant_id: uuid.UUID, provider: str, ref: Any
     return bool((await db.execute(stmt)).rowcount)
 
 
-async def _upsert_content_label(db: Any, tenant_id: uuid.UUID, provider: str, ref: Any, result: Any, now: datetime) -> None:
+async def upsert_and_maybe_emit_label(
+    db: Any,
+    tenant_id: uuid.UUID,
+    provider: str,
+    ref: Any,
+    result: Any,
+    now: datetime,
+    *,
+    pending: list[dict[str, Any]],
+) -> bool:
+    """Store the label row; queue a stream event only when it is *news*.
+
+    The collector re-reads every conversation every pass, so "newly
+    labelled" is decided against the stored row — inserted, or the label
+    set changed — never against the pass. Without that, one conversation
+    with one secret becomes one alert per poll interval forever (wave-2
+    D5). Returns whether an event was queued onto ``pending``.
+    """
+
+    existing = (
+        await db.execute(
+            select(AiChatContentLabel.labels).where(
+                AiChatContentLabel.tenant_id == tenant_id,
+                AiChatContentLabel.provider == provider,
+                AiChatContentLabel.chat_external_id == ref.external_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        previous: set[str] | None = None
+    elif hasattr(existing, "labels"):
+        # Test doubles hand back a row-shaped object; the real scalar read
+        # of the single selected column hands back the list itself.
+        previous = set(existing.labels)
+    else:
+        previous = set(existing)
+    is_news = previous is None or previous != set(result.labels)
+
     values = {
         "labels": list(result.labels),
         "secret_kinds": list(result.secret_kinds),
@@ -288,6 +346,17 @@ async def _upsert_content_label(db: Any, tenant_id: uuid.UUID, provider: str, re
         .on_conflict_do_update(constraint="aisoc_ai_chat_content_labels_identity", set_=values)
     )
     await db.execute(stmt)
+
+    if is_news:
+        pending.append(
+            build_label_event(
+                provider=provider,
+                ref=ref,
+                classification=result,
+                occurred_at=_parse_time(ref.occurred_at) or now,
+            )
+        )
+    return is_news
 
 
 async def collect_hosted_agents(db: Any, tenant_id: uuid.UUID, admin_key: str) -> CollectionResult:

@@ -66,7 +66,9 @@ PACKAGED = REPO / "services" / "api" / "app" / "data" / "detections"
 #: regeneration that silently empties one is a failure here rather than a
 #: quieter comparison of two numbers that moved together.
 ARTEFACTS: dict[str, int] = {
-    "detection_ruleset.json": 1196,
+    # 1196 -> 1197 with `llm-chat-content-secret-or-pii` (wave-2 D5): the
+    # chat-content labels reach the stream and one rule clauses on them.
+    "detection_ruleset.json": 1197,
     # 1770 -> 1777 when the matcher gained a case-sensitive regex operator
     # and Sigma's `|re` stopped being refused outright.
     # 1777 -> 1830 when it learned to traverse a dotted field path. A literal
@@ -121,7 +123,8 @@ PYTHON_RESIDENT_WINDOWED = 3
 # yield was most of it: 59 refused, 53 now executable. Verified additive —
 # no rule left the corpus and no previously-shipping rule's compiled form
 # changed, because `_resolve` prefers a literal key over traversing.
-FUSION_LOADED_TOTAL = 3119
+# 3119 -> 3120 with `llm-chat-content-secret-or-pii` (wave-2 D5).
+FUSION_LOADED_TOTAL = 3120
 
 TENANT = uuid.UUID("aaaaaaaa-0000-0000-0000-00000000a173")
 ACTOR = uuid.UUID("bbbbbbbb-0000-0000-0000-00000000b173")

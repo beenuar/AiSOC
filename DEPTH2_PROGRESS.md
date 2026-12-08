@@ -2266,6 +2266,16 @@ and the real engine: `ai-agent-new-high-risk-tool`,
 
 Decided explicitly, as the brief requires, and **not yet implemented**.
 
+**Implemented 2026-12-08, exactly as decided below.** The API service gained
+the small ingest client the last paragraph asks for
+(`app/services/ai_label_events.py` — the connector door's own contract:
+`POST /v1/ingest/batch`, service token, `X-Tenant-ID`), the collector emits
+one event per newly labelled conversation (newness decided against the
+stored row, so the per-pass re-read cannot mint one alert per poll), and
+`llm-chat-content-secret-or-pii` now clauses `labels_has_any` in the live
+ruleset, replayed through the real engine on the real builder's committed
+output. The text below stands as the record of the decision.
+
 The chat-content labels from 7.1 live in `aisoc_ai_chat_content_labels` in
 Postgres; the detection engine evaluates a stream. Two options:
 

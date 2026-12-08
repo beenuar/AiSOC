@@ -1465,10 +1465,19 @@ endpoint produces once triage falls through to its deterministic scorer.
   spec-generated into `services/fusion/app/data/detection_ruleset.json`
   (24 `ai-`/`llm-` rules live) and replay-proven
   (`test_ai_rule_pack_replay.py`, `test_ai_rule_pack_baseline_replay.py`).
+  **Nine shipped as of 2026-12-08:** the D5 label→event promoter is built —
+  the compliance collector emits one event per *newly* labelled
+  conversation (inserted or label set changed, decided against the stored
+  row so a re-read pass cannot mint one alert per poll) through the
+  connector door (`app/services/ai_label_events.py`; delivery counted on
+  the collection result, a failed push recorded as an error naming what
+  detection did not see), and `llm-chat-content-secret-or-pii` clauses
+  `labels_has_any: [secrets, personal_data]` on the classifier's own
+  vocabulary, compiled into the live ruleset and replayed through the real
+  engine on fixtures that are the committed output of the real builder
+  (drift-checked API-side), with a financial-only negative twin.
   **Open remainder, each producer-blocked:** provider-key-from-new-ASN (no
-  provider audit feed here carries a source IP); secrets/PII-labelled chat
-  events (labels exist in migration 146, the D5 label→event promoter is not
-  implemented — no `labels_has_any` in the ruleset); credential-store reads
+  provider audit feed here carries a source IP); credential-store reads
   from EDR/osquery file telemetry (only the community tool-call variant
   `ai-agent-credential-file-read.yaml` covers the target today).
 - [x] **6.6** AI containment and kill-switch — closed under wave-2 Phase
