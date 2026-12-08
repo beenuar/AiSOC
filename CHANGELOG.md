@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Microsoft Sentinel incidents now carry their MITRE ATT&CK into triage.** A
+  Sentinel incident's `additionalData` holds `techniques` (IDs) and `tactics`
+  (names); the connector emitted only the tactic names, under an output key
+  `tactics` the ingest extractor ignores, and dropped the technique IDs
+  entirely. Techniques now land in `mitre_techniques` (the key the extractor
+  reads) and the tactic names in the canonical `mitre_tactics`. Covered by the
+  same parity gate, which now guards five ATT&CK-carrying connectors.
+
 - **Azure Defender alerts now carry their MITRE ATT&CK techniques into triage.**
   The Graph `alerts_v2` alert exposes ATT&CK as `mitreTechniques` — a list of
   technique IDs — and the connector placed it under an output key named

@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from app.connectors.azure_defender import AzureDefenderConnector
 from app.connectors.crowdstrike import CrowdStrikeConnector
+from app.connectors.microsoft_sentinel import MicrosoftSentinelConnector
 from app.connectors.sentinelone import SentinelOneConnector
 from app.connectors.wazuh import WazuhConnector
 
@@ -110,6 +111,19 @@ _CASES = [
             "indicators": [{"tactics": [{"id": "TA0007", "techniques": [{"id": "T1016"}]}]}],
         },
         "T1016",
+    ),
+    (
+        "microsoft_sentinel",
+        MicrosoftSentinelConnector(
+            tenant_id="t",
+            client_id="c",
+            client_secret="s",  # noqa: S106 — test
+            subscription_id="sub",
+            resource_group="rg",
+            workspace="ws",
+        ),
+        {"name": "inc-1", "properties": {"title": "x", "severity": "High", "additionalData": {"techniques": ["T1059"]}}},
+        "T1059",
     ),
 ]
 
