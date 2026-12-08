@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SentinelOne threats now carry their MITRE ATT&CK techniques into triage.**
+  SentinelOne nests ATT&CK under `indicators[].tactics[].techniques[].id`, not a
+  top-level field, and the ingest normaliser's technique extractor scans only
+  top-level keys — so every S1 alert reached triage with `mitre_techniques: []`
+  and the agent reported "no MITRE techniques mapped" for threats SentinelOne had
+  already tagged. The connector now lifts the nested technique IDs onto the
+  envelope's `mitre_techniques`, which the existing projection carries through to
+  the alert and the triage prompt. On a live pull, 206 of 213 real threats now
+  carry techniques (the other 7 have no indicators); extraction is deduped,
+  sorted, and skips malformed indicators rather than failing a poll.
+
 - **Five Helm services could never reach Ready, and now the chart is held
   to the images it deploys** (chart 7.30.0, found by depth 4.5's live kind
   bring-up). `values.yaml` declared container ports its images never
@@ -182,17 +193,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exploited and overdue still are).
 
 ### Fixed
-
-- **SentinelOne threats now carry their MITRE ATT&CK techniques into triage.**
-  SentinelOne nests ATT&CK under `indicators[].tactics[].techniques[].id`, not a
-  top-level field, and the ingest normaliser's technique extractor scans only
-  top-level keys — so every S1 alert reached triage with `mitre_techniques: []`
-  and the agent reported "no MITRE techniques mapped" for threats SentinelOne had
-  already tagged. The connector now lifts the nested technique IDs onto the
-  envelope's `mitre_techniques`, which the existing projection carries through to
-  the alert and the triage prompt. On a live pull, 206 of 213 real threats now
-  carry techniques (the other 7 have no indicators); extraction is deduped,
-  sorted, and skips malformed indicators rather than failing a poll.
 
 - **Device posture and incident context now reach the RouterOrchestrator triage
   path, not only the fused-alert consumer.** `RouterOrchestrator.run` seeded the
@@ -1960,7 +1960,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-back. Measured through the real builtins against mock vendor
   servers (11 cases); the negative control reverts the Splunk arm and the
   reach test fails with zero Splunk requests.
-
 
 
 ## [23.6.1] - 2026-11-22
