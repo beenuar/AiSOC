@@ -28,6 +28,57 @@ helm install aisoc infra/helm/aisoc \
   --set postgresql.auth.password=changeme
 ```
 
+## The `aisoc-secrets` Secret the chart expects you to create
+
+Every service reads `envFrom` a Secret named `aisoc-secrets` that the chart
+deliberately does **not** create — secret material belongs to the operator,
+not to a values file that lands in a Helm release record. A chart install
+sets `global.environment` to `production`, and in production the API
+**refuses to boot on placeholder or missing secrets** (by design: the
+alternative is a deployment that silently runs with a known `SECRET_KEY`).
+Found live on a 2026-12-08 kind bring-up: the literal install above crashes
+every Python service until this Secret exists.
+
+```bash
+kubectl -n aisoc create secret generic aisoc-secrets \
+  --from-literal=DATABASE_URL='postgresql+asyncpg://aisoc:<password>@<host>:5432/aisoc?sslmode=require' \
+  --from-literal=database-url='postgresql+asyncpg://aisoc:<password>@<host>:5432/aisoc' \
+  --from-literal=REDIS_URL='redis://:<password>@<host>:6379/0' \
+  --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
+  --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=AISOC_CREDENTIAL_KEY="$(python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" \
+  --from-literal=METRICS_TOKEN="$(openssl rand -hex 24)" \
+  --from-literal=REALTIME_INTERNAL_TOKEN="$(openssl rand -hex 24)" \
+  --from-literal=AISOC_REALTIME_JWT_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=AISOC_SERVICE_TOKEN="$(openssl rand -hex 24)" \
+  --from-literal=AISOC_THREATINTEL_SERVICE_TOKEN="$(openssl rand -hex 24)"
+```
+
+The sharp edges, each learned by hitting it:
+
+- **`AISOC_CREDENTIAL_KEY` must be a Fernet key** (32 url-safe base64
+  bytes, generated above with `cryptography`), not arbitrary hex — the
+  connectors service refuses anything else at vault construction.
+- **`database-url` (kebab-case) is a second, separate key**: the UEBA
+  deployment maps it explicitly rather than inheriting `DATABASE_URL`, and
+  UEBA's asyncpg path does not accept an `sslmode` query parameter — give
+  it the bare URL and let the cluster's network policy carry the transport
+  guarantee, or terminate TLS in front of Postgres.
+- **`DATABASE_URL` must name an explicit `sslmode`** in production — the
+  API refuses the libpq default (`prefer`), and refuses `disable` outright.
+  `sslmode=require` is the floor; a test cluster whose Postgres has no TLS
+  must run with `global.environment=development` (which is what the chart's
+  own `ci/` overlays do) rather than weaken the production gate.
+- **Kafka is not deployed by default** (`kafka.deploy.enabled=false`): the
+  chart points every consumer at an external broker you provide. Set
+  `kafka.deploy.enabled=true` to run the chart's own StatefulSet, and on a
+  cleartext in-cluster broker set `AISOC_ALLOW_CLEARTEXT_KAFKA=1` in
+  `aisoc-secrets`, or the realtime service refuses to read security
+  telemetry in the clear (its error names the variable).
+- For a disposable test cluster, `infra/helm/aisoc/ci/datastores.yaml`
+  ships a single-pod Postgres and Redis with the two-role split the RLS
+  policies require — explicitly not a production shape.
+
 The image tags come from the chart's `appVersion`, so there is nothing to
 override for a working install. To pin a different release, note that every
 service lives under `services.<name>` — `--set api.image.tag=...` addresses a

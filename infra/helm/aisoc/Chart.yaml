@@ -39,7 +39,14 @@ type: application
 # 7.29.2: the same appVersion-only move, carrying v24.1.0.
 # 7.29.3: the same appVersion-only move, carrying v24.2.0.
 # 7.29.4: the same appVersion-only move, carrying v24.3.0.
-version: 7.29.4
+# 7.30.0: five services' containerPort finally match their images (agents
+#   8084, connectors 8087, enrichment 8082, ingest 8080, realtime 8086 —
+#   every probe had dialed a port nothing listens on, so none had ever
+#   reached Ready from a chart install); connectors probes /livez+/readyz
+#   (it never served /health); web gains a seeded-emptyDir .next so the
+#   runtime-routes rewrite works under readOnlyRootFilesystem. Found and
+#   fixed against a live kind bring-up, gated by check_chart_ports.py.
+version: 7.30.0
 # Used as the image tag wherever a `tag:` in values.yaml is left empty, so
 # it has to be a tag the registry actually holds — it read "5.2.0", which
 # exists for no image, so every pod of a default install would have gone to
