@@ -177,7 +177,13 @@ class MicrosoftSentinelConnector(BaseConnector):
             "status": props.get("status"),
             "hostname": _entity(raw, "Host", "hostName"),
             "username": _entity(raw, "Account", "accountName"),
-            "tactics": props.get("additionalData", {}).get("tactics", []),
+            # A Sentinel incident's `additionalData` carries ATT&CK as
+            # `techniques` (IDs) and `tactics` (names). The technique IDs were
+            # dropped entirely, and the names were keyed `tactics` — which the
+            # ingest extractor ignores. Emit them under the canonical keys so the
+            # projection carries them to the alert and the triage prompt.
+            "mitre_techniques": [t for t in (props.get("additionalData", {}).get("techniques") or []) if isinstance(t, str)],
+            "mitre_tactics": [t for t in (props.get("additionalData", {}).get("tactics") or []) if isinstance(t, str)],
             "alert_count": props.get("additionalData", {}).get("alertsCount", 0),
             "raw_event": props,
             "created_at": props.get("createdTimeUtc"),
