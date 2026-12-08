@@ -54,6 +54,28 @@ vulnerabilities:
   # Each mirrors its scripts/security_audit_ignores.txt entry; this is the
   # complete set affecting tar 7.5.24 in the GitHub advisory DB as of
   # 2026-12-02T04:00Z.
+  # Sixth tranche of the same wave (2026-12-07): two quadratic-getDirs
+  # advisories against async extraction, GHSA-5qxq-cgm8-6j7r and
+  # GHSA-343g-5v7x-x325, patched only in tar 8 like every sibling above.
+  # Same copy, same basis, same retire conditions and expiry; mirrors the
+  # scripts/security_audit_ignores.txt sixth-tranche entries, and the two
+  # Dependabot alerts were dismissed as tolerable risk on 2026-12-07.
+  - id: GHSA-5qxq-cgm8-6j7r
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140118 # alias of GHSA-5qxq-cgm8-6j7r
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: GHSA-343g-5v7x-x325
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
+  - id: CVE-2026-140119 # alias of GHSA-343g-5v7x-x325
+    paths:
+      - "apps/mobile/pnpm-lock.yaml"
+    expired_at: 2027-02-28
   - id: GHSA-mhqm-9wj8-w7r4
     paths:
       - "apps/mobile/pnpm-lock.yaml"
