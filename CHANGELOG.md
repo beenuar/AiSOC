@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Five Helm services could never reach Ready, and now the chart is held
+  to the images it deploys** (chart 7.30.0, found by depth 4.5's live kind
+  bring-up). `values.yaml` declared container ports its images never
+  listened on — agents 8004 vs 8084, connectors 8003 vs 8087, enrichment
+  8002 vs 8082, ingest 8001 vs 8080, realtime 4000 vs 8086 — so every
+  liveness probe dialed a dead port and killed the pod on a loop, on every
+  chart install since those services were added; connectors additionally
+  probed `/health`, a route it never served (`/livez` and `/readyz` are
+  real). Invisible to lint, template, kubeconform and the server dry-run
+  alike, because none of them waits for a probe. All six corrected;
+  `scripts/check_chart_ports.py` now reads each image's declared port and
+  connectors' registered probe routes and refuses a chart that describes
+  different ones (self-tested, wired into the Helm workflow; the pre-fix
+  values fail it with exactly seven findings).
+- **The console's cross-service routing works on Kubernetes for the first
+  time.** The chart injects `API_URL`/`AGENTS_URL`/`REALTIME_URL` so the
+  web pod dials the release's own services, and the image's entrypoint
+  applies them by rewriting `.next/routes-manifest.json` — a write the
+  chart's own `readOnlyRootFilesystem: true` forbade, so the web pod
+  refused to start on every Kubernetes install (its honest refusal, rather
+  than serving the baked-in `http://api:8000`). The web deployment now
+  seeds `.next` into an emptyDir via an init container and mounts it
+  writable, keeping the security context; verified live — "re-pointed 15
+  routes to http://aisoc-agents, http://aisoc-api, http://aisoc-realtime"
+  on the kind cluster with both pods Ready.
+- **The Kubernetes deployment page now documents the `aisoc-secrets`
+  contract the chart has always expected.** The literal documented install
+  crashed every Python service (the production secure-defaults gate refuses
+  placeholder or missing secrets, by design) and nothing said what to
+  create. The new section lists every key with its sharp edge recorded:
+  `AISOC_CREDENTIAL_KEY` must be a Fernet key, UEBA reads a separate
+  kebab-case `database-url` that must not carry `sslmode`, `DATABASE_URL`
+  must name an explicit `sslmode` and `disable` is refused, Kafka is not
+  deployed by default, and a cleartext in-cluster broker needs
+  `AISOC_ALLOW_CLEARTEXT_KAFKA=1` spelled out.
 ### Added
 
 - **A draft playbook can be rehearsed on a real alert before it earns a

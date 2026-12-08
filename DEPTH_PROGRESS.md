@@ -1231,6 +1231,28 @@ endpoint produces once triage falls through to its deterministic scorer.
 - [~] **4.5** Deployment completeness (parity 6.8). **Three of four
   bullets closed; the managed-cluster run is maintainer-blocked.**
 
+  **2026-12-08: the "Done when"'s kind clause is now genuinely true, and
+  proving it live found six chart defects nothing static could see.**
+  `helm install` brought all of CORE to Ready on a kind cluster — 26/26
+  pods 1/1 (the full default service set plus litellm, ollama, qdrant and
+  the chart's own Kafka), API `/health` 200, console routing re-pointed —
+  but only after fixing what the attempt surfaced: **five services' chart
+  `containerPort` never matched their images** (agents 8084, connectors
+  8087, enrichment 8082, ingest 8080, realtime 8086 — every probe dialed a
+  dead port, so none had ever reached Ready from any chart install),
+  **connectors probed `/health`**, a route it never served, and **the web
+  pod could not apply the chart's own injected route URLs** under
+  `readOnlyRootFilesystem` (fixed with a seeded-emptyDir `.next`;
+  "re-pointed 15 routes" observed live). The GHCR half of the old caveat
+  also closed: all 44 first-party image references resolve
+  (`check_published_images.py`, the earlier timeout was transient). New
+  gate `scripts/check_chart_ports.py` holds chart ports and probe paths to
+  the images (the pre-fix values fail it with exactly seven findings);
+  `apps/docs/docs/deployment/kubernetes.md` now documents the
+  `aisoc-secrets` operator contract the install always required. The
+  remaining open half is unchanged and honestly blocked: no managed-cluster
+  run until a maintainer provides one.
+
   **The chart installs CORE.** `infra/helm/aisoc/values.yaml` declared
   **seven** application services against CORE's sixteen: no response
   execution, no connector polling, no threat-intel store, no LLM

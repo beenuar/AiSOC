@@ -57,6 +57,18 @@ jobs:
       - name: Lint
         run: helm lint infra/helm/aisoc
 
+      # The 2026-12-08 kind bring-up found five services whose chart
+      # containerPort never matched the port their image listens on, plus
+      # connectors probing a path it never served — every one dead on
+      # arrival on every install since authorship, invisible to lint,
+      # template, kubeconform and the server dry-run alike, because none of
+      # them ever waits for a probe. This gate reads the ports the images
+      # declare and refuses a chart that describes different ones.
+      - name: The chart's ports and probe paths describe the images it deploys
+        run: |
+          python3 scripts/check_chart_ports.py --self-test
+          python3 scripts/check_chart_ports.py
+
       - name: Render with defaults
         run: helm template aisoc infra/helm/aisoc > /tmp/default.yaml
 

@@ -84,7 +84,7 @@ services:
       tag: ""
       pullPolicy: IfNotPresent
     replicaCount: 3
-    containerPort: 8001
+    containerPort: 8080
     healthCheckPath: /health
     readinessPath: /readyz
     waitForKafka: true
@@ -117,7 +117,7 @@ services:
       tag: ""
       pullPolicy: IfNotPresent
     replicaCount: 2
-    containerPort: 8002
+    containerPort: 8082
     healthCheckPath: /health
     service:
       type: ClusterIP
@@ -181,7 +181,7 @@ services:
       tag: ""
       pullPolicy: IfNotPresent
     replicaCount: 2
-    containerPort: 8004
+    containerPort: 8084
     healthCheckPath: /health
     readinessPath: /readyz
     waitForKafka: true
@@ -245,7 +245,7 @@ services:
       tag: ""
       pullPolicy: IfNotPresent
     replicaCount: 2
-    containerPort: 4000
+    containerPort: 8086
     healthCheckPath: /health
     readinessPath: /readyz
     waitForKafka: true
@@ -322,9 +322,9 @@ services:
     # vendor is polled twice and the duplicate events are deduplicated
     # downstream at best. See AISOC_SCHEDULER_LEADER_ELECTION.
     replicaCount: 1
-    containerPort: 8003
-    healthCheckPath: /health
-    readinessPath: /health
+    containerPort: 8087
+    healthCheckPath: /livez
+    readinessPath: /readyz
     service:
       type: ClusterIP
       port: 80
