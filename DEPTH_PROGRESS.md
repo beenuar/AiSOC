@@ -1729,8 +1729,31 @@ endpoint produces once triage falls through to its deterministic scorer.
 
 ## Phase 10: Close the books
 
-- [ ] **10** Re-run touched claim rows, update sibling progress files, one
-  `[Unreleased]` entry per phase, final report here
+- [x] **10** Re-run touched claim rows, update sibling progress files, one
+  `[Unreleased]` entry per phase, final report here — closed 2026-12-08.
+  Claim matrix re-run post-merge: **429 rows — 420 GATED, 9 PARTIAL, 0 NO
+  GATE** (`check_claim_gate_matrix.py`, ratchet ceiling 0 held). Sibling
+  file `DEPTH2_PROGRESS.md` updated in the same PRs that moved its items
+  (7.3 flipped with #1601's evidence, 7.4 recounted to eight, D5 annotated
+  implemented-as-decided, migration claims 145/148–150 released). Each
+  shipped phase item carries its own `[Unreleased]` changelog entry in the
+  PR that landed it (#2273 reconciliation, #2274 preview-vs-alert, #2275
+  proposal metrics + gaps consumer, #2276 label events, #2277 chart truth).
+
+  **Final report.** The plan's two waves stand as follows. Every phase-list
+  item is `[x]` except eight `[~]` whose remainders are named in place and
+  are of exactly two kinds: **operator-blocked** — 0.3's hosted-model
+  matrix (funded keys), 4.4's cloud-hardware run (an instance), 4.5's
+  managed-cluster row (a cluster), 9.4's Teams leg (Entra admin consent),
+  9.6's push leg (APNs/FCM credentials) — each stated in the product,
+  refused loudly rather than simulated; and **producer-blocked** — 6.5's
+  key-from-new-ASN (no provider feed carries a source IP) and
+  credential-store-reads (EDR file telemetry; the community tool-call
+  variant covers the target today). Nothing remains that code in this
+  repository can close. The close-out's own live exercise (the 4.5 kind
+  bring-up) found and fixed six chart defects nothing static had seen,
+  which is the plan's thesis in one line: a tick earns itself only by
+  running the thing.
 
 ## Item log
 
