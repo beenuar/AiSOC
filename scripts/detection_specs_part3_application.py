@@ -706,6 +706,37 @@ LLM_USAGE_RULES: list[dict] = [
         ),
     ),
     S(
+        slug="llm-chat-content-secret-or-pii",
+        name="Secrets or Personal Data Labelled in an AI Chat",
+        severity="high",
+        mitre=["t1552"],
+        product="ai_chat_compliance",
+        service="audit",
+        when={
+            "event_type": "ai_chat_compliance.content_labeled",
+            # The classifier's own vocabulary (LABELS in
+            # app/services/ai_chat_compliance/classifier.py). `regulated`
+            # and `financial` are exposures the compliance surface lists;
+            # this rule alerts on the two that name attacker-usable or
+            # person-identifying material.
+            "labels_has_any": ["secrets", "personal_data"],
+        },
+        fp=[
+            "A security team pasting an already-revoked credential while writing a runbook",
+            "Synthetic PII used deliberately in a test prompt",
+        ],
+        playbook="tpl-credential-access",
+        description=(
+            "A conversation with a hosted AI assistant was labelled as containing a "
+            "secret or personal data by the tenant's own opted-in compliance "
+            "classification (wave-2 D5: the label reaches the stream as one event per "
+            "newly labelled conversation, so this fires once per conversation, not once "
+            "per poll). The event carries the shape names and the already-masked bounded "
+            "snippet — never the conversation. A secret pasted into a chat is a credential "
+            "disclosed to an external processor and should rotate."
+        ),
+    ),
+    S(
         slug="llm-project-deleted",
         name="LLM Provider Project Deleted",
         severity="medium",

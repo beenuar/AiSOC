@@ -1,5 +1,5 @@
 {
-  "count": 1196,
+  "count": 1197,
   "rules": [
     {
       "category": "application",
@@ -1246,6 +1246,25 @@
       "service": "audit",
       "severity": "medium",
       "slug": "llm-copilot-bulk-resource-access"
+    },
+    {
+      "category": "application",
+      "id": "det-application-208",
+      "match_when": {
+        "event_type": "ai_chat_compliance.content_labeled",
+        "labels_has_any": [
+          "secrets",
+          "personal_data"
+        ]
+      },
+      "mitre": [
+        "T1552"
+      ],
+      "name": "Secrets or Personal Data Labelled in an AI Chat",
+      "product": "ai_chat_compliance",
+      "service": "audit",
+      "severity": "high",
+      "slug": "llm-chat-content-secret-or-pii"
     },
     {
       "category": "application",

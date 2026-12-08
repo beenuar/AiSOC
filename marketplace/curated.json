@@ -1,10 +1,10 @@
 {
   "$schema": "https://aisoc.example.com/schemas/curated/v1.json",
   "version": "1.0.0",
-  "generated": "2026-11-29T21:48:50Z",
+  "generated": "2026-12-08T06:22:31Z",
   "stats": {
-    "considered": 3002,
-    "eligible": 2990,
+    "considered": 3003,
+    "eligible": 2991,
     "selected": 606,
     "min_per_family": 25,
     "min_total": 300,
@@ -16,16 +16,16 @@
     },
     "selected_by_severity": {
       "critical": 164,
-      "high": 267,
+      "high": 268,
       "low": 30,
-      "medium": 145
+      "medium": 144
     },
     "selected_by_category": {
-      "application": 106,
+      "application": 107,
       "cloud": 166,
       "data-exfil": 69,
       "endpoint": 156,
-      "identity": 101,
+      "identity": 100,
       "network": 8
     }
   },
@@ -151,6 +151,7 @@
         "det-application-200",
         "det-application-201",
         "det-application-207",
+        "det-application-208",
         "det-cloud-047",
         "det-cloud-074",
         "det-cloud-101",
@@ -204,7 +205,6 @@
         "det-identity-147",
         "det-identity-150",
         "det-identity-153",
-        "det-identity-157",
         "det-identity-158",
         "det-identity-160",
         "det-identity-161",
@@ -935,13 +935,13 @@
     "T1548": 3,
     "T1550": 7,
     "T1550.001": 5,
-    "T1552": 5,
+    "T1552": 6,
     "T1552.001": 2,
     "T1552.007": 4,
     "T1553.002": 1,
     "T1554": 4,
     "T1555": 1,
-    "T1556": 58,
+    "T1556": 57,
     "T1556.001": 1,
     "T1556.006": 13,
     "T1556.007": 1,
@@ -3688,6 +3688,31 @@
         "executable(+0.15)"
       ],
       "log_source_product": "slack",
+      "has_executable_body": true
+    },
+    {
+      "id": "det-application-208",
+      "name": "Secrets or Personal Data Labelled in an AI Chat",
+      "path": "detections/application/llm-chat-content-secret-or-pii.yaml",
+      "tier": "native",
+      "source": "core",
+      "category": "application",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1552"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "credential-access"
+      ],
+      "quality_score": 0.977,
+      "quality_notes": [
+        "tier:native(+0.5)",
+        "mitre_techniques:1(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "ai_chat_compliance",
       "has_executable_body": true
     },
     {
@@ -12483,32 +12508,6 @@
         "executable(+0.15)"
       ],
       "log_source_product": "github",
-      "has_executable_body": true
-    },
-    {
-      "id": "det-identity-157",
-      "name": "Zoom Account Policy Disables Meeting Passcode",
-      "path": "detections/identity/ident-zoom-passcode-disabled-meeting-policy.yaml",
-      "tier": "native",
-      "source": "core",
-      "category": "identity",
-      "severity": "medium",
-      "mitre_techniques": [
-        "T1556"
-      ],
-      "mitre_tactics": [],
-      "families": [
-        "credential-access",
-        "identity"
-      ],
-      "quality_score": 0.955,
-      "quality_notes": [
-        "tier:native(+0.5)",
-        "mitre_techniques:1(+0.2)",
-        "severity:medium(+0.105)",
-        "executable(+0.15)"
-      ],
-      "log_source_product": "zoom",
       "has_executable_body": true
     },
     {
