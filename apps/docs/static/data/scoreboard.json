@@ -4,8 +4,8 @@
   "rows": [
     {
       "date": "2026-12-08",
-      "agent_version": "v24.3.0",
-      "commit_sha": "83e9f875",
+      "agent_version": "v24.4.0",
+      "commit_sha": "49f1032f",
       "substrate": true,
       "eval_mode": "substrate-only",
       "mitre_accuracy": 0.97,

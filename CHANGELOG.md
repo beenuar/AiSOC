@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.4.0] - 2026-12-08
+
 ### Fixed
 
 - **SentinelOne threats now carry their MITRE ATT&CK techniques into triage.**
