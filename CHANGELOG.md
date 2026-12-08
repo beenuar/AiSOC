@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The technical guide's architecture diagram counted yesterday's corpus.**
+  The figure moved 3,026 → 3,027 when `llm-chat-content-secret-or-pii`
+  landed, and the render gate could not notice: it holds the PDF to its
+  *source*, and the source carried the stale number. Re-synced and both
+  papers re-rendered in the CI-parity container.
+
 ## [24.4.0] - 2026-12-08
 
 ### Fixed
