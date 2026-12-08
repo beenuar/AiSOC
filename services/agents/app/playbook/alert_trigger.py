@@ -28,12 +28,33 @@ has to remember to use first.
 from __future__ import annotations
 
 import os
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
 import structlog
 
 logger = structlog.get_logger()
+
+#: Header the API reads to learn which tenant this service acts for —
+#: ``X-Tenant-ID`` is a different header its auth does not read. These three
+#: mirror ``app.tools.investigation``'s identically-named helpers on purpose
+#: rather than importing them: that module's import chain pulls optional
+#: dependencies (jsonschema via the tool registry) that the route-corpus
+#: gates' minimal environment deliberately lacks, and the playbook layer
+#: should not depend on the tools layer for three environment reads.
+TENANT_HEADER = "X-AiSOC-Tenant-ID"
+
+
+def _api_url() -> str:
+    return os.getenv("AISOC_API_URL", "http://api:8000").rstrip("/")
+
+
+def _service_token() -> str:
+    specific = (os.getenv("AISOC_API_SERVICE_TOKEN") or "").strip()
+    return specific or (os.getenv("AISOC_SERVICE_TOKEN") or "").strip()
+
 
 #: The deployment switch. Off, because the alternative is a fresh install
 #: that can take a containment action on its first alert.
@@ -120,6 +141,109 @@ def alert_context(state: Any) -> dict[str, Any]:
         if value:
             context.setdefault(key, value)
     return context
+
+
+def alert_context_from_row(row: dict[str, Any], *, tenant_id: str) -> dict[str, Any]:
+    """The same flat trigger context, built from the API's alert row.
+
+    ``alert_context()`` reads a fusion state at trigger time; the preview
+    route (depth 5.6) reads ``GET /api/v1/alerts/{id}``. The two must
+    produce the same context for the same alert — a draft previewed against
+    different fields than the live trigger reads is a rehearsal of a
+    different play — and ``test_playbook_preview.py`` pins the equivalence
+    field for field.
+
+    The row may know entity fields the event payload lacks
+    (``affected_hosts`` / ``affected_users`` are fusion's rollups), so those
+    fill gaps via ``setdefault`` and never override what the raw event says.
+    """
+
+    raw = row.get("raw_event") or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    context: dict[str, Any] = {
+        "tenant_id": tenant_id,
+        "alert_id": str(row.get("id") or ""),
+        "severity": raw.get("severity") or row.get("severity"),
+        "tags": raw.get("tags") or [],
+        "title": raw.get("title") or "",
+        "verdict": row.get("disposition"),
+        "confidence": row.get("confidence"),
+    }
+    for key in ("host", "hostname", "username", "user", "src_ip", "dst_ip", "domain", "file_hash"):
+        value = raw.get(key)
+        if value:
+            context.setdefault(key, value)
+    hosts = row.get("affected_hosts") or []
+    if hosts and isinstance(hosts, list):
+        context.setdefault("hostname", hosts[0])
+    users = row.get("affected_users") or []
+    if users and isinstance(users, list):
+        context.setdefault("username", users[0])
+    return context
+
+
+class AlertLookupError(Exception):
+    """The preview's alert fetch did not produce a row.
+
+    Carries the status the route should answer: the API's own 404 passes
+    through unchanged (its tenant scoping already makes unknown and foreign
+    byte-identical), and anything else — network failure, 5xx — becomes a
+    502 whose wording says *lookup failure*, because an empty preview
+    presented as a result would be evidence of absence the caller never
+    had.
+    """
+
+    def __init__(self, *, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+async def fetch_alert_row(tenant_id: str, alert_id: str) -> dict[str, Any]:
+    """Fetch one alert from the API service under the caller's tenant.
+
+    ``alert_id`` is caller-supplied and lands in a URL path, so it is
+    validated as the UUID it must be before it touches the request — a
+    path-shaped value (``../``, an absolute URL) must die here, not be
+    normalised somewhere downstream. The canonical form is what is sent.
+    """
+
+    try:
+        canonical_id = str(uuid.UUID(str(alert_id)))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise AlertLookupError(status_code=404, detail="Alert not found") from exc
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.get(
+                f"{_api_url()}/api/v1/alerts/{canonical_id}",
+                headers={
+                    "Authorization": f"Bearer {_service_token()}",
+                    TENANT_HEADER: tenant_id,
+                },
+            )
+    except Exception as exc:  # noqa: BLE001 — every transport failure maps to one honest 502
+        raise AlertLookupError(
+            status_code=502,
+            detail=(
+                f"Could not reach the API service to load the alert "
+                f"({type(exc).__name__}). This is a lookup failure, not an "
+                f"absence of evidence — the preview was not run."
+            ),
+        ) from exc
+    if response.status_code == 404:
+        raise AlertLookupError(status_code=404, detail="Alert not found")
+    if response.status_code >= 400:
+        raise AlertLookupError(
+            status_code=502,
+            detail=(
+                f"The API service answered {response.status_code} loading the "
+                f"alert. This is a lookup failure, not an absence of evidence — "
+                f"the preview was not run."
+            ),
+        )
+    body = response.json()
+    return body if isinstance(body, dict) else {}
 
 
 async def run_for_alert(state: Any) -> TriggerOutcome:

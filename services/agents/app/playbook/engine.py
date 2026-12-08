@@ -140,6 +140,10 @@ class PlaybookRun:
         self.started_at: str = ""
         self.finished_at: str = ""
         self.error: str | None = None
+        #: Whether the engine graded the steps without dispatching them.
+        #: Stamped by ``run()``; carried in ``to_dict`` so a stored dry run
+        #: (a preview) is distinguishable from a real one in `/runs`.
+        self.dry_run: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -147,6 +151,7 @@ class PlaybookRun:
             "playbook_id": self.playbook_id,
             "playbook_name": self.playbook_name,
             "status": self.status.value,
+            "dry_run": self.dry_run,
             "context": self.context,
             "step_results": self.step_results,
             "started_at": self.started_at,
@@ -2112,6 +2117,7 @@ class PlaybookEngine:
         resume_results: list[dict[str, Any]] | None = None,
     ) -> PlaybookRun:
         pr = PlaybookRun(playbook, trigger_context)
+        pr.dry_run = dry_run
         if resume_run_id:
             # Keep the original run id, so a resumed run stays one run in
             # the realtime stream and the ledger rather than appearing as

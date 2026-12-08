@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A draft playbook can be rehearsed on a real alert before it earns a
+  row** (depth 5.6's missing clause). `POST /api/v1/playbooks/preview`
+  takes the draft in the request body — unsaved, never stored — fetches
+  the chosen alert under the caller's tenant, builds the trigger context
+  through the same adapter shape the live alert path uses (field
+  equivalence pinned by test), and dry-runs every step synchronously;
+  nothing dispatches. The API's 404 passes through unchanged so the route
+  cannot be used as an existence oracle over alert ids; an alert-lookup
+  failure answers 502 whose wording says lookup failure, never an empty
+  preview; an invalid draft is 422 naming the refusal. `PlaybookRun`
+  records `dry_run`, so a stored preview is distinguishable from a real
+  run in `/runs`. The editor gains "Preview vs alert", which works on
+  unsaved drafts — the point — with an alert picker, per-step dry-run
+  results and the exact context the playbook read.
 - **The detection-proposal loop publishes its own numbers, and the ranked
   reasons to start sit where proposals are made** (depth 3.7's remainder).
   `GET /api/v1/detection-proposals/metrics` measures acceptance over
