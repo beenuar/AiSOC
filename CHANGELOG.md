@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The depth-plan trackers tell the truth again.** A reconciliation pass
+  (three parallel tree audits at v24.3.0 plus hand verification) found
+  thirteen `DEPTH_PROGRESS.md` items reading not-started, in-progress or
+  blocked while the tree carries them finished — most closed under the
+  wave-2 plan whose own tracker recorded them while the first file's phase
+  lists were never re-ticked — plus four stale duplicate tick lines from
+  parallel-lane edits. Flipped with the artefact cited per tick: 2.5, 2.6,
+  3.6 (973 conditions ≥ the 800 target, CI-gated), 4.1, 5.5 (174 executor
+  arms ≥ 150 by the pinned measure), 6.3, 6.4 (wave-2 7.3's `[!]` resolved
+  by #1601), 6.6, 8.1 (both D14 shortfalls shipped since; D14 annotated
+  overtaken). Honest partials rewritten with the remainder named: 3.7
+  (measurement surface, console consumer), 5.6 (preview against a chosen
+  past alert), 6.5 (eight rules shipped, not four; remaining targets
+  producer-blocked). Wave-2 claim rows for migrations 145 and 148–150
+  released — that work landed without new tables.
+
 ## [24.3.0] - 2026-12-07
 
 ### Added
