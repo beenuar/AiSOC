@@ -145,6 +145,34 @@ def _agent_health(agent: dict[str, Any]) -> str | None:
     return "healthy"
 
 
+def _mitre_techniques(raw: dict[str, Any]) -> list[str]:
+    """ATT&CK technique IDs from a threat's ``indicators[].tactics[].techniques[]``.
+
+    SentinelOne nests ATT&CK here, not in a top-level field, so the ingest
+    normaliser (which scans top-level keys) never saw it and every S1 alert
+    reached triage with no techniques. Lifting them onto the envelope's
+    ``mitre_techniques`` lets the existing projection carry them through.
+
+    Deduped and sorted for a stable envelope. Fully defensive: a malformed
+    indicator (missing tactics/techniques, a technique with no id, a non-dict
+    entry) is skipped, never raised — a schema quirk must not cost a poll.
+    """
+    ids: set[str] = set()
+    for indicator in raw.get("indicators") or []:
+        if not isinstance(indicator, dict):
+            continue
+        for tactic in indicator.get("tactics") or []:
+            if not isinstance(tactic, dict):
+                continue
+            for technique in tactic.get("techniques") or []:
+                if not isinstance(technique, dict):
+                    continue
+                tid = str(technique.get("id") or "").strip()
+                if tid:
+                    ids.add(tid)
+    return sorted(ids)
+
+
 class SentinelOneConnector(BaseConnector):
     connector_id = "sentinelone"
     connector_name = "SentinelOne"
@@ -287,6 +315,10 @@ class SentinelOneConnector(BaseConnector):
             "sha256": _hex(threat_info.get("sha256"), 64),
             "sha1": _hex(threat_info.get("sha1"), 40),
             "md5": _hex(threat_info.get("md5"), 32),
+            # ATT&CK techniques S1 tagged, lifted from the nested indicators so
+            # the ingest normaliser's top-level projection carries them to the
+            # alert and triage no longer reports "no MITRE techniques mapped".
+            "mitre_techniques": _mitre_techniques(raw),
             "raw_event": raw,
             "created_at": threat_info.get("createdAt"),
         }
