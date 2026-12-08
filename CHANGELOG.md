@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The detection-proposal loop publishes its own numbers, and the ranked
+  reasons to start sit where proposals are made** (depth 3.7's remainder).
+  `GET /api/v1/detection-proposals/metrics` measures acceptance over
+  *decided* proposals — zero decided answers `rate: null` with the reason,
+  never a fabricated 0.0 that reads as "everything was rejected" —
+  decision latency over rows carrying both timestamps (a legacy decided
+  row missing its timestamp is excluded and the exclusion counted, not
+  averaged in as an instant decision), and backtest noise over proposals
+  that actually ran one, with the count beside the figure. Gap→proposal
+  time is published as **not measured** with the reason: coverage gaps are
+  computed live from connected sources and no gap-first-seen is recorded
+  anywhere, so a figure under that name would be a fabrication. The
+  proposals queue renders the metrics strip and becomes the first consumer
+  of `/coverage-gaps`, whose empty state uses the backend's own note so an
+  empty list never reads as "fully covered".
+
 ### Changed
 
 - **The depth-plan trackers tell the truth again.** A reconciliation pass

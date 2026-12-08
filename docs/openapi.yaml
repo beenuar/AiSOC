@@ -5128,6 +5128,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/detection-proposals/metrics:
+    get:
+      tags:
+      - detection_rules
+      - dac
+      summary: Proposal Metrics
+      description: 'The loop, measured (depth 3.7).
+
+
+        Acceptance rate over *decided* proposals (undecided rows are work in
+
+        progress, not a denominator; zero decided publishes ``rate: null`` with
+
+        the reason, never 0.0), decision latency over rows carrying both
+
+        timestamps, and backtest noise over proposals that actually ran one.
+
+        Gap→proposal time is published as not measured with the reason: no
+
+        gap-first-seen exists anywhere to measure from.
+
+
+        Tenant-scoped like every read here; the computation lives in
+
+        ``app/services/proposal_metrics.py`` and is graded by its own suite.'
+      operationId: proposal_metrics_api_v1_detection_proposals_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Proposal Metrics Api V1 Detection Proposals Metrics
+                  Get
+      security:
+      - HTTPBearer: []
   /api/v1/detection-proposals:
     get:
       tags:

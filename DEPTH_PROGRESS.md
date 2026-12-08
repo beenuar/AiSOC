@@ -956,7 +956,7 @@ endpoint produces once triage falls through to its deterministic scorer.
   the total rather than each per-source minimum; D6 records the two minimums
   the tree cannot feed (Zoom has no connector; ServiceNow is
   incident-table-only).
-- [~] **3.7** Detection engineering agent (gap-closure Phase 9 / parity 6.2) —
+- [x] **3.7** Detection engineering agent (gap-closure Phase 9 / parity 6.2) —
   re-homed to wave-2 Phase 2.5 and substantially shipped: coverage-gap
   ranking against the tenant's enabled connectors
   (`services/api/app/services/detection_coverage_gaps.py`,
@@ -965,10 +965,21 @@ endpoint produces once triage falls through to its deterministic scorer.
   (`nl_detection.py`, `backtest.py`, migrations 082/084,
   `test_detection_separation_of_duties.py`), and FP-rate tuning
   (`rule_tuning.py`, `detection_tuner.py`). The autonomous gap→draft writer
-  is a recorded authority-boundary refusal, not a gap. **Open remainder:**
-  the measurement surface (proposals accepted, gap-to-proposal time,
-  backtest noise — nothing publishes these, measured or "not measured") and
-  a console consumer of the coverage-gaps endpoint.
+  is a recorded authority-boundary refusal, not a gap. The 2026-12-07
+  remainder closed both halves: **the loop is measured** —
+  `GET /detection-proposals/metrics`
+  (`app/services/proposal_metrics.py`, pure and suite-graded) publishes
+  acceptance over *decided* proposals (zero decided answers `rate: null`
+  with the reason, never 0.0), decision latency over rows carrying both
+  timestamps (legacy rows missing `decided_at` excluded and the exclusion
+  counted), backtest noise over proposals that ran one, and gap→proposal
+  time as **not measured** with the reason (no gap-first-seen exists
+  anywhere; a proxy under that name would be a fabrication) — and **the
+  console consumes coverage-gaps**: the proposals queue renders the metrics
+  strip (not-measured tiles carry the backend's reason) and the ranked-gaps
+  panel, whose empty state uses the backend's own note so an empty list
+  never reads as fully covered. Route registered before the
+  `{proposal_id}` catch-alls, pinned by a route-table test.
 
 ## Phase 4: Collection and scale
 

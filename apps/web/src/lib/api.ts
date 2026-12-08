@@ -6008,6 +6008,49 @@ export interface DetectionEvalBaseline {
   created_at: string;
 }
 
+export interface ProposalMetrics {
+  proposals_total: number;
+  by_status: Record<string, number>;
+  acceptance: {
+    accepted: number;
+    rejected: number;
+    decided: number;
+    rate: number | null;
+    not_measured?: string;
+  };
+  decision_latency_hours: {
+    decided: number;
+    median: number | null;
+    p90: number | null;
+    not_measured?: string;
+    excluded_missing_timestamp?: number;
+  };
+  backtest_noise: {
+    proposals_with_backtest: number;
+    median_hit_rate: number | null;
+    max_hit_rate: number | null;
+    not_measured?: string;
+  };
+  gap_to_proposal: { not_measured: string };
+}
+
+export interface CoverageGap {
+  kind: string;
+  connector_id: string;
+  product: string;
+  family: string;
+  executable_rules: number;
+  rank: number;
+  reason: string;
+}
+
+export interface CoverageGapsResponse {
+  connected_connectors: string[];
+  gaps: CoverageGap[];
+  total_gaps: number;
+  note: string;
+}
+
 export const detectionProposalsApi = {
   list: (params?: { status?: DetectionProposalStatus; limit?: number }) => {
     const qs = new URLSearchParams();
@@ -6079,6 +6122,21 @@ export const detectionProposalsApi = {
       method: "POST",
       body: JSON.stringify(body ?? {}),
     }),
+
+  /**
+   * The loop, measured (depth 3.7): acceptance over decided proposals,
+   * decision latency, backtest noise — each `null` + `not_measured` when
+   * its denominator is empty, never a fabricated 0.0.
+   */
+  metrics: () => request<ProposalMetrics>("/api/v1/detection-proposals/metrics"),
+
+  /**
+   * Ranked coverage gaps for this tenant's connected sources — the reason
+   * to start a proposal. Read-only; ranking a gap and drafting a rule are
+   * different authorities and this endpoint deliberately writes nothing.
+   */
+  coverageGaps: (limit = 20) =>
+    request<CoverageGapsResponse>(`/api/v1/detection-proposals/coverage-gaps?limit=${limit}`),
 
   // Triggers a synchronous run of `scripts/run_evals.py` server-side and
   // returns the JSON report plus runner metadata. The rule editor calls this
