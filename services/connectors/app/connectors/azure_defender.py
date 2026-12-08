@@ -266,7 +266,13 @@ class AzureDefenderConnector(BaseConnector):
             "username": actor,
             "hostname": host,
             "service_source": raw.get("serviceSource"),
-            "tactics": raw.get("mitreTechniques", []),
+            # Graph alerts_v2 exposes ATT&CK as `mitreTechniques` — a list of
+            # technique IDs (e.g. "T1078"). Emit it under `mitre_techniques`, the
+            # key the ingest extractor reads; it was keyed `tactics` before,
+            # which the extractor ignores, so every Defender alert reached triage
+            # with no techniques. Filter to strings so a malformed payload is
+            # skipped, not raised.
+            "mitre_techniques": [t for t in (raw.get("mitreTechniques") or []) if isinstance(t, str)],
             "category": raw.get("category"),
             "event_type": (f"azure.defender.{(raw.get('serviceSource') or 'unknown').lower()}"),
             "raw_event": raw,

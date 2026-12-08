@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Azure Defender alerts now carry their MITRE ATT&CK techniques into triage.**
+  The Graph `alerts_v2` alert exposes ATT&CK as `mitreTechniques` — a list of
+  technique IDs — and the connector placed it under an output key named
+  `tactics`, which the ingest technique-extractor never scans (it reads
+  `mitre_techniques` / `techniques` / `technique` / `tactic_id`). So every Azure
+  Defender alert reached triage with `mitre_techniques: []` — the same silent
+  drop SentinelOne had, under a second connector, and doubly wrong because
+  technique IDs were mislabelled as tactics. The connector now emits them under
+  `mitre_techniques`. A new parity gate (`test_connector_mitre_parity.py`) reads
+  the extractor's key list from `normalizer.go` and fails if any
+  ATT&CK-carrying connector (Azure Defender, CrowdStrike, Wazuh, SentinelOne)
+  emits technique IDs under a key the extractor would drop, so the next
+  occurrence fails in CI instead of in production.
+
 - **The technical guide's architecture diagram counted yesterday's corpus.**
   The figure moved 3,026 → 3,027 when `llm-chat-content-secret-or-pii`
   landed, and the render gate could not notice: it holds the PDF to its
