@@ -36,7 +36,6 @@ def _find(rel: str) -> Path:
 
 
 _NORMALIZER_GO = _find("services/ingest/internal/normalizer/normalizer.go")
-_TID_RE = re.compile(r"^T\d{4}(?:\.\d{3})?$")
 
 
 def _extractor_keys() -> set[str]:
