@@ -66,3 +66,41 @@ def test_group_opened_after_and() -> None:
         ("domain-name", "bad.test"),
         ("file-hash:SHA-256", sha),
     ]
+
+
+_TLP_RED = "marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed"
+
+
+def _tlp(objects: list[dict[str, Any]]) -> list[str]:
+    return [i["tlp"] for i in StixParser(objects).extract_iocs()]
+
+
+def test_tlp_red_spec_marking_id() -> None:
+    indicator = {
+        "type": "indicator",
+        "id": "indicator--1",
+        "pattern": "[ipv4-addr:value = '198.51.100.7']",
+        "object_marking_refs": [_TLP_RED],
+    }
+    observable = {"type": "domain-name", "id": "domain-name--1", "value": "bad.test", "object_marking_refs": [_TLP_RED]}
+    assert _tlp([indicator, observable]) == ["red", "red"]
+
+
+def test_tlp_from_marking_definition_in_bundle() -> None:
+    marking: dict[str, Any] = {
+        "type": "marking-definition",
+        "id": "marking-definition--00000000-0000-4000-8000-000000000001",
+        "definition_type": "tlp",
+        "definition": {"tlp": "amber"},
+    }
+    indicator = {
+        "type": "indicator",
+        "id": "indicator--1",
+        "pattern": "[ipv4-addr:value = '198.51.100.7']",
+        "object_marking_refs": [marking["id"]],
+    }
+    assert _tlp([marking, indicator]) == ["amber"]
+
+
+def test_unmarked_object_stays_white() -> None:
+    assert _tlp([{"type": "indicator", "id": "indicator--1", "pattern": "[ipv4-addr:value = '198.51.100.7']"}]) == ["white"]
