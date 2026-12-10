@@ -26,4 +26,6 @@ config_schema:
       description: >
         Orca API base URL. Defaults to https://api.orcasecurity.io.
         Override only if your tenant lives on a region-specific endpoint.
+        Use the API address (https://api.<region>.orcasecurity.io), not the
+        web console address — the console answers HTML 200 for every path.
       default: "https://api.orcasecurity.io"

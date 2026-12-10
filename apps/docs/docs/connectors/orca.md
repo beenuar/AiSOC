@@ -159,7 +159,7 @@ URL is **not** the API URL.
 | Field | Label | Type | Required | Default | Notes |
 |-------|-------|------|----------|---------|-------|
 | `api_token` | API Token | secret | yes | — | **encrypted at rest** |
-| `api_url` | API URL | string | no | `https://api.orcasecurity.io` | Override only if your tenant lives on a region-specific Orca endpoint. The default works for the standard commercial cloud. Use the API address (`https://api.<region>.orcasecurity.io`), not the web console address. |
+| `api_url` | API URL | string | no | `https://api.orcasecurity.io` | Override only if your tenant lives on a region-specific Orca endpoint. The default works for the standard commercial cloud. Use the API address (https://api.`<region>`.orcasecurity.io), not the web console address. |
 
 :::note Credential handling
 `api_token` is encrypted at rest by the credential vault before the row is written, and decrypted only at poll time. The value is never logged and never returned by the API. See [credential vault](../operations/credentials.md).

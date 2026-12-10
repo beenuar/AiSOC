@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-08T06:22:18Z",
+  "generated": "2026-12-10T00:17:36Z",
   "categories": [
     {
       "id": "playbooks",
@@ -255552,7 +255552,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/orca/plugin.yaml",
-      "sha256": "b85d06cab12f93ffb3b64e0cdba5f55a8d234b48d1aea9495e7bb44b17e304c1"
+      "sha256": "acb7149b789e667835376f80eaec682bc6c04db1b3c8a9a534208c82645a00d2"
     },
     {
       "id": "osctrl",
