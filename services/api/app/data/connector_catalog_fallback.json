@@ -2813,7 +2813,7 @@
       },
       {
         "default": "https://api.orcasecurity.io",
-        "help_text": "Override only if your tenant lives on a region-specific Orca endpoint. The default works for the standard commercial cloud.",
+        "help_text": "Override only if your tenant lives on a region-specific Orca endpoint. The default works for the standard commercial cloud. Use the API address (https://api.<region>.orcasecurity.io), not the web console address.",
         "label": "API URL",
         "name": "api_url",
         "placeholder": "https://api.orcasecurity.io",

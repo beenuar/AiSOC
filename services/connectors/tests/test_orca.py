@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
+import structlog.testing
 from app.connectors.orca import OrcaConnector
 
 
@@ -112,24 +115,125 @@ def test_normalize_falls_back_to_id():
     assert conn.normalize(raw)["external_id"] == "fallback-id"
 
 
+_PROBE_URL = "https://api.orcasecurity.io/api/serving-layer/query"
+_HTML_PAGE = "<!doctype html><html><body><div id='root'></div></body></html>"
+
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_test_connection_success():
-    respx.get("https://api.orcasecurity.io/api/user/session").mock(return_value=httpx.Response(200, json={"user": "ok"}))
+    route = respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, json={"status": "success", "data": []}))
     conn = OrcaConnector(api_token="t")
     result = await conn.test_connection()
     assert result["success"] is True
     assert result["connector"] == "orca"
+    request = route.calls[0].request
+    assert request.headers["Authorization"] == "Token t"
+    assert json.loads(request.content) == {
+        "query": {"models": ["Alert"], "type": "object_set"},
+        "limit": 1,
+    }
 
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_test_connection_unauthorized():
-    respx.get("https://api.orcasecurity.io/api/user/session").mock(return_value=httpx.Response(401, json={"error": "unauthorized"}))
+@pytest.mark.parametrize("status", [401, 403])
+async def test_test_connection_unauthorized(status):
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(status, json={"error": "api_token_not_found"}))
     conn = OrcaConnector(api_token="bad")
     result = await conn.test_connection()
     assert result["success"] is False
-    assert "401" in result["error"]
+    assert str(status) in result["error"]
+    assert "token" in result["error"].lower()
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_rejects_html_console_page():
+    """The web console serves its SPA with HTTP 200 for every path."""
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text=_HTML_PAGE, headers={"content-type": "text/html; charset=utf-8"}))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "HTML page" in result["error"]
+    assert "web console" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_rejects_html_without_content_type():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, content=b"  <html></html>", headers={"content-type": "application/json"}))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "HTML page" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_rejects_non_dict_json():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, json=["x"]))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "unexpected" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_rejects_invalid_json():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text="not json", headers={"content-type": "application/json"}))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "not valid JSON" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_other_status():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(500, text="boom"))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "500" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_test_connection_html_error_status_names_wrong_host():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(404, text=_HTML_PAGE, headers={"content-type": "text/html"}))
+    conn = OrcaConnector(api_token="t")
+    result = await conn.test_connection()
+    assert result["success"] is False
+    assert "HTML page" in result["error"]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_html_response_logs_distinct_reason():
+    respx.get("https://api.orcasecurity.io/api/alerts").mock(
+        return_value=httpx.Response(200, text=_HTML_PAGE, headers={"content-type": "text/html"})
+    )
+    conn = OrcaConnector(api_token="t")
+    with structlog.testing.capture_logs() as logs:
+        alerts = await conn.fetch_alerts()
+    assert alerts == []
+    assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "html_response" for e in logs)
+    assert not any(e["event"] == "orca.fetch_exception" for e in logs)
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_invalid_json_logs_distinct_reason():
+    respx.get("https://api.orcasecurity.io/api/alerts").mock(
+        return_value=httpx.Response(200, text="not json", headers={"content-type": "application/json"})
+    )
+    conn = OrcaConnector(api_token="t")
+    with structlog.testing.capture_logs() as logs:
+        alerts = await conn.fetch_alerts()
+    assert alerts == []
+    assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "invalid_json" for e in logs)
 
 
 @respx.mock

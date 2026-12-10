@@ -50,6 +50,22 @@ _SEVERITY_MAP: dict[str, str] = {
     "info": "info",
 }
 
+_HTML_ERROR = (
+    "the response was an HTML page: api_url looks like the Orca web console; "
+    "use the API address (for example https://api.<region>.orcasecurity.io)"
+)
+
+
+def _is_html_response(resp: httpx.Response) -> bool:
+    """True when the body is an HTML page rather than an API payload.
+
+    The Orca web console serves its single-page app with HTTP 200 for every
+    path, so a mis-entered console address looks healthy unless the body is
+    inspected.
+    """
+    content_type = resp.headers.get("content-type", "").lower()
+    return "text/html" in content_type or resp.text.lstrip().startswith("<")
+
 
 class OrcaConnector(BaseConnector):
     """Orca Security cloud-native application protection platform."""
@@ -82,7 +98,9 @@ class OrcaConnector(BaseConnector):
                     help_text=(
                         "Override only if your tenant lives on a region-specific "
                         "Orca endpoint. The default works for the standard "
-                        "commercial cloud."
+                        "commercial cloud. Use the API address "
+                        "(https://api.<region>.orcasecurity.io), not the web "
+                        "console address."
                     ),
                 ),
             ],
@@ -104,33 +122,40 @@ class OrcaConnector(BaseConnector):
         }
 
     async def test_connection(self) -> dict[str, Any]:
+        def fail(error: str) -> dict[str, Any]:
+            return {"success": False, "connector": self.connector_id, "error": error}
+
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
-                # Orca's ``/api/user/session`` returns the auth-context
-                # for the calling token. It's the cheapest auth-only call
-                # and surfaces both bad-token and revoked-token cases
-                # cleanly.
-                resp = await client.get(
-                    f"{self._api_url}/api/user/session",
+                # A limit-1 serving-layer query is an authenticated, cheap
+                # read that answers JSON on the API host: 200 for a valid
+                # token, 401/403 for an unknown one. ``/api/user/session``
+                # is not used because it answers 400 for valid tokens.
+                resp = await client.post(
+                    f"{self._api_url}/api/serving-layer/query",
                     headers=self._headers(),
+                    json={"query": {"models": ["Alert"], "type": "object_set"}, "limit": 1},
                 )
-                if resp.status_code == 200:
-                    return {
-                        "success": True,
-                        "connector": self.connector_id,
-                        "api_url": self._api_url,
-                    }
-                return {
-                    "success": False,
-                    "connector": self.connector_id,
-                    "error": f"orca auth failed: HTTP {resp.status_code}",
-                }
         except Exception as exc:
-            return {
-                "success": False,
-                "connector": self.connector_id,
-                "error": str(exc),
-            }
+            return fail(str(exc))
+
+        if _is_html_response(resp):
+            return fail(_HTML_ERROR)
+        if resp.status_code in (401, 403):
+            return fail(f"orca auth failed: HTTP {resp.status_code}: API token not recognised or lacks access")
+        if resp.status_code != 200:
+            return fail(f"orca auth failed: HTTP {resp.status_code}")
+        try:
+            body = resp.json()
+        except ValueError:
+            return fail("orca returned HTTP 200 but the body was not valid JSON")
+        if not isinstance(body, dict):
+            return fail("orca returned HTTP 200 with an unexpected response body")
+        return {
+            "success": True,
+            "connector": self.connector_id,
+            "api_url": self._api_url,
+        }
 
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
         end = datetime.now(UTC)
@@ -157,7 +182,18 @@ class OrcaConnector(BaseConnector):
                         body=resp.text[:300],
                     )
                     return []
-                payload = resp.json() or {}
+                if _is_html_response(resp):
+                    logger.warning(
+                        "orca.fetch_failed",
+                        reason="html_response",
+                        error=_HTML_ERROR,
+                    )
+                    return []
+                try:
+                    payload = resp.json() or {}
+                except ValueError as exc:
+                    logger.warning("orca.fetch_failed", reason="invalid_json", error=str(exc))
+                    return []
         except Exception as exc:
             logger.warning("orca.fetch_exception", error=str(exc))
             return []
