@@ -960,6 +960,15 @@ jobs:
           grep -Eq "[1-9][0-9]* passed" /tmp/vuln-promo.log \
             || { echo "::error::the promotion statements never executed — the Postgres leg is misconfigured"; exit 1; }
 
+      # The rule preview samples the tenant's own alerts. Its query sits inside
+      # a broad `except` that returns an empty sample, so a column that does
+      # not exist reads as "no alerts" rather than as an error anywhere else.
+      - name: Business-context rule preview samples this tenant's alerts (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_business_context_preview_live.py -v --tb=short'
+
       # Two tables that had a migration, a schema and no path that writes
       # them. `triage_questions` is read on the triage hot path of every alert
       # and had no writer anywhere; `hunt_source_reports` was a pure orphan

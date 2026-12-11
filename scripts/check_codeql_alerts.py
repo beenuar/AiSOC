@@ -184,7 +184,40 @@ def _token() -> str:
     )
 
 
+#: How long _get will sleep out a primary-rate-limit window before giving up.
+#: 2026-12-11: seven gate runs in one hour (each CodeQL completion fires the
+#: workflow_run trigger, plus the daily cron) collectively drained the Actions
+#: installation's hourly API quota, and every subsequent read answered
+#: HTTP 403 "API rate limit exceeded for installation" — so the gate redded
+#: `main` five times with zero open alerts and fresh analyses. Fail-closed on
+#: an *unreadable* input is right; failing without spending the wait budget
+#: the gate already owns is not. A rate-limit 403/429 now sleeps until the
+#: window the response itself declares (`x-ratelimit-reset`, capped here) and
+#: retries; any other 403, and an exhausted budget, still fail closed.
+_RATE_LIMIT_MAX_WAIT_SECONDS = 1800
+
+
+def _rate_limit_sleep(code: int, detail: str, reset_header: str | None, waited: float, now: float) -> float | None:
+    """Seconds to sleep before retrying, or ``None`` to fail closed.
+
+    Pure so the self-test can hold both edges: a rate-limit 403/429 inside
+    the budget sleeps to the declared reset (floor 30 s, ceiling the budget's
+    remainder); any other 403 — token scope, SAML, actual denial — and an
+    exhausted budget return ``None`` and keep the gate's fail-closed shape.
+    """
+    is_rate_limit = code == 429 or (code == 403 and "rate limit" in detail.lower())
+    if not is_rate_limit or waited >= _RATE_LIMIT_MAX_WAIT_SECONDS:
+        return None
+    try:
+        reset_in = max(0.0, float(reset_header) - now) if reset_header else 60.0
+    except (TypeError, ValueError):
+        reset_in = 60.0
+    return min(max(reset_in + 5.0, 30.0), _RATE_LIMIT_MAX_WAIT_SECONDS - waited)
+
+
 def _get(url: str, token: str) -> tuple[Any, str | None]:
+    if not url.startswith(API_ROOT + "/"):
+        raise GateError(f"refusing to call a non-GitHub URL: {url}")
     request = urllib.request.Request(  # noqa: S310 - fixed https API_ROOT below
         url,
         headers={
@@ -194,17 +227,29 @@ def _get(url: str, token: str) -> tuple[Any, str | None]:
             "User-Agent": "aisoc-codeql-alert-gate",
         },
     )
-    if not url.startswith(API_ROOT + "/"):
-        raise GateError(f"refusing to call a non-GitHub URL: {url}")
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            payload = json.loads(response.read().decode("utf-8"))
-            link = response.headers.get("Link")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:300]
-        raise GateError(f"GET {url} -> HTTP {exc.code}: {detail}") from exc
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise GateError(f"GET {url} -> {type(exc).__name__}: {exc}") from exc
+    waited = 0.0
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                payload = json.loads(response.read().decode("utf-8"))
+                link = response.headers.get("Link")
+            break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:300]
+            reset_header = exc.headers.get("x-ratelimit-reset") if exc.headers else None
+            sleep_for = _rate_limit_sleep(exc.code, detail, reset_header, waited, time.time())
+            if sleep_for is not None:
+                print(
+                    f"  rate-limited on {url} (HTTP {exc.code}); sleeping {sleep_for:.0f}s "
+                    f"until the window the response declares, then retrying",
+                    flush=True,
+                )
+                time.sleep(sleep_for)
+                waited += sleep_for
+                continue
+            raise GateError(f"GET {url} -> HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            raise GateError(f"GET {url} -> {type(exc).__name__}: {exc}") from exc
 
     next_url = None
     if link:
@@ -712,6 +757,23 @@ def self_test(root: Path) -> int:
     offline_quiet = "open-alert" not in offline_codes
     ok &= offline_quiet
     print(f"  {'PASS' if offline_quiet else 'FAIL'}  --offline reports no alert verdict at all")
+
+    # The rate-limit backoff holds both edges (2026-12-11: seven runs in one
+    # hour drained the installation quota and the gate redded main five times
+    # with zero open alerts). A declared reset inside the budget sleeps; a
+    # plain 403 and an exhausted budget still fail closed.
+    rl_now = 1_000_000.0
+    sleeps = _rate_limit_sleep(403, "API rate limit exceeded for installation", str(rl_now + 120), 0.0, rl_now)
+    plain_403 = _rate_limit_sleep(403, "Resource not accessible by integration", None, 0.0, rl_now)
+    exhausted = _rate_limit_sleep(429, "rate limit", str(rl_now + 120), float(_RATE_LIMIT_MAX_WAIT_SECONDS), rl_now)
+    floor = _rate_limit_sleep(429, "rate limit", str(rl_now + 1), 0.0, rl_now)
+    rl_ok = (
+        sleeps is not None and 120.0 <= sleeps <= 130.0 and plain_403 is None and exhausted is None and floor is not None and floor >= 30.0
+    )
+    ok &= rl_ok
+    print(
+        f"  {'PASS' if rl_ok else 'FAIL'}  a rate-limit 403 sleeps to the declared reset; a scope 403 and an exhausted budget fail closed"
+    )
     print(f"        expected no [open-alert]  got {sorted(offline_codes) or 'nothing'}")
 
     print()
