@@ -45,7 +45,7 @@ def _request(**overrides: Any) -> LiveActionRequest:
     body = {
         "capability": "deactivate_access_key",
         "vendor_id": "aws",
-        "target": "AKIAR2NQCISQEXAMPLE1",
+        "target": "AKIAEXAMPLEKEY",
         "params": {"user_name": "cyberweekly-demo-attacker"},
     }
     body.update(overrides)
@@ -73,7 +73,7 @@ def _mock_imds(router: respx.MockRouter, *, role: str = "aisoc-demo-role", seen:
                 json={
                     "Code": "Success",
                     "Type": "AWS-HMAC",
-                    "AccessKeyId": "ASIAINSTANCEROLE0001",
+                    "AccessKeyId": "ASIAEXAMPLEROLE",
                     "SecretAccessKey": "unit-test-placeholder-secret",
                     "Token": "instance-session-token",
                     "Expiration": "2099-01-01T00:00:00Z",
@@ -100,7 +100,7 @@ async def test_deactivate_access_key_signs_with_the_instance_role_when_the_opera
         result = await dispatch(_request())
 
     assert result.status == LiveActionStatus.SUCCEEDED, result.error
-    assert seen["authorization"].startswith("AWS4-HMAC-SHA256 Credential=ASIAINSTANCEROLE0001/")
+    assert seen["authorization"].startswith("AWS4-HMAC-SHA256 Credential=ASIAEXAMPLEROLE/")
     assert seen["security_token"] == "instance-session-token"
     assert "Action=UpdateAccessKey" in seen["body"] and "Status=Inactive" in seen["body"]
     assert "UserName=cyberweekly-demo-attacker" in seen["body"]
@@ -143,11 +143,11 @@ async def test_static_keys_in_the_request_still_win(monkeypatch: pytest.MonkeyPa
     with respx.mock(assert_all_called=False) as router:
         token = router.put(f"{IMDS}/api/token").respond(200, text="t")
         router.post(IAM).mock(side_effect=_iam)
-        params = {"user_name": "u", "aws_access_key_id": "AKIASTATICKEY0000001", "aws_secret_access_key": "unit-test-placeholder"}
+        params = {"user_name": "u", "aws_access_key_id": "AKIAEXAMPLESTATIC", "aws_secret_access_key": "unit-test-placeholder"}
         result = await dispatch(_request(params=params))
 
     assert result.status == LiveActionStatus.SUCCEEDED, result.error
-    assert "Credential=AKIASTATICKEY0000001/" in seen["authorization"]
+    assert "Credential=AKIAEXAMPLESTATIC/" in seen["authorization"]
     assert not token.called
 
 
