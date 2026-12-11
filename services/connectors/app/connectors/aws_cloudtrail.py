@@ -118,6 +118,17 @@ _LOW_SEVERITY_EVENTS = frozenset(
 # least one detection rule in ``detections/cloud/aws-*.yaml`` or
 # ``detections/cloud/cloud-*.yaml`` — keep it tight to keep CloudTrail
 # volume manageable. Sorted alphabetically for diff-friendliness.
+#: CloudTrail documents delivery "within an average of about 5 minutes of an
+#: API call" and says the time is not guaranteed. Observed against a live
+#: account: a CreateUser made at 22:03:07 was first queryable more than four
+#: minutes after a CreateAccessKey made three seconds later. Fifteen minutes is
+#: three times the documented average.
+DEFAULT_DELIVERY_LAG_SECONDS = 900
+#: Bound on the operator override: event history keeps 90 days, but the read
+#: is capped per event name, so a very wide window spends that cap on old,
+#: already-ingested events.
+MAX_DELIVERY_LAG_SECONDS = 6 * 3600
+
 DEFAULT_EVENT_NAMES: tuple[str, ...] = (
     "AddPermission",
     "AddUserToGroup",
@@ -279,6 +290,19 @@ class AWSCloudTrailConnector(BaseConnector):
                         "the window (high volume — not recommended)."
                     ),
                 ),
+                Field(
+                    "delivery_lag_seconds",
+                    "number",
+                    "Delivery lag allowance (seconds)",
+                    required=False,
+                    default=DEFAULT_DELIVERY_LAG_SECONDS,
+                    help_text=(
+                        "How far behind the poll window CloudTrail may still be publishing. "
+                        "Event history shows a call about five minutes after it happens on "
+                        "average, with no guarantee, so each poll also re-reads this much "
+                        "earlier history. Re-read events are recognised by EventId and not ingested twice."
+                    ),
+                ),
             ],
         )
 
@@ -286,9 +310,15 @@ class AWSCloudTrailConnector(BaseConnector):
     def capabilities(cls) -> tuple[Capability, ...]:
         return (Capability.PULL_ALERTS,)
 
-    #: Ingest cursor (10b). `lookup_events` returns `EventTime` and `EventId` on every record; normalize() already reads both.
-    checkpoint_time_field = ("EventTime",)
-    checkpoint_id_field = ("EventId",)
+    #: Ingest cursor. Event history is ordered by the time of the API call but
+    #: an event only becomes queryable once CloudTrail delivers it, about five
+    #: minutes later on average and with no guarantee. Two calls seconds apart
+    #: can therefore appear in either order, minutes apart, so an event-time
+    #: high-water mark drops whichever arrives second as "already seen". The
+    #: cursor is the set of EventIds already ingested instead, and every poll
+    #: re-reads ``delivery_lag_seconds`` of earlier history to pick up what
+    #: CloudTrail published late.
+    dedup_identity_field = ("EventId",)
 
     def __init__(
         self,
@@ -296,11 +326,24 @@ class AWSCloudTrailConnector(BaseConnector):
         access_key: str = "",
         secret_key: str = "",
         event_names: str = "",
+        delivery_lag_seconds: int | str | None = None,
     ):
         self._region = region
         self._access_key = access_key
         self._secret_key = secret_key
         self._event_names = self._parse_event_names(event_names)
+        self.delivery_lag_seconds = self._parse_delivery_lag(delivery_lag_seconds)
+
+    @staticmethod
+    def _parse_delivery_lag(raw: int | str | None) -> int:
+        """Operator override for the late-delivery allowance; nonsense keeps the default."""
+        try:
+            value = int(str(raw).strip()) if raw not in (None, "") else DEFAULT_DELIVERY_LAG_SECONDS
+        except (TypeError, ValueError):
+            return DEFAULT_DELIVERY_LAG_SECONDS
+        if value <= 0:
+            return DEFAULT_DELIVERY_LAG_SECONDS
+        return min(value, MAX_DELIVERY_LAG_SECONDS)
 
     @staticmethod
     def _parse_event_names(raw: str) -> tuple[str, ...] | None:
@@ -360,8 +403,12 @@ class AWSCloudTrailConnector(BaseConnector):
             logger.warning("cloudtrail.client_init_failed", error=str(exc))
             return []
 
-        start_time = datetime.now(UTC) - timedelta(seconds=since_seconds)
+        # Two intervals cover one skipped scheduler run; the lag allowance
+        # covers what CloudTrail delivered after its window had passed. The
+        # overlap costs a re-read that the EventId cursor drops.
+        lookback = self.contiguous_since_seconds(since_seconds) + self.delivery_lag_seconds
         end_time = datetime.now(UTC)
+        start_time = end_time - timedelta(seconds=lookback)
 
         all_events: list[dict[str, Any]] = []
 

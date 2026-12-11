@@ -14,7 +14,7 @@
 | ai_gateway | ai | 4 | 1 | 0 | ✅ | ✅ | ✅ |
 | auditd | edr | 3 | 0 | 2 | ✅ | ✅ | ✅ |
 | auth0 | iam | 3 | 1 | 3 | ✅ | ✅ | ✅ |
-| aws_cloudtrail | cloud | 4 | 1 | 1 | ✅ | ✅ | ✅ |
+| aws_cloudtrail | cloud | 5 | 1 | 1 | ✅ | ✅ | ✅ |
 | aws_cloudtrail_s3 | cloud | 7 | 1 | 2 | ✅ | ✅ | ✅ |
 | aws_guardduty | cloud | 3 | 1 | 1 | ✅ | ✅ | ✅ |
 | aws_security_hub | cloud | 3 | 1 | 3 | ✅ | ✅ | ✅ |
