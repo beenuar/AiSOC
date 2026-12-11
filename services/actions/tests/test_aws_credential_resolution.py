@@ -17,10 +17,10 @@ from app.services.credential_resolver import resolve_params
 def test_connector_keys_translate_to_the_aws_executor_params() -> None:
     params = resolve_params(
         "aws",
-        {"access_key": "AKIAEXAMPLE0000000001", "secret_key": "unit-test-placeholder", "region": "us-east-1"},
+        {"access_key": "AKIAEXAMPLEKEY", "secret_key": "unit-test-placeholder", "region": "us-east-1"},
     )
 
-    assert params["aws_access_key_id"] == "AKIAEXAMPLE0000000001"
+    assert params["aws_access_key_id"] == "AKIAEXAMPLEKEY"
     assert params["aws_secret_access_key"] == "unit-test-placeholder"
     assert params["aws_region"] == "us-east-1"
 
