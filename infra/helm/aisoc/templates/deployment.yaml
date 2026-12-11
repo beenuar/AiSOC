@@ -199,6 +199,21 @@ spec:
               value: "http://{{ $fullname }}-{{ $target }}:{{ $targetSvc.service.port | default 80 }}"
             {{- end }}
             {{- end }}
+            {{- /*
+              The optional modules the console has pages for. Without these
+              the console proxied Honeytokens and Purple Team to a localhost
+              port inside its own pod, so enabling either module still left
+              its page unable to load. The ports are the Services' own, from
+              honeytokens-deployment.yaml and purple-team-deployment.yaml.
+            */}}
+            {{- if and $.Values.honeytokens.enabled (not (hasKey $webEnv "HONEYTOKENS_URL")) }}
+            - name: HONEYTOKENS_URL
+              value: "http://{{ $fullname }}-honeytokens:8005"
+            {{- end }}
+            {{- if and $.Values.purpleTeam.enabled (not (hasKey $webEnv "PURPLE_TEAM_URL")) }}
+            - name: PURPLE_TEAM_URL
+              value: "http://{{ $fullname }}-purple-team:8006"
+            {{- end }}
             {{- end }}
             {{- range $k, $v := $svc.env }}
             - name: {{ $k }}
