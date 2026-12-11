@@ -26,15 +26,37 @@ import socket
 import sys
 
 
+def bind_listener(port: int) -> socket.socket:
+    """A listening socket for uvicorn: dual-stack where the host allows it.
+
+    The dual-stack socket is the reason this file exists, but it is only
+    possible where the kernel has IPv6. A host booted with ``ipv6.disable=1``
+    (a common hardening baseline) or a sandboxed container runtime refuses
+    ``socket(AF_INET6, ...)`` with ``EAFNOSUPPORT``, and the service then
+    crashed before uvicorn started, taking the whole stack's health checks
+    with it. On those hosts there is no IPv6 traffic to accept, so an IPv4
+    listener on every interface is the same service rather than a degraded one.
+    """
+    try:
+        sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    except OSError as exc:
+        print(f"serve: IPv6 is unavailable on this host ({exc}); listening on IPv4 only", file=sys.stderr)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", port))  # noqa: S104 - a container listener, published by compose
+    else:
+        # Allow IPv4-mapped IPv6 connections (dual-stack).
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("::", port))
+    sock.listen(128)
+    return sock
+
+
 def main() -> None:
     port = int(os.environ.get("PORT", "8000"))
 
-    sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
-    # Allow IPv4-mapped IPv6 connections (dual-stack).
-    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("::", port))
-    sock.listen(128)
+    sock = bind_listener(port)
     # Sockets created via socket.socket() in Python 3.4+ are non-inheritable
     # (close-on-exec). uvicorn re-opens the fd after exec, so we must mark
     # the descriptor as inheritable before handing off.
