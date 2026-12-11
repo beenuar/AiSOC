@@ -197,8 +197,13 @@ async def dispatch_step(
             detail=f"vendors that implement it: {configured}",
         )
 
-    resolved_vendor = connector.connector_type
-    log = log.bind(vendor_id=resolved_vendor)
+    # The executor is named for the product and the connector for the
+    # integration (`aws` vs `aws_cloudtrail`). Dispatching with the
+    # connector's type reached no executor for any vendor whose two names
+    # differ, so every AWS, Defender, Entra and M365 step answered
+    # executor_not_found.
+    resolved_vendor = _executor_for(connector.connector_type, implementers, pinned=vendor_id)
+    log = log.bind(vendor_id=resolved_vendor, connector_type=connector.connector_type)
 
     try:
         auth_config = get_vault().decrypt_dict(connector.auth_config or {})
@@ -327,6 +332,22 @@ async def _dispatch_notify(
         )
 
     return _interpret("notify", channel, body, dry_run=dry_run)
+
+
+def _executor_for(connector_type: str, implementers: list[str], *, pinned: str = "") -> str:
+    """The executor vendor id that serves this connector type.
+
+    A pin names an executor or a connector type; either is honoured when it
+    serves the chosen connector. Otherwise the first implementer whose alias
+    list names the connector wins, in registry order. A connector no
+    implementer claims keeps its own type, which is the case where the two
+    names agree.
+    """
+    candidates = ([pinned] if pinned else []) + list(implementers)
+    for vendor_id in candidates:
+        if vendor_id in implementers and connector_type in vendor_aliases.connector_types_for(vendor_id):
+            return vendor_id
+    return connector_type
 
 
 async def _pick_connector(

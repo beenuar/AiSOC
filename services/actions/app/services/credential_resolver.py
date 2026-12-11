@@ -70,6 +70,16 @@ VENDOR_CREDENTIAL_MAP: dict[str, dict[str, str]] = {
         "service_account_json": "gws_service_account_key",
         "admin_email": "gws_subject_email",
     },
+    # The identity, instance and audit verbs (deactivate_access_key,
+    # revoke_role_sessions, quarantine_instance ...) are registered as `aws`
+    # and served by whichever AWS connector the tenant saved (`aws_cloudtrail`
+    # first). Without this entry their keys were dropped here and every
+    # verb ended "credentials not configured" on a tenant that had them.
+    "aws": {
+        "access_key": "aws_access_key_id",
+        "secret_key": "aws_secret_access_key",
+        "region": "aws_region",
+    },
     "aws_security_groups": {
         "access_key": "aws_access_key_id",
         "secret_key": "aws_secret_access_key",
