@@ -86,6 +86,13 @@ async def set_consent(
     Turning consent *off* clears the attribution, because the recorded agreement
     no longer describes the state of the row and leaving it there would suggest
     somebody agreed to the current setting.
+
+    The actor is cast explicitly. A parameter inside ``CASE`` takes its type
+    from the parameter itself, and the route passes ``user.user_id`` as asyncpg
+    returned it from ``users.id``: asyncpg's own UUID subclass, which SQLAlchemy
+    binds with no cast. Postgres then resolved it as ``text`` and refused the
+    write into the ``uuid`` column, so consent could be neither given nor
+    withdrawn.
     """
     await db.execute(
         text("""
@@ -94,7 +101,7 @@ async def set_consent(
             VALUES
                 (:tenant_id, :provider, :enabled,
                  CASE WHEN :enabled THEN :version ELSE NULL END,
-                 CASE WHEN :enabled THEN :actor ELSE NULL END,
+                 CASE WHEN :enabled THEN CAST(:actor AS uuid) ELSE NULL END,
                  CASE WHEN :enabled THEN NOW() ELSE NULL END,
                  NOW())
             ON CONFLICT (tenant_id, provider) DO UPDATE SET

@@ -884,6 +884,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends ${SYSTEM} poppler-utils
           "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_case_investigation_pdf_live.py -v --tb=short -rs
 
+      # The consent upsert binds the actor inside CASE, where Postgres types a
+      # parameter from the parameter alone. Only the real driver, with the
+      # principal's id as asyncpg returns it, shows what that type is.
+      - name: Sandbox upload consent can be given and withdrawn (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_sandbox_consent_live.py -v --tb=short'
+
       - name: BYOK gate rejects the former probe credential mismatch
         working-directory: services/api
         env:
