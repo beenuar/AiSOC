@@ -384,7 +384,7 @@ async def _fetch_sample_alerts(
         result = await db.execute(
             text(
                 """
-                SELECT id, severity, title, description, risk_score,
+                SELECT id, severity, title, description,
                        connector_type AS source,
                        affected_ips->>0  AS src_ip,
                        affected_hosts->>0 AS hostname,
@@ -434,7 +434,13 @@ async def _fetch_sample_alerts(
                 "src_ip": d.get("src_ip"),
                 "hostname": d.get("hostname"),
                 "username": d.get("username"),
-                "risk_score": d.get("risk_score"),
+                # The fused alert's `risk_score` is the vendor's upstream score,
+                # which fusion folds into confidence and does not persist, so
+                # no stored alert can supply it. Selecting a `risk_score`
+                # column that `alerts` does not have failed the whole query,
+                # and the preview then ran against nothing on every
+                # deployment. None is the honest value: not measured.
+                "risk_score": None,
                 "tags": list(d.get("tags") or []),
                 "raw_event": raw_event if isinstance(raw_event, dict) else {},
             }
