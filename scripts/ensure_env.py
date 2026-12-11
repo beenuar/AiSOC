@@ -202,6 +202,33 @@ GENERATED: dict[str, tuple[Callable[[], str], str]] = {
 }
 
 
+#: Passwords generated only when this run creates `.env`.
+#:
+#: `docker-compose.prod.yml` requires both, with `:?`, even on a CORE-only
+#: host, because Compose interpolates the whole file before it applies
+#: profiles. The documented production path was `make env` followed by
+#: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`,
+#: and on a fresh clone the second command stopped at
+#: `required variable NEO4J_PASSWORD is missing a value`.
+#:
+#: They are not in `GENERATED` because both stores take the password only
+#: when their data volume is first initialised. An existing install whose
+#: `.env` never named one runs Neo4j and Grafana on the base file's
+#: development defaults; minting a value for it would change what every
+#: service sends while the stores kept the old password. A fresh `.env` has
+#: no such volume behind it, so a generated value is simply the first one.
+FIRST_INSTALL: dict[str, tuple[Callable[[], str], str]] = {
+    "NEO4J_PASSWORD": (
+        lambda: secrets.token_hex(24),
+        "Neo4j password for the `full` profile's entity graph. Applied when its volume is first created.",
+    ),
+    "GRAFANA_ADMIN_PASSWORD": (
+        lambda: secrets.token_hex(24),
+        "Grafana admin password for the `monitoring` profile. Applied when its volume is first created.",
+    ),
+}
+
+
 def _assignment(key: str) -> re.Pattern[str]:
     return re.compile(rf"^(\s*(?:export\s+)?{re.escape(key)}\s*=)(.*)$", re.MULTILINE)
 
@@ -264,6 +291,12 @@ def main(argv: list[str] | None = None) -> int:
     for key in pending:
         generator, why = GENERATED[key]
         text = fill(text, key, generator(), why)
+    if created:
+        first = [key for key in FIRST_INSTALL if needs_filling(text, key)]
+        for key in first:
+            generator, why = FIRST_INSTALL[key]
+            text = fill(text, key, generator(), why)
+        pending = pending + first
 
     if pending or created:
         env_path.write_text(text, encoding="utf-8")

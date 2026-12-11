@@ -2705,6 +2705,50 @@ jobs:
   # ──────────────────────────────────────────────
   # Docker Compose smoke test
   # ──────────────────────────────────────────────
+  # Every literal SQL statement under services/*/app, prepared by Postgres
+  # against the applied migration chain. Unit suites drive fake sessions that
+  # accept any SQL, so a column or table that does not exist reached main five
+  # times in services/api alone. Runs on every pull request because any
+  # service change can add a statement; preparing ~550 of them takes seconds.
+  raw-sql-prepare:
+    name: SQL statements prepare against the migrated schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql+asyncpg://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+      DATABASE_MIGRATION_URL: postgresql+asyncpg://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+      AISOC_APP_DB_PASSWORD: aisoc_app_ci_secret
+      SECRET_KEY: ci-dummy-secret-key-at-least-32bytes!
+      ENVIRONMENT: development
+      AISOC_MIGRATIONS_STRICT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Start PostgreSQL with registry fallback
+        uses: ./.github/actions/start-postgres
+        with:
+          password: aisoc_ci_secret
+          tag: "16"
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install the API's locked environment
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/.venv-api-sql"
+          python3 scripts/service_requirements.py api --locked > /tmp/api-sql.lock.txt
+          "$RUNNER_TEMP/.venv-api-sql/bin/pip" install --quiet --disable-pip-version-check --no-deps -r /tmp/api-sql.lock.txt
+      - name: Apply the migration chain
+        working-directory: services/api
+        run: '"$RUNNER_TEMP/.venv-api-sql/bin/python" -m app.scripts.run_migrations'
+      - name: Gate self-test
+        run: '"$RUNNER_TEMP/.venv-api-sql/bin/python" scripts/check_raw_sql_prepare.py --self-test'
+      - name: Prepare every literal statement as the runtime role
+        env:
+          # The runtime role, not the owner, so the gate sees the schema the
+          # services see.
+          AISOC_TEST_POSTGRES: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: '"$RUNNER_TEMP/.venv-api-sql/bin/python" scripts/check_raw_sql_prepare.py'
+
   docker-compose-check:
     name: Docker Compose — Validate
     runs-on: ubuntu-latest
