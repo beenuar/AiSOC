@@ -32,6 +32,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 
 import pytest
 import yaml  # type: ignore[import-untyped]  # PyYAML ships no stubs; only used to read compose here
@@ -259,3 +260,99 @@ def test_single_host_deployment_can_publish_the_console(compose: dict) -> None:
     assert defaults_to_loopback, (
         "a port stopped defaulting to loopback. An install must not expose itself to whatever network the host is attached to by omission."
     )
+
+
+#: The console's optional-module routes, the variable that points each one, and
+#: the Compose service that serves it. next.config.js defaults every one of these
+#: to a localhost port, which inside the web container is the console itself.
+OPTIONAL_MODULE_ROUTES = {
+    "/api/v1/osquery/:path*": ("OSQUERY_TLS_URL", "osquery-tls"),
+    "/api/v1/honeytokens/:path*": ("HONEYTOKENS_URL", "honeytokens"),
+    "/api/v1/purple-team/:path*": ("PURPLE_TEAM_URL", "purple-team"),
+}
+
+
+def _compose_default(value: str) -> str:
+    """`${AISOC_X:-http://svc:1}` resolves to its default when `.env` is silent."""
+    if value.startswith("${") and ":-" in value and value.endswith("}"):
+        return value[value.index(":-") + 2 : -1]
+    return value
+
+
+def _container_ports(service: dict) -> set[int]:
+    ports = set()
+    for spec in service.get("ports") or []:
+        ports.add(int(str(spec).rsplit(":", 1)[-1].split("/")[0]))
+    return ports
+
+
+def test_optional_module_pages_proxy_to_their_services(compose: dict, tmp_path: pathlib.Path) -> None:
+    """File Integrity, Honeytokens and Purple Team could never load under Compose.
+
+    The `web` service set no address for them, so the resolver left each
+    rewrite on next.config.js's default, `http://localhost:<port>`, which in
+    the web container is the console. Starting the module's profile changed
+    nothing. This runs the real resolver with the environment Compose gives the
+    container and checks each route lands on a port its service listens on.
+    """
+    node = shutil.which("node") or ""
+    if not node:
+        pytest.fail("node is required to run apps/web/scripts/resolve-runtime-routes.mjs.")
+
+    env = {k: _compose_default(v) for k, v in _web_env(compose).items()}
+    app = tmp_path / "apps" / "web"
+    (app / "scripts").mkdir(parents=True)
+    (app / ".next").mkdir()
+    shutil.copy(WEB / "next.config.js", app / "next.config.js")
+    shutil.copy(RESOLVER, app / "scripts" / RESOLVER.name)
+    (tmp_path / "VERSION").write_text((REPO / "VERSION").read_text())
+    manifest = app / ".next" / "routes-manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": 3,
+                "rewrites": {
+                    "beforeFiles": [],
+                    # What `next build` compiles with no variables set: the
+                    # localhost defaults the published image carries.
+                    "afterFiles": [
+                        {"source": "/api/v1/osquery/:path*", "destination": "http://localhost:8090/api/v1/osquery/:path*"},
+                        {"source": "/api/v1/honeytokens/:path*", "destination": "http://localhost:8008/api/v1/honeytokens/:path*"},
+                        {"source": "/api/v1/purple-team/:path*", "destination": "http://localhost:8006/api/v1/purple-team/:path*"},
+                    ],
+                    "fallback": [],
+                },
+            }
+        )
+    )
+
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [node, str(app / "scripts" / RESOLVER.name)],
+        env={"PATH": "/usr/bin:/bin:/usr/local/bin", **env},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"stdout: {result.stdout}\nstderr: {result.stderr}"
+
+    written = {r["source"]: r["destination"] for r in json.loads(manifest.read_text())["rewrites"]["afterFiles"]}
+    for source, (variable, service) in OPTIONAL_MODULE_ROUTES.items():
+        assert variable in env, f"the `web` service sets no {variable}, so {source} proxies to the console's own localhost"
+        target = urlsplit(written[source])
+        assert target.hostname == service, f"{source} proxies to {written[source]!r}, not the `{service}` service"
+        listening = _container_ports(compose["services"][service])
+        assert target.port in listening, f"{source} proxies to port {target.port}, but `{service}` listens on {sorted(listening)}"
+
+
+def test_helm_points_the_console_at_enabled_optional_modules() -> None:
+    """The chart deploys Honeytokens and Purple Team behind `enabled` flags and
+    gave the console no address for either, so enabling them left both pages
+    proxying to a localhost port inside the web pod."""
+    template = (REPO / "infra" / "helm" / "aisoc" / "templates" / "deployment.yaml").read_text()
+    for variable, values_key, service in (
+        ("HONEYTOKENS_URL", "honeytokens", "honeytokens"),
+        ("PURPLE_TEAM_URL", "purpleTeam", "purple-team"),
+    ):
+        assert f"name: {variable}" in template, f"the chart never sets {variable} on the web deployment"
+        assert f"$.Values.{values_key}.enabled" in template, f"{variable} must follow .Values.{values_key}.enabled"
+        assert f"-{service}:" in template, f"{variable} must name the chart's own `<release>-{service}` Service"

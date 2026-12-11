@@ -64,6 +64,8 @@ const UPSTREAM_VARS = [
   // nothing and keeping it here would treat setting it as operator intent
   // this script can satisfy.
   'OSQUERY_TLS_URL',
+  'HONEYTOKENS_URL',
+  'PURPLE_TEAM_URL',
 ];
 
 const log = (msg) => process.stdout.write(`[runtime-routes] ${msg}\n`);
