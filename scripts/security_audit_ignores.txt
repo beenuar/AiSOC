@@ -207,3 +207,14 @@ pnpm|GHSA-c6wh-w8c3-cv3g|glob <=14.0.5 absolute `ignore` pattern silently bypass
 pnpm|GHSA-3924-r96c-gp9w|minimatch brace-expansion edge over-matching (low) in old transitive copies (3.x/5.x/11.0.x) under build-time tooling; suppressed to keep the audit at zero findings. Fixed only in the current major; retire when parent toolchains move.|2027-02-28
 pnpm|GHSA-5qxq-cgm8-6j7r|tar <8.0.0 async extract: deep symlink linkpath reaches quadratic getDirs (uncapped) — DoS-class; patched only in 8.0.0. Same copy and basis as GHSA-25mm-r35j-6hgm above: apps/mobile dev tooling via @expo/cli extracting registry template tarballs, nothing ships; tar 8 breaks @expo/cli's v7 extract call and needs node >=22 vs the repo's >=20. Retire with the entry above.|2027-02-28
 pnpm|GHSA-343g-5v7x-x325|tar <8.0.0 uncapped linkpath drives quadratic getDirs in async path reservation — DoS-class; patched only in 8.0.0. Same copy and basis as GHSA-25mm-r35j-6hgm above: apps/mobile dev tooling via @expo/cli extracting registry template tarballs, nothing ships; tar 8 breaks @expo/cli's v7 extract call and needs node >=22 vs the repo's >=20. Retire with the entry above.|2027-02-28
+
+# ── 2026-12-10 orjson heap overflow in dumps() — no fixed release exists ────
+# OSV lists 3.10.6 through 3.13.0 as affected and names no fixed version;
+# 3.13.0 is the newest release on PyPI. orjson is not a direct dependency: it
+# reaches services/agents only through langgraph-sdk (>=3.11.5) and langsmith
+# (>=3.9.14), so it cannot be dropped or pinned below the affected range.
+# Short expiry on purpose: re-check OSV and PyPI and bump as soon as a fixed
+# release ships.
+python|PYSEC-2026-4403|No fixed orjson release exists (3.13.0, the latest, is affected); transitive via langgraph-sdk and langsmith|2027-01-09
+python|PYSEC-2026-4405|No fixed orjson release exists (3.13.0, the latest, is affected); transitive via langgraph-sdk and langsmith|2027-01-09
+python|PYSEC-2026-4406|No fixed orjson release exists (3.13.0, the latest, is affected); transitive via langgraph-sdk and langsmith|2027-01-09
