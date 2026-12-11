@@ -236,7 +236,7 @@ def _get(url: str, token: str) -> tuple[Any, str | None]:
             break
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
-            reset_header = (exc.headers or {}).get("x-ratelimit-reset")
+            reset_header = exc.headers.get("x-ratelimit-reset") if exc.headers else None
             sleep_for = _rate_limit_sleep(exc.code, detail, reset_header, waited, time.time())
             if sleep_for is not None:
                 print(
