@@ -865,6 +865,15 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_entity_filter_live.py -v --tb=short'
 
+      # Collect writes into aisoc_compliance_evidence, whose evidence_kind
+      # CHECK and the passkey table name are schema facts. The route tests
+      # read the handler's source, so every framework answered 500 behind them.
+      - name: Compliance evidence collection for every framework (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_compliance_collect_live.py -v --tb=short'
+
       - name: SOC Insights aggregates, query budget and tenant scope (live Postgres)
         working-directory: services/api
         env:
