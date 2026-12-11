@@ -920,6 +920,15 @@ jobs:
           fi
           echo 'confirmed: the actual provider request detects a gateway credential mismatch'
 
+      # The coverage-gaps ranker reads the tenant's connected sources from
+      # `connectors`, and which column says a connector is on is a schema
+      # fact. Its unit suite hands the ranker a list, so the query never ran.
+      - name: Detection coverage gaps read this tenant's enabled connectors (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_detection_coverage_gaps_live.py -v --tb=short'
+
       # The patch-window promotion sweep is the only path from
       # `asset_vulnerabilities` back into the alert queue, and its upsert
       # carried `:affected_hosts::jsonb` — never substituted, so the literal

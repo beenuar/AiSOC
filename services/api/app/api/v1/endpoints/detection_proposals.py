@@ -433,8 +433,10 @@ async def list_coverage_gaps(
     AiSOC could in principle detect.
     """
     _ensure_dac_enabled()
+    # `is_enabled`, the column connectors actually has. This read `enabled`,
+    # which Postgres refused, so the panel answered 500 on every deployment.
     rows = await db.execute(
-        text("SELECT connector_type FROM connectors WHERE tenant_id = CAST(:tenant AS uuid) AND enabled = TRUE"),
+        text("SELECT connector_type FROM connectors WHERE tenant_id = CAST(:tenant AS uuid) AND is_enabled"),
         {"tenant": str(current_user.tenant_id)},
     )
     connected = sorted({str(r[0]) for r in rows.fetchall() if r[0]})
