@@ -27,12 +27,12 @@ def bind_listener(port: int) -> socket.socket:
         print(f"serve: IPv6 is unavailable on this host ({exc}); listening on IPv4 only", file=sys.stderr)
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("0.0.0.0", port))  # noqa: S104 - a container listener, published by compose
+        sock.bind(("0.0.0.0", port))  # noqa: S104  # nosemgrep -- container listener; compose/Helm governs exposure
     else:
         # Allow IPv4-mapped IPv6 connections (dual-stack).
         sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("::", port))
+        sock.bind(("::", port))  # nosemgrep -- container listener; compose/Helm governs exposure
     sock.listen(128)
     return sock
 
