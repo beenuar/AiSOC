@@ -59,6 +59,8 @@ from typing import Any
 import httpx
 import structlog
 
+from app.clients.aws_runtime_credentials import RuntimeCredentialProvider
+
 logger = structlog.get_logger(__name__)
 
 #: Inline policy name the IAM console uses for the same operation. Matching
@@ -110,14 +112,21 @@ class AWSIAMClient:
     def __init__(
         self,
         *,
-        access_key_id: str,
-        secret_access_key: str,
+        access_key_id: str = "",
+        secret_access_key: str = "",
         session_token: str | None = None,
         region: str = "us-east-1",
         iam_endpoint: str | None = None,
         ec2_endpoint: str | None = None,
         timeout: float = 30.0,
+        credential_provider: RuntimeCredentialProvider | None = None,
     ) -> None:
+        if not (access_key_id and secret_access_key) and credential_provider is None:
+            raise ValueError("AWSIAMClient needs a static key pair or a runtime credential provider")
+        # With a provider, the key pair is fetched per call: instance-profile
+        # credentials rotate, and a long-lived client must not sign with one
+        # AWS has already retired.
+        self._credential_provider = credential_provider
         self._access_key_id = access_key_id
         self._secret_access_key = secret_access_key
         self._session_token = session_token
@@ -177,6 +186,12 @@ class AWSIAMClient:
             endpoint, region, version = self._iam_endpoint, "us-east-1", _IAM_API_VERSION
         else:
             endpoint, region, version = self._ec2_endpoint, self._region, _EC2_API_VERSION
+
+        if self._credential_provider is not None:
+            creds = await self._credential_provider.get()
+            self._access_key_id = creds.access_key_id
+            self._secret_access_key = creds.secret_access_key
+            self._session_token = creds.session_token
 
         body = urllib.parse.urlencode({**params, "Version": version})
         host = httpx.URL(endpoint).host

@@ -28,6 +28,8 @@ from app.clients.ai_provider_clients import (
 )
 from app.clients.aws_cloudtrail_client import AWSCloudTrailClient
 from app.clients.aws_iam_client import AWSIAMClient
+from app.clients.aws_runtime_credentials import default_provider as default_runtime_provider
+from app.clients.aws_runtime_credentials import runtime_credentials_enabled
 from app.clients.aws_security_groups import AWSSecurityGroupsClient
 from app.clients.azure_entra_client import AzureEntraClient
 from app.clients.cloudflare_client import CloudflareClient
@@ -290,6 +292,15 @@ def _aws_iam_client(params: dict) -> AWSIAMClient | None:
     access_key_id = params.get("aws_access_key_id")
     secret_access_key = params.get("aws_secret_access_key")
     if not (access_key_id and secret_access_key):
+        # Static keys win. Without them, the host's own identity (instance
+        # profile or service environment) is used only where the operator
+        # switched that on for this deployment: on a shared deployment it is
+        # not a tenant's identity to borrow. A dry run never reaches here.
+        if runtime_credentials_enabled():
+            return AWSIAMClient(
+                credential_provider=default_runtime_provider(),
+                region=params.get("aws_region", "us-east-1"),
+            )
         return None
     return AWSIAMClient(
         access_key_id=access_key_id,

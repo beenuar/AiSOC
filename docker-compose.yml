@@ -1354,6 +1354,13 @@ services:
       # in any other environment, which is the intended failure.
       AISOC_ACTIONS_SERVICE_TOKEN: ${AISOC_ACTIONS_SERVICE_TOKEN:-}
       AISOC_DEV_MODE: ${AISOC_DEV_MODE:-0}
+      # AWS response verbs (deactivate an access key, revoke role sessions,
+      # quarantine an instance) sign with stored keys by default. Set to 1 on
+      # a single-tenant deployment running on EC2 to let them use the
+      # instance profile instead, which needs IMDSv2 with a hop limit of 2.
+      # Off by default: on a shared deployment the host's identity is not a
+      # tenant's to borrow.
+      AISOC_AWS_RUNTIME_CREDENTIALS: ${AISOC_AWS_RUNTIME_CREDENTIALS:-0}
       # What this deployment published, so the service can refuse the
       # anonymous auth shim on an address someone else can reach. It
       # binds 0.0.0.0 inside the container and cannot tell otherwise.
