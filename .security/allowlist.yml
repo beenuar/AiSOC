@@ -339,7 +339,15 @@ ceilings:
     # moved, and a dead `send_alert` returning False is the shape the
     # advisory is about. CI measured 112/44, so the ceiling comes down with
     # it -- a shrink that is not banked drifts back up for free.
-    total: 112
+    #
+    # 112 -> 109 (error unchanged at 44). The three service entrypoints'
+    # all-interfaces binds — INFO findings that had sat inside the baseline
+    # since the files existed — now carry nosemgrep at the match's start
+    # line, with the justification in the code: inside the container network
+    # namespace an all-interfaces listener is the design, and exposure is
+    # governed by compose/Helm port publishing. CI measured 109, so the
+    # shrink is banked.
+    total: 109
     error: 44
     measured_with: "1.86.0"
     rules_sha256: "5af76658e7e28b96b1099d2c995d7c85b3b9a4f96795a39df3d02aa7d295cb99"
