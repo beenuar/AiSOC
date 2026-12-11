@@ -2016,6 +2016,15 @@ services:
       API_URL: ${AISOC_API_URL:-http://api:8000}
       AGENTS_URL: ${AISOC_AGENTS_URL:-http://agents:8084}
       REALTIME_URL: ${AISOC_REALTIME_URL:-http://realtime:4000}
+      # The three optional modules the console has pages for. next.config.js
+      # defaults each to a localhost port, which inside this container is the
+      # console itself, so File Integrity, Honeytokens and Purple Team could
+      # not load even with `--profile osquery` / `--profile extras` running.
+      # Without the profile the name does not resolve and the page shows an
+      # error, exactly as it did before; with it, the page works.
+      OSQUERY_TLS_URL: ${AISOC_OSQUERY_TLS_URL:-http://osquery-tls:9001}
+      HONEYTOKENS_URL: ${AISOC_HONEYTOKENS_URL:-http://honeytokens:8005}
+      PURPLE_TEAM_URL: ${AISOC_PURPLE_TEAM_URL:-http://purple-team:8006}
       # NOTE: do not add NEXT_PUBLIC_* here. Next inlines those into the
       # JavaScript bundle at `next build` time, so on the pulled image this
       # service runs they are read by nothing. NEXT_PUBLIC_API_URL and
