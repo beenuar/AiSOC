@@ -251,17 +251,24 @@ async def _attest_vault(db: DBSession, tenant_id: uuid.UUID) -> tuple[bool, str,
 
 
 async def _attest_passkeys(db: DBSession, tenant_id: uuid.UUID) -> tuple[bool, str, dict[str, Any]]:
+    # `passkey_credentials` is the table app/api/v1/endpoints/passkeys.py
+    # writes. This read `webauthn_credentials`, which no migration creates, so
+    # the attestation always reported no passkeys. Worse, the failed statement
+    # aborted the request's transaction, and every attestation after it in the
+    # same collect (PCI's Req-10 follows Req-8) failed with it. The savepoint
+    # keeps any failure here confined to this control.
     try:
-        row = (
-            await db.execute(
-                text("SELECT COUNT(*) AS n FROM webauthn_credentials c JOIN users u ON u.id = c.user_id WHERE u.tenant_id = :t").bindparams(
-                    t=tenant_id
+        async with db.begin_nested():
+            row = (
+                await db.execute(
+                    text("SELECT COUNT(*) AS n FROM passkey_credentials WHERE tenant_id = :t AND revoked_at IS NULL").bindparams(
+                        t=tenant_id
+                    )
                 )
-            )
-        ).first()
+            ).first()
         count = int(row.n) if row else 0
-    except Exception:  # noqa: BLE001 - the table is optional on older schemas
-        return False, "Passkey table is not present on this deployment.", {}
+    except Exception:  # noqa: BLE001 - reported as a manual control, never a 500
+        return False, "Passkey enrolment could not be read on this deployment.", {}
     return (
         count > 0,
         f"{count} passkey credential(s) enrolled for this tenant.",
@@ -448,6 +455,9 @@ async def framework_collect(
             continue
 
         digest = hashlib.sha256(((prev or "") + summary + json.dumps(payload, sort_keys=True)).encode()).hexdigest()
+        # `attestation`, from the column's CHECK vocabulary (migration 013).
+        # This wrote `automated`, which the constraint refuses, so every
+        # framework with an attestable control answered 500.
         await db.execute(
             text("""
                 INSERT INTO aisoc_compliance_evidence (
@@ -455,7 +465,7 @@ async def framework_collect(
                     evidence_kind, summary, raw_payload, payload_hash, prev_hash,
                     collected_at, status, created_at
                 ) VALUES (
-                    :id, :t, :f, :c, :title, 'automated', :summary,
+                    :id, :t, :f, :c, :title, 'attestation', :summary,
                     CAST(:payload AS jsonb), :hash, :prev, :now, 'pending', :now
                 )
             """).bindparams(
