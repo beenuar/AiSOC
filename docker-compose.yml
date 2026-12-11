@@ -117,6 +117,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: aisoc-postgres
+    restart: unless-stopped
     environment:
       # The OWNER / migration role. Superuser, because that is what the
       # postgres image makes POSTGRES_USER, and it is what applies the chain.
@@ -153,6 +154,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: aisoc-redis
+    restart: unless-stopped
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_dev_secret}
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:6379:6379"
@@ -169,6 +171,7 @@ services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: aisoc-zookeeper
+    restart: unless-stopped
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
@@ -200,6 +203,11 @@ services:
   kafka:
     image: confluentinc/cp-kafka:7.5.0
     container_name: aisoc-kafka
+    # Restarted on boot like everything that depends on it. After an unclean
+    # stop the broker can exit once with NodeExistsException while ZooKeeper
+    # still holds the previous session's registration; the restart retries
+    # until that session expires, instead of leaving the pipeline down.
+    restart: unless-stopped
     depends_on:
       zookeeper:
         condition: service_healthy
@@ -323,6 +331,7 @@ services:
     # is why it is the one CORE takes.
     image: qdrant/qdrant:v1.7.0
     container_name: aisoc-qdrant
+    restart: unless-stopped
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:6333:6333"
     volumes:
