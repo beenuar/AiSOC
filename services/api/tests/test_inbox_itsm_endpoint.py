@@ -522,7 +522,10 @@ async def test_apply_status_to_case_writes_three_rows() -> None:
     db.rollback = AsyncMock()
 
     case_id = uuid.uuid4()
-    case_row = SimpleNamespace(id=case_id)
+    # The webhook passes its ref lookup: `id` is the case_external_refs row,
+    # `aisoc_case_id` the case. A fake with only `id` hid that the case writes
+    # were keyed on the ref's id.
+    case_row = SimpleNamespace(id=uuid.uuid4(), aisoc_case_id=case_id)
 
     await _apply_status_to_case(
         db,
@@ -554,7 +557,7 @@ async def test_apply_status_to_case_resolved_sets_resolved_at() -> None:
     """
     db = MagicMock()
     db.execute = AsyncMock()
-    case_row = SimpleNamespace(id=uuid.uuid4())
+    case_row = SimpleNamespace(id=uuid.uuid4(), aisoc_case_id=uuid.uuid4())
 
     await _apply_status_to_case(
         db,
@@ -578,7 +581,7 @@ async def test_apply_status_to_case_closed_sets_closed_at() -> None:
     """The ``closed`` transition stamps closed_at."""
     db = MagicMock()
     db.execute = AsyncMock()
-    case_row = SimpleNamespace(id=uuid.uuid4())
+    case_row = SimpleNamespace(id=uuid.uuid4(), aisoc_case_id=uuid.uuid4())
 
     await _apply_status_to_case(
         db,
@@ -599,7 +602,7 @@ async def test_apply_status_to_case_triaged_does_not_stamp_resolved_or_closed() 
     """Triage transitions only stamp triaged_at, not later milestones."""
     db = MagicMock()
     db.execute = AsyncMock()
-    case_row = SimpleNamespace(id=uuid.uuid4())
+    case_row = SimpleNamespace(id=uuid.uuid4(), aisoc_case_id=uuid.uuid4())
 
     await _apply_status_to_case(
         db,
@@ -635,7 +638,7 @@ async def test_apply_status_to_case_writes_system_comment_with_provenance() -> N
     """The audit comment names the vendor + external_id for the timeline."""
     db = MagicMock()
     db.execute = AsyncMock()
-    case_row = SimpleNamespace(id=uuid.uuid4())
+    case_row = SimpleNamespace(id=uuid.uuid4(), aisoc_case_id=uuid.uuid4())
 
     await _apply_status_to_case(
         db,
