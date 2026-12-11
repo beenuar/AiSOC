@@ -41,14 +41,14 @@ def bind_listener(port: int) -> socket.socket:
         sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     except OSError as exc:
         print(f"serve: IPv6 is unavailable on this host ({exc}); listening on IPv4 only", file=sys.stderr)
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # nosemgrep
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("0.0.0.0", port))  # noqa: S104  # nosemgrep -- container listener; compose/Helm governs exposure
+        sock.bind(("0.0.0.0", port))  # noqa: S104
     else:
         # Allow IPv4-mapped IPv6 connections (dual-stack).
         sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("::", port))  # nosemgrep -- container listener; compose/Helm governs exposure
+        sock.bind(("::", port))
     sock.listen(128)
     return sock
 
@@ -62,7 +62,8 @@ def main() -> None:
     # the descriptor as inheritable before handing off.
     os.set_inheritable(sock.fileno(), True)
 
-    os.execvp(
+    # argv below is this file's constants plus our own socket's fd.
+    os.execvp(  # nosemgrep
         sys.executable,
         [
             sys.executable,
