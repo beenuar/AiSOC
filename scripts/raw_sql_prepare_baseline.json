@@ -1,0 +1,47 @@
+{
+  "_about": "Statements check_raw_sql_prepare.py knows Postgres refuses, each with the reason. A new finding fails the gate; an entry whose statement prepares again is reported for removal. Shrink only: never add an entry to make a change pass.",
+  "findings": [
+    {
+      "path": "services/api/app/api/v1/endpoints/business_context.py",
+      "statement": "346b86d449a3501b",
+      "sqlstate": "42703",
+      "reason": "fixed in #2305: alerts has no risk_score column"
+    },
+    {
+      "path": "services/api/app/api/v1/endpoints/compliance_framework.py",
+      "statement": "e0c990f94429dc72",
+      "sqlstate": "42P01",
+      "reason": "fixed in #2299: passkeys live in passkey_credentials"
+    },
+    {
+      "path": "services/api/app/api/v1/endpoints/detection_proposals.py",
+      "statement": "eb9e0f13d76d255e",
+      "sqlstate": "42703",
+      "reason": "fixed in #2304: the column is is_enabled"
+    },
+    {
+      "path": "services/api/app/api/v1/endpoints/inbox_itsm.py",
+      "statement": "6aa97cfe09aae45e",
+      "sqlstate": "42703",
+      "reason": "fixed in #2300: case_external_refs has no tenant_id"
+    },
+    {
+      "path": "services/api/app/services/replay_evaluation/job.py",
+      "statement": "08dd4a9e37a29cf8",
+      "sqlstate": "42883",
+      "reason": "not yet fixed: aisoc_institutional_memory.tenant_id is text, so the priors leg of a replay evaluation is never read"
+    },
+    {
+      "path": "services/api/app/services/sandbox/store.py",
+      "statement": "0c79114fb765068b",
+      "sqlstate": "42804",
+      "reason": "fixed in #2301: the CASE-bound actor needs a uuid cast"
+    },
+    {
+      "path": "services/escalations/app/bridge.py",
+      "statement": "5fb19fa3d5efe973",
+      "sqlstate": "42703",
+      "reason": "not yet fixed: aisoc_dead_letters records occurred_at, so the digest's dead-letter count always reads n/a"
+    }
+  ]
+}
