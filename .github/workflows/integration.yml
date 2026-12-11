@@ -882,6 +882,15 @@ jobs:
         # created above, including its authentication and middleware imports.
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_insights_live.py -v --tb=short'
 
+      # The inbound webhook's writes span case_external_refs, aisoc_cases and
+      # aisoc_case_comments, and which id keys each one is a schema fact. The
+      # unit suite's fake session accepted a column that does not exist.
+      - name: Inbound ITSM webhooks move the linked case (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_inbox_itsm_live.py -v --tb=short'
+
       - name: Case investigation PDFs, persisted reports and ownership (live Postgres)
         working-directory: services/api
         env:
