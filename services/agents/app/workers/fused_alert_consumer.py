@@ -202,6 +202,7 @@ def permanent_failure_action(exc: BaseException) -> str | None:
 _METRICS = {
     "triaged": 0,
     "deduplicated": 0,
+    "fusion_duplicates_skipped": 0,
     "deterministic": 0,
     "llm": 0,
     "bc_suppressed": 0,
@@ -926,6 +927,29 @@ class FusedAlertTriageWorker:
         # line, joined to the outcome by the run id that already exists.
         timer = StageTimer()
         queued_ms = queue_delay_ms(message)
+        # Fusion publishes duplicates so downstream consumers can count them;
+        # it is not asking for a second verdict. The original carries the
+        # verdict and, if it escalated, the investigation, under the same
+        # deterministic run id. Re-triaging every repeat spent a full
+        # investigation budget per copy and queued real alerts behind them.
+        # Only a duplicate that names its original is skipped: without the
+        # back-reference nothing ties this alert to a verdict.
+        if isinstance(message, dict) and str(message.get("fusion_decision") or "").lower() == "duplicate" and message.get("duplicate_of"):
+            _METRICS["fusion_duplicates_skipped"] += 1
+            logger.debug(
+                "auto_triage_worker.fusion_duplicate_skipped",
+                alert_id=str(message.get("id") or ""),
+                duplicate_of=str(message.get("duplicate_of")),
+            )
+            return {
+                "incident_id": str(message.get("incident_id") or message.get("id") or ""),
+                "duplicate_of": str(message.get("duplicate_of")),
+                "suppressed": True,
+                "cost": _cost_payload(CostSummary(), 0),
+                "response_dispatched": False,
+                "queue_delay_ms": queued_ms,
+                "stage_timings_ms": timer.as_millis(),
+            }
         # Phase B4 — apply business-context rules on the post-fusion alert BEFORE
         # any triage work. A suppress rule drops the alert (no triage spend); a
         # severity/route/tag rule mutates the alert the agent reasons over.
