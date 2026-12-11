@@ -187,7 +187,6 @@ class TestAdoptionIsCountedNotAssumed:
         "zscaler": (("event_time",), ("row_id",)),
         "sophos_central": (("created_at", "when"), ("id",)),
         "m365_audit": (("CreationTime",), ("Id",)),
-        "aws_cloudtrail": (("EventTime",), ("EventId",)),
         "azure_activity": (("eventTimestamp",), ("eventDataId", "id")),
         # Depth plan 4.1. Reads an object store rather than a time-windowed
         # API, so the cursor is doing a different job: the store already
@@ -249,6 +248,11 @@ class TestUnorderedSourcesDoNotCarryAWatermark:
     #: Sources whose arrival order is not their event order. These dedup on a
     #: stable identity instead; the queue itself is what guarantees no gap.
     UNORDERED = {
+        # Event history is queried by event time, but an event only appears
+        # once CloudTrail delivers it, minutes later and in no fixed order: a
+        # CreateUser was seen to become queryable after a CreateAccessKey made
+        # three seconds later. See tests/test_aws_cloudtrail_late_delivery.py.
+        "aws_cloudtrail": ("EventId",),
         "aws_cloudtrail_s3": ("object_key",),
         "gcp_pubsub": ("record_id",),
     }

@@ -184,6 +184,14 @@
         "name": "event_names",
         "required": false,
         "type": "string"
+      },
+      {
+        "default": 900,
+        "help_text": "How far behind the poll window CloudTrail may still be publishing. Event history shows a call about five minutes after it happens on average, with no guarantee, so each poll also re-reads this much earlier history. Re-read events are recognised by EventId and not ingested twice.",
+        "label": "Delivery lag allowance (seconds)",
+        "name": "delivery_lag_seconds",
+        "required": false,
+        "type": "number"
       }
     ]
   },

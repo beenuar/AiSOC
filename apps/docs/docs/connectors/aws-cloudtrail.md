@@ -108,8 +108,17 @@ If you cannot use an instance role, create a dedicated IAM user with
 - Default interval: **300 seconds**.
 - Each poll iterates the configured event allow-list and issues one
   paginated `LookupEvents` call per event name, filtered by
-  `LookupAttributes={EventName=<name>}` and the time window
-  `(now - 300s, now)`.
+  `LookupAttributes={EventName=<name>}`. The window reaches back two
+  poll intervals plus the **delivery lag allowance** (`delivery_lag_seconds`,
+  default 900): `(now - 2 × interval - 900s, now)`. The second interval
+  covers one skipped scheduler run; the allowance covers events CloudTrail
+  published after their own window had passed.
+- Events already ingested are recognised by `EventId` and not ingested
+  again, so the overlap costs a re-read, never a duplicate. The cursor is a
+  set of seen ids rather than a time watermark because event history is
+  ordered by the time of the call, not the time it became queryable: two
+  calls three seconds apart were observed to appear in reverse order,
+  minutes apart.
 - Per-event-name results are capped at **100 events per poll** to bound
   memory and respect the AWS CloudTrail rate limit
   (**2 transactions per second per region per account**).
@@ -176,11 +185,12 @@ you expect are actually firing in the AWS console under
 **CloudTrail → Event history**. Try setting `event_names` to `*`
 temporarily (in lab) to confirm the connection works.
 
-**Events arrive several minutes late** — CloudTrail is **eventually
-consistent**. AWS publishes a typical end-to-end delivery latency of
-~15 minutes. AiSOC polls a 5-minute window every 300 seconds with no
-high-water-mark cursor, so events that arrive late will be picked up
-on the next poll cycle.
+**Events arrive several minutes late** — CloudTrail documents delivery
+"within an average of about 5 minutes of an API call" and states that the
+time is not guaranteed. Each poll re-reads `delivery_lag_seconds` (default
+900) of earlier history, so an event delivered up to that late is still
+ingested. If your account routinely publishes later than that, raise the
+allowance; the extra re-read is de-duplicated by `EventId`.
 
 **Rate-limit / `ThrottlingException`** — the allow-list iteration can
 hit the 2-TPS-per-region CloudTrail limit if the list is very large
@@ -214,6 +224,7 @@ outside Docker, install it: `pip install boto3`.
 | `access_key` | Access Key ID | string | no | — | Leave blank to use the runtime IAM role / instance profile. |
 | `secret_key` | Secret Access Key | secret | no | — | **encrypted at rest** · Required only when supplying a static access key above. |
 | `event_names` | Event allow-list (comma-separated) | string | no | — | Override the default curated event list. Leave blank to use AiSOC's curated list, or set to '*' to pull every CloudTrail event in the window (high volume — not recommended). |
+| `delivery_lag_seconds` | Delivery lag allowance (seconds) | number | no | `900` | How far behind the poll window CloudTrail may still be publishing. Event history shows a call about five minutes after it happens on average, with no guarantee, so each poll also re-reads this much earlier history. Re-read events are recognised by EventId and not ingested twice. |
 
 :::note Credential handling
 `secret_key` is encrypted at rest by the credential vault before the row is written, and decrypted only at poll time. The value is never logged and never returned by the API. See [credential vault](../operations/credentials.md).
