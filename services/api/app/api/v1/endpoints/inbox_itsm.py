@@ -549,6 +549,13 @@ async def _apply_status_to_case(
 
     The caller has already verified ``new_status`` is in the allowed set,
     so we don't re-validate here.
+
+    ``case_row`` is the webhook's ref lookup: ``id`` is the
+    ``case_external_refs`` row and ``aisoc_case_id`` is the case. The case
+    writes were keyed on ``id``, so they matched nothing, and the ref update
+    filtered on a ``tenant_id`` column that table does not have. The ref row
+    was found through a join that carries the tenant predicate, so its id is
+    already tenant-scoped.
     """
     now = datetime.now(UTC)
 
@@ -574,7 +581,7 @@ async def _apply_status_to_case(
                 {closed_at_set}
             WHERE id = :id AND tenant_id = :tid
             """
-        ).bindparams(status=new_status, now=now, id=case_row.id, tid=tenant_id)
+        ).bindparams(status=new_status, now=now, id=case_row.aisoc_case_id, tid=tenant_id)
     )
 
     await db.execute(
@@ -584,14 +591,12 @@ async def _apply_status_to_case(
             SET external_status = :ext_status,
                 last_synced_at = :now,
                 updated_at = :now
-            WHERE case_id = :case_id AND external_id = :external_id AND tenant_id = :tid
+            WHERE id = :ref_id
             """
         ).bindparams(
             ext_status=new_status,
             now=now,
-            case_id=case_row.id,
-            external_id=external_id,
-            tid=tenant_id,
+            ref_id=case_row.id,
         )
     )
 
@@ -607,7 +612,7 @@ async def _apply_status_to_case(
         ).bindparams(
             id=uuid.uuid4(),
             tid=tenant_id,
-            case_id=case_row.id,
+            case_id=case_row.aisoc_case_id,
             author=actor_label,
             body=note_body,
             now=now,
@@ -854,7 +859,7 @@ async def inbound_itsm_webhook(
         contract_status, contract_note = await resolve_contract_target(
             db,
             tenant_id=token_row.tenant_id,
-            case_id=ref_row.id,
+            case_id=ref_row.aisoc_case_id,
             vendor_status=new_status,
         )
         await _apply_status_to_case(
@@ -879,7 +884,10 @@ async def inbound_itsm_webhook(
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to apply inbound status: {exc}",
+            # The exception text carries the failing SQL and its parameters,
+            # and this route is reachable with nothing but the URL token.
+            # The log line above has the detail for the operator.
+            detail="Failed to apply inbound status; the AiSOC case was not changed.",
         ) from exc
 
     logger.info(
