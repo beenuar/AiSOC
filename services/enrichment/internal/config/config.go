@@ -44,6 +44,8 @@ type Config struct {
 	DomainToolsAPIKey      string
 	CrowdstrikeIntelID     string
 	CrowdstrikeIntelSecret string
+	DarkEyeHIBRAPIKey      string
+	DarkEyeBreachHouseKey  string
 
 	// Platform threat-intel feed lookup (services/threatintel)
 	ThreatIntelURL string
@@ -93,6 +95,8 @@ func Load() *Config {
 		DomainToolsAPIKey:      getEnv("DOMAINTOOLS_API_KEY", ""),
 		CrowdstrikeIntelID:     getEnv("CROWDSTRIKE_INTEL_CLIENT_ID", ""),
 		CrowdstrikeIntelSecret: getEnv("CROWDSTRIKE_INTEL_CLIENT_SECRET", ""),
+		DarkEyeHIBRAPIKey:      getEnv("DARKEYE_HIBR_API_KEY", ""),
+		DarkEyeBreachHouseKey:  getEnv("DARKEYE_BREACHHOUSE_API_KEY", ""),
 		ThreatIntelURL:         getEnv("THREATINTEL_SERVICE_URL", ""),
 		ServiceToken:           getEnv("AISOC_SERVICE_TOKEN", ""),
 		RateLimitRPS:           rateLimitRPS,
