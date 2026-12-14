@@ -696,8 +696,8 @@ jobs:
         run: >-
           pip install --quiet
           pytest pytest-asyncio uvicorn
-          "fastapi>=0.117,<0.166" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
-          structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
+          "fastapi>=0.117,<0.168" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
+          structlog "PyJWT>=2.8,<3" "cryptography>=46,<52" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
           "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
@@ -757,8 +757,8 @@ jobs:
       - name: Install API dependencies
         run: >-
           pip install --quiet
-          "fastapi>=0.117,<0.166" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
-          structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
+          "fastapi>=0.117,<0.168" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
+          structlog "PyJWT>=2.8,<3" "cryptography>=46,<52" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
           "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"
@@ -1862,7 +1862,7 @@ jobs:
       # that broke this job).
       - name: Install tooling (awscli)
         if: needs.changes.outputs.backup == 'true'
-        run: pip install --quiet awscli "cryptography>=46,<51"
+        run: pip install --quiet awscli "cryptography>=46,<52"
 
       # The S3 endpoint is a fixture: what this job tests is backup.sh and
       # restore.sh, not the object store. It still has to be a real S3 server,
@@ -2118,8 +2118,8 @@ jobs:
       - name: Install API dependencies
         run: >-
           pip install --quiet
-          "fastapi>=0.117,<0.166" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
-          structlog "PyJWT>=2.8,<3" "cryptography>=46,<51" "passlib[bcrypt]" tenacity pyyaml
+          "fastapi>=0.117,<0.168" "pydantic[email]" pydantic-settings "sqlalchemy[asyncio]" asyncpg
+          structlog "PyJWT>=2.8,<3" "cryptography>=46,<52" "passlib[bcrypt]" tenacity pyyaml
           prometheus-client "opentelemetry-sdk" "opentelemetry-api"
           "opentelemetry-exporter-otlp-proto-grpc"
           "opentelemetry-instrumentation-fastapi" "opentelemetry-api>=1.37,<1.46"

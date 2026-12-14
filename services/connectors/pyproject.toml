@@ -10,7 +10,7 @@ python = "^3.11"
 # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's
 # "204 must not have a response body" assert at import. One range for
 # every service — see services/api/pyproject.toml for the measurement.
-fastapi = ">=0.117,<0.166"
+fastapi = ">=0.117,<0.168"
 uvicorn = {extras = ["standard"], version = "^0.27.0"}
 httpx = "^0.26.0"
 pydantic = "^2.5.0"
@@ -41,7 +41,7 @@ asyncpg = "^0.29.0"
 # AISOC_CREDENTIAL_KEY. The floor is 46 rather than the 44.0.1 that cleared
 # CVE-2024-12797 because agents already required 46 and CI was installing
 # `>=41,<46` — a range disjoint from what the image shipped.
-cryptography = ">=46,<51"
+cryptography = ">=46,<52"
 
 [tool.poetry.group.dev.dependencies]
 # Floored at 9.0.3 for GHSA advisory coverage; the caret pins excluded it.

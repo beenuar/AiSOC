@@ -22,8 +22,8 @@ python = "^3.11"
 # `tests/test_fastapi_floor.py` re-derives the boundary from the installed
 # version, so a Dependabot bump that lowers the floor fails rather than
 # producing an image that dies on startup.
-fastapi = ">=0.117,<0.166"
-uvicorn = { version = ">=0.29,<0.55", extras = ["standard"] }
+fastapi = ">=0.117,<0.168"
+uvicorn = { version = ">=0.29,<0.57", extras = ["standard"] }
 # EmailStr (used in auth/passkeys/tenants endpoints) requires the optional
 # email-validator package, which is only pulled in via the "email" extra.
 # Without it the API crashes on import with "email-validator is not installed".
@@ -52,7 +52,7 @@ httpx = ">=0.27,<0.30"
 PyJWT = ">=2.8,<3"
 # Direct dep for credential vault Fernet. One range across every service
 # that reads or writes a vault token — see services/connectors/pyproject.toml.
-cryptography = ">=46,<51"
+cryptography = ">=46,<52"
 bcrypt = ">=4.1.2,<6.0.0"  # Used directly by app.core.security (passlib is no longer compatible with bcrypt >= 4)
 python-multipart = ">=0.0.9,<0.0.35"
 tenacity = ">=8.3,<10.0"

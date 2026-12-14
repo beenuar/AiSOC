@@ -49,7 +49,13 @@ DECLARING_FILES = (
     ".github/workflows/integration.yml",
     ".github/workflows/isolation-live.yml",
     ".github/workflows/cross-tenant-rbac.yml",
-    ".github/workflows/check-openapi.yml",
+    # `check-openapi.yml` left this list the same way `ci.yml` did: it now
+    # installs the API's locked set through `service_requirements.py` (its own
+    # header says so), so there is no literal here to keep honest and
+    # `check_stray_declarations` below fails if one reappears unregistered.
+    # The stale entry sat here unnoticed because this gate's workflow had not
+    # re-run since that change landed; the December dependency fold re-ran it
+    # and tripped on the registration, not on any real disagreement.
     ".github/workflows/reproducible-builds.yml",
     # Added when `upgrade-test.yml` lost its path filters and became a
     # required check (#1730). It installs the API's dependencies to run the
