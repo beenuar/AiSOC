@@ -60,8 +60,8 @@ importers:
         specifier: ^26.6.5
         version: 26.6.5
       prettier:
-        specifier: ^3.10.1
-        version: 3.10.1
+        specifier: ^3.10.2
+        version: 3.10.2
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -249,7 +249,7 @@ importers:
         version: 8.5.35
       storybook:
         specifier: ^11.0.5
-        version: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+        version: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       tailwindcss:
         specifier: ^4.3.4
         version: 4.3.5
@@ -7426,7 +7426,7 @@ packages:
       storybook: ^11.0.4
     dependencies:
       axe-core: 4.14.0
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
     dev: true
 
   /@storybook/addon-themes@11.0.5(storybook@11.0.5):
@@ -7434,7 +7434,7 @@ packages:
     peerDependencies:
       storybook: ^11.0.5
     dependencies:
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       ts-dedent: 2.3.0
     dev: true
 
@@ -7444,7 +7444,7 @@ packages:
       storybook: ^11.0.5
       vite: ^6.3.0 || ^7.0.0 || ^8.0.0
     dependencies:
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       vite: 8.4.0(@types/node@26.6.5)(tsx@4.23.15)
     dev: true
 
@@ -7483,7 +7483,7 @@ packages:
       '@storybook/react': 11.0.5(@types/react-dom@19.3.0)(@types/react@19.3.3)(react-dom@19.3.1)(react@19.3.1)(storybook@11.0.5)(typescript@6.0.3)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       typescript: 6.0.3
       vite: 8.4.0(@types/node@26.6.5)(tsx@4.23.15)
     transitivePeerDependencies:
@@ -7516,7 +7516,7 @@ packages:
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       typescript: 6.0.3
     dev: true
 
@@ -7547,7 +7547,7 @@ packages:
       playwright: 1.65.1
       playwright-core: 1.65.1
       rimraf: 3.0.2
-      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
+      storybook: 11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       uuid: 11.1.1
     transitivePeerDependencies:
       - '@swc/helpers'
@@ -17591,8 +17591,8 @@ packages:
     engines: {node: '>= 0.8.0'}
     dev: true
 
-  /prettier@3.10.1:
-    resolution: {integrity: sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg==}
+  /prettier@3.10.2:
+    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
     engines: {node: '>=14'}
     hasBin: true
     dev: true
@@ -19066,7 +19066,7 @@ packages:
       internal-slot: 1.1.0
     dev: true
 
-  /storybook@11.0.5(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1):
+  /storybook@11.0.5(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1):
     resolution: {integrity: sha512-Qiz/9POV4OBDEPXPVE7KgRVKThXiqRZPiJ8JNyZgYqoTDb/kaNWB5xfviUUqG3E4UoIXuE+fsAgq5qutDdH0xw==}
     hasBin: true
     peerDependencies:
@@ -19084,7 +19084,7 @@ packages:
       esbuild: 0.28.2
       oxc-parser: 0.155.0
       oxc-resolver: 11.21.2
-      prettier: 3.10.1
+      prettier: 3.10.2
     transitivePeerDependencies:
       - react
     dev: true
