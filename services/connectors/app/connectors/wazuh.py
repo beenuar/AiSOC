@@ -117,6 +117,21 @@ def is_vulnerability_source(source: dict[str, Any]) -> bool:
     return isinstance(data, dict) and isinstance(data.get("vulnerability"), dict)
 
 
+def _risk_from_level(level: int | float | str | None) -> float | None:
+    """Project Wazuh's 0–15 rule level onto 0–1, or None when unreadable.
+
+    The rule level is the vendor's own severity number, so unlike most
+    connectors Wazuh does have a publishable risk score; emitting None for an
+    unparseable level keeps "the vendor said nothing" distinct from "the
+    vendor said zero".
+    """
+    try:
+        value = float(level)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return round(max(0.0, min(15.0, value)) / 15.0, 4)
+
+
 def _severity_from_level(level: int | float | str | None) -> str:
     """Map a Wazuh rule level (0-15) to an AiSOC severity tier.
 
@@ -707,6 +722,12 @@ class WazuhConnector(BaseConnector):
             # id and make fusion's occurrence guard discard real repeats.
             "external_id": alert_id,
             "rule_level": rule_level,
+            # Wazuh's published severity scale is the 0–15 rule level —
+            # severity above is the band, this is the vendor's own number
+            # projected onto 0–1 for the confidence scorer's upstream_risk
+            # factor. A faithful transform of a vendor-published scale, not an
+            # invented score (issue #2309).
+            "risk_score": _risk_from_level(rule_level),
             "rule_id": rule_id,
             "rule_groups": rule.get("groups") or [],
             "hostname": hostname,

@@ -360,14 +360,25 @@ class ConfidenceScorer:
             )
         )
 
-        # 6. Upstream vendor risk score
-        upstream = max(0.0, min(1.0, alert.risk_score or 0.0))
-        upstream_contribution = _ml_contribution(upstream)
+        # 6. Upstream vendor risk score. Absent is neutral, exactly as
+        # asset_criticality and identity_privilege treat a missing input: a
+        # vendor that published no score said nothing, and reading nothing as
+        # 0.0 pushed every such alert to this factor's maximum negative
+        # contribution (-1.0 × weight) and seeded "− Upstream vendor risk
+        # score — 0.00" into the triage prompt (issue #2309). A vendor that
+        # genuinely scored the alert 0.0 still contributes -1.0.
+        if alert.risk_score is None:
+            upstream_value = "not provided"
+            upstream_contribution = 0.0
+        else:
+            upstream = max(0.0, min(1.0, alert.risk_score))
+            upstream_value = f"{upstream:.2f}"
+            upstream_contribution = _ml_contribution(upstream)
         rationale.append(
             ConfidenceFactor(
                 factor="upstream_risk",
                 label="Upstream vendor risk score",
-                value=f"{upstream:.2f}",
+                value=upstream_value,
                 contribution=upstream_contribution,
                 weight=WEIGHT_UPSTREAM_RISK,
             )

@@ -41,7 +41,7 @@ def _alert(
     *,
     severity: AlertSeverity = AlertSeverity.MEDIUM,
     techniques: list[str] | None = None,
-    risk_score: float = 0.0,
+    risk_score: float | None = None,
     src_ip: str | None = None,
     dst_ip: str | None = None,
     hostname: str | None = None,
@@ -476,3 +476,33 @@ def test_privilege_weight_is_bounded_like_asset_criticality(scorer: ConfidenceSc
     factor = _privilege_factor(scorer, {"tier": "domain_admin", "measured": True, "tags_set": []})
     assert factor.weight == WEIGHT_IDENTITY_PRIVILEGE
     assert WEIGHT_IDENTITY_PRIVILEGE <= 0.06
+
+
+def test_absent_upstream_risk_is_neutral_not_negative(scorer: ConfidenceScorer) -> None:
+    """A vendor that published no risk score said nothing (issue #2309).
+
+    ``RawAlert.risk_score`` used to default to 0.0, indistinguishable from
+    "the vendor scored this zero risk", so every connector alert entered this
+    factor at its maximum negative contribution and the triage prompt read
+    "− Upstream vendor risk score — 0.00" for alerts whose vendor never
+    scored anything.
+    """
+    scored = scorer.score(_fused(_alert(risk_score=None)))
+    factor = next(f for f in scored.confidence_rationale if f.factor == "upstream_risk")
+    assert factor.contribution == 0.0
+    assert factor.value == "not provided"
+
+
+def test_a_real_zero_risk_score_still_counts_against(scorer: ConfidenceScorer) -> None:
+    """None is neutral; an explicit vendor zero keeps its full negative pull."""
+    scored = scorer.score(_fused(_alert(risk_score=0.0)))
+    factor = next(f for f in scored.confidence_rationale if f.factor == "upstream_risk")
+    assert factor.contribution == -1.0
+    assert factor.value == "0.00"
+
+
+def test_absent_upstream_risk_scores_above_vendor_zero(scorer: ConfidenceScorer) -> None:
+    """The band consequence of #2309: unscored must not read as riskiest."""
+    unscored = scorer.score(_fused(_alert(risk_score=None))).confidence_score
+    vendor_zero = scorer.score(_fused(_alert(risk_score=0.0))).confidence_score
+    assert unscored > vendor_zero
