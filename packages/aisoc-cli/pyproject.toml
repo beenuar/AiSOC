@@ -30,7 +30,7 @@ dependencies = [
   # Ed25519 publisher signing. The verifier is services/api, so this is one
   # half of a contract and carries the same range as every other install
   # path — see scripts/check_dependency_pins.py.
-  "cryptography>=46,<51",
+  "cryptography>=46,<52",
   "rich>=13.7",
   "structlog>=24.1",
 ]

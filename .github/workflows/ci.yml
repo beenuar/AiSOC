@@ -847,7 +847,7 @@ jobs:
         # each connector's real schema(), read at runtime, so the gate needs
         # what those modules import at module scope.
         run: |
-          python -m pip install --quiet httpx pydantic structlog "cryptography>=46,<51"
+          python -m pip install --quiet httpx pydantic structlog "cryptography>=46,<52"
           python3 scripts/generate_connector_catalog_fallback.py --self-test
       - name: Verify the bundled connector catalog matches the registry
         run: python3 scripts/generate_connector_catalog_fallback.py --check
@@ -1204,7 +1204,7 @@ jobs:
           # Verified as the complete set in a clean venv: the import closure
           # is app.connectors.* plus app.federated.*, and nothing in it
           # reaches for a database driver or a web framework.
-          python -m pip install --quiet httpx pydantic structlog "cryptography>=46,<51"
+          python -m pip install --quiet httpx pydantic structlog "cryptography>=46,<52"
           python scripts/generate_connector_docs.py --check
       # Eight fields shipped across v7.7 and v8.0 without reaching the funnel
       # docs, and they are the eight that say whether the automation is
