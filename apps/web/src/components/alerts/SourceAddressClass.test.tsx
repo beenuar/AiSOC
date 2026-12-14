@@ -25,11 +25,18 @@ const swrState = vi.hoisted(() => ({
 
 vi.mock('swr', () => ({
   __esModule: true,
-  default: () => ({
-    data: swrState.data,
-    error: swrState.error,
-    isLoading: swrState.isLoading,
-  }),
+  // The rail makes a second SWR call for the per-alert runbook match (#2310);
+  // these suites are about the alert envelope, so the runbooks key answers an
+  // honest empty set and everything else answers the suite's alert.
+  default: (key: unknown) =>
+    Array.isArray(key) && key[2] === 'runbooks'
+      ? { data: { alert_id: String(key[1]), query: '', chunks: [] }, error: undefined, isLoading: false, mutate: vi.fn() }
+      : ({
+          data: swrState.data,
+          error: (swrState as { error?: unknown }).error,
+          isLoading: swrState.isLoading,
+          mutate: vi.fn(),
+        }),
 }));
 
 vi.mock('next/link', () => ({

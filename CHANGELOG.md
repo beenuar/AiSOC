@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The per-alert runbook matcher now reaches the analyst who wrote the
+  runbooks** (#2310). The knowledge base's triage retrieval — full-text over
+  runbooks, playbooks and SOPs, tenant-scoped, citation-resolving — has fed
+  the agents service's triage prompt since it shipped, but no console surface
+  showed the analyst which of their own documents apply to the alert in front
+  of them. `GET /api/v1/kb/runbooks/for-alert/{alert_id}` is the
+  session-authenticated sibling (`alerts:read`; tenant from the principal;
+  the same single-sourced `triage_retrieval_sql`, query derived from the
+  alert's title and rule name the way the agents service builds it), and the
+  investigation rail's new "Response runbooks" panel renders the chunks with
+  the relevance score shown, the derived query echoed, a link to the source
+  document, and an honest empty state when nothing matches.
 ### Security
 
 - **Federated search's ES|QL translator no longer splices `free_text` into the

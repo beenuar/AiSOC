@@ -225,3 +225,95 @@ class TestScope:
         statement, params = session.statements[0]
         assert params["q"] == hostile
         assert "DROP TABLE" not in statement
+
+
+# ---------------------------------------------------------------------------
+# The session-authenticated sibling: /kb/runbooks/for-alert/{alert_id} (#2310)
+
+
+class _SeqSession(_Session):
+    """One result set per execute call: first the alert row, then the chunks."""
+
+    def __init__(self, results: list[list[_Row]]) -> None:
+        super().__init__([])
+        self._results = results
+
+    async def execute(self, statement: Any) -> Any:
+        self.statements.append((str(statement), dict(statement.compile().params)))
+        rows = self._results[min(len(self.statements) - 1, len(self._results) - 1)]
+
+        class _R:
+            def fetchall(self) -> list[_Row]:
+                return rows
+
+            def first(self) -> _Row | None:
+                return rows[0] if rows else None
+
+        return _R()
+
+
+_ALERT_ID = uuid.UUID("bbbbbbbb-0000-0000-0000-0000000000a1")
+_ALERT_URL = f"/api/v1/kb/runbooks/for-alert/{_ALERT_ID}"
+
+
+def _analyst() -> CurrentUser:
+    return CurrentUser(user_id=uuid.uuid4(), tenant_id=TENANT, role="analyst", email="a@example.invalid", scopes=["alerts:read"])
+
+
+def _alert_row(title: str = "Password spray from TOR exit", rule_name: str | None = "auth-password-spray") -> _Row:
+    return _Row(title=title, rule_name=rule_name)
+
+
+class TestForAlertCredential:
+    def test_no_session_is_refused(self, _service_token) -> None:
+        client = TestClient(_app(_SeqSession([[]])))
+        response = client.get(_ALERT_URL)
+        assert response.status_code in (401, 403)
+
+    def test_an_analyst_session_is_accepted(self, _service_token) -> None:
+        """The whole point of #2310: the analyst is no longer locked out."""
+        session = _SeqSession([[_alert_row()], [_chunk_row()]])
+        client = TestClient(_app(session, user=_analyst()))
+        response = client.get(_ALERT_URL)
+        assert response.status_code == 200
+
+
+class TestForAlertBehaviour:
+    def test_the_query_is_derived_from_title_and_rule_name(self, _service_token) -> None:
+        """Mirrors the agents service's query_for(): a SOC's runbook names the
+        detection far more often than it paraphrases the description."""
+        session = _SeqSession([[_alert_row()], [_chunk_row()]])
+        client = TestClient(_app(session, user=_analyst()))
+        body = client.get(_ALERT_URL).json()
+
+        assert body["query"] == "Password spray from TOR exit auth-password-spray"
+        _, params = session.statements[1]
+        assert params["q"] == "Password spray from TOR exit auth-password-spray"
+        assert params["kinds"] == ["runbook", "playbook", "sop"]
+
+    def test_an_unknown_alert_is_a_404_not_an_empty_match(self, _service_token) -> None:
+        session = _SeqSession([[]])
+        client = TestClient(_app(session, user=_analyst()))
+        assert client.get(_ALERT_URL).status_code == 404
+
+    def test_an_alert_with_nothing_to_rank_on_answers_empty_without_querying(self, _service_token) -> None:
+        """No title and no rule name: an honest empty answer, and the
+        retrieval statement is never sent (nothing for plainto_tsquery)."""
+        session = _SeqSession([[_alert_row(title="", rule_name=None)]])
+        client = TestClient(_app(session, user=_analyst()))
+        body = client.get(_ALERT_URL).json()
+
+        assert body["chunks"] == []
+        assert body["query"] == ""
+        assert len(session.statements) == 1
+
+    def test_chunks_come_back_with_score_and_source(self, _service_token) -> None:
+        session = _SeqSession([[_alert_row()], [_chunk_row(source_url="https://wiki.example/runbook")]])
+        client = TestClient(_app(session, user=_analyst()))
+        body = client.get(_ALERT_URL).json()
+
+        assert len(body["chunks"]) == 1
+        chunk = body["chunks"][0]
+        assert chunk["title"] == "Password spray runbook"
+        assert chunk["score"] == 0.5
+        assert chunk["source_url"] == "https://wiki.example/runbook"

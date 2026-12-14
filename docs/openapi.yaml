@@ -19741,6 +19741,79 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/kb/runbooks/for-alert/{alert_id}:
+    get:
+      tags:
+      - knowledge_base
+      summary: The tenant's runbook chunks that apply to one alert
+      description: 'The session-authenticated sibling of ``/runbooks/for-triage``
+        (#2310).
+
+
+        The matcher above has had exactly one consumer since it shipped: the
+
+        agents service, which folds the chunks into the triage prompt. The analyst
+
+        who *wrote* the runbooks — the one working the alert — had no surface that
+
+        showed which of them apply, so the result reached them only woven into the
+
+        verdict''s prose. This route runs the same ``triage_retrieval_sql`` (the
+
+        predicate stays single-sourced; deleting it breaks both callers and the
+
+        live test), with the tenant taken from the session principal rather than a
+
+        parameter and the query derived from the alert row the same way the agents
+
+        service''s ``query_for()`` builds it: title plus rule name, because a SOC''s
+
+        runbook is far more likely to name the detection than to paraphrase it.
+
+
+        No ``as_of``: an analyst reads the library as it stands. Replay-freezing
+
+        stays the service route''s concern.
+
+
+        ``alerts:read`` because the route reads the alert row to build the query;
+
+        the runbook library itself is readable by every role (see ``/kb/query``''s
+
+        authorization note above).'
+      operationId: retrieve_runbooks_for_alert_api_v1_kb_runbooks_for_alert__alert_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 3
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRunbooksResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/taxii2/:
     get:
       tags:
@@ -26700,6 +26773,26 @@ components:
       - created_at
       - updated_at
       title: AlertResponse
+    AlertRunbooksResponse:
+      properties:
+        alert_id:
+          type: string
+          title: Alert Id
+        query:
+          type: string
+          title: Query
+        chunks:
+          items:
+            $ref: '#/components/schemas/TriageRunbookChunk'
+          type: array
+          title: Chunks
+      type: object
+      required:
+      - alert_id
+      - query
+      - chunks
+      title: AlertRunbooksResponse
+      description: What the console's "Response runbooks" panel renders.
     AlertSnoozeRequest:
       properties:
         duration_minutes:
@@ -45704,6 +45797,57 @@ components:
       - count
       - severity
       title: TrendPoint
+    TriageRunbookChunk:
+      properties:
+        doc_id:
+          type: string
+          format: uuid
+          title: Doc Id
+        title:
+          type: string
+          title: Title
+        doc_kind:
+          type: string
+          title: Doc Kind
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Url
+        chunk_index:
+          type: integer
+          title: Chunk Index
+        chunk_total:
+          type: integer
+          title: Chunk Total
+        content:
+          type: string
+          title: Content
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+        score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Score
+      type: object
+      required:
+      - doc_id
+      - title
+      - doc_kind
+      - source_url
+      - chunk_index
+      - chunk_total
+      - content
+      - created_at
+      - score
+      title: TriageRunbookChunk
+      description: One retrieved chunk, carrying everything a citation has to resolve
+        to.
     TroubleshootRequest:
       properties:
         connector_type:

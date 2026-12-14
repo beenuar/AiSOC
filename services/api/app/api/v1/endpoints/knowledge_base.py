@@ -609,3 +609,96 @@ async def retrieve_runbooks_for_triage(
         excluded_after_cutoff=excluded,
         without_timestamp=undated,
     )
+
+
+class AlertRunbooksResponse(BaseModel):
+    """What the console's "Response runbooks" panel renders."""
+
+    alert_id: str
+    #: The derived retrieval query, echoed so the panel can say *why* these
+    #: chunks matched rather than presenting them as an oracle.
+    query: str
+    chunks: list[TriageRunbookChunk]
+
+
+@router.get(
+    "/runbooks/for-alert/{alert_id}",
+    response_model=AlertRunbooksResponse,
+    summary="The tenant's runbook chunks that apply to one alert",
+)
+async def retrieve_runbooks_for_alert(
+    alert_id: uuid.UUID,
+    db: DBSession,
+    current_user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    limit: Annotated[int, Query(ge=1, le=10)] = 3,
+) -> AlertRunbooksResponse:
+    """The session-authenticated sibling of ``/runbooks/for-triage`` (#2310).
+
+    The matcher above has had exactly one consumer since it shipped: the
+    agents service, which folds the chunks into the triage prompt. The analyst
+    who *wrote* the runbooks — the one working the alert — had no surface that
+    showed which of them apply, so the result reached them only woven into the
+    verdict's prose. This route runs the same ``triage_retrieval_sql`` (the
+    predicate stays single-sourced; deleting it breaks both callers and the
+    live test), with the tenant taken from the session principal rather than a
+    parameter and the query derived from the alert row the same way the agents
+    service's ``query_for()`` builds it: title plus rule name, because a SOC's
+    runbook is far more likely to name the detection than to paraphrase it.
+
+    No ``as_of``: an analyst reads the library as it stands. Replay-freezing
+    stays the service route's concern.
+
+    ``alerts:read`` because the route reads the alert row to build the query;
+    the runbook library itself is readable by every role (see ``/kb/query``'s
+    authorization note above).
+    """
+    tenant_id = uuid.UUID(str(current_user.tenant_id))
+    await set_rls_context(db, tenant_id)
+
+    try:
+        alert_row = (
+            await db.execute(
+                text("SELECT title, rule_name FROM alerts WHERE id = :id AND tenant_id = :tid").bindparams(id=alert_id, tid=tenant_id)
+            )
+        ).first()
+    except Exception as exc:
+        logger.exception("Database error in knowledge_base endpoint")
+        raise HTTPException(status_code=503, detail="Database error") from exc
+    if alert_row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="alert not found")
+
+    parts = [str(alert_row.title or "").strip(), str(alert_row.rule_name or "").strip()]
+    q = " ".join(p for p in parts if p)[:1024].strip()
+    if not q:
+        # An alert with no title and no rule name gives full-text nothing to
+        # rank on. An honest empty answer, not a 500 from plainto_tsquery.
+        return AlertRunbooksResponse(alert_id=str(alert_id), query="", chunks=[])
+
+    params: dict[str, Any] = {
+        "q": q,
+        "tenant_id": tenant_id,
+        "kinds": list(_TRIAGE_DOC_KINDS),
+        "limit": limit,
+    }
+    try:
+        rows = (await db.execute(text(triage_retrieval_sql(cutoff=False)).bindparams(**params))).fetchall()
+    except Exception as exc:
+        logger.exception("Database error in knowledge_base endpoint")
+        raise HTTPException(status_code=503, detail="Database error") from exc
+
+    chunks = [
+        TriageRunbookChunk(
+            doc_id=r.id,
+            title=r.title,
+            doc_kind=r.doc_kind,
+            source_url=r.source_url,
+            chunk_index=r.chunk_index,
+            chunk_total=r.chunk_total,
+            content=r.content,
+            created_at=r.created_at,
+            score=float(r.rank) if r.rank is not None else None,
+        )
+        for r in rows
+        if r.id is not None
+    ]
+    return AlertRunbooksResponse(alert_id=str(alert_id), query=q, chunks=chunks)
