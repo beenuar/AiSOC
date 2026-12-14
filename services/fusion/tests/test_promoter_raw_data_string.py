@@ -121,7 +121,7 @@ def test_a_vendor_risk_score_in_the_envelope_reaches_the_alert() -> None:
     every connector alert as "the vendor scored this zero risk".
     """
     alert = promote_normalized_event(
-        {"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "Wazuh alert", "risk_score": 0.4})}
+        {"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "HIDS level-6 alert", "risk_score": 0.4})}
     )
     assert alert is not None
     assert alert.risk_score == 0.4
