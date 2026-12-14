@@ -120,7 +120,7 @@ pysigma = ">=0.11.17,<0.12"
 pysigma-backend-opensearch = "^1.0.0"
 yara-python = "^4.5.0"
 pyyaml = "^6.0.1"
-strawberry-graphql = { version = ">=0.236,<0.342", extras = ["fastapi"] }
+strawberry-graphql = { version = ">=0.236,<0.346", extras = ["fastapi"] }
 webauthn = ">=2.2,<4.0"
 weasyprint = ">=62,<71"          # WS-G2: server-side PDF generation from print-ready HTML
 # Persisted incident reports use the same tables and fenced-code grammar as
