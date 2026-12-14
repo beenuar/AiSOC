@@ -1740,6 +1740,26 @@ export interface BusinessContextRail {
   impactCitations: string[];
 }
 
+/** One knowledge-base chunk the runbook matcher resolved for an alert (#2310). */
+export interface AlertRunbookChunk {
+  doc_id: string;
+  title: string;
+  doc_kind: string;
+  source_url: string | null;
+  chunk_index: number;
+  chunk_total: number;
+  content: string;
+  created_at: string | null;
+  score: number | null;
+}
+
+export interface AlertRunbooks {
+  alert_id: string;
+  /** The derived retrieval query — shown so the match is not an oracle. */
+  query: string;
+  chunks: AlertRunbookChunk[];
+}
+
 export interface Alert {
   id: string;
   title: string;
@@ -2309,6 +2329,19 @@ export const alertsApi = {
     const raw = await request<unknown>(`/api/v1/alerts/${id}`);
     return normalizeAlert(raw);
   },
+
+  /**
+   * The tenant's runbook chunks that apply to one alert (#2310).
+   *
+   * `GET /api/v1/kb/runbooks/for-alert/{id}` is the session-authenticated
+   * sibling of the agents service's `/kb/runbooks/for-triage`: the same
+   * single-sourced full-text predicate over the knowledge base's runbooks,
+   * playbooks and SOPs, with the query derived server-side from the alert's
+   * title and rule name. The `query` comes back so the panel can say why
+   * these chunks matched.
+   */
+  runbooks: (id: string) =>
+    request<AlertRunbooks>(`/api/v1/kb/runbooks/for-alert/${id}`),
 
   update: async (id: string, data: AlertUpdate) => {
     const raw = await request<unknown>(`/api/v1/alerts/${id}`, {

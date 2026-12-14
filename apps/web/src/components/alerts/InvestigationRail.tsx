@@ -156,6 +156,7 @@ export function InvestigationRail({ alertId, onClose }: InvestigationRailProps) 
               <BusinessContextSection ctx={alert.businessContext ?? null} />
               <NarrativeSection narrative={alert.narrative ?? null} />
               <RelatedEntitiesSection entities={alert.relatedEntities ?? []} />
+              <ResponseRunbooksSection alertId={alert.id} />
               <MiniTimelineSection events={alert.miniTimeline ?? []} />
               <RecommendedActionsSection actions={alert.recommendedActions ?? []} />
             </>
@@ -600,6 +601,83 @@ function EntityChip({ entity }: { entity: RelatedEntity }) {
         inner
       )}
     </li>
+  );
+}
+
+/**
+ * The tenant's own runbooks that match this alert (#2310).
+ *
+ * The matcher behind this has fed the triage prompt since it shipped; this is
+ * the first surface that shows the analyst — the person who wrote the
+ * runbooks — which ones apply, with the relevance score shown rather than
+ * hidden and an honest empty state when nothing matches.
+ */
+function ResponseRunbooksSection({ alertId }: { alertId: string }) {
+  const { data, error } = useSWR(
+    ['alerts', alertId, 'runbooks'] as const,
+    () => alertsApi.runbooks(alertId),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  );
+
+  return (
+    <section className="px-4 py-4 border-b border-gray-800/40">
+      <SectionHeader title="Response runbooks" count={data?.chunks.length} />
+      {error ? (
+        <p className="text-xs text-gray-500">
+          The knowledge base didn&apos;t answer, so no runbook match is shown.
+        </p>
+      ) : !data ? (
+        <p className="text-xs text-gray-600">Matching runbooks…</p>
+      ) : data.chunks.length === 0 ? (
+        <p className="text-xs text-gray-500">
+          No runbook, playbook or SOP in the library matches this alert.
+        </p>
+      ) : (
+        <>
+          <ol className="space-y-2.5">
+            {data.chunks.map((c) => (
+              <li
+                key={`${c.doc_id}:${c.chunk_index}`}
+                className="rounded border border-gray-800/60 bg-gray-900/40 p-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-gray-200 truncate" title={c.title}>
+                    {c.title}
+                  </p>
+                  <span className="shrink-0 text-[10px] font-mono text-gray-500 uppercase">
+                    {c.doc_kind}
+                    {c.score != null && ` · ${c.score.toFixed(2)}`}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-gray-400 whitespace-pre-wrap line-clamp-6">
+                  {c.content}
+                </p>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-gray-600">
+                    chunk {c.chunk_index + 1}/{c.chunk_total}
+                  </span>
+                  {c.source_url && (
+                    <a
+                      href={c.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] text-blue-400 hover:text-blue-300"
+                    >
+                      open source document
+                    </a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {data.query && (
+            <p className="mt-2 text-[10px] text-gray-600">
+              Matched on: <span className="font-mono">{data.query}</span>
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
