@@ -25,13 +25,13 @@
     "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.6",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "eslint": "^10.15.0",
     "tsx": "^4.23.15",
     "typescript": "^5.3.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   },
   "optionalDependencies": {
     "@opentelemetry/api": "^1.10.0",

@@ -227,3 +227,28 @@ async def test_fetch_alerts_returns_empty_on_5xx(respx_mock):
     connector = WazuhConnector(INDEXER, USERNAME, PASSWORD, verify_tls=False)
     events = await connector.fetch_alerts(since_seconds=300)
     assert events == []
+
+
+# ---------------------------------------------------------------------------
+# Vendor risk score: 0-15 rule level projected onto 0-1 (issue #2309)
+
+
+def test_normalize_projects_the_rule_level_onto_risk_score():
+    """Wazuh's 0-15 rule level is the vendor's own severity number, so the
+    envelope carries it as ``risk_score`` for the confidence scorer's
+    upstream_risk factor — a faithful transform of a published scale, not an
+    invented score. Before #2309 no ``risk_score`` was emitted and fusion read
+    every Wazuh alert as "the vendor scored this zero risk"."""
+    connector = WazuhConnector(INDEXER, USERNAME, PASSWORD)
+    assert connector.normalize(_hit(level=6))["risk_score"] == 0.4
+    assert connector.normalize(_hit(level=15))["risk_score"] == 1.0
+    assert connector.normalize(_hit(level=0))["risk_score"] == 0.0
+
+
+def test_normalize_unreadable_rule_level_says_nothing():
+    """A level the vendor never set emits None — distinct from vendor zero."""
+    connector = WazuhConnector(INDEXER, USERNAME, PASSWORD)
+    hit = _hit(level=12)
+    hit["_source"]["rule"]["level"] = "not-a-number"
+    assert hit["_source"]["rule"]["level"] == "not-a-number"
+    assert connector.normalize(hit)["risk_score"] is None

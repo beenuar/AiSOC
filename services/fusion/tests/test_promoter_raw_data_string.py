@@ -111,3 +111,34 @@ def test_a_serialized_payload_is_never_the_description() -> None:
     result = _description(ocsf)
     assert not result.startswith("{"), f"description is a serialized payload: {result[:60]}"
     assert "4242" not in result
+
+
+def test_a_vendor_risk_score_in_the_envelope_reaches_the_alert() -> None:
+    """Issue #2309: the promoter never passed ``risk_score`` to ``RawAlert``.
+
+    Even connectors that do emit the vendor's score (projected onto 0-1 in
+    ``normalize()``) landed at the model default, so confidence scoring read
+    every connector alert as "the vendor scored this zero risk".
+    """
+    alert = promote_normalized_event(
+        {"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "HIDS level-6 alert", "risk_score": 0.4})}
+    )
+    assert alert is not None
+    assert alert.risk_score == 0.4
+
+
+def test_no_risk_score_in_the_envelope_means_none_not_zero() -> None:
+    """Absent must stay distinct from an explicit vendor zero."""
+    alert = promote_normalized_event({"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "Unscored alert"})})
+    assert alert is not None
+    assert alert.risk_score is None
+
+
+def test_an_out_of_range_or_junk_risk_score_is_clamped_or_dropped() -> None:
+    """The envelope is vendor-written: clamp numbers, refuse non-numbers."""
+    over = promote_normalized_event({"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "x", "risk_score": 7})})
+    junk = promote_normalized_event({"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "x", "risk_score": "high"})})
+    boolean = promote_normalized_event({"tenant_id": _TENANT, "ocsf_event": _ingest_event({"title": "x", "risk_score": True})})
+    assert over is not None and over.risk_score == 1.0
+    assert junk is not None and junk.risk_score is None
+    assert boolean is not None and boolean.risk_score is None

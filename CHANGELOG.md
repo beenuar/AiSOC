@@ -21,8 +21,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   investigation rail's new "Response runbooks" panel renders the chunks with
   the relevance score shown, the derived query echoed, a link to the source
   document, and an honest empty state when nothing matches.
+### Security
+
+- **Federated search's ES|QL translator no longer splices `free_text` into the
+  query raw** (CWE-943, reported with a live-cluster reproduction in #2311).
+  A double quote in the field ended the LIKE string literal and every stage
+  after it ran as caller-chosen ES|QL on the customer's Elasticsearch with the
+  tenant's connector credentials — the index pattern, time window, row limit
+  and ES|QL's read-only nature were not reachable, but the intended filter
+  was. `free_text` now goes through the same pattern builder as every
+  indicator value. The same change fixes the honest query: ES|QL's LIKE
+  wildcards are `*`/`?`, not SQL's `%`, so the old `"%text%"` pattern matched
+  only literal percent signs and free-text search over Elastic returned zero
+  rows; `contains`/`starts_with`/`ends_with` indicators had the same defect,
+  and a `*` or `?` typed by the caller is now escaped to match itself.
 
 ### Fixed
+
+- **An alert whose vendor published no risk score no longer scores as if the
+  vendor had scored it zero** (#2309). Three layers compounded:
+  `RawAlert.risk_score` defaulted to `0.0` (now `None`), the promoter never
+  read the connector envelope's `risk_score` at all (now passed through,
+  clamped to 0–1), and the confidence scorer fed the default into
+  `upstream_risk` at its maximum negative contribution (absent is now neutral
+  with the factor reading "not provided", exactly as `asset_criticality`
+  treats a missing inventory match — while an explicit vendor `0.0` keeps its
+  full negative pull). The Wazuh connector now also emits the vendor's own
+  0–15 rule level projected onto 0–1, so its alerts carry a real upstream
+  score instead of medium-severity EDR alerts landing in the LOW confidence
+  band with "− Upstream vendor risk score — 0.00" seeded into the triage
+  prompt.
 
 - **Microsoft Sentinel incidents now carry their MITRE ATT&CK into triage.** A
   Sentinel incident's `additionalData` holds `techniques` (IDs) and `tactics`

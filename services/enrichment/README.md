@@ -69,6 +69,17 @@ every provider here, an empty key makes that provider a no-op.
 | Flashpoint                        | IP, domain, hash         | Bearer token         | `FLASHPOINT_API_KEY`                                  |
 | Intel 471                         | IP, domain, hash         | Basic (user + key)   | `INTEL471_USERNAME`, `INTEL471_API_KEY`               |
 | DomainTools Iris                  | Domain, IP               | Basic (user + key)   | `DOMAINTOOLS_USERNAME`, `DOMAINTOOLS_API_KEY`         |
+| DarkEye                           | Domain                   | Bearer token         | `DARKEYE_HIBR_API_KEY`, `DARKEYE_BREACHHOUSE_API_KEY` |
+
+DarkEye reports whether a domain appears on ransomware leak sites or in
+breach, lead-list and stealer-log data, from two products with a key each:
+HaveIBeenRansom ([API](https://haveibeenransom.com/howapi)) and Breach House
+([API](https://breach.house/docs)). Either key enables it; a product without
+one is skipped, and if one product fails the other's records are kept. It is
+context about the domain's owner having been hit, not a verdict on the domain,
+so it sets no risk score: tags read `darkeye:<product>:<category>`, the
+ransomware groups land in `classification.threat_actors`, and the counts and
+dates in `dark_web`.
 
 Configure only the providers you have access to. The orchestrator logs which
 providers are active at startup.
