@@ -127,10 +127,61 @@ def test_esql_translator_renders_from_and_where():
     assert "user.name" in esql
     assert "event.code" in esql
     assert "process.name" in esql
-    # ``contains`` on ES|QL maps to ``LIKE "%value%"``; check that the value
+    # ``contains`` on ES|QL maps to ``LIKE "*value*"``; check that the value
     # made it through somewhere in the rendered string.
     assert "mimikatz" in esql
     assert "LIKE" in esql.upper()
+
+
+def test_esql_free_text_cannot_leave_its_string_literal():
+    """A double quote in ``free_text`` must stay inside the LIKE pattern.
+
+    ``to_esql`` used to splice the text raw — the one unquoted value in the
+    four dialect translators — so ``"`` ended the literal and everything after
+    it ran as caller-chosen ES|QL stages on the customer's cluster with the
+    tenant's connector credentials (issue #2311, CWE-943).
+    """
+    q = UnifiedQuery(free_text='" OR true | EVAL note = "', since_seconds=3600, limit=100)
+    esql = to_esql(q)
+
+    free_text_lines = [line for line in esql.splitlines() if "message LIKE" in line]
+    assert len(free_text_lines) == 1
+    line = free_text_lines[0]
+    # The injected pipe and EVAL must not become pipeline stages: the rendered
+    # query has exactly FROM, time WHERE, free-text WHERE and LIMIT.
+    assert len(esql.splitlines()) == 4
+    assert "EVAL" not in esql.replace(line, "")
+    # The quote survives only escaped, so the literal cannot be closed early.
+    assert '\\"' in line
+
+
+def test_esql_free_text_uses_the_wildcard_esql_actually_has():
+    """ES|QL's LIKE wildcards are ``*``/``?`` — ``%`` is an ordinary character.
+
+    The old ``"%text%"`` pattern matched only values containing literal
+    percent signs, so the honest free-text search returned zero rows on a real
+    cluster (issue #2311's functional side-finding).
+    """
+    q = UnifiedQuery(free_text="kerberoasting", since_seconds=3600, limit=100)
+    esql = to_esql(q)
+
+    assert '"*kerberoasting*"' in esql
+    assert "%" not in esql
+
+
+def test_esql_like_escapes_the_values_own_wildcards():
+    """A ``*`` or ``?`` typed by the caller matches itself, not everything."""
+    q = UnifiedQuery(
+        free_text="",
+        since_seconds=3600,
+        limit=100,
+        indicators=[Indicator(field="process.name", operator="contains", value="mimi*.exe")],
+    )
+    esql = to_esql(q)
+
+    # The value's own star is escaped for the wildcard engine (\*), which the
+    # string literal then carries as \\*; the wrapping stars stay live.
+    assert 'LIKE "*mimi\\\\*.exe*"' in esql
 
 
 def test_translators_handle_empty_indicators_safely():
