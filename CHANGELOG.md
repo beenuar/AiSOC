@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An alert whose vendor published no risk score no longer scores as if the
+  vendor had scored it zero** (#2309). Three layers compounded:
+  `RawAlert.risk_score` defaulted to `0.0` (now `None`), the promoter never
+  read the connector envelope's `risk_score` at all (now passed through,
+  clamped to 0–1), and the confidence scorer fed the default into
+  `upstream_risk` at its maximum negative contribution (absent is now neutral
+  with the factor reading "not provided", exactly as `asset_criticality`
+  treats a missing inventory match — while an explicit vendor `0.0` keeps its
+  full negative pull). The Wazuh connector now also emits the vendor's own
+  0–15 rule level projected onto 0–1, so its alerts carry a real upstream
+  score instead of medium-severity EDR alerts landing in the LOW confidence
+  band with "− Upstream vendor risk score — 0.00" seeded into the triage
+  prompt.
+
 - **Microsoft Sentinel incidents now carry their MITRE ATT&CK into triage.** A
   Sentinel incident's `additionalData` holds `techniques` (IDs) and `tactics`
   (names); the connector emitted only the tactic names, under an output key

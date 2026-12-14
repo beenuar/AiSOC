@@ -193,6 +193,26 @@ def _external_id(ocsf: dict) -> str | None:
     return None
 
 
+def _risk_score(ocsf: dict[str, Any]) -> float | None:
+    """The vendor's own risk score from the connector envelope, 0–1, or None.
+
+    Connectors that have one emit ``risk_score`` in ``normalize()`` — only
+    where the vendor publishes a score, on the vendor's own scale projected to
+    0–1 (the same rule severity follows: never invent a value the vendor did
+    not set). The envelope rides in ``raw_data``, which is where every other
+    envelope-only field is read from. ``RawAlert.risk_score`` defaulted to 0.0
+    and this function did not exist, so even the connectors that did emit a
+    score entered confidence scoring at "vendor scored this zero" (#2309).
+    """
+    payload = decode_raw_data(ocsf)
+    if payload is None:
+        return None
+    value = payload.get("risk_score")
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return max(0.0, min(1.0, float(value)))
+
+
 def should_promote(ocsf: dict[str, Any]) -> bool:
     """Deterministic promotion decision — see module docstring for policy."""
     class_uid = ocsf.get("class_uid")
@@ -393,6 +413,7 @@ def promote_normalized_event(message: dict[str, Any]) -> RawAlert | None:
         title=title,
         description=description,
         severity=severity,
+        risk_score=_risk_score(ocsf),
         src_ip=_get_nested(ocsf, "src_endpoint", "ip"),
         src_ip_class=_get_nested(ocsf, "activity", "location", "ip_class"),
         src_ip_class_dataset_version=_get_nested(ocsf, "activity", "location", "ip_class_dataset_version"),

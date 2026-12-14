@@ -81,7 +81,12 @@ class RawAlert(BaseModel):
     # Raw event
     raw_event: dict[str, Any] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
-    risk_score: float = 0.0
+    # None means the vendor published no risk score — most don't — and the
+    # confidence scorer treats that as neutral. The old default of 0.0 was
+    # indistinguishable from "the vendor scored this zero risk", so every
+    # connector alert whose promoter didn't set the field entered scoring at
+    # maximum negative upstream signal (issue #2309).
+    risk_score: float | None = None
 
     # Provenance (issue #568) — carried first-class end-to-end so downstream
     # (auto-triage, the investigation graph, the Splunk evidence tool) can

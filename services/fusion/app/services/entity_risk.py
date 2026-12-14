@@ -254,8 +254,9 @@ class EntityRiskEngine:
     # ------------------------------------------------------------------
     def _build_signals(self, alert: RawAlert) -> list[EntitySignal]:
         weight = self._weights.get(alert.severity, self._weights[AlertSeverity.MEDIUM])
-        # Detection-confidence boost: higher upstream risk_score amplifies points.
-        confidence_factor = 1.0 + min(max(alert.risk_score, 0.0), 1.0)
+        # Detection-confidence boost: higher upstream risk_score amplifies
+        # points. None (vendor published no score) boosts nothing — factor 1.0.
+        confidence_factor = 1.0 + min(max(alert.risk_score or 0.0, 0.0), 1.0)
         points = round(weight * confidence_factor, 2)
         detection = alert.title or alert.source
         occurred = alert.event_time or alert.created_at
