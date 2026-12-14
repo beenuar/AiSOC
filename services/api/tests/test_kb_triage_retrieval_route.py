@@ -243,10 +243,10 @@ class _SeqSession(_Session):
         rows = self._results[min(len(self.statements) - 1, len(self._results) - 1)]
 
         class _R:
-            def fetchall(self_inner) -> list[_Row]:
+            def fetchall(self) -> list[_Row]:
                 return rows
 
-            def first(self_inner) -> _Row | None:
+            def first(self) -> _Row | None:
                 return rows[0] if rows else None
 
         return _R()

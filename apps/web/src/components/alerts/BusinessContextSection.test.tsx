@@ -16,7 +16,20 @@ const swrState = vi.hoisted(() => ({ data: undefined as unknown, isLoading: fals
 
 vi.mock('swr', () => ({
   __esModule: true,
-  default: () => ({ data: swrState.data, error: undefined, isLoading: swrState.isLoading, mutate: vi.fn() }),
+  // The rail now makes two SWR calls: the alert envelope and the per-alert
+  // runbook match (#2310). This suite is about the former, so the runbooks
+  // key answers an honest empty set and everything else answers the alert.
+  default: (key: unknown) => {
+    if (Array.isArray(key) && key[2] === 'runbooks') {
+      return {
+        data: { alert_id: String(key[1]), query: '', chunks: [] },
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+      };
+    }
+    return { data: swrState.data, error: undefined, isLoading: swrState.isLoading, mutate: vi.fn() };
+  },
 }));
 
 vi.mock('next/navigation', () => ({
