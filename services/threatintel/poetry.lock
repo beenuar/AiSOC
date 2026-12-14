@@ -737,14 +737,14 @@ files = [
 
 [[package]]
 name = "fastapi"
-version = "0.165.2"
+version = "0.167.0"
 description = "FastAPI framework, high performance, easy to learn, fast to code, ready for production"
 optional = false
 python-versions = ">=3.11"
 groups = ["main"]
 files = [
-    {file = "fastapi-0.165.2-py3-none-any.whl", hash = "sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1"},
-    {file = "fastapi-0.165.2.tar.gz", hash = "sha256:ffafd88c235d7b710f37f4192ad1cb66ec893ca58dc4af7df7d40914ea703f16"},
+    {file = "fastapi-0.167.0-py3-none-any.whl", hash = "sha256:22199e232db1f211319e78da9a3eaea1ed18e1060d9c712d194f430a86cf68da"},
+    {file = "fastapi-0.167.0.tar.gz", hash = "sha256:824ab1a0aaed21e2bfea98c9e4b77e673d5d75a26e7e2d61c599319b822cd432"},
 ]
 
 [package.dependencies]
@@ -753,7 +753,7 @@ anyio = ">=4.1.0"
 opentelemetry-api = ">=1.44.0"
 pydantic = ">=2.9.0"
 starlette = ">=1.6.0"
-typing-extensions = ">=4.8.0"
+typing-extensions = ">=4.13.0"
 typing-inspection = ">=0.4.2"
 
 [package.extras]
@@ -3745,4 +3745,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "94961d1ace3a27eec2958aa3bb9afb0cd36312440ac691806c1a12275a241763"
+content-hash = "eee6d27d37e7ebab4914c42ead2dadbfef04f1010aa78187332bd54cf5226224"
