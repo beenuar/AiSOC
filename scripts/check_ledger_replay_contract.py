@@ -626,7 +626,8 @@ def parse_written_columns(text: str, rel: str, tables: tuple[str, ...]) -> dict[
                 continue
             columns, _ = _balanced_parens(sql, match.end() - 1)
             out[table].update(part.split()[0] for part in _split_top_level(columns))
-        for match in re.finditer(r"UPDATE\s+(\w+)\s+SET\s+", sql, re.IGNORECASE):
+        # PostgreSQL permits a target alias with or without AS.
+        for match in re.finditer(r"UPDATE\s+(\w+)(?:\s+(?:AS\s+)?[A-Za-z_]\w*)?\s+SET\s+", sql, re.IGNORECASE):
             table = match.group(1)
             if table not in out:
                 continue
@@ -1157,6 +1158,20 @@ def _self_test_cases() -> list[tuple[str, bool]]:
             == {"total_cost_usd"},
         )
     )
+    for alias in ("AS r", "r"):
+        cases.append(
+            (
+                f"UPDATE target alias ({alias}) credits only the assignment target",
+                parse_written_columns(
+                    f'conn.fetchval("UPDATE investigation_runs {alias} '
+                    "SET auto_escalation_claimed_at = clock_timestamp() "
+                    'WHERE r.tenant_id = $1 RETURNING r.id")',
+                    "probe.py",
+                    LEDGER_TABLES,
+                )["investigation_runs"]
+                == {"auto_escalation_claimed_at"},
+            )
+        )
     cases.append(
         (
             "a cases route containing the word investigations is not a ledger path",

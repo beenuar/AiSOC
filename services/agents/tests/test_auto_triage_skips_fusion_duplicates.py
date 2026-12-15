@@ -72,6 +72,11 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     monkeypatch.setattr(worker_mod.ledger_module, "start_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "complete_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "persist_auto_triage", _persist)
+
+    async def _claim(*args, **kwargs):  # noqa: ANN002, ANN003
+        return True
+
+    monkeypatch.setattr(worker_mod.ledger_module, "claim_auto_escalation", _claim)
     monkeypatch.setattr(worker_mod, "resolve_llm_config", _llm_config)
     monkeypatch.setattr(worker_mod, "run_escalation", _escalate)
     monkeypatch.setenv("AISOC_DETERMINISTIC", "0")

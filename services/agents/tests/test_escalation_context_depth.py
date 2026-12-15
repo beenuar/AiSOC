@@ -58,6 +58,14 @@ def _state() -> InvestigationState:
 # ── context on the escalation path ────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _claim_for_context_tests(monkeypatch):
+    async def _claim(*args, **kwargs):  # noqa: ANN002, ANN003
+        return True
+
+    monkeypatch.setattr(consumer.ledger_module, "claim_auto_escalation", _claim)
+
+
 @pytest.mark.asyncio
 async def test_escalation_prefetches_the_context_bundle(monkeypatch: pytest.MonkeyPatch):
     """The regression: the automatic path got no pre-fetched context at all."""

@@ -12,10 +12,13 @@ from __future__ import annotations
 import json
 import threading
 import uuid
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import AsyncMock
 
 import pytest
 from app.core.cost_governor import Decision, GovernorDecision
+from app.core.cost_telemetry import current_cost_tracker
 from app.security.llm_resolver import LlmConfig
 from app.workers import fused_alert_consumer as worker_mod
 from app.workers.fused_alert_consumer import FusedAlertTriageWorker, build_state
@@ -63,6 +66,11 @@ def _no_ledger_db(monkeypatch):
     monkeypatch.setattr(worker_mod.ledger_module, "start_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "complete_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "persist_auto_triage", _persist_noop)
+
+    async def _claim(*args, **kwargs):  # noqa: ANN002, ANN003
+        return True
+
+    monkeypatch.setattr(worker_mod.ledger_module, "claim_auto_escalation", _claim)
     # Force the deterministic path unless a test overrides (no LLM key in CI).
     monkeypatch.setenv("AISOC_DETERMINISTIC", "0")
     # Escalation runs the full graph (external calls); off by default in unit
@@ -335,6 +343,93 @@ async def test_non_auto_closed_alert_escalates_to_full_graph(monkeypatch):
     result = await _worker().triage(_fused())
     assert result["verdict"] not in ("false_positive", "benign", "benign_true_positive")
     assert "state" in called  # escalation ran
+
+
+@pytest.mark.parametrize("decision", [Decision.DEDUPLICATED, Decision.CIRCUIT_OPEN])
+async def test_governor_denial_never_enters_graph(monkeypatch, decision):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+    cached = {"verdict": "needs_review", "confidence": 0.55} if decision is Decision.DEDUPLICATED else None
+    monkeypatch.setattr(
+        worker_mod,
+        "get_governor",
+        lambda: _FakeGovernor(GovernorDecision(decision=decision, reason="test", remaining_usd=0.0, cached_verdict=cached)),
+    )
+
+    async def forbidden(*args, **kwargs):  # noqa: ANN002, ANN003
+        pytest.fail("governor denial must not enter escalation")
+
+    monkeypatch.setattr(worker_mod, "run_escalation", forbidden)
+    result = await _worker().triage(_fused())
+    assert result["verdict"] is not None
+
+
+async def test_unclaimed_escalation_never_prefetches_or_runs(monkeypatch):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+
+    async def denied(*args, **kwargs):  # noqa: ANN002, ANN003
+        return False
+
+    async def forbidden(*args, **kwargs):  # noqa: ANN002, ANN003
+        pytest.fail("unclaimed work must not start")
+
+    monkeypatch.setattr(worker_mod.ledger_module, "claim_auto_escalation", denied)
+    monkeypatch.setattr(worker_mod, "prefetch_context_bundle_dict", forbidden)
+    monkeypatch.setattr(worker_mod, "run_escalation", forbidden)
+    result = await _worker().triage(_fused())
+    assert result["verdict"] is not None
+
+
+@pytest.mark.parametrize("crossed_during", ["claim", "prefetch"])
+async def test_budget_rechecked_before_graph_keeps_review_and_releases_unused_claim(monkeypatch, crossed_during):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setenv("AISOC_AGENT_RAISE_APPROVALS", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+    governor = worker_mod.get_governor()
+    receipt = datetime.now(UTC)
+
+    async def claim(**kwargs):
+        if crossed_during == "claim":
+            governor.record_spend(TENANT, governor.config.hard_usd, 0)
+        return receipt
+
+    async def prefetch(**kwargs):
+        governor.record_spend(TENANT, governor.config.hard_usd, 0)
+        return {}
+
+    ledger = worker_mod.ledger_module
+    release, graph = AsyncMock(), AsyncMock()
+    context = AsyncMock(side_effect=prefetch)
+    monkeypatch.setattr(ledger, "claim_auto_escalation", claim)
+    monkeypatch.setattr(ledger, "release_unused_auto_escalation", release)
+    monkeypatch.setattr(ledger, "raise_approval", AsyncMock(return_value="queued"))
+    monkeypatch.setattr(worker_mod, "prefetch_context_bundle_dict", context)
+    monkeypatch.setattr(worker_mod, "run_escalation", graph)
+
+    result = await _worker().triage(_fused())
+    graph.assert_not_awaited()
+    assert context.await_count == int(crossed_during == "prefetch")
+    assert "queued" in result["approvals_raised"]
+    release.assert_awaited_once_with(run_id=uuid.UUID(result["run_id"]), tenant_ref=TENANT, claimed_at=receipt)
+
+
+async def test_failed_graph_keeps_claim_and_charges_tokens(monkeypatch):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+    monkeypatch.setattr(worker_mod, "prefetch_context_bundle_dict", AsyncMock(return_value={}))
+    release = AsyncMock()
+    monkeypatch.setattr(worker_mod.ledger_module, "release_unused_auto_escalation", release)
+
+    async def graph(*args, **kwargs):
+        current_cost_tracker().record("unpriced", 17, 3, 5.0)
+        raise RuntimeError("graph interrupted after a model call")
+
+    monkeypatch.setattr(worker_mod, "run_escalation", graph)
+    result = await _worker().triage(_fused())
+    assert result["verdict"]
+    release.assert_not_awaited()
+    assert worker_mod.get_governor().spent_tokens(TENANT) == 20
 
 
 async def test_high_confidence_auto_closed_does_not_escalate(monkeypatch):
