@@ -358,7 +358,7 @@ async def test_duplicate_record_site_books_the_completion_once(db: SyntheticRunC
         "aisoc-investigation",
         [gateway_reply(prompt=1200, completion=30, served=HAIKU_MODEL, cost_usd=haiku_cost(1200, 30))],
     )
-    import app.investigator.forensic_agent as forensic_agent
+    from app.investigator import forensic_agent
 
     monkeypatch.setattr(forensic_agent, "make_chat_model", lambda *_a, **_k: llm)
     state = InvestigatorState(case_id="synthetic-duplicate", alert_summary="Synthetic duplicate-site check.")
