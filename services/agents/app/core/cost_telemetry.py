@@ -497,11 +497,13 @@ async def _flush_to_db(
 
     Records are grouped by model label and each group is one
     transaction: its mixed-model mark, its additive upsert and its cache update
-    commit together or not at all. A record is marked ``flushed`` only after its
-    group's commit returns, so a failed or cancelled write leaves that group
-    pending and the next flush sends it. Records already marked are skipped. The
-    one case that can still add a record twice is a commit the database accepted
-    but never acknowledged to this process; see docs/research/investigation-cost-accounting.md.
+    commit together or not at all. A record is marked ``flushed`` as soon as its
+    group's commit returns, before the connection is released, so a failed or
+    cancelled write leaves that group pending and the next flush sends it, while
+    an error returning the connection afterwards cannot cause a second write.
+    Records already marked are skipped. The one case that can still add a record
+    twice is a commit the database accepted but never acknowledged to this
+    process; see docs/research/investigation-cost-accounting.md.
     """
     pending = [record for record in records if not record.flushed]
     if not pending:
@@ -670,11 +672,17 @@ async def _flush_to_db(
                             cache["cache_read_cost_call_count"],
                             cache["cache_creation_cost_call_count"],
                         )
-            # Only now, with the transaction committed, may these records never be sent again.
-            for record in agg["records"]:
-                record.flushed = True
+                # The transaction block exited without raising, so the database
+                # holds this group. Mark it before the connection goes back to the
+                # pool: handing it back can raise, and a group that is already
+                # committed must not be sent again by the next flush.
+                for record in agg["records"]:
+                    record.flushed = True
         except Exception as exc:  # noqa: BLE001 - a failed group stays pending for the next flush
-            logger.warning("cost_telemetry.flush_error", run_id=run_id, model=model, error=str(exc))
+            if all(record.flushed for record in agg["records"]):
+                logger.warning("cost_telemetry.release_error_after_commit", run_id=run_id, model=model, error=str(exc))
+            else:
+                logger.warning("cost_telemetry.flush_error", run_id=run_id, model=model, error=str(exc))
 
 
 # ---------------------------------------------------------------------------

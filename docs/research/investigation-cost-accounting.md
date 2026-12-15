@@ -87,12 +87,14 @@ enable provider prompt caching or claim that a repeated prompt guarantees a hit.
   are never added again. A partition larger than the prompt total is dropped, not
   priced. The pinned 1.102.1 source was not available offline and remains to be
   confirmed against it.
-- **Flush.** A record is marked `flushed` only after its model group's transaction
-  commits. A flush writes only unmarked records, and flushes of one tracker are
-  serialized and shielded from caller cancellation. A repeated, retried or
-  cancelled flush therefore adds each committed record once. A commit whose
-  acknowledgement is lost after the database accepted it cannot be detected by
-  the process; there is no per-record idempotency key.
+- **Flush.** A record is marked `flushed` as soon as its model group's transaction
+  commits, before the connection is handed back to the pool, so an error while
+  releasing the connection (logged as `cost_telemetry.release_error_after_commit`)
+  cannot cause a second write. A flush writes only unmarked records, and flushes
+  of one tracker are serialized and shielded from caller cancellation. A repeated,
+  retried or cancelled flush therefore adds each committed record once. A commit
+  whose acknowledgement is lost after the database accepted it cannot be detected
+  by the process; there is no per-record idempotency key.
 - **Mixed served models.** `served_models_mixed` is TRUE when the calls booked
   into a row were served by more than one model, FALSE when every call in the row
   was attributed to one model, and NULL when any call carried no attribution or
@@ -104,6 +106,15 @@ enable provider prompt caching or claim that a repeated prompt guarantees a hit.
   share of Haiku-equivalent spend: 8.6 at f = 0.4 in the synthetic suite
   `services/agents/tests/test_cost_telemetry_exactly_once.py`. Production rows with
   that ratio are not evidence of double counting.
+- **Dashboard pricing of mixed rows.** The cost dashboard reads the flag. A row
+  with `served_models_mixed` TRUE is not re-priced at its label's list price; its
+  tokens are counted as unpriced. NULL (unknown) rows keep the previous behaviour,
+  because that is every historical row. For a hosted provider the imputed saving
+  is computed only over priceable rows in which every call was measured, and the
+  measured cost subtracted is the cost of those same rows. Otherwise a partly
+  measured row would have all of its tokens re-priced against the measured cost of
+  only some of its calls. `recorded_cost_usd` is still the window's total measured
+  spend, and `unpriced_tokens` counts every token outside the comparison.
 - **Not backfilled.** No historical row is rewritten. Its cache counts stay zero
   and its mixed flag stays NULL, which means unknown.
 - **Limits.** A process crash before `__aexit__` loses the unflushed records. The

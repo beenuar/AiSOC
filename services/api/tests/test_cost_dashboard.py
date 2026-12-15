@@ -57,6 +57,7 @@ def _cost(
     estimated_call_count: int = 0,
     unpriced_call_count: int = 0,
     resolved_model: str | None = None,
+    served_models_mixed: bool | None = None,
 ) -> CostRow:
     """Builder that fills sensible defaults for a CostRow.
 
@@ -85,6 +86,7 @@ def _cost(
         estimated_call_count=estimated_call_count,
         unpriced_call_count=unpriced_call_count,
         resolved_model=resolved_model,
+        served_models_mixed=served_models_mixed,
     )
 
 
@@ -323,6 +325,65 @@ def test_byok_savings_empty_rows() -> None:
     assert result.imputed_is_estimable is False
     assert result.imputed_public_cost_usd == 0.0
     assert result.savings_usd == 0.0
+
+
+def test_mixed_served_models_row_is_not_priced_at_one_models_rate() -> None:
+    imputed_for_row = _internal_helpers["_imputed_for_row"]
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=True)) is None
+    # Single-model and unknown rows keep their price; unknown is not proof of a mixture.
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=False)) is not None
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=None)) is not None
+
+
+def test_mixed_served_models_row_is_counted_as_unpriced_in_the_model_breakdown() -> None:
+    breakdown = _internal_helpers["_model_breakdown"]
+    rows = [_cost(model="gpt-4o", served_models_mixed=True, prompt_tokens=4000, completion_tokens=1000)]
+    (entry,) = breakdown(rows)
+    assert entry.imputed_is_estimable is False
+    assert entry.imputed_public_cost_usd == 0.0
+    assert entry.unpriced_tokens == 5000
+
+
+def test_byok_savings_leave_out_a_mixed_served_models_row() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    single = _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500)
+    mixed = _cost(model="gpt-4o", prompt_tokens=8000, completion_tokens=2000, served_models_mixed=True)
+    result = savings_fn([single, mixed], LlmContext(provider="local-ollama", is_local=True))
+    assert result.imputed_public_cost_usd == pytest.approx(_impute_public_cost("gpt-4o", 1000, 500))
+    assert result.savings_usd == pytest.approx(result.imputed_public_cost_usd)
+    assert result.unpriced_tokens == 10_000
+
+
+def test_hosted_savings_compare_imputed_and_measured_over_the_same_rows() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    # Fully measured and billed at list price: nothing to save on these calls.
+    matched = _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500, cost_usd=0.0075)
+    # Two calls, one measured. Re-pricing all 3,000 tokens against the measured
+    # cost of one call would book the unmeasured call's list price as a saving.
+    partial = _cost(
+        model="gpt-4o",
+        prompt_tokens=2000,
+        completion_tokens=1000,
+        cost_usd=0.001,
+        call_count=2,
+        measured_call_count=1,
+    )
+    result = savings_fn([matched, partial], LlmContext(provider="openai", is_local=False))
+    assert result.savings_usd == 0.0
+    assert result.imputed_public_cost_usd == pytest.approx(0.0075)
+    assert result.unpriced_tokens == 3000
+    # The recorded figure remains the window's whole measured spend.
+    assert result.recorded_cost_usd == pytest.approx(0.0085)
+
+
+def test_hosted_savings_are_not_estimable_when_no_row_is_fully_measured() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    partial = _cost(model="gpt-4o", cost_usd=0.001, call_count=2, measured_call_count=1)
+    result = savings_fn([partial], LlmContext(provider="openai", is_local=False))
+    assert result.imputed_is_estimable is False
+    assert result.imputed_public_cost_usd == 0.0
+    assert result.savings_usd == 0.0
+    assert result.unpriced_tokens == 1500
 
 
 # ---------------------------------------------------------------------------

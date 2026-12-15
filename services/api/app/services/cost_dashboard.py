@@ -343,6 +343,12 @@ class CostRow:
     cache_creation_cost_usd: float = 0.0
     cache_read_cost_call_count: int = 0
     cache_creation_cost_call_count: int = 0
+    #: TRUE when the row's calls were served by more than one model, so no single
+    #: model's list price describes its tokens. FALSE: one model served them all.
+    #: None: unknown, which is every row written before migration 185 and any row
+    #: with an unattributed call. Unknown is not proof of a single model, but it
+    #: is also not proof of several, so only TRUE changes how a row is priced.
+    served_models_mixed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -440,6 +446,11 @@ def _imputed_for_row(r: CostRow) -> float | None:
     # cache rates. Re-pricing cached tokens at full input price would inflate
     # the comparison and call a cache discount a self-hosting saving.
     if r.total_cache_read_tokens or r.total_cache_creation_tokens or r.cache_read_cost_usd or r.cache_creation_cost_usd:
+        return None
+    # The row carries one model label for calls that more than one model served.
+    # Pricing all of its tokens at that label's rate would be a precise-looking
+    # number for a mixture, so the row is left unpriced and counted as such.
+    if r.served_models_mixed is True:
         return None
     return _impute_public_cost(r.resolved_model or r.model, r.prompt_tokens, r.completion_tokens)
 
@@ -588,27 +599,41 @@ def _byok_savings(rows: list[CostRow], llm: LlmContext) -> ByokSavings:
     paying a provider at all). On a hosted provider it is
     ``max(imputed - measured, 0)``, a "you'd save X if you self-hosted" hint.
     Both read ``0.0`` with ``imputed_is_estimable`` False when nothing in the
-    window has a public list price, because a saving computed over no
-    priceable rows is not a small saving — it is no answer.
+    window can be priced, because a saving computed over no priceable rows is
+    not a small saving — it is no answer.
+
+    A row that cannot be priced is left out: unknown model, cache usage (the
+    table has no cache rates), or calls served by more than one model. On a
+    hosted provider the comparison is also limited to rows whose every call was
+    measured. ``imputed`` re-prices all of a row's tokens, but ``measured`` only
+    covers the calls the gateway reported on, so subtracting one from the other
+    over a partly measured row would credit the unmeasured calls as savings.
+    ``recorded_cost_usd`` stays the window's total measured spend; the saving is
+    taken over the comparable rows only, and ``unpriced_tokens`` counts every
+    token outside that scope.
     """
     measured_rows = [r for r in rows if r.measured_call_count > 0]
     recorded = sum(r.measured_cost_usd for r in rows)
 
-    imputed: float | None = None
+    in_scope: list[tuple[CostRow, float]] = []
     unpriced_tokens = 0
     for r in rows:
         row_imputed = _imputed_for_row(r)
-        if row_imputed is None:
+        fully_measured = r.call_count > 0 and r.measured_call_count >= r.call_count
+        if row_imputed is None or not (llm.is_local or fully_measured):
             unpriced_tokens += r.prompt_tokens + r.completion_tokens
         else:
-            imputed = (imputed or 0.0) + row_imputed
+            in_scope.append((r, row_imputed))
+
+    imputed: float | None = sum(value for _, value in in_scope) if in_scope else None
 
     if imputed is None:
         savings = 0.0
     elif llm.is_local:
         savings = imputed
     else:
-        savings = max(imputed - recorded, 0.0)
+        compared_recorded = sum(r.measured_cost_usd for r, _ in in_scope)
+        savings = max(imputed - compared_recorded, 0.0)
 
     return ByokSavings(
         is_byok_active=bool(llm.is_local),
@@ -699,6 +724,7 @@ _COST_QUERY = text(
            c.cache_creation_cost_usd,
            c.cache_read_cost_call_count,
            c.cache_creation_cost_call_count,
+           c.served_models_mixed,
            -- measured_cost_usd, not total_cost_usd: rows written before
            -- migration 063 hold a list-price guess in the latter, and
            -- measured_call_count = 0 is what marks them unmeasured.
@@ -774,6 +800,7 @@ async def _fetch_cost_rows(
                 cache_creation_cost_usd=float(r["cache_creation_cost_usd"] or 0.0),
                 cache_read_cost_call_count=int(r["cache_read_cost_call_count"] or 0),
                 cache_creation_cost_call_count=int(r["cache_creation_cost_call_count"] or 0),
+                served_models_mixed=(None if r["served_models_mixed"] is None else bool(r["served_models_mixed"])),
             )
         )
     return rows

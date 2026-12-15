@@ -196,6 +196,10 @@ class _Acquire:
         return _Conn(self._db)
 
     async def __aexit__(self, *_: Any) -> bool:
+        # Handing the connection back to the pool happens here, after the
+        # transaction has already committed. A real pool can raise from this point.
+        if self._db.release_hook is not None:
+            self._db.release_hook()
         return False
 
 
@@ -213,6 +217,7 @@ class SyntheticRunCosts:
         self.conn.create_function("now", 0, lambda: "2026-12-15T00:00:00+00:00")
         self.statements: list[str] = []
         self.fail_hook: Any = None
+        self.release_hook: Any = None
         self.gate: asyncio.Event | None = None
         self.in_write = False
         self._create_schema()
@@ -445,6 +450,34 @@ async def test_partial_flush_failure_then_retry_adds_each_group_once(db: Synthet
     assert booked.calls == expected.calls == 2
     assert booked.prompt == expected.prompt
     assert booked.usd == pytest.approx(expected.usd, rel=1e-9)
+
+
+async def test_connection_release_error_after_commit_does_not_rebook(db: SyntheticRunCosts) -> None:
+    """The database already holds the group when giving the connection back fails.
+
+    That is a different case from a commit nobody acknowledged: here the commit
+    returned, so the records must be marked before the release can raise.
+    """
+    run_id = str(uuid.uuid4())
+    llm = FakeChatModel(
+        "aisoc-triage",
+        [gateway_reply(prompt=900, completion=80, served=HAIKU_MODEL, cost_usd=haiku_cost(900, 80)) for _ in range(2)],
+    )
+    failures = {"left": 1}
+
+    def fail_release_once() -> None:
+        if failures["left"]:
+            failures["left"] -= 1
+            raise ConnectionError("synthetic error while returning the connection to the pool")
+
+    db.release_hook = fail_release_once
+    async with CostTracker(run_id=run_id, tenant_id="synthetic") as tracker:
+        await call(llm)
+        await call(llm)
+        await tracker.flush()  # commits, then the release raises
+        assert failures["left"] == 0, "the synthetic release error never fired"
+        await tracker.flush()  # must find nothing left to send
+    assert_booked_as_delivered("release_error_after_commit", db, run_id, llm)
 
 
 async def test_cancel_during_flush_still_books_the_returned_response_once(db: SyntheticRunCosts) -> None:
