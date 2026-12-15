@@ -133,6 +133,36 @@ was invisible rather than noisy:
   partitions and replication factor rather than inheriting whatever the broker
   defaults happened to be.
 
+### Authenticate and encrypt the bus
+
+The bundled StatefulSet runs `PLAINTEXT` listeners with no authentication.
+Any workload that can reach it can publish to `aisoc.alerts.fused` and so
+drive agent triage and proposed responses. Treat the bundled broker as a
+development and evaluation convenience, and in production use a broker that
+authenticates every client.
+
+Every client in the platform (Python, Go and TypeScript) reads its transport
+from the same variables, so a broker with SASL over TLS needs no code change:
+
+| Variable | Example | Notes |
+|---|---|---|
+| `KAFKA_SECURITY_PROTOCOL` | `SASL_SSL` | One of `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`; anything else is refused at startup |
+| `KAFKA_SASL_MECHANISM` | `SCRAM-SHA-512` | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` |
+| `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | | Put both in `aisoc-secrets`, never in values |
+| `KAFKA_SSL_CAFILE` | `/etc/aisoc/kafka/ca.pem` | Only for a private CA. Verification cannot be turned off |
+
+With `global.environment=production` the clients **refuse a cleartext
+protocol** (`PLAINTEXT` or `SASL_PLAINTEXT`) at startup. The escape hatch is
+`AISOC_ALLOW_CLEARTEXT_KAFKA=1`, which exists for a private network that
+encrypts below Kafka and is logged when used; setting it to make the bundled
+broker start in production is exactly the exposure described above.
+
+Give each service its own principal and grant it only the topics it produces
+to and consumes from (each service names its topics in its `KAFKA_TOPIC_*`
+settings). The property that matters most: only fusion may write
+`aisoc.alerts.fused`, because everything downstream treats a record on that
+topic as a promoted alert.
+
 ### Fusion replicas are capped by partitions, not by the HPA
 
 Fusion replicas are members of one Kafka consumer group, so the useful ceiling
@@ -140,6 +170,53 @@ is the partition count. With `numPartitions: 3`, a fourth replica idles.
 Raise `kafka.deploy.numPartitions` before raising `maxReplicas`, and note that
 increasing partitions on an existing topic does not redistribute the data
 already in it.
+
+## Redis
+
+Redis holds the windowed detection state (threshold and sequence rules),
+caches, and rate-limit counters. It is not a system of record, so losing it
+loses no alert, case or audit row. What it does lose:
+
+- **Windowed and sequence rules stop evaluating while it is unreachable.**
+  Each skipped evaluation is counted as `aisoc_fusion_consumer_windowed_rule_errors`,
+  and the bundled Prometheus rule `AisocWindowedDetectionSkipping` alerts on
+  it (runbook: `docs/runbooks/windowed-detection-skipping.md`). Events that
+  arrive during the outage are not re-evaluated afterwards.
+- **In-flight windows reset on a cold restart.** A burst that straddles the
+  restart is counted from zero.
+
+So a production deployment that relies on windowed rules should run Redis
+with a replica and automatic failover:
+
+| Option | Failover |
+|---|---|
+| Amazon ElastiCache for Redis / Valkey, Multi-AZ | Automatic |
+| Google Memorystore for Redis, Standard tier | Automatic |
+| Azure Cache for Redis, Standard or Premium | Automatic |
+| Redis with Sentinel, or an operator, in the cluster | Automatic, if you run it |
+| The bundled subchart (`redis.enabled`) | None. Off by default for this reason |
+
+Point every service at it with `REDIS_URL` in `aisoc-secrets`, including the
+password, and use `rediss://` where the service offers TLS.
+
+## Recovery objectives you set
+
+The platform does not publish a recovery point or recovery time objective,
+because both depend on choices only the operator makes. What each component
+contributes, so the targets can be written down for a given deployment:
+
+| Component | What sets the recovery point | What sets the recovery time |
+|---|---|---|
+| PostgreSQL (alerts, cases, audit, tenants) | Managed point-in-time recovery: minutes. `scripts/backup.sh` alone: the backup schedule (`backup.schedule`, daily by default) | Managed failover; or a restore from the last backup |
+| Kafka | Replication factor 3 with `min.insync.replicas=2`: no acknowledged write is lost to one broker failure | Broker restart and partition leader election |
+| Redis | Not a system of record; windowed state restarts empty | Failover time of the chosen option |
+| ClickHouse (lake) | Its own replication or backups | Its own; the alert path does not depend on it |
+| Neo4j (entity graph) | Rebuilt from events, so the lake's recovery point | The rebuild; the graph is a projection |
+
+Whatever targets you choose, prove them on your own cluster: restore a backup
+into a scratch namespace, and kill a Postgres primary, a Kafka broker and a
+Redis primary in turn while events are flowing. The [failure injection](#failure-injection)
+section below is the starting point.
 
 ## Readiness, and why a detached consumer is not restarted
 
