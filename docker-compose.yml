@@ -607,6 +607,40 @@ services:
       MALWAREANALYZER_API_KEY: "${MALWAREANALYZER_API_KEY:-}"
       # 0 = serve HTTP only, for a split of web and worker replicas.
       AISOC_API_BACKGROUND_WORKERS: "${AISOC_API_BACKGROUND_WORKERS:-1}"
+      # Documented operator settings. There is no env_file, so each one a .env value
+      # must reach is named here (scripts/check_documented_env_plumbed.py).
+      AISOC_SIEM_WRITEBACK_ENABLED: "${AISOC_SIEM_WRITEBACK_ENABLED:-1}"
+      AISOC_SIEM_WRITEBACK_EXECUTE: "${AISOC_SIEM_WRITEBACK_EXECUTE:-0}"
+      AISOC_SIEM_WRITEBACK_CLOSE_CASE: "${AISOC_SIEM_WRITEBACK_CLOSE_CASE:-0}"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "${ACCESS_TOKEN_EXPIRE_MINUTES:-30}"
+      REFRESH_TOKEN_EXPIRE_DAYS: "${REFRESH_TOKEN_EXPIRE_DAYS:-7}"
+      JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-480}"
+      DATABASE_POOL_SIZE: "${DATABASE_POOL_SIZE:-20}"
+      DATABASE_MAX_OVERFLOW: "${DATABASE_MAX_OVERFLOW:-10}"
+      REDIS_POOL_SIZE: "${REDIS_POOL_SIZE:-20}"
+      AISOC_MIGRATIONS_REQUIRED: "${AISOC_MIGRATIONS_REQUIRED:-1}"
+      AISOC_AUDIT_MAX_CHANGES_BYTES: "${AISOC_AUDIT_MAX_CHANGES_BYTES:-}"
+      AISOC_TRUSTED_PROXIES: "${AISOC_TRUSTED_PROXIES:-}"
+      AISOC_CORS_ORIGINS: "${AISOC_CORS_ORIGINS:-}"
+      PASSKEY_RP_ID: "${PASSKEY_RP_ID:-localhost}"
+      PASSKEY_RP_NAME: "${PASSKEY_RP_NAME:-AiSOC}"
+      PASSKEY_RP_ORIGINS: "${PASSKEY_RP_ORIGINS:-http://localhost:3000,http://localhost:3001}"
+      PASSKEY_CHALLENGE_TTL_SECONDS: "${PASSKEY_CHALLENGE_TTL_SECONDS:-300}"
+      OIDC_PKCE: "${OIDC_PKCE:-true}"
+      PLUGIN_TRUST_MODE: "${PLUGIN_TRUST_MODE:-strict}"
+      MAX_TENANTS: "${MAX_TENANTS:-1000}"
+      DEFAULT_TENANT_PLAN: "${DEFAULT_TENANT_PLAN:-starter}"
+      OTEL_ENDPOINT: "${OTEL_ENDPOINT:-}"
+      ES_URL: "${ES_URL:-}"
+      ES_API_KEY: "${ES_API_KEY:-}"
+      SAML_IDP_ENTITY_ID: "${SAML_IDP_ENTITY_ID:-}"
+      SAML_IDP_SSO_URL: "${SAML_IDP_SSO_URL:-}"
+      SAML_IDP_SLO_URL: "${SAML_IDP_SLO_URL:-}"
+      SAML_IDP_CERT: "${SAML_IDP_CERT:-}"
+      SAML_SP_ENTITY_ID: "${SAML_SP_ENTITY_ID:-}"
+      SAML_SP_ACS_URL: "${SAML_SP_ACS_URL:-}"
+      SAML_SP_CERT: "${SAML_SP_CERT:-}"
+      SAML_SP_PRIVATE_KEY: "${SAML_SP_PRIVATE_KEY:-}"
     # Phase 2.6 — use /readyz, not /health, so the orchestrator
     # only routes traffic once the lifespan has finished wiring
     # Postgres, Redis, Kafka, Qdrant, and Neo4j. (Not OpenSearch: this
@@ -715,6 +749,16 @@ services:
       # defaults to one second). Compression: none|gzip|snappy|lz4|zstd.
       KAFKA_BATCH_TIMEOUT_MS: "${KAFKA_BATCH_TIMEOUT_MS:-10}"
       KAFKA_COMPRESSION: "${KAFKA_COMPRESSION:-}"
+      # Documented operator settings (scripts/check_documented_env_plumbed.py).
+      MAX_BATCH_SIZE: "${MAX_BATCH_SIZE:-1000}"
+      NORMALIZER_MODE: "${NORMALIZER_MODE:-lenient}"
+      NVD_API_KEY: "${NVD_API_KEY:-}"
+      SHODAN_API_KEY: "${SHODAN_API_KEY:-}"
+      SHODAN_CACHE_EXPIRY_SECS: "${SHODAN_CACHE_EXPIRY_SECS:-3600}"
+      SHODAN_ENRICH_ENABLED: "${SHODAN_ENRICH_ENABLED:-false}"
+      TENANT_HEADER_KEY: "${TENANT_HEADER_KEY:-X-Tenant-ID}"
+      VULN_CORREL_ENABLED: "${VULN_CORREL_ENABLED:-false}"
+      WORKER_COUNT: "${WORKER_COUNT:-8}"
     networks:
       - aisoc
     restart: unless-stopped
@@ -976,6 +1020,20 @@ services:
       # Story re-triage and specialist consult on uncertain verdicts (both on).
       AISOC_RETRIAGE_ENABLED: "${AISOC_RETRIAGE_ENABLED:-1}"
       AISOC_TRIAGE_SPECIALIST_ENABLED: "${AISOC_TRIAGE_SPECIALIST_ENABLED:-1}"
+      # Documented operator settings (scripts/check_documented_env_plumbed.py).
+      # AISOC_PLAYBOOK_ACTIONS_EXECUTE=1 is what lets a playbook step touch a vendor.
+      AISOC_PLAYBOOK_ACTIONS_ENABLED: "${AISOC_PLAYBOOK_ACTIONS_ENABLED:-1}"
+      AISOC_PLAYBOOK_ACTIONS_EXECUTE: "${AISOC_PLAYBOOK_ACTIONS_EXECUTE:-0}"
+      AISOC_SIEM_WRITEBACK_ENABLED: "${AISOC_SIEM_WRITEBACK_ENABLED:-1}"
+      AISOC_SIEM_WRITEBACK_TIMEOUT_S: "${AISOC_SIEM_WRITEBACK_TIMEOUT_S:-20}"
+      AISOC_ATTCK_CDN_FETCH: "${AISOC_ATTCK_CDN_FETCH:-}"
+      AISOC_INVESTIGATION_REAPER_DISABLE: "${AISOC_INVESTIGATION_REAPER_DISABLE:-}"
+      AISOC_INVESTIGATION_REAP_INTERVAL_SECONDS: "${AISOC_INVESTIGATION_REAP_INTERVAL_SECONDS:-60}"
+      AISOC_INVESTIGATION_STALE_AFTER_SECONDS: "${AISOC_INVESTIGATION_STALE_AFTER_SECONDS:-}"
+      AISOC_SSRF_ALLOWED_SCHEMES: "${AISOC_SSRF_ALLOWED_SCHEMES:-}"
+      OTEL_EXPORTER: "${OTEL_EXPORTER:-otlp}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}"
+      OTEL_SERVICE_NAME: "${OTEL_SERVICE_NAME:-aisoc-agents}"
     # /readyz goes 503 while the triage subscription is detached (and
     # recovers on its own once supervision re-attaches, #1930) — this was
     # the one Kafka-consuming Python service with no healthcheck, so a
@@ -1653,6 +1711,11 @@ services:
       # anonymous auth shim on an address someone else can reach. It
       # binds 0.0.0.0 inside the container and cannot tell otherwise.
       AISOC_PUBLISHED_BIND_ADDRS: ${AISOC_CONSOLE_BIND_ADDR:-${AISOC_BIND_ADDR:-127.0.0.1}},${AISOC_BIND_ADDR:-127.0.0.1}
+      # Documented operator settings (scripts/check_documented_env_plumbed.py).
+      ANOMALY_THRESHOLD: "${ANOMALY_THRESHOLD:-3.0}"
+      BASELINE_WINDOW_DAYS: "${BASELINE_WINDOW_DAYS:-30}"
+      PEER_GROUP_MIN_SIZE: "${PEER_GROUP_MIN_SIZE:-3}"
+      SCORING_BATCH_SIZE: "${SCORING_BATCH_SIZE:-100}"
     # A detached consumer used to read as `running`. /readyz answers 503 when
     # the subscription is gone or the schema is not at head, so `docker compose
     # ps` and `make _wait` now see the difference.
@@ -1745,6 +1808,8 @@ services:
       # anonymous auth shim on an address someone else can reach. It
       # binds 0.0.0.0 inside the container and cannot tell otherwise.
       AISOC_PUBLISHED_BIND_ADDRS: ${AISOC_CONSOLE_BIND_ADDR:-${AISOC_BIND_ADDR:-127.0.0.1}},${AISOC_BIND_ADDR:-127.0.0.1}
+      # Documented operator setting (scripts/check_documented_env_plumbed.py).
+      HONEYTOKEN_ALERT_WEBHOOK_URL: "${HONEYTOKEN_ALERT_WEBHOOK_URL:-}"
     # A detached consumer used to read as `running`. /readyz answers 503 when
     # the subscription is gone or the schema is not at head, so `docker compose
     # ps` and `make _wait` now see the difference.
