@@ -45,6 +45,7 @@ from typing import Any
 import structlog
 
 from app.models.alert import AlertSeverity, RawAlert
+from app.services.attack_tactics import tactics_for
 from app.services.provenance import extract_provenance, product_label
 from app.services.raw_data import decode_raw_data
 
@@ -105,6 +106,12 @@ def _mitre(ocsf: dict[str, Any]) -> tuple[list[str], list[str]]:
                 for name in names:
                     if isinstance(name, str) and name and name not in tactics:
                         tactics.append(name)
+    if techniques and not tactics:
+        # Ingest resolves tactics from an ATT&CK corpus it loads at runtime;
+        # when that load failed (an air-gapped host, a CDN outage) the block
+        # arrives with ids and no names. The committed map answers instead,
+        # so correlation does not depend on ingest's network.
+        tactics = tactics_for(techniques)
     return tactics, techniques
 
 

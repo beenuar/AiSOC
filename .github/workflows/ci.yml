@@ -682,6 +682,13 @@ jobs:
         run: python3 scripts/generate_corpus_stats.py --self-test
       - name: Verify detection / marketplace counts are in sync
         run: python3 scripts/generate_corpus_stats.py --check
+      # Rules name ATT&CK techniques; correlation and the chain grouper read
+      # tactics. The committed map bridges them, and fails here when a shipped
+      # rule names a technique it cannot resolve.
+      - name: ATT&CK tactic map — self-test
+        run: python3 scripts/generate_attack_tactic_map.py --self-test
+      - name: Every shipped rule technique resolves to a tactic
+        run: python3 scripts/generate_attack_tactic_map.py --check
       # `aisoc-sandbox` is a zero-dependency wheel installed from PyPI with
       # no checkout, so it cannot read the artefact above at runtime. Its
       # copy of the figure is generated at commit time instead, and this is

@@ -1,0 +1,2675 @@
+{
+ "bundle_sha256": {
+  "ea-ATT&CK-v18.1.json": "628c4fc3c01b9ef37e1cd84ca3c421e1d43950a43464a14aabd1a7089601dc45",
+  "mobile-v18.1.json": "62ecc7e3cabacc2430de0d65078a3726b6d8f7b0eff9493fd6403b514f66518d"
+ },
+ "matrix_modified": [
+  "2025-04-18T18:00:50.259Z",
+  "2025-04-25T14:41:40.982Z"
+ ],
+ "release": "ATT&CK-v18.1",
+ "source": "MITRE ATT&CK STIX bundles (mitre/cti)",
+ "techniques": {
+  "T1001": [
+   "Command and Control"
+  ],
+  "T1001.001": [
+   "Command and Control"
+  ],
+  "T1001.002": [
+   "Command and Control"
+  ],
+  "T1001.003": [
+   "Command and Control"
+  ],
+  "T1003": [
+   "Credential Access"
+  ],
+  "T1003.001": [
+   "Credential Access"
+  ],
+  "T1003.002": [
+   "Credential Access"
+  ],
+  "T1003.003": [
+   "Credential Access"
+  ],
+  "T1003.004": [
+   "Credential Access"
+  ],
+  "T1003.005": [
+   "Credential Access"
+  ],
+  "T1003.006": [
+   "Credential Access"
+  ],
+  "T1003.007": [
+   "Credential Access"
+  ],
+  "T1003.008": [
+   "Credential Access"
+  ],
+  "T1005": [
+   "Collection"
+  ],
+  "T1006": [
+   "Defense Evasion"
+  ],
+  "T1007": [
+   "Discovery"
+  ],
+  "T1008": [
+   "Command and Control"
+  ],
+  "T1010": [
+   "Discovery"
+  ],
+  "T1011": [
+   "Exfiltration"
+  ],
+  "T1011.001": [
+   "Exfiltration"
+  ],
+  "T1012": [
+   "Discovery"
+  ],
+  "T1014": [
+   "Defense Evasion"
+  ],
+  "T1016": [
+   "Discovery"
+  ],
+  "T1016.001": [
+   "Discovery"
+  ],
+  "T1016.002": [
+   "Discovery"
+  ],
+  "T1018": [
+   "Discovery"
+  ],
+  "T1020": [
+   "Exfiltration"
+  ],
+  "T1020.001": [
+   "Exfiltration"
+  ],
+  "T1021": [
+   "Lateral Movement"
+  ],
+  "T1021.001": [
+   "Lateral Movement"
+  ],
+  "T1021.002": [
+   "Lateral Movement"
+  ],
+  "T1021.003": [
+   "Lateral Movement"
+  ],
+  "T1021.004": [
+   "Lateral Movement"
+  ],
+  "T1021.005": [
+   "Lateral Movement"
+  ],
+  "T1021.006": [
+   "Lateral Movement"
+  ],
+  "T1021.007": [
+   "Lateral Movement"
+  ],
+  "T1021.008": [
+   "Lateral Movement"
+  ],
+  "T1025": [
+   "Collection"
+  ],
+  "T1027": [
+   "Defense Evasion"
+  ],
+  "T1027.001": [
+   "Defense Evasion"
+  ],
+  "T1027.002": [
+   "Defense Evasion"
+  ],
+  "T1027.003": [
+   "Defense Evasion"
+  ],
+  "T1027.004": [
+   "Defense Evasion"
+  ],
+  "T1027.005": [
+   "Defense Evasion"
+  ],
+  "T1027.006": [
+   "Defense Evasion"
+  ],
+  "T1027.007": [
+   "Defense Evasion"
+  ],
+  "T1027.008": [
+   "Defense Evasion"
+  ],
+  "T1027.009": [
+   "Defense Evasion"
+  ],
+  "T1027.010": [
+   "Defense Evasion"
+  ],
+  "T1027.011": [
+   "Defense Evasion"
+  ],
+  "T1027.012": [
+   "Defense Evasion"
+  ],
+  "T1027.013": [
+   "Defense Evasion"
+  ],
+  "T1027.014": [
+   "Defense Evasion"
+  ],
+  "T1027.015": [
+   "Defense Evasion"
+  ],
+  "T1027.016": [
+   "Defense Evasion"
+  ],
+  "T1027.017": [
+   "Defense Evasion"
+  ],
+  "T1029": [
+   "Exfiltration"
+  ],
+  "T1030": [
+   "Exfiltration"
+  ],
+  "T1033": [
+   "Discovery"
+  ],
+  "T1036": [
+   "Defense Evasion"
+  ],
+  "T1036.001": [
+   "Defense Evasion"
+  ],
+  "T1036.002": [
+   "Defense Evasion"
+  ],
+  "T1036.003": [
+   "Defense Evasion"
+  ],
+  "T1036.004": [
+   "Defense Evasion"
+  ],
+  "T1036.005": [
+   "Defense Evasion"
+  ],
+  "T1036.006": [
+   "Defense Evasion"
+  ],
+  "T1036.007": [
+   "Defense Evasion"
+  ],
+  "T1036.008": [
+   "Defense Evasion"
+  ],
+  "T1036.009": [
+   "Defense Evasion"
+  ],
+  "T1036.010": [
+   "Defense Evasion"
+  ],
+  "T1036.011": [
+   "Defense Evasion"
+  ],
+  "T1036.012": [
+   "Defense Evasion"
+  ],
+  "T1037": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1037.001": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1037.002": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1037.003": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1037.004": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1037.005": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1039": [
+   "Collection"
+  ],
+  "T1040": [
+   "Credential Access",
+   "Discovery"
+  ],
+  "T1041": [
+   "Exfiltration"
+  ],
+  "T1046": [
+   "Discovery"
+  ],
+  "T1047": [
+   "Execution"
+  ],
+  "T1048": [
+   "Exfiltration"
+  ],
+  "T1048.001": [
+   "Exfiltration"
+  ],
+  "T1048.002": [
+   "Exfiltration"
+  ],
+  "T1048.003": [
+   "Exfiltration"
+  ],
+  "T1049": [
+   "Discovery"
+  ],
+  "T1052": [
+   "Exfiltration"
+  ],
+  "T1052.001": [
+   "Exfiltration"
+  ],
+  "T1053": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1053.002": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1053.003": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1053.005": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1053.006": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1053.007": [
+   "Execution",
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1055": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.001": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.002": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.003": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.004": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.005": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.008": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.009": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.011": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.012": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.013": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.014": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1055.015": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1056": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1056.001": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1056.002": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1056.003": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1056.004": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1057": [
+   "Discovery"
+  ],
+  "T1059": [
+   "Execution"
+  ],
+  "T1059.001": [
+   "Execution"
+  ],
+  "T1059.002": [
+   "Execution"
+  ],
+  "T1059.003": [
+   "Execution"
+  ],
+  "T1059.004": [
+   "Execution"
+  ],
+  "T1059.005": [
+   "Execution"
+  ],
+  "T1059.006": [
+   "Execution"
+  ],
+  "T1059.007": [
+   "Execution"
+  ],
+  "T1059.008": [
+   "Execution"
+  ],
+  "T1059.009": [
+   "Execution"
+  ],
+  "T1059.010": [
+   "Execution"
+  ],
+  "T1059.011": [
+   "Execution"
+  ],
+  "T1059.012": [
+   "Execution"
+  ],
+  "T1059.013": [
+   "Execution"
+  ],
+  "T1068": [
+   "Privilege Escalation"
+  ],
+  "T1069": [
+   "Discovery"
+  ],
+  "T1069.001": [
+   "Discovery"
+  ],
+  "T1069.002": [
+   "Discovery"
+  ],
+  "T1069.003": [
+   "Discovery"
+  ],
+  "T1070": [
+   "Defense Evasion"
+  ],
+  "T1070.001": [
+   "Defense Evasion"
+  ],
+  "T1070.002": [
+   "Defense Evasion"
+  ],
+  "T1070.003": [
+   "Defense Evasion"
+  ],
+  "T1070.004": [
+   "Defense Evasion"
+  ],
+  "T1070.005": [
+   "Defense Evasion"
+  ],
+  "T1070.006": [
+   "Defense Evasion"
+  ],
+  "T1070.007": [
+   "Defense Evasion"
+  ],
+  "T1070.008": [
+   "Defense Evasion"
+  ],
+  "T1070.009": [
+   "Defense Evasion"
+  ],
+  "T1070.010": [
+   "Defense Evasion"
+  ],
+  "T1071": [
+   "Command and Control"
+  ],
+  "T1071.001": [
+   "Command and Control"
+  ],
+  "T1071.002": [
+   "Command and Control"
+  ],
+  "T1071.003": [
+   "Command and Control"
+  ],
+  "T1071.004": [
+   "Command and Control"
+  ],
+  "T1071.005": [
+   "Command and Control"
+  ],
+  "T1072": [
+   "Execution",
+   "Lateral Movement"
+  ],
+  "T1074": [
+   "Collection"
+  ],
+  "T1074.001": [
+   "Collection"
+  ],
+  "T1074.002": [
+   "Collection"
+  ],
+  "T1078": [
+   "Defense Evasion",
+   "Persistence",
+   "Privilege Escalation",
+   "Initial Access"
+  ],
+  "T1078.001": [
+   "Defense Evasion",
+   "Persistence",
+   "Privilege Escalation",
+   "Initial Access"
+  ],
+  "T1078.002": [
+   "Defense Evasion",
+   "Persistence",
+   "Privilege Escalation",
+   "Initial Access"
+  ],
+  "T1078.003": [
+   "Defense Evasion",
+   "Persistence",
+   "Privilege Escalation",
+   "Initial Access"
+  ],
+  "T1078.004": [
+   "Defense Evasion",
+   "Persistence",
+   "Privilege Escalation",
+   "Initial Access"
+  ],
+  "T1080": [
+   "Lateral Movement"
+  ],
+  "T1082": [
+   "Discovery"
+  ],
+  "T1083": [
+   "Discovery"
+  ],
+  "T1087": [
+   "Discovery"
+  ],
+  "T1087.001": [
+   "Discovery"
+  ],
+  "T1087.002": [
+   "Discovery"
+  ],
+  "T1087.003": [
+   "Discovery"
+  ],
+  "T1087.004": [
+   "Discovery"
+  ],
+  "T1090": [
+   "Command and Control"
+  ],
+  "T1090.001": [
+   "Command and Control"
+  ],
+  "T1090.002": [
+   "Command and Control"
+  ],
+  "T1090.003": [
+   "Command and Control"
+  ],
+  "T1090.004": [
+   "Command and Control"
+  ],
+  "T1091": [
+   "Lateral Movement",
+   "Initial Access"
+  ],
+  "T1092": [
+   "Command and Control"
+  ],
+  "T1095": [
+   "Command and Control"
+  ],
+  "T1098": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.001": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.002": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.003": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.004": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.005": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.006": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1098.007": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1102": [
+   "Command and Control"
+  ],
+  "T1102.001": [
+   "Command and Control"
+  ],
+  "T1102.002": [
+   "Command and Control"
+  ],
+  "T1102.003": [
+   "Command and Control"
+  ],
+  "T1104": [
+   "Command and Control"
+  ],
+  "T1105": [
+   "Command and Control"
+  ],
+  "T1106": [
+   "Execution"
+  ],
+  "T1110": [
+   "Credential Access"
+  ],
+  "T1110.001": [
+   "Credential Access"
+  ],
+  "T1110.002": [
+   "Credential Access"
+  ],
+  "T1110.003": [
+   "Credential Access"
+  ],
+  "T1110.004": [
+   "Credential Access"
+  ],
+  "T1111": [
+   "Credential Access"
+  ],
+  "T1112": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1113": [
+   "Collection"
+  ],
+  "T1114": [
+   "Collection"
+  ],
+  "T1114.001": [
+   "Collection"
+  ],
+  "T1114.002": [
+   "Collection"
+  ],
+  "T1114.003": [
+   "Collection"
+  ],
+  "T1115": [
+   "Collection"
+  ],
+  "T1119": [
+   "Collection"
+  ],
+  "T1120": [
+   "Discovery"
+  ],
+  "T1123": [
+   "Collection"
+  ],
+  "T1124": [
+   "Discovery"
+  ],
+  "T1125": [
+   "Collection"
+  ],
+  "T1127": [
+   "Defense Evasion"
+  ],
+  "T1127.001": [
+   "Defense Evasion"
+  ],
+  "T1127.002": [
+   "Defense Evasion"
+  ],
+  "T1127.003": [
+   "Defense Evasion"
+  ],
+  "T1129": [
+   "Execution"
+  ],
+  "T1132": [
+   "Command and Control"
+  ],
+  "T1132.001": [
+   "Command and Control"
+  ],
+  "T1132.002": [
+   "Command and Control"
+  ],
+  "T1133": [
+   "Persistence",
+   "Initial Access"
+  ],
+  "T1134": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1134.001": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1134.002": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1134.003": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1134.004": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1134.005": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1135": [
+   "Discovery"
+  ],
+  "T1136": [
+   "Persistence"
+  ],
+  "T1136.001": [
+   "Persistence"
+  ],
+  "T1136.002": [
+   "Persistence"
+  ],
+  "T1136.003": [
+   "Persistence"
+  ],
+  "T1137": [
+   "Persistence"
+  ],
+  "T1137.001": [
+   "Persistence"
+  ],
+  "T1137.002": [
+   "Persistence"
+  ],
+  "T1137.003": [
+   "Persistence"
+  ],
+  "T1137.004": [
+   "Persistence"
+  ],
+  "T1137.005": [
+   "Persistence"
+  ],
+  "T1137.006": [
+   "Persistence"
+  ],
+  "T1140": [
+   "Defense Evasion"
+  ],
+  "T1176": [
+   "Persistence"
+  ],
+  "T1176.001": [
+   "Persistence"
+  ],
+  "T1176.002": [
+   "Persistence"
+  ],
+  "T1185": [
+   "Collection"
+  ],
+  "T1187": [
+   "Credential Access"
+  ],
+  "T1189": [
+   "Initial Access"
+  ],
+  "T1190": [
+   "Initial Access"
+  ],
+  "T1195": [
+   "Initial Access"
+  ],
+  "T1195.001": [
+   "Initial Access"
+  ],
+  "T1195.002": [
+   "Initial Access"
+  ],
+  "T1195.003": [
+   "Initial Access"
+  ],
+  "T1197": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1199": [
+   "Initial Access"
+  ],
+  "T1200": [
+   "Initial Access"
+  ],
+  "T1201": [
+   "Discovery"
+  ],
+  "T1202": [
+   "Defense Evasion"
+  ],
+  "T1203": [
+   "Execution"
+  ],
+  "T1204": [
+   "Execution"
+  ],
+  "T1204.001": [
+   "Execution"
+  ],
+  "T1204.002": [
+   "Execution"
+  ],
+  "T1204.003": [
+   "Execution"
+  ],
+  "T1204.004": [
+   "Execution"
+  ],
+  "T1204.005": [
+   "Execution"
+  ],
+  "T1205": [
+   "Defense Evasion",
+   "Persistence",
+   "Command and Control"
+  ],
+  "T1205.001": [
+   "Defense Evasion",
+   "Persistence",
+   "Command and Control"
+  ],
+  "T1205.002": [
+   "Defense Evasion",
+   "Persistence",
+   "Command and Control"
+  ],
+  "T1207": [
+   "Defense Evasion"
+  ],
+  "T1210": [
+   "Lateral Movement"
+  ],
+  "T1211": [
+   "Defense Evasion"
+  ],
+  "T1212": [
+   "Credential Access"
+  ],
+  "T1213": [
+   "Collection"
+  ],
+  "T1213.001": [
+   "Collection"
+  ],
+  "T1213.002": [
+   "Collection"
+  ],
+  "T1213.003": [
+   "Collection"
+  ],
+  "T1213.004": [
+   "Collection"
+  ],
+  "T1213.005": [
+   "Collection"
+  ],
+  "T1213.006": [
+   "Collection"
+  ],
+  "T1216": [
+   "Defense Evasion"
+  ],
+  "T1216.001": [
+   "Defense Evasion"
+  ],
+  "T1216.002": [
+   "Defense Evasion"
+  ],
+  "T1217": [
+   "Discovery"
+  ],
+  "T1218": [
+   "Defense Evasion"
+  ],
+  "T1218.001": [
+   "Defense Evasion"
+  ],
+  "T1218.002": [
+   "Defense Evasion"
+  ],
+  "T1218.003": [
+   "Defense Evasion"
+  ],
+  "T1218.004": [
+   "Defense Evasion"
+  ],
+  "T1218.005": [
+   "Defense Evasion"
+  ],
+  "T1218.007": [
+   "Defense Evasion"
+  ],
+  "T1218.008": [
+   "Defense Evasion"
+  ],
+  "T1218.009": [
+   "Defense Evasion"
+  ],
+  "T1218.010": [
+   "Defense Evasion"
+  ],
+  "T1218.011": [
+   "Defense Evasion"
+  ],
+  "T1218.012": [
+   "Defense Evasion"
+  ],
+  "T1218.013": [
+   "Defense Evasion"
+  ],
+  "T1218.014": [
+   "Defense Evasion"
+  ],
+  "T1218.015": [
+   "Defense Evasion"
+  ],
+  "T1219": [
+   "Command and Control"
+  ],
+  "T1219.001": [
+   "Command and Control"
+  ],
+  "T1219.002": [
+   "Command and Control"
+  ],
+  "T1219.003": [
+   "Command and Control"
+  ],
+  "T1220": [
+   "Defense Evasion"
+  ],
+  "T1221": [
+   "Defense Evasion"
+  ],
+  "T1222": [
+   "Defense Evasion"
+  ],
+  "T1222.001": [
+   "Defense Evasion"
+  ],
+  "T1222.002": [
+   "Defense Evasion"
+  ],
+  "T1398": [
+   "Persistence"
+  ],
+  "T1404": [
+   "Privilege Escalation"
+  ],
+  "T1406": [
+   "Defense Evasion"
+  ],
+  "T1406.001": [
+   "Defense Evasion"
+  ],
+  "T1406.002": [
+   "Defense Evasion"
+  ],
+  "T1407": [
+   "Defense Evasion"
+  ],
+  "T1409": [
+   "Collection"
+  ],
+  "T1414": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1417": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1417.001": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1417.002": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1418": [
+   "Discovery"
+  ],
+  "T1418.001": [
+   "Discovery"
+  ],
+  "T1420": [
+   "Discovery"
+  ],
+  "T1421": [
+   "Discovery"
+  ],
+  "T1422": [
+   "Discovery"
+  ],
+  "T1422.001": [
+   "Discovery"
+  ],
+  "T1422.002": [
+   "Discovery"
+  ],
+  "T1423": [
+   "Discovery"
+  ],
+  "T1424": [
+   "Discovery"
+  ],
+  "T1426": [
+   "Discovery"
+  ],
+  "T1428": [
+   "Lateral Movement"
+  ],
+  "T1429": [
+   "Collection"
+  ],
+  "T1430": [
+   "Collection",
+   "Discovery"
+  ],
+  "T1430.001": [
+   "Collection",
+   "Discovery"
+  ],
+  "T1430.002": [
+   "Collection",
+   "Discovery"
+  ],
+  "T1437": [
+   "Command and Control"
+  ],
+  "T1437.001": [
+   "Command and Control"
+  ],
+  "T1451": [
+   "Initial Access"
+  ],
+  "T1453": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1456": [
+   "Initial Access"
+  ],
+  "T1458": [
+   "Initial Access",
+   "Lateral Movement"
+  ],
+  "T1461": [
+   "Initial Access"
+  ],
+  "T1464": [
+   "Impact"
+  ],
+  "T1471": [
+   "Impact"
+  ],
+  "T1474": [
+   "Initial Access"
+  ],
+  "T1474.001": [
+   "Initial Access"
+  ],
+  "T1474.002": [
+   "Initial Access"
+  ],
+  "T1474.003": [
+   "Initial Access"
+  ],
+  "T1480": [
+   "Defense Evasion"
+  ],
+  "T1480.001": [
+   "Defense Evasion"
+  ],
+  "T1480.002": [
+   "Defense Evasion"
+  ],
+  "T1481": [
+   "Command and Control"
+  ],
+  "T1481.001": [
+   "Command and Control"
+  ],
+  "T1481.002": [
+   "Command and Control"
+  ],
+  "T1481.003": [
+   "Command and Control"
+  ],
+  "T1482": [
+   "Discovery"
+  ],
+  "T1484": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1484.001": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1484.002": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1485": [
+   "Impact"
+  ],
+  "T1485.001": [
+   "Impact"
+  ],
+  "T1486": [
+   "Impact"
+  ],
+  "T1489": [
+   "Impact"
+  ],
+  "T1490": [
+   "Impact"
+  ],
+  "T1491": [
+   "Impact"
+  ],
+  "T1491.001": [
+   "Impact"
+  ],
+  "T1491.002": [
+   "Impact"
+  ],
+  "T1495": [
+   "Impact"
+  ],
+  "T1496": [
+   "Impact"
+  ],
+  "T1496.001": [
+   "Impact"
+  ],
+  "T1496.002": [
+   "Impact"
+  ],
+  "T1496.003": [
+   "Impact"
+  ],
+  "T1496.004": [
+   "Impact"
+  ],
+  "T1497": [
+   "Defense Evasion",
+   "Discovery"
+  ],
+  "T1497.001": [
+   "Defense Evasion",
+   "Discovery"
+  ],
+  "T1497.002": [
+   "Defense Evasion",
+   "Discovery"
+  ],
+  "T1497.003": [
+   "Defense Evasion",
+   "Discovery"
+  ],
+  "T1498": [
+   "Impact"
+  ],
+  "T1498.001": [
+   "Impact"
+  ],
+  "T1498.002": [
+   "Impact"
+  ],
+  "T1499": [
+   "Impact"
+  ],
+  "T1499.001": [
+   "Impact"
+  ],
+  "T1499.002": [
+   "Impact"
+  ],
+  "T1499.003": [
+   "Impact"
+  ],
+  "T1499.004": [
+   "Impact"
+  ],
+  "T1505": [
+   "Persistence"
+  ],
+  "T1505.001": [
+   "Persistence"
+  ],
+  "T1505.002": [
+   "Persistence"
+  ],
+  "T1505.003": [
+   "Persistence"
+  ],
+  "T1505.004": [
+   "Persistence"
+  ],
+  "T1505.005": [
+   "Persistence"
+  ],
+  "T1505.006": [
+   "Persistence"
+  ],
+  "T1509": [
+   "Command and Control"
+  ],
+  "T1512": [
+   "Collection"
+  ],
+  "T1513": [
+   "Collection"
+  ],
+  "T1516": [
+   "Defense Evasion",
+   "Impact"
+  ],
+  "T1517": [
+   "Collection",
+   "Credential Access"
+  ],
+  "T1518": [
+   "Discovery"
+  ],
+  "T1518.001": [
+   "Discovery"
+  ],
+  "T1518.002": [
+   "Discovery"
+  ],
+  "T1521": [
+   "Command and Control"
+  ],
+  "T1521.001": [
+   "Command and Control"
+  ],
+  "T1521.002": [
+   "Command and Control"
+  ],
+  "T1521.003": [
+   "Command and Control"
+  ],
+  "T1525": [
+   "Persistence"
+  ],
+  "T1526": [
+   "Discovery"
+  ],
+  "T1528": [
+   "Credential Access"
+  ],
+  "T1529": [
+   "Impact"
+  ],
+  "T1530": [
+   "Collection"
+  ],
+  "T1531": [
+   "Impact"
+  ],
+  "T1532": [
+   "Collection"
+  ],
+  "T1533": [
+   "Collection"
+  ],
+  "T1534": [
+   "Lateral Movement"
+  ],
+  "T1535": [
+   "Defense Evasion"
+  ],
+  "T1537": [
+   "Exfiltration"
+  ],
+  "T1538": [
+   "Discovery"
+  ],
+  "T1539": [
+   "Credential Access"
+  ],
+  "T1541": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1542": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1542.001": [
+   "Persistence",
+   "Defense Evasion"
+  ],
+  "T1542.002": [
+   "Persistence",
+   "Defense Evasion"
+  ],
+  "T1542.003": [
+   "Persistence",
+   "Defense Evasion"
+  ],
+  "T1542.004": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1542.005": [
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1543": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1543.001": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1543.002": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1543.003": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1543.004": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1543.005": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1544": [
+   "Command and Control"
+  ],
+  "T1546": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.001": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.002": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.003": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.004": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.005": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.006": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.007": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.008": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.009": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.010": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.011": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.012": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.013": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.014": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.015": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.016": [
+   "Privilege Escalation",
+   "Persistence"
+  ],
+  "T1546.017": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1546.018": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.001": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.002": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.003": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.004": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.005": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.006": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.007": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.008": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.009": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.010": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.012": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.013": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.014": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1547.015": [
+   "Persistence",
+   "Privilege Escalation"
+  ],
+  "T1548": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.001": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.002": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.003": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.004": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.005": [
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1548.006": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1550": [
+   "Defense Evasion",
+   "Lateral Movement"
+  ],
+  "T1550.001": [
+   "Defense Evasion",
+   "Lateral Movement"
+  ],
+  "T1550.002": [
+   "Defense Evasion",
+   "Lateral Movement"
+  ],
+  "T1550.003": [
+   "Defense Evasion",
+   "Lateral Movement"
+  ],
+  "T1550.004": [
+   "Defense Evasion",
+   "Lateral Movement"
+  ],
+  "T1552": [
+   "Credential Access"
+  ],
+  "T1552.001": [
+   "Credential Access"
+  ],
+  "T1552.002": [
+   "Credential Access"
+  ],
+  "T1552.003": [
+   "Credential Access"
+  ],
+  "T1552.004": [
+   "Credential Access"
+  ],
+  "T1552.005": [
+   "Credential Access"
+  ],
+  "T1552.006": [
+   "Credential Access"
+  ],
+  "T1552.007": [
+   "Credential Access"
+  ],
+  "T1552.008": [
+   "Credential Access"
+  ],
+  "T1553": [
+   "Defense Evasion"
+  ],
+  "T1553.001": [
+   "Defense Evasion"
+  ],
+  "T1553.002": [
+   "Defense Evasion"
+  ],
+  "T1553.003": [
+   "Defense Evasion"
+  ],
+  "T1553.004": [
+   "Defense Evasion"
+  ],
+  "T1553.005": [
+   "Defense Evasion"
+  ],
+  "T1553.006": [
+   "Defense Evasion"
+  ],
+  "T1554": [
+   "Persistence"
+  ],
+  "T1555": [
+   "Credential Access"
+  ],
+  "T1555.001": [
+   "Credential Access"
+  ],
+  "T1555.002": [
+   "Credential Access"
+  ],
+  "T1555.003": [
+   "Credential Access"
+  ],
+  "T1555.004": [
+   "Credential Access"
+  ],
+  "T1555.005": [
+   "Credential Access"
+  ],
+  "T1555.006": [
+   "Credential Access"
+  ],
+  "T1556": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.001": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.002": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.003": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.004": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.005": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.006": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.007": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.008": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1556.009": [
+   "Credential Access",
+   "Defense Evasion",
+   "Persistence"
+  ],
+  "T1557": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1557.001": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1557.002": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1557.003": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1557.004": [
+   "Credential Access",
+   "Collection"
+  ],
+  "T1558": [
+   "Credential Access"
+  ],
+  "T1558.001": [
+   "Credential Access"
+  ],
+  "T1558.002": [
+   "Credential Access"
+  ],
+  "T1558.003": [
+   "Credential Access"
+  ],
+  "T1558.004": [
+   "Credential Access"
+  ],
+  "T1558.005": [
+   "Credential Access"
+  ],
+  "T1559": [
+   "Execution"
+  ],
+  "T1559.001": [
+   "Execution"
+  ],
+  "T1559.002": [
+   "Execution"
+  ],
+  "T1559.003": [
+   "Execution"
+  ],
+  "T1560": [
+   "Collection"
+  ],
+  "T1560.001": [
+   "Collection"
+  ],
+  "T1560.002": [
+   "Collection"
+  ],
+  "T1560.003": [
+   "Collection"
+  ],
+  "T1561": [
+   "Impact"
+  ],
+  "T1561.001": [
+   "Impact"
+  ],
+  "T1561.002": [
+   "Impact"
+  ],
+  "T1562": [
+   "Defense Evasion"
+  ],
+  "T1562.001": [
+   "Defense Evasion"
+  ],
+  "T1562.002": [
+   "Defense Evasion"
+  ],
+  "T1562.003": [
+   "Defense Evasion"
+  ],
+  "T1562.004": [
+   "Defense Evasion"
+  ],
+  "T1562.006": [
+   "Defense Evasion"
+  ],
+  "T1562.007": [
+   "Defense Evasion"
+  ],
+  "T1562.008": [
+   "Defense Evasion"
+  ],
+  "T1562.009": [
+   "Defense Evasion"
+  ],
+  "T1562.010": [
+   "Defense Evasion"
+  ],
+  "T1562.011": [
+   "Defense Evasion"
+  ],
+  "T1562.012": [
+   "Defense Evasion"
+  ],
+  "T1562.013": [
+   "Defense Evasion"
+  ],
+  "T1563": [
+   "Lateral Movement"
+  ],
+  "T1563.001": [
+   "Lateral Movement"
+  ],
+  "T1563.002": [
+   "Lateral Movement"
+  ],
+  "T1564": [
+   "Defense Evasion"
+  ],
+  "T1564.001": [
+   "Defense Evasion"
+  ],
+  "T1564.002": [
+   "Defense Evasion"
+  ],
+  "T1564.003": [
+   "Defense Evasion"
+  ],
+  "T1564.004": [
+   "Defense Evasion"
+  ],
+  "T1564.005": [
+   "Defense Evasion"
+  ],
+  "T1564.006": [
+   "Defense Evasion"
+  ],
+  "T1564.007": [
+   "Defense Evasion"
+  ],
+  "T1564.008": [
+   "Defense Evasion"
+  ],
+  "T1564.009": [
+   "Defense Evasion"
+  ],
+  "T1564.010": [
+   "Defense Evasion"
+  ],
+  "T1564.011": [
+   "Defense Evasion"
+  ],
+  "T1564.012": [
+   "Defense Evasion"
+  ],
+  "T1564.013": [
+   "Defense Evasion"
+  ],
+  "T1564.014": [
+   "Defense Evasion"
+  ],
+  "T1565": [
+   "Impact"
+  ],
+  "T1565.001": [
+   "Impact"
+  ],
+  "T1565.002": [
+   "Impact"
+  ],
+  "T1565.003": [
+   "Impact"
+  ],
+  "T1566": [
+   "Initial Access"
+  ],
+  "T1566.001": [
+   "Initial Access"
+  ],
+  "T1566.002": [
+   "Initial Access"
+  ],
+  "T1566.003": [
+   "Initial Access"
+  ],
+  "T1566.004": [
+   "Initial Access"
+  ],
+  "T1567": [
+   "Exfiltration"
+  ],
+  "T1567.001": [
+   "Exfiltration"
+  ],
+  "T1567.002": [
+   "Exfiltration"
+  ],
+  "T1567.003": [
+   "Exfiltration"
+  ],
+  "T1567.004": [
+   "Exfiltration"
+  ],
+  "T1568": [
+   "Command and Control"
+  ],
+  "T1568.001": [
+   "Command and Control"
+  ],
+  "T1568.002": [
+   "Command and Control"
+  ],
+  "T1568.003": [
+   "Command and Control"
+  ],
+  "T1569": [
+   "Execution"
+  ],
+  "T1569.001": [
+   "Execution"
+  ],
+  "T1569.002": [
+   "Execution"
+  ],
+  "T1569.003": [
+   "Execution"
+  ],
+  "T1570": [
+   "Lateral Movement"
+  ],
+  "T1571": [
+   "Command and Control"
+  ],
+  "T1572": [
+   "Command and Control"
+  ],
+  "T1573": [
+   "Command and Control"
+  ],
+  "T1573.001": [
+   "Command and Control"
+  ],
+  "T1573.002": [
+   "Command and Control"
+  ],
+  "T1574": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.001": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.004": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.005": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.006": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.007": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.008": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.009": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.010": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.011": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.012": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.013": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1574.014": [
+   "Persistence",
+   "Privilege Escalation",
+   "Defense Evasion"
+  ],
+  "T1575": [
+   "Defense Evasion",
+   "Execution"
+  ],
+  "T1577": [
+   "Persistence"
+  ],
+  "T1578": [
+   "Defense Evasion"
+  ],
+  "T1578.001": [
+   "Defense Evasion"
+  ],
+  "T1578.002": [
+   "Defense Evasion"
+  ],
+  "T1578.003": [
+   "Defense Evasion"
+  ],
+  "T1578.004": [
+   "Defense Evasion"
+  ],
+  "T1578.005": [
+   "Defense Evasion"
+  ],
+  "T1580": [
+   "Discovery"
+  ],
+  "T1582": [
+   "Impact"
+  ],
+  "T1583": [
+   "Resource Development"
+  ],
+  "T1583.001": [
+   "Resource Development"
+  ],
+  "T1583.002": [
+   "Resource Development"
+  ],
+  "T1583.003": [
+   "Resource Development"
+  ],
+  "T1583.004": [
+   "Resource Development"
+  ],
+  "T1583.005": [
+   "Resource Development"
+  ],
+  "T1583.006": [
+   "Resource Development"
+  ],
+  "T1583.007": [
+   "Resource Development"
+  ],
+  "T1583.008": [
+   "Resource Development"
+  ],
+  "T1584": [
+   "Resource Development"
+  ],
+  "T1584.001": [
+   "Resource Development"
+  ],
+  "T1584.002": [
+   "Resource Development"
+  ],
+  "T1584.003": [
+   "Resource Development"
+  ],
+  "T1584.004": [
+   "Resource Development"
+  ],
+  "T1584.005": [
+   "Resource Development"
+  ],
+  "T1584.006": [
+   "Resource Development"
+  ],
+  "T1584.007": [
+   "Resource Development"
+  ],
+  "T1584.008": [
+   "Resource Development"
+  ],
+  "T1585": [
+   "Resource Development"
+  ],
+  "T1585.001": [
+   "Resource Development"
+  ],
+  "T1585.002": [
+   "Resource Development"
+  ],
+  "T1585.003": [
+   "Resource Development"
+  ],
+  "T1586": [
+   "Resource Development"
+  ],
+  "T1586.001": [
+   "Resource Development"
+  ],
+  "T1586.002": [
+   "Resource Development"
+  ],
+  "T1586.003": [
+   "Resource Development"
+  ],
+  "T1587": [
+   "Resource Development"
+  ],
+  "T1587.001": [
+   "Resource Development"
+  ],
+  "T1587.002": [
+   "Resource Development"
+  ],
+  "T1587.003": [
+   "Resource Development"
+  ],
+  "T1587.004": [
+   "Resource Development"
+  ],
+  "T1588": [
+   "Resource Development"
+  ],
+  "T1588.001": [
+   "Resource Development"
+  ],
+  "T1588.002": [
+   "Resource Development"
+  ],
+  "T1588.003": [
+   "Resource Development"
+  ],
+  "T1588.004": [
+   "Resource Development"
+  ],
+  "T1588.005": [
+   "Resource Development"
+  ],
+  "T1588.006": [
+   "Resource Development"
+  ],
+  "T1588.007": [
+   "Resource Development"
+  ],
+  "T1589": [
+   "Reconnaissance"
+  ],
+  "T1589.001": [
+   "Reconnaissance"
+  ],
+  "T1589.002": [
+   "Reconnaissance"
+  ],
+  "T1589.003": [
+   "Reconnaissance"
+  ],
+  "T1590": [
+   "Reconnaissance"
+  ],
+  "T1590.001": [
+   "Reconnaissance"
+  ],
+  "T1590.002": [
+   "Reconnaissance"
+  ],
+  "T1590.003": [
+   "Reconnaissance"
+  ],
+  "T1590.004": [
+   "Reconnaissance"
+  ],
+  "T1590.005": [
+   "Reconnaissance"
+  ],
+  "T1590.006": [
+   "Reconnaissance"
+  ],
+  "T1591": [
+   "Reconnaissance"
+  ],
+  "T1591.001": [
+   "Reconnaissance"
+  ],
+  "T1591.002": [
+   "Reconnaissance"
+  ],
+  "T1591.003": [
+   "Reconnaissance"
+  ],
+  "T1591.004": [
+   "Reconnaissance"
+  ],
+  "T1592": [
+   "Reconnaissance"
+  ],
+  "T1592.001": [
+   "Reconnaissance"
+  ],
+  "T1592.002": [
+   "Reconnaissance"
+  ],
+  "T1592.003": [
+   "Reconnaissance"
+  ],
+  "T1592.004": [
+   "Reconnaissance"
+  ],
+  "T1593": [
+   "Reconnaissance"
+  ],
+  "T1593.001": [
+   "Reconnaissance"
+  ],
+  "T1593.002": [
+   "Reconnaissance"
+  ],
+  "T1593.003": [
+   "Reconnaissance"
+  ],
+  "T1594": [
+   "Reconnaissance"
+  ],
+  "T1595": [
+   "Reconnaissance"
+  ],
+  "T1595.001": [
+   "Reconnaissance"
+  ],
+  "T1595.002": [
+   "Reconnaissance"
+  ],
+  "T1595.003": [
+   "Reconnaissance"
+  ],
+  "T1596": [
+   "Reconnaissance"
+  ],
+  "T1596.001": [
+   "Reconnaissance"
+  ],
+  "T1596.002": [
+   "Reconnaissance"
+  ],
+  "T1596.003": [
+   "Reconnaissance"
+  ],
+  "T1596.004": [
+   "Reconnaissance"
+  ],
+  "T1596.005": [
+   "Reconnaissance"
+  ],
+  "T1597": [
+   "Reconnaissance"
+  ],
+  "T1597.001": [
+   "Reconnaissance"
+  ],
+  "T1597.002": [
+   "Reconnaissance"
+  ],
+  "T1598": [
+   "Reconnaissance"
+  ],
+  "T1598.001": [
+   "Reconnaissance"
+  ],
+  "T1598.002": [
+   "Reconnaissance"
+  ],
+  "T1598.003": [
+   "Reconnaissance"
+  ],
+  "T1598.004": [
+   "Reconnaissance"
+  ],
+  "T1599": [
+   "Defense Evasion"
+  ],
+  "T1599.001": [
+   "Defense Evasion"
+  ],
+  "T1600": [
+   "Defense Evasion"
+  ],
+  "T1600.001": [
+   "Defense Evasion"
+  ],
+  "T1600.002": [
+   "Defense Evasion"
+  ],
+  "T1601": [
+   "Defense Evasion"
+  ],
+  "T1601.001": [
+   "Defense Evasion"
+  ],
+  "T1601.002": [
+   "Defense Evasion"
+  ],
+  "T1602": [
+   "Collection"
+  ],
+  "T1602.001": [
+   "Collection"
+  ],
+  "T1602.002": [
+   "Collection"
+  ],
+  "T1603": [
+   "Execution",
+   "Persistence"
+  ],
+  "T1604": [
+   "Defense Evasion"
+  ],
+  "T1606": [
+   "Credential Access"
+  ],
+  "T1606.001": [
+   "Credential Access"
+  ],
+  "T1606.002": [
+   "Credential Access"
+  ],
+  "T1608": [
+   "Resource Development"
+  ],
+  "T1608.001": [
+   "Resource Development"
+  ],
+  "T1608.002": [
+   "Resource Development"
+  ],
+  "T1608.003": [
+   "Resource Development"
+  ],
+  "T1608.004": [
+   "Resource Development"
+  ],
+  "T1608.005": [
+   "Resource Development"
+  ],
+  "T1608.006": [
+   "Resource Development"
+  ],
+  "T1609": [
+   "Execution"
+  ],
+  "T1610": [
+   "Defense Evasion",
+   "Execution"
+  ],
+  "T1611": [
+   "Privilege Escalation"
+  ],
+  "T1612": [
+   "Defense Evasion"
+  ],
+  "T1613": [
+   "Discovery"
+  ],
+  "T1614": [
+   "Discovery"
+  ],
+  "T1614.001": [
+   "Discovery"
+  ],
+  "T1615": [
+   "Discovery"
+  ],
+  "T1616": [
+   "Collection",
+   "Impact",
+   "Command and Control"
+  ],
+  "T1617": [
+   "Defense Evasion"
+  ],
+  "T1619": [
+   "Discovery"
+  ],
+  "T1620": [
+   "Defense Evasion"
+  ],
+  "T1621": [
+   "Credential Access"
+  ],
+  "T1622": [
+   "Defense Evasion",
+   "Discovery"
+  ],
+  "T1623": [
+   "Execution"
+  ],
+  "T1623.001": [
+   "Execution"
+  ],
+  "T1624": [
+   "Persistence"
+  ],
+  "T1624.001": [
+   "Persistence"
+  ],
+  "T1625": [
+   "Persistence"
+  ],
+  "T1625.001": [
+   "Persistence"
+  ],
+  "T1626": [
+   "Privilege Escalation"
+  ],
+  "T1626.001": [
+   "Privilege Escalation"
+  ],
+  "T1627": [
+   "Defense Evasion"
+  ],
+  "T1627.001": [
+   "Defense Evasion"
+  ],
+  "T1628": [
+   "Defense Evasion"
+  ],
+  "T1628.001": [
+   "Defense Evasion"
+  ],
+  "T1628.002": [
+   "Defense Evasion"
+  ],
+  "T1628.003": [
+   "Defense Evasion"
+  ],
+  "T1629": [
+   "Defense Evasion"
+  ],
+  "T1629.001": [
+   "Defense Evasion"
+  ],
+  "T1629.002": [
+   "Defense Evasion"
+  ],
+  "T1629.003": [
+   "Defense Evasion"
+  ],
+  "T1630": [
+   "Defense Evasion"
+  ],
+  "T1630.001": [
+   "Defense Evasion"
+  ],
+  "T1630.002": [
+   "Defense Evasion"
+  ],
+  "T1630.003": [
+   "Defense Evasion"
+  ],
+  "T1631": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1631.001": [
+   "Defense Evasion",
+   "Privilege Escalation"
+  ],
+  "T1632": [
+   "Defense Evasion"
+  ],
+  "T1632.001": [
+   "Defense Evasion"
+  ],
+  "T1633": [
+   "Defense Evasion"
+  ],
+  "T1633.001": [
+   "Defense Evasion"
+  ],
+  "T1634": [
+   "Credential Access"
+  ],
+  "T1634.001": [
+   "Credential Access"
+  ],
+  "T1635": [
+   "Credential Access"
+  ],
+  "T1635.001": [
+   "Credential Access"
+  ],
+  "T1636": [
+   "Collection"
+  ],
+  "T1636.001": [
+   "Collection"
+  ],
+  "T1636.002": [
+   "Collection"
+  ],
+  "T1636.003": [
+   "Collection"
+  ],
+  "T1636.004": [
+   "Collection"
+  ],
+  "T1636.005": [
+   "Collection"
+  ],
+  "T1637": [
+   "Command and Control"
+  ],
+  "T1637.001": [
+   "Command and Control"
+  ],
+  "T1638": [
+   "Collection"
+  ],
+  "T1639": [
+   "Exfiltration"
+  ],
+  "T1639.001": [
+   "Exfiltration"
+  ],
+  "T1640": [
+   "Impact"
+  ],
+  "T1641": [
+   "Impact"
+  ],
+  "T1641.001": [
+   "Impact"
+  ],
+  "T1642": [
+   "Impact"
+  ],
+  "T1643": [
+   "Impact"
+  ],
+  "T1644": [
+   "Command and Control"
+  ],
+  "T1645": [
+   "Persistence"
+  ],
+  "T1646": [
+   "Exfiltration"
+  ],
+  "T1647": [
+   "Defense Evasion"
+  ],
+  "T1648": [
+   "Execution"
+  ],
+  "T1649": [
+   "Credential Access"
+  ],
+  "T1650": [
+   "Resource Development"
+  ],
+  "T1651": [
+   "Execution"
+  ],
+  "T1652": [
+   "Discovery"
+  ],
+  "T1653": [
+   "Persistence"
+  ],
+  "T1654": [
+   "Discovery"
+  ],
+  "T1655": [
+   "Defense Evasion"
+  ],
+  "T1655.001": [
+   "Defense Evasion"
+  ],
+  "T1656": [
+   "Defense Evasion"
+  ],
+  "T1657": [
+   "Impact"
+  ],
+  "T1658": [
+   "Execution"
+  ],
+  "T1659": [
+   "Initial Access",
+   "Command and Control"
+  ],
+  "T1660": [
+   "Initial Access"
+  ],
+  "T1661": [
+   "Initial Access",
+   "Defense Evasion"
+  ],
+  "T1662": [
+   "Impact"
+  ],
+  "T1663": [
+   "Command and Control"
+  ],
+  "T1664": [
+   "Initial Access"
+  ],
+  "T1665": [
+   "Command and Control"
+  ],
+  "T1666": [
+   "Defense Evasion"
+  ],
+  "T1667": [
+   "Impact"
+  ],
+  "T1668": [
+   "Persistence"
+  ],
+  "T1669": [
+   "Initial Access"
+  ],
+  "T1670": [
+   "Defense Evasion"
+  ],
+  "T1671": [
+   "Persistence"
+  ],
+  "T1672": [
+   "Defense Evasion"
+  ],
+  "T1673": [
+   "Discovery"
+  ],
+  "T1674": [
+   "Execution"
+  ],
+  "T1675": [
+   "Execution"
+  ],
+  "T1676": [
+   "Collection",
+   "Persistence"
+  ],
+  "T1677": [
+   "Execution"
+  ],
+  "T1678": [
+   "Defense Evasion"
+  ],
+  "T1679": [
+   "Defense Evasion"
+  ],
+  "T1680": [
+   "Discovery"
+  ],
+  "T1681": [
+   "Reconnaissance"
+  ]
+ }
+}
