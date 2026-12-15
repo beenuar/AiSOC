@@ -70,6 +70,40 @@ discount. Bedrock calls retain the gateway's platform and region accounting
 instead of inheriting direct-provider prices. This change does not
 enable provider prompt caching or claim that a repeated prompt guarantees a hit.
 
+## Exactly-once booking, flush and the mixed-model label
+
+- **One booking per completed response.** `safe_ainvoke` books a response after
+  `ainvoke` returns. A local response-cache hit books nothing. The investigator
+  stages describe the response with `describe_llm_call` and never book it. A call
+  that raises books nothing. A call cancelled before a response arrives is not
+  metered here, although the provider may still bill it; that spend is visible
+  only in the gateway's spend log.
+- **One gateway cost per response.** `x-litellm-response-cost` is read first and
+  `x-litellm-response-cost-original` only when the first is absent. The two are
+  never summed.
+- **Token partitions.** `total_prompt_tokens` is the gateway `prompt_tokens`.
+  The cached LiteLLM 1.98.0 Anthropic and Bedrock Converse code adds cache-read
+  and cache-write tokens into that total, so cache counts are partitions of it and
+  are never added again. A partition larger than the prompt total is dropped, not
+  priced. The pinned 1.102.1 source was not available offline and remains to be
+  confirmed against it.
+- **Flush.** A record is marked `flushed` only after its model group's transaction
+  commits. A flush writes only unmarked records, and flushes of one tracker are
+  serialized and shielded from caller cancellation. A repeated, retried or
+  cancelled flush therefore adds each committed record once. A commit whose
+  acknowledgement is lost after the database accepted it cannot be detected by
+  the process; there is no per-record idempotency key.
+- **Mixed served models.** `served_models_mixed` is TRUE when the calls booked
+  into a row were served by more than one model, FALSE when one model served all
+  of them, and NULL for rows written before migration 185. The row label
+  (`resolved_model`) still holds one model. The spend is the gateway's per-call
+  figure and is correct. Against the label's list price the row reads as
+  1 + 19f, where f is the Sonnet-class share of Haiku-equivalent spend: 8.6 at
+  f = 0.4 in the synthetic suite `services/agents/tests/test_cost_telemetry_exactly_once.py`.
+  Production rows with that ratio are not evidence of double counting.
+- **Not backfilled.** No historical row is rewritten. Its cache counts stay zero
+  and its mixed flag stays NULL, which means unknown.
+
 ## Verification and historical data
 
 Regression coverage must drive the real locked chat client over HTTP through

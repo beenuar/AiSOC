@@ -58,6 +58,7 @@ Usage::
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import os
 import time
@@ -247,6 +248,10 @@ class CallRecord:
     cache_read_cost_usd: float | None = None
     cache_creation_cost_usd: float | None = None
     usage_supports_estimate: bool = True
+    #: True once this record has been committed to ``aisoc_run_costs``. Set only
+    #: after its group's transaction commits, so a failed or cancelled write
+    #: leaves it pending and the next flush sends it exactly once.
+    flushed: bool = False
 
     def __post_init__(self) -> None:
         gateway = self.gateway_cost
@@ -342,6 +347,7 @@ class CostSummary:
 
 _POOL: Any = None
 _CACHE_COLUMNS_AVAILABLE = True
+_MIXED_COLUMN_AVAILABLE = True
 
 _CACHE_COUNTERS = {
     "cache_read_tokens": "cache_read_token_call_count",
@@ -406,7 +412,7 @@ ALTER TABLE aisoc_run_costs
     ADD COLUMN IF NOT EXISTS resolved_model       TEXT;
 """
 
-# Migration 181 supplies these for DML-only runtime roles. A missing migration
+# Migration 185 supplies these for DML-only runtime roles. A missing migration
 # must not prevent the legacy totals from being persisted during an upgrade.
 _RUN_COSTS_CACHE_COLUMNS = (
     "total_cache_read_tokens",
@@ -431,8 +437,18 @@ ALTER TABLE aisoc_run_costs
 """
 
 
+#: TRUE when the calls booked into a row were served by more than one model;
+#: FALSE when they were all served by one; NULL for rows written before this
+#: column existed (unknown, not proven single-model). See migration 185.
+_RUN_COSTS_MIXED_COLUMNS = ("served_models_mixed",)
+_RUN_COSTS_MIXED_DDL = """
+ALTER TABLE aisoc_run_costs
+    ADD COLUMN IF NOT EXISTS served_models_mixed BOOLEAN;
+"""
+
+
 async def _get_pool() -> Any | None:
-    global _POOL, _CACHE_COLUMNS_AVAILABLE
+    global _POOL, _CACHE_COLUMNS_AVAILABLE, _MIXED_COLUMN_AVAILABLE
     if _POOL is not None:
         return _POOL
     dsn = os.environ.get("DATABASE_URL", "").strip()
@@ -464,6 +480,7 @@ async def _get_pool() -> Any | None:
             # diagnosable from the message it now prints.
             await ensure_columns(conn, "aisoc_run_costs", _RUN_COSTS_PROVENANCE_COLUMNS, _RUN_COSTS_PROVENANCE_DDL)
             _CACHE_COLUMNS_AVAILABLE = await ensure_columns(conn, "aisoc_run_costs", _RUN_COSTS_CACHE_COLUMNS, _RUN_COSTS_CACHE_DDL)
+            _MIXED_COLUMN_AVAILABLE = await ensure_columns(conn, "aisoc_run_costs", _RUN_COSTS_MIXED_COLUMNS, _RUN_COSTS_MIXED_DDL)
         _POOL = pool
         return _POOL
     except Exception as exc:
@@ -476,7 +493,17 @@ async def _flush_to_db(
     tenant_id: str,
     records: list[CallRecord],
 ) -> None:
-    if not records:
+    """Write every record not yet committed for ``run_id`` into ``aisoc_run_costs``.
+
+    Idempotent. Records are grouped by model label and each group is one
+    transaction: its mixed-model mark, its additive upsert and its cache update
+    commit together or not at all. A record is marked ``flushed`` only after its
+    group's commit returns, so a failed or cancelled write leaves that group
+    pending and the next flush sends it exactly once. Records already marked are
+    skipped, so calling this again cannot add a record a second time.
+    """
+    pending = [record for record in records if not record.flushed]
+    if not pending:
         return
     pool = await _get_pool()
     if pool is None:
@@ -484,7 +511,7 @@ async def _flush_to_db(
 
     # Aggregate by model
     by_model: dict[str, dict] = {}
-    for r in records:
+    for r in pending:
         m = by_model.setdefault(
             r.model,
             {
@@ -498,6 +525,7 @@ async def _flush_to_db(
                 "latency": 0.0,
                 "calls": 0,
                 "resolved": None,
+                "served": set(),
                 "records": [],
             },
         )
@@ -514,21 +542,53 @@ async def _flush_to_db(
             m["estimated_calls"] += 1
         else:
             m["unpriced_calls"] += 1
-        if r.resolved_model and not m["resolved"]:
-            m["resolved"] = r.resolved_model
+        if r.resolved_model:
+            m["served"].add(r.resolved_model)
+            if not m["resolved"]:
+                m["resolved"] = r.resolved_model
 
-    try:
-        async with pool.acquire() as conn:
-            for model, agg in by_model.items():
-                cache = _cache_summary(agg["records"])
+    for model, agg in by_model.items():
+        # The label is one value per row, but the calls may have been served by
+        # different models (for example after a gateway fallback). Record that
+        # fact rather than letting the first label stand for all of them.
+        mixed = len(agg["served"]) > 1
+        cache = _cache_summary(agg["records"])
+        try:
+            async with pool.acquire() as conn:
                 async with conn.transaction():
+                    if _MIXED_COLUMN_AVAILABLE:
+                        # Runs before the upsert so it sees the row's previous label.
+                        # A row created here starts with the flag; an existing NULL
+                        # (written before the column) stays unknown unless this flush
+                        # itself proves two served models.
+                        await conn.execute(
+                            """
+                            INSERT INTO aisoc_run_costs (run_id, tenant_id, model, resolved_model, served_models_mixed)
+                            VALUES ($1, $2, $3, $4, $5)
+                            ON CONFLICT (run_id, tenant_id, model) DO UPDATE
+                                SET served_models_mixed = CASE
+                                    WHEN aisoc_run_costs.served_models_mixed IS TRUE THEN TRUE
+                                    WHEN EXCLUDED.served_models_mixed IS TRUE THEN TRUE
+                                    WHEN aisoc_run_costs.resolved_model IS NOT NULL
+                                         AND EXCLUDED.resolved_model IS NOT NULL
+                                         AND aisoc_run_costs.resolved_model <> EXCLUDED.resolved_model THEN TRUE
+                                    WHEN aisoc_run_costs.served_models_mixed IS NULL THEN NULL
+                                    ELSE FALSE
+                                END
+                            """,
+                            run_id,
+                            tenant_id,
+                            model,
+                            agg["resolved"],
+                            mixed,
+                        )
+                    # ``total_cost_usd`` carries **measured** cost only, and the
+                    # provenance columns beside it say how much of the window
+                    # that covers. It cannot also carry the estimate: a column
+                    # named for money cannot be labelled two ways at once, and
+                    # summing a guess into a measurement is how the guess stops
+                    # looking like one.
                     await conn.execute(
-                        # ``total_cost_usd`` carries **measured** cost only, and the
-                        # provenance columns beside it say how much of the window
-                        # that covers. It cannot also carry the estimate: a column
-                        # named for money cannot be labelled two ways at once, and
-                        # summing a guess into a measurement is how the guess stops
-                        # looking like one.
                         """
                         INSERT INTO aisoc_run_costs
                             (run_id, tenant_id, model,
@@ -596,8 +656,11 @@ async def _flush_to_db(
                             cache["cache_read_cost_call_count"],
                             cache["cache_creation_cost_call_count"],
                         )
-    except Exception as exc:
-        logger.warning("cost_telemetry.flush_error", run_id=run_id, error=str(exc))
+            # Only now, with the transaction committed, may these records never be sent again.
+            for record in agg["records"]:
+                record.flushed = True
+        except Exception as exc:  # noqa: BLE001 - a failed group stays pending for the next flush
+            logger.warning("cost_telemetry.flush_error", run_id=run_id, model=model, error=str(exc))
 
 
 # ---------------------------------------------------------------------------
@@ -625,6 +688,7 @@ class CostTracker:
     _start: float = field(default_factory=time.monotonic, init=False)
 
     _token: Any = field(default=None, init=False, repr=False)
+    _flush_lock: asyncio.Lock | None = field(default=None, init=False, repr=False)
 
     # ── In-loop budget enforcement (parity 2.6) ──────────────────────────
 
@@ -813,7 +877,18 @@ class CostTracker:
         logger.info("cost_telemetry.run_summary", **summary, persisted=self.persist)
         if not self.persist:
             return
-        await _flush_to_db(self.run_id, self.tenant_id, self._records)
+        # Shielded: a commit the database may already have accepted must not be
+        # abandoned by a cancelled caller, because the next flush would then send
+        # the same records again. The write runs to its own end or to a logged failure.
+        await asyncio.shield(self._flush_pending())
+
+    async def _flush_pending(self) -> None:
+        # One flush at a time per tracker, so two flushes cannot both see a
+        # record as pending.
+        if self._flush_lock is None:
+            self._flush_lock = asyncio.Lock()
+        async with self._flush_lock:
+            await _flush_to_db(self.run_id, self.tenant_id, self._records)
 
 
 # ---------------------------------------------------------------------------

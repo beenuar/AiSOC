@@ -2,6 +2,9 @@
 -- Components are already included in measured_cost_usd; never add them to it.
 -- Coverage counts distinguish reported zero from absent metadata, including
 -- every row written before this migration. Historical totals remain unchanged.
+-- served_models_mixed is TRUE when a row's calls were served by more than one
+-- model, FALSE when one model served them, and NULL for every row written before
+-- this migration (unknown, not proven single-model). Never backfilled.
 
 ALTER TABLE aisoc_run_costs
     ADD COLUMN IF NOT EXISTS total_cache_read_tokens BIGINT NOT NULL DEFAULT 0,
@@ -11,7 +14,8 @@ ALTER TABLE aisoc_run_costs
     ADD COLUMN IF NOT EXISTS cache_read_cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS cache_creation_cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS cache_read_cost_call_count INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS cache_creation_cost_call_count INTEGER NOT NULL DEFAULT 0;
+    ADD COLUMN IF NOT EXISTS cache_creation_cost_call_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS served_models_mixed BOOLEAN;
 
 COMMENT ON COLUMN aisoc_run_costs.total_cache_read_tokens IS
     'Cached input tokens read, already included in total_prompt_tokens. '
@@ -25,3 +29,6 @@ COMMENT ON COLUMN aisoc_run_costs.cache_read_cost_usd IS
 COMMENT ON COLUMN aisoc_run_costs.cache_creation_cost_usd IS
     'Gateway-reported cache-write cost, already included in measured_cost_usd. '
     'Read with cache_creation_cost_call_count; never add this component to the total.';
+COMMENT ON COLUMN aisoc_run_costs.served_models_mixed IS
+    'TRUE when calls in this row were served by more than one model; the row label '
+    'holds only one of them. NULL means written before this column.';
