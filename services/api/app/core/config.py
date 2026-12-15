@@ -1155,26 +1155,29 @@ PUBLISHED_DATASTORE_PASSWORDS: frozenset[str] = frozenset(
 )
 
 
-def _datastore_passwords(s: Settings) -> list[tuple[str, str]]:
-    """(setting name, password) for every datastore credential the API holds."""
+#: The settings that carry a datastore password, checked in this order.
+_DATASTORE_PASSWORD_SETTINGS: tuple[str, ...] = ("DATABASE_URL", "DATABASE_MIGRATION_URL", "REDIS_URL", "CLICKHOUSE_PASSWORD")
+
+
+def _uses_published_password(s: Settings, name: str) -> bool:
+    """Whether setting ``name`` carries a password published in docker-compose.yml.
+
+    Returns a verdict, never the password: the caller builds its message from
+    the setting name alone, so no credential value flows towards a log line.
+    """
     from urllib.parse import unquote as _unquote
     from urllib.parse import urlsplit as _urlsplit
 
-    found: list[tuple[str, str]] = []
-    for name in ("DATABASE_URL", "DATABASE_MIGRATION_URL", "REDIS_URL"):
-        value = str(getattr(s, name, "") or "")
-        if not value:
-            continue
-        try:
-            password = _urlsplit(value).password
-        except ValueError:
-            continue
-        if password:
-            found.append((name, _unquote(password)))
-    clickhouse = str(getattr(s, "CLICKHOUSE_PASSWORD", "") or "")
-    if clickhouse:
-        found.append(("CLICKHOUSE_PASSWORD", clickhouse))
-    return found
+    value = str(getattr(s, name, "") or "")
+    if not value:
+        return False
+    if name == "CLICKHOUSE_PASSWORD":
+        return value in PUBLISHED_DATASTORE_PASSWORDS
+    try:
+        password = _urlsplit(value).password
+    except ValueError:
+        return False
+    return bool(password) and _unquote(password or "") in PUBLISHED_DATASTORE_PASSWORDS
 
 
 def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
@@ -1239,8 +1242,8 @@ def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
     # started without `make env` came up in production on credentials anyone
     # can read in this repository. In production these messages stop the boot.
     if not is_dev_env(s.ENVIRONMENT):
-        for name, password in _datastore_passwords(s):
-            if password in PUBLISHED_DATASTORE_PASSWORDS:
+        for name in _DATASTORE_PASSWORD_SETTINGS:
+            if _uses_published_password(s, name):
                 msgs.append(
                     # The name alone; echoing the matched password back would
                     # put a credential-shaped value in the logs (CodeQL
