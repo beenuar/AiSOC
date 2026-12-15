@@ -163,8 +163,8 @@ async def _set_rls_context(conn: asyncpg.Connection, tenant_id: uuid.UUID) -> No
     await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
 
 
-async def claim_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str) -> bool:
-    """Reserve at most one automatic graph attempt for a durable triage run.
+async def claim_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str) -> datetime | None:
+    """Reserve one graph attempt and return its timestamp receipt, or None.
 
     A committed claim survives worker restarts and is shared by replicas.
     Never spend when the ledger is unavailable; the triage verdict remains
@@ -172,18 +172,18 @@ async def claim_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str) -> bool:
     """
     pool = await get_pool()
     if pool is None:
-        return False
+        return None
     try:
         async with pool.acquire() as conn:
             tenant_id = await _resolve_tenant_id(conn, tenant_ref)
             if tenant_id is None:
-                return False
+                return None
             async with conn.transaction():
                 await _set_rls_context(conn, tenant_id)
-                claimed = await conn.fetchval(
+                claimed: datetime | None = await conn.fetchval(
                     """
                     UPDATE investigation_runs AS r
-                       SET auto_escalation_claimed_at = now()
+                       SET auto_escalation_claimed_at = clock_timestamp()
                      WHERE r.id = $1
                        AND r.tenant_id = $2
                        AND r.auto_escalation_claimed_at IS NULL
@@ -193,15 +193,47 @@ async def claim_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str) -> bool:
                               AND e.tenant_id = r.tenant_id
                               AND e.kind = 'graph_step'
                        )
-                    RETURNING r.id
+                    RETURNING r.auto_escalation_claimed_at
                     """,
                     run_id,
                     tenant_id,
                 )
-                return claimed is not None
+                return claimed
     except Exception as exc:  # noqa: BLE001 — fail closed on paid work
         logger.warning("ledger.auto_escalation_claim_failed", run_id=str(run_id), error=str(exc))
-        return False
+        return None
+
+
+async def release_unused_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str, claimed_at: datetime) -> None:
+    """Release only our own reservation, and only before entering the graph."""
+    pool = await get_pool()
+    if pool is None:
+        return
+    try:
+        async with pool.acquire() as conn:
+            tenant_id = await _resolve_tenant_id(conn, tenant_ref)
+            if tenant_id is None:
+                return
+            async with conn.transaction():
+                await _set_rls_context(conn, tenant_id)
+                await conn.execute(
+                    """
+                    UPDATE investigation_runs AS r
+                       SET auto_escalation_claimed_at = NULL
+                     WHERE r.id = $1 AND r.tenant_id = $2
+                       AND r.auto_escalation_claimed_at = $3
+                       AND NOT EXISTS (
+                           SELECT 1 FROM investigation_events AS e
+                            WHERE e.run_id = r.id AND e.tenant_id = r.tenant_id
+                              AND e.kind = 'graph_step'
+                       )
+                    """,
+                    run_id,
+                    tenant_id,
+                    claimed_at,
+                )
+    except Exception as exc:  # noqa: BLE001 — uncertain ownership stays claimed
+        logger.warning("ledger.auto_escalation_release_failed", run_id=str(run_id), error=str(exc))
 
 
 async def start_run(
