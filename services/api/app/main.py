@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import os
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -103,6 +104,11 @@ _SHADOW_RECONCILE_LOCK_TTL_SECONDS = 1800
 # would leave grants un-demoted for far longer than the work takes, and a
 # capability nobody has earned staying live is the condition this closes.
 _AUTONOMY_DRIFT_LOCK_TTL_SECONDS = 300
+
+
+def api_background_workers_enabled() -> bool:
+    """Whether this process starts the API's background workers. Default on."""
+    return os.getenv("AISOC_API_BACKGROUND_WORKERS", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 async def _run_guarded_scheduler_worker(
@@ -408,7 +414,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # as a background asyncio task that owns its own DB session per tick. We
     # gate on settings so tests / scheduler-replicas can opt out.
     oauth_refresh_task: asyncio.Task | None = None
-    if settings.OAUTH_REFRESH_WORKER_ENABLED:
+    # The process can serve HTTP without running the 18 background workers
+    # below, so a deployment can split them out: web replicas with
+    # AISOC_API_BACKGROUND_WORKERS=0, and one or more worker replicas of the
+    # same image with it on. Sweeps then stop competing with request latency.
+    # On by default, which is the single-process shape every install has now.
+    background_workers = api_background_workers_enabled()
+    if not background_workers:
+        logger.info("api.background_workers_disabled", reason="AISOC_API_BACKGROUND_WORKERS=0; this replica serves HTTP only")
+    if background_workers and settings.OAUTH_REFRESH_WORKER_ENABLED:
         try:
             oauth_refresh_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -427,7 +441,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 00:xx UTC and persists a ReportArtefact row.
     # Author: Beenu <beenu@cyble.com>
     weekly_digest_task: asyncio.Task | None = None
-    if settings.WEEKLY_DIGEST_WORKER_ENABLED:
+    if background_workers and settings.WEEKLY_DIGEST_WORKER_ENABLED:
         try:
             weekly_digest_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -450,7 +464,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # the SIEM content inventory sweep. Hygiene, on by default;
     # a tenant with no content-capable SIEM connector contributes nothing.
     siem_content_task: asyncio.Task | None = None
-    if getattr(settings, "SIEM_CONTENT_SWEEP_ENABLED", True):
+    if background_workers and getattr(settings, "SIEM_CONTENT_SWEEP_ENABLED", True):
         try:
             siem_content_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -465,7 +479,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("siem_content_sweep worker failed to start", error=str(exc))
 
     retention_purge_task: asyncio.Task | None = None
-    if settings.RETENTION_WORKER_ENABLED:
+    if background_workers and settings.RETENTION_WORKER_ENABLED:
         try:
             retention_purge_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -488,7 +502,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # connector nominates a mailbox, and the sweep says which half is
     # missing rather than going quiet.
     phishing_intake_task: asyncio.Task | None = None
-    if settings.PHISHING_INTAKE_WORKER_ENABLED:
+    if background_workers and settings.PHISHING_INTAKE_WORKER_ENABLED:
         try:
             phishing_intake_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -503,7 +517,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("phishing_report_intake worker failed to start", error=str(exc))
 
     hunt_scheduler_task: asyncio.Task | None = None
-    if settings.HUNT_SCHEDULER_ENABLED:
+    if background_workers and settings.HUNT_SCHEDULER_ENABLED:
         try:
             hunt_scheduler_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -526,7 +540,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Default off: this reaches a third party's API on a timer, and the plan's
     # standing rule is that a feature which calls out ships off by default.
     shadow_reconcile_task: asyncio.Task | None = None
-    if settings.SHADOW_RECONCILE_ENABLED:
+    if background_workers and settings.SHADOW_RECONCILE_ENABLED:
         try:
             shadow_reconcile_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -556,7 +570,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # expired row -- so this removes the pretence that the request is live
     # without spending the decision on the operator's behalf.
     approval_expiry_task: asyncio.Task | None = None
-    if settings.APPROVAL_EXPIRY_ENABLED:
+    if background_workers and settings.APPROVAL_EXPIRY_ENABLED:
         try:
             approval_expiry_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -582,7 +596,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # (a watchlist row promised to end; silence would break that promise),
     # plus the HR door for tenants whose policy row opted in.
     insider_watchlist_task: asyncio.Task | None = None
-    if settings.INSIDER_WATCHLIST_SWEEP_ENABLED:
+    if background_workers and settings.INSIDER_WATCHLIST_SWEEP_ENABLED:
         try:
             insider_watchlist_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -603,7 +617,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # the archive-tier sweep (per-tenant policy rows gate the exports).
     lake_archive_task: asyncio.Task | None = None
-    if settings.LAKE_ARCHIVE_SWEEP_ENABLED:
+    if background_workers and settings.LAKE_ARCHIVE_SWEEP_ENABLED:
         try:
             lake_archive_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -624,7 +638,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Shift handoffs + per-tenant escalation routing.
     operating_model_task: asyncio.Task | None = None
-    if settings.OPERATING_MODEL_SWEEP_ENABLED:
+    if background_workers and settings.OPERATING_MODEL_SWEEP_ENABLED:
         try:
             operating_model_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -644,7 +658,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
 
     case_auto_close_task: asyncio.Task | None = None
-    if settings.CASE_AUTO_CLOSE_ENABLED:
+    if background_workers and settings.CASE_AUTO_CLOSE_ENABLED:
         try:
             case_auto_close_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -668,7 +682,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # collapsed stayed `granted` -- and kept auto-executing -- until somebody
     # opened the autonomy page. This is the caller that needs no human.
     autonomy_drift_task: asyncio.Task | None = None
-    if settings.AUTONOMY_DRIFT_ENABLED:
+    if background_workers and settings.AUTONOMY_DRIFT_ENABLED:
         try:
             autonomy_drift_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -698,7 +712,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # already assigns partitions across replicas, and adding a lock on top
     # would leave every replica but one subscribed to nothing.
     retro_hunt_task: asyncio.Task | None = None
-    if settings.RETRO_HUNT_ENABLED:
+    if background_workers and settings.RETRO_HUNT_ENABLED:
         try:
             retro_hunt_task = asyncio.create_task(
                 run_retro_hunt_consumer(),
@@ -720,11 +734,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # `ON CONFLICT DO NOTHING`, while a single lock holder stalling every
     # tenant's rooms would be the worse failure.
     war_room_sync_task: asyncio.Task | None = None
-    try:
-        war_room_sync_task = asyncio.create_task(run_war_room_sync(), name="war_room_sync_worker")
-        logger.info("war_room_sync worker started")
-    except Exception as exc:
-        logger.warning("war_room_sync worker failed to start", error=str(exc))
+    if background_workers:
+        try:
+            war_room_sync_task = asyncio.create_task(run_war_room_sync(), name="war_room_sync_worker")
+            logger.info("war_room_sync worker started")
+        except Exception as exc:
+            logger.warning("war_room_sync worker failed to start", error=str(exc))
 
     # Phase 2.6 — flip /readyz to 200. All lifespan-managed
     # dependencies have been touched at this point (DB, Redis,
@@ -736,7 +751,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Guarded by the same scheduler lock the three workers above use, so
     # two replicas do not both generate a tenant's weekly report.
     report_scheduler_task: asyncio.Task | None = None
-    if settings.REPORT_SCHEDULER_ENABLED:
+    if background_workers and settings.REPORT_SCHEDULER_ENABLED:
         try:
             report_scheduler_task = asyncio.create_task(
                 _run_guarded_scheduler_worker(
@@ -758,7 +773,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # stable id lets a receiver deduplicate, and which is the right way
     # round compared with a single lock holder stalling the whole queue.
     outbound_webhook_task: asyncio.Task | None = None
-    if settings.OUTBOUND_WEBHOOK_WORKER_ENABLED:
+    if background_workers and settings.OUTBOUND_WEBHOOK_WORKER_ENABLED:
         try:
             outbound_webhook_task = asyncio.create_task(
                 run_outbound_webhook_delivery(),
