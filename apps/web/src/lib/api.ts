@@ -2361,11 +2361,30 @@ export const alertsApi = {
     return normalizeAlert(raw);
   },
 
-  bulkAction: (ids: string[], action: string, data?: Record<string, unknown>) =>
-    request<{ updated: number }>("/api/v1/alerts/bulk", {
+  /**
+   * An analyst-raised alert: something reported by a person (a phone call, an
+   * email to the SOC, a ticket) rather than by a connector. Lands through
+   * `POST /api/v1/alerts/submit`, the direct-write path, tagged `manual` so
+   * it is never mistaken for detected telemetry. The idempotency key makes a
+   * double-click one alert, not two.
+   */
+  createManual: async (data: { title: string; description?: string; severity: Alert['severity'] }) => {
+    const key = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `manual-${Date.now()}`;
+    const raw = await request<unknown>("/api/v1/alerts/submit", {
       method: "POST",
-      body: JSON.stringify({ ids, action, ...data }),
-    }),
+      headers: { "Idempotency-Key": key },
+      body: JSON.stringify({
+        title: data.title,
+        description: data.description || undefined,
+        severity: data.severity,
+        source_format: "manual",
+        connector_type: "manual",
+        tags: ["manual"],
+        events: [],
+      }),
+    });
+    return normalizeAlert(raw);
+  },
 
   /**
    * Structured AI explanation for one alert (Stage 2 #6).

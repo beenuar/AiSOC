@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { QuickCreateModal } from "@/components/shared/QuickCreateModal";
 import { AnalystWorkload } from "./AnalystWorkload";
 import useSWR from "swr";
 import Link from "next/link";
@@ -216,10 +218,15 @@ export function CasesView() {
     pageSize: MOCK_CASES.length,
   });
 
+  // Optional rather than `useRouter()`: the view also renders outside a
+  // mounted app router (server render, isolated tests), where the hook throws.
+  const router = useContext(AppRouterContext);
+  const [creating, setCreating] = useState(false);
   const {
     data: casesData,
     error,
     isLoading,
+    mutate: refreshCases,
   } = useSWR(
     ["cases", statusFilter, severityFilter],
     () => casesApi.list({ status: statusFilter !== "all" ? statusFilter : undefined }),
@@ -264,11 +271,11 @@ export function CasesView() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            disabled
-            title="Case creation wizard is planned for v1.1"
-            className="flex items-center gap-2 bg-gray-700 text-gray-400 text-sm font-medium px-4 py-2 rounded-lg cursor-not-allowed select-none"
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -278,9 +285,25 @@ export function CasesView() {
             </svg>
             New Case
           </button>
-          <span className="text-xs font-medium rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5">
-            Planned for v1.1
-          </span>
+          <QuickCreateModal
+            open={creating}
+            heading="New case"
+            submitLabel="Create case"
+            allowInfo={false}
+            descriptionPlaceholder="What happened, and how it was reported"
+            onClose={() => setCreating(false)}
+            onSubmit={async ({ title, description, severity }) => {
+              const created = await casesApi.create({
+                title,
+                description: description || undefined,
+                severity: severity === "info" ? "low" : severity,
+              });
+              toast.success(`Created ${created.caseNumber ?? "case"}`);
+              setCreating(false);
+              void refreshCases();
+              router?.push(`/cases/${created.id}`);
+            }}
+          />
         </div>
       </div>
 
