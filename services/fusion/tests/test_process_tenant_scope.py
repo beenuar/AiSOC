@@ -74,7 +74,7 @@ def _worker() -> MagicMock:
         return _fused(alert)
 
     worker.engine.process = AsyncMock(side_effect=_process)
-    worker.engine.ml_scorer.record_feedback = AsyncMock(return_value=None)
+    worker.engine.ml_scorer.record_feedback = AsyncMock(return_value={"paired": False})
     worker.engine.ml_scorer.retrain = AsyncMock(return_value={"status": "retrained"})
     return worker
 

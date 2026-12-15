@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections import OrderedDict, deque
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -108,26 +110,66 @@ def _heuristic_priority(alert: RawAlert) -> float:
 _MIN_SAMPLES_FOR_TRAINING = 50
 _MIN_FEEDBACK_FOR_RANKER = 30
 
+#: Per-tenant ceilings. The buffers used to be unbounded lists that grew by
+#: one vector per alert for the life of the process.
+_MAX_FEATURE_SAMPLES = 10_000
+_MAX_REMEMBERED_ALERTS = 50_000
+_MAX_FEEDBACK = 5_000
+
+
+@dataclass
+class _TenantModels:
+    """One tenant's models and the data they are trained on.
+
+    Per tenant because one tenant's alert mix must not move another
+    tenant's anomaly or priority scores: the buffers used to be shared by
+    every tenant on the replica, so a busy tenant decided what "normal" was
+    for a quiet one, and one tenant's analysts ranked everyone's queue.
+    """
+
+    iso_forest: Any = None
+    ranker: Any = None
+    features: deque[list[float]] = field(default_factory=lambda: deque(maxlen=_MAX_FEATURE_SAMPLES))
+    #: alert id -> the feature vector that alert was scored with, so a
+    #: feedback label trains on *its own* alert's features.
+    by_alert: OrderedDict[str, list[float]] = field(default_factory=OrderedDict)
+    #: (features, feedback) pairs. Feedback for an alert this replica never
+    #: scored (or has forgotten) is counted in ``unpaired`` and not trained on.
+    labelled: deque[tuple[list[float], dict[str, Any]]] = field(default_factory=lambda: deque(maxlen=_MAX_FEEDBACK))
+    unpaired: int = 0
+    scored_since_train: int = 0
+    labelled_since_train: int = 0
+
+    def remember(self, alert_id: str, features: list[float]) -> None:
+        self.features.append(features)
+        self.by_alert[alert_id] = features
+        self.by_alert.move_to_end(alert_id)
+        while len(self.by_alert) > _MAX_REMEMBERED_ALERTS:
+            self.by_alert.popitem(last=False)
+        self.scored_since_train += 1
+
 
 class MLScorer:
     """
     Wraps scikit-learn Isolation Forest + LightGBM LambdaRank for alert scoring.
 
-    Models are trained lazily once enough data accumulates. Until then,
-    heuristic fallbacks are used so the service is always available.
+    Models are trained lazily, per tenant, once enough data accumulates. Until
+    then heuristic fallbacks are used so the service is always available.
+    Models live in process memory: a restart, or a second replica, starts from
+    the heuristics until that tenant's thresholds are reached again.
     """
 
     def __init__(self) -> None:
-        self._iso_forest = None  # sklearn IsolationForest
-        self._lgbm_ranker = None  # lightgbm LGBMRanker
-        self._iso_trained = False
-        self._lgbm_trained = False
-
-        # Rolling in-memory training buffers
-        self._feature_buffer: list[list[float]] = []
-        self._feedback_buffer: list[dict[str, Any]] = []
-
+        self._tenants: dict[str, _TenantModels] = {}
         self._lock = asyncio.Lock()
+        self._background: set[asyncio.Task[None]] = set()
+
+    def _models(self, tenant_id: Any) -> _TenantModels:
+        key = str(tenant_id)
+        models = self._tenants.get(key)
+        if models is None:
+            models = self._tenants[key] = _TenantModels()
+        return models
 
     # ─── Public API ──────────────────────────────────────────────────────────
 
@@ -135,18 +177,19 @@ class MLScorer:
         """Compute and attach anomaly_score and priority_score to the fused alert."""
         alert = fused_alert.alert
         features = _featurize(alert)
-
-        # Buffer features for future training
         async with self._lock:
-            self._feature_buffer.append(features)
+            models = self._models(fused_alert.tenant_id)
+            models.remember(str(fused_alert.id), features)
+            iso, ranker = models.iso_forest, models.ranker
 
-        if self._iso_trained and self._iso_forest is not None:
-            anomaly_score = await asyncio.get_event_loop().run_in_executor(None, self._predict_anomaly, features)
+        loop = asyncio.get_event_loop()
+        if iso is not None:
+            anomaly_score = await loop.run_in_executor(None, self._predict_anomaly, iso, features)
         else:
             anomaly_score = _heuristic_anomaly(alert)
 
-        if self._lgbm_trained and self._lgbm_ranker is not None:
-            priority_score = await asyncio.get_event_loop().run_in_executor(None, self._predict_priority, features)
+        if ranker is not None:
+            priority_score = await loop.run_in_executor(None, self._predict_priority, ranker, features)
         else:
             priority_score = _heuristic_priority(alert)
 
@@ -158,57 +201,82 @@ class MLScorer:
             alert_id=str(fused_alert.id),
             anomaly_score=fused_alert.anomaly_score,
             priority_score=fused_alert.priority_score,
-            iso_trained=self._iso_trained,
-            lgbm_trained=self._lgbm_trained,
+            iso_trained=iso is not None,
+            lgbm_trained=ranker is not None,
         )
+        # Training is triggered by feedback and the explicit retrain route,
+        # as before, not by scoring: the anomaly score feeds confidence, and
+        # starting to train on traffic alone would move every tenant's
+        # confidences without anyone having asked for it.
         return fused_alert
 
-    async def record_feedback(self, feedback: AnalystFeedback) -> None:
-        """Record analyst feedback and trigger re-training if threshold reached."""
+    async def record_feedback(self, feedback: AnalystFeedback) -> dict[str, Any]:
+        """Pair analyst feedback with the features its own alert was scored with.
+
+        The ranker used to train on ``features[i % len(features)]``: whichever
+        vector happened to sit at that index, not the one belonging to the
+        alert the analyst labelled, so it learned noise. A label with no
+        remembered features is counted and not trained on.
+        """
+        tenant = str(feedback.tenant_id)
         async with self._lock:
-            self._feedback_buffer.append(feedback.model_dump(mode="json"))
+            models = self._models(tenant)
+            features = models.by_alert.get(str(feedback.alert_id))
+            if features is None:
+                models.unpaired += 1
+                paired = False
+            else:
+                models.labelled.append((list(features), feedback.model_dump(mode="json")))
+                models.labelled_since_train += 1
+                paired = True
+        await self._maybe_retrain(tenant)
+        return {"paired": paired}
 
-        # Trigger background re-training checks
-        await self._maybe_retrain()
-
-    async def retrain(self) -> dict[str, Any]:
-        """Force a re-training of both models. Returns training summary."""
+    async def retrain(self, tenant_id: Any) -> dict[str, Any]:
+        """Force a re-training of one tenant's models. Returns training summary."""
+        tenant = str(tenant_id)
         async with self._lock:
-            features = list(self._feature_buffer)
-            feedback = list(self._feedback_buffer)
-
-        iso_result = await asyncio.get_event_loop().run_in_executor(None, self._train_isolation_forest, features)
-        lgbm_result = await asyncio.get_event_loop().run_in_executor(None, self._train_lgbm_ranker, features, feedback)
-
+            models = self._models(tenant)
+            features = list(models.features)
+            labelled = list(models.labelled)
+        loop = asyncio.get_event_loop()
+        iso_result, iso = await loop.run_in_executor(None, self._train_isolation_forest, features)
+        lgbm_result, ranker = await loop.run_in_executor(None, self._train_lgbm_ranker, labelled)
+        async with self._lock:
+            models = self._models(tenant)
+            if iso is not None:
+                models.iso_forest = iso
+                models.scored_since_train = 0
+            if ranker is not None:
+                models.ranker = ranker
+                models.labelled_since_train = 0
         return {
             "isolation_forest": iso_result,
             "lgbm_ranker": lgbm_result,
             "feature_samples": len(features),
-            "feedback_samples": len(feedback),
+            "feedback_samples": len(labelled),
             "retrained_at": datetime.utcnow().isoformat(),
         }
 
-    def status(self) -> dict[str, Any]:
-        """Return current model status."""
+    def status(self, tenant_id: Any) -> dict[str, Any]:
+        """Return one tenant's model status."""
+        models = self._tenants.get(str(tenant_id)) or _TenantModels()
         return {
-            "isolation_forest_trained": self._iso_trained,
-            "lgbm_ranker_trained": self._lgbm_trained,
-            "feature_buffer_size": len(self._feature_buffer),
-            "feedback_buffer_size": len(self._feedback_buffer),
+            "isolation_forest_trained": models.iso_forest is not None,
+            "lgbm_ranker_trained": models.ranker is not None,
+            "feature_buffer_size": len(models.features),
+            "feedback_buffer_size": len(models.labelled),
+            "feedback_unpaired": models.unpaired,
             "min_samples_for_iso": _MIN_SAMPLES_FOR_TRAINING,
             "min_feedback_for_lgbm": _MIN_FEEDBACK_FOR_RANKER,
+            "persistence": "process memory; resets on restart and differs per replica",
         }
 
     # ─── Private: predictions ────────────────────────────────────────────────
 
-    def _predict_anomaly(self, features: list[float]) -> float:
+    @staticmethod
+    def _predict_anomaly(model: Any, features: list[float]) -> float:
         """Run IsolationForest prediction synchronously."""
-        # Bound locally so the "caller already checked `_iso_forest is not
-        # None`" invariant is visible here rather than only at the call site.
-        # Without it the attribute access on None was reachable as far as any
-        # reader or checker could tell, and the only thing turning it into a
-        # score of 0.0 was the blanket `except Exception` below.
-        model = self._iso_forest
         if model is None:
             return 0.0
         try:
@@ -225,9 +293,9 @@ class MLScorer:
             logger.warning("IsolationForest predict error", error=str(exc))
             return 0.0
 
-    def _predict_priority(self, features: list[float]) -> float:
+    @staticmethod
+    def _predict_priority(model: Any, features: list[float]) -> float:
         """Run LightGBM ranker prediction synchronously."""
-        model = self._lgbm_ranker  # see `_predict_anomaly` for why this is bound
         if model is None:
             return 0.0
         try:
@@ -244,10 +312,11 @@ class MLScorer:
 
     # ─── Private: training ───────────────────────────────────────────────────
 
-    def _train_isolation_forest(self, features: list[list[float]]) -> dict[str, Any]:
-        """Train Isolation Forest on accumulated feature vectors."""
+    @staticmethod
+    def _train_isolation_forest(features: list[list[float]]) -> tuple[dict[str, Any], Any]:
+        """Train Isolation Forest on one tenant's feature vectors."""
         if len(features) < _MIN_SAMPLES_FOR_TRAINING:
-            return {"status": "skipped", "reason": f"need {_MIN_SAMPLES_FOR_TRAINING} samples, have {len(features)}"}
+            return {"status": "skipped", "reason": f"need {_MIN_SAMPLES_FOR_TRAINING} samples, have {len(features)}"}, None
         try:
             import numpy as np
             from sklearn.ensemble import IsolationForest
@@ -260,48 +329,32 @@ class MLScorer:
                 n_jobs=-1,
             )
             model.fit(X)
-            self._iso_forest = model
-            self._iso_trained = True
             logger.info("IsolationForest retrained", samples=len(features))
-            return {"status": "trained", "samples": len(features)}
+            return {"status": "trained", "samples": len(features)}, model
         except Exception as exc:
             logger.error("IsolationForest training failed", error=str(exc))
-            return {"status": "error", "error": str(exc)}
+            return {"status": "error", "error": str(exc)}, None
 
-    def _train_lgbm_ranker(
-        self,
-        features: list[list[float]],
-        feedback: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Train LightGBM ranker on analyst feedback."""
-        if len(feedback) < _MIN_FEEDBACK_FOR_RANKER:
-            return {"status": "skipped", "reason": f"need {_MIN_FEEDBACK_FOR_RANKER} feedback items, have {len(feedback)}"}
+    @staticmethod
+    def _train_lgbm_ranker(labelled: list[tuple[list[float], dict[str, Any]]]) -> tuple[dict[str, Any], Any]:
+        """Train the LightGBM ranker on (own-alert features, analyst label) pairs."""
+        if len(labelled) < _MIN_FEEDBACK_FOR_RANKER:
+            return {"status": "skipped", "reason": f"need {_MIN_FEEDBACK_FOR_RANKER} paired feedback items, have {len(labelled)}"}, None
         try:
             import lightgbm as lgb
             import numpy as np
 
-            # Build training set from feedback + heuristic features
             X_rows = []
             y_rows = []
-            qid_rows = []
-
-            for i, fb in enumerate(feedback):
-                # Use heuristic features if no stored features match
-                feat = features[i % len(features)] if features else [0.0] * 13
-
+            for features, fb in labelled:
                 is_tp = 1.0 if fb.get("is_true_positive", False) else 0.0
                 # assigned_priority 1 (critical) → 5 (low) — invert to relevance 4 → 0
                 priority_rel = max(0, 5 - int(fb.get("assigned_priority", 3)))
-                relevance = int(is_tp * 2 + priority_rel)
-
-                X_rows.append(feat)
-                y_rows.append(relevance)
-                qid_rows.append(0)  # single query group
+                X_rows.append(features)
+                y_rows.append(int(is_tp * 2 + priority_rel))
 
             X = np.array(X_rows)
             y = np.array(y_rows, dtype=int)
-            groups = [len(y_rows)]
-
             model = lgb.LGBMRanker(
                 objective="lambdarank",
                 metric="ndcg",
@@ -311,37 +364,51 @@ class MLScorer:
                 random_state=42,
                 verbose=-1,
             )
-            model.fit(X, y, group=groups)
-            self._lgbm_ranker = model
-            self._lgbm_trained = True
-            logger.info("LightGBM ranker retrained", feedback_samples=len(feedback))
-            return {"status": "trained", "feedback_samples": len(feedback)}
+            model.fit(X, y, group=[len(y_rows)])
+            logger.info("LightGBM ranker retrained", feedback_samples=len(labelled))
+            return {"status": "trained", "feedback_samples": len(labelled)}, model
         except Exception as exc:
             logger.error("LightGBM training failed", error=str(exc))
-            return {"status": "error", "error": str(exc)}
+            return {"status": "error", "error": str(exc)}, None
 
     # ─── Private: auto-retrain ────────────────────────────────────────────────
 
-    async def _maybe_retrain(self) -> None:
-        """Trigger retraining if thresholds are met."""
+    async def _maybe_retrain(self, tenant: str) -> None:
+        """Retrain one tenant in the background when its thresholds are met."""
         async with self._lock:
-            n_features = len(self._feature_buffer)
-            n_feedback = len(self._feedback_buffer)
+            models = self._models(tenant)
+            n_features = len(models.features)
+            n_labelled = len(models.labelled)
+            do_iso = (models.iso_forest is None and n_features >= _MIN_SAMPLES_FOR_TRAINING) or (
+                models.iso_forest is not None and models.scored_since_train >= 500
+            )
+            do_lgbm = (models.ranker is None and n_labelled >= _MIN_FEEDBACK_FOR_RANKER) or (
+                models.ranker is not None and models.labelled_since_train >= 100
+            )
+            if do_iso:
+                models.scored_since_train = 0
+            if do_lgbm:
+                models.labelled_since_train = 0
+        if do_iso or do_lgbm:
+            task = asyncio.create_task(self._retrain_background(tenant, do_iso, do_lgbm))
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
 
-        should_iso = (not self._iso_trained and n_features >= _MIN_SAMPLES_FOR_TRAINING) or (self._iso_trained and n_features % 500 == 0)
-        should_lgbm = (not self._lgbm_trained and n_feedback >= _MIN_FEEDBACK_FOR_RANKER) or (self._lgbm_trained and n_feedback % 100 == 0)
-
-        if should_iso or should_lgbm:
-            asyncio.create_task(self._retrain_background(should_iso, should_lgbm))
-
-    async def _retrain_background(self, do_iso: bool, do_lgbm: bool) -> None:
-        """Background task: run training without blocking request handling."""
+    async def _retrain_background(self, tenant: str, do_iso: bool, do_lgbm: bool) -> None:
+        """Background task: run training without blocking the pipeline."""
         async with self._lock:
-            features = list(self._feature_buffer)
-            feedback = list(self._feedback_buffer)
-
+            models = self._models(tenant)
+            features = list(models.features)
+            labelled = list(models.labelled)
         loop = asyncio.get_event_loop()
+        iso = ranker = None
         if do_iso:
-            await loop.run_in_executor(None, self._train_isolation_forest, features)
+            _, iso = await loop.run_in_executor(None, self._train_isolation_forest, features)
         if do_lgbm:
-            await loop.run_in_executor(None, self._train_lgbm_ranker, features, feedback)
+            _, ranker = await loop.run_in_executor(None, self._train_lgbm_ranker, labelled)
+        async with self._lock:
+            models = self._models(tenant)
+            if iso is not None:
+                models.iso_forest = iso
+            if ranker is not None:
+                models.ranker = ranker
