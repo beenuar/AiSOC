@@ -497,6 +497,7 @@ class InvestigatorOrchestrator:
                     tenant_id=tenant_uuid,
                     status="failed",
                     error=str(exc),
+                    **_ledger_cost_kwargs(tracker.summary()),
                 )
             yield {
                 "type": "error",
