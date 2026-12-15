@@ -239,7 +239,9 @@ services:
   kafka-ui:
     # full profile — Kafka topic browser. A debugging convenience, not a pipeline component.
     profiles: ["full"]
-    image: provectuslabs/kafka-ui:latest
+    # Pinned: `latest` let the same compose file start a different binary on
+    # every pull. v0.7.2 is the last release this image published.
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: aisoc-kafka-ui
     depends_on:
       kafka:
