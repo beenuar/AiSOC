@@ -98,3 +98,49 @@ async def test_cached_verdict_reaches_persisted_alert(monkeypatch):
             await transaction.rollback()
     finally:
         await conn.close()
+
+
+async def test_auto_escalation_claim_is_durable_and_tenant_scoped(monkeypatch):
+    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN")
+    if not dsn:
+        pytest.skip("requires an explicit test Postgres DSN with migrations applied")
+    conn = await asyncpg.connect(dsn, timeout=5, command_timeout=10)
+    try:
+        transaction = conn.transaction()
+        await transaction.start()
+        try:
+            class TestPool:
+                @asynccontextmanager
+                async def acquire(self):
+                    yield conn
+
+            monkeypatch.setattr(ledger, "get_pool", AsyncMock(return_value=TestPool()))
+            tenant, other, run_id, historic = (uuid.uuid4() for _ in range(4))
+            for tenant_id in (tenant, other):
+                await conn.execute(
+                    "INSERT INTO tenants(id,name,slug) VALUES($1,'Escalation claim fixture',$2)",
+                    tenant_id,
+                    "claim-test-" + tenant_id.hex,
+                )
+            for rid in (run_id, historic):
+                await conn.execute(
+                    "INSERT INTO investigation_runs(id,tenant_id,case_id) VALUES($1,$2,$3)",
+                    rid,
+                    tenant,
+                    str(rid),
+                )
+            await conn.execute(
+                "INSERT INTO investigation_events(id,run_id,tenant_id,seq,kind,agent,summary) "
+                "VALUES($1,$2,$3,2,'graph_step','investigation','Existing graph step')",
+                uuid.uuid4(),
+                historic,
+                tenant,
+            )
+            assert not await ledger.claim_auto_escalation(run_id=run_id, tenant_ref=str(other))
+            assert await ledger.claim_auto_escalation(run_id=run_id, tenant_ref=str(tenant))
+            assert not await ledger.claim_auto_escalation(run_id=run_id, tenant_ref=str(tenant))
+            assert not await ledger.claim_auto_escalation(run_id=historic, tenant_ref=str(tenant))
+        finally:
+            await transaction.rollback()
+    finally:
+        await conn.close()
