@@ -591,6 +591,9 @@ function TuningRow({
   onToggleAutoTune,
 }: TuningRowProps) {
   const fpPct = entry.fp_rate * 100;
+  // A rate over zero decided alerts was never taken; showing it as 0.0% would
+  // read as a clean rule. Stored figures (measured false) show when non-zero.
+  const fpMeasured = entry.measured ? (entry.fp_decided ?? 0) > 0 : entry.fp_rate > 0;
   const primaryAction = SUGGESTION_TO_ACTION[entry.suggestion];
   const busy = busyAction !== null;
   const severityTone = SEVERITY_TONE[entry.severity] ?? SEVERITY_TONE.info;
@@ -652,10 +655,27 @@ function TuningRow({
       <td
         className={clsx(
           'px-5 py-3 align-top text-right font-medium',
-          fpPct >= 50 ? 'text-red-400' : fpPct >= 20 ? 'text-amber-400' : 'text-emerald-400',
+          !fpMeasured
+            ? 'text-gray-500'
+            : fpPct >= 50
+              ? 'text-red-400'
+              : fpPct >= 20
+                ? 'text-amber-400'
+                : 'text-emerald-400',
         )}
       >
-        {fpPct.toFixed(1)}%
+        {fpMeasured ? (
+          <>
+            {fpPct.toFixed(1)}%
+            {entry.measured ? (
+              <span className="block text-[10px] font-normal text-gray-500">
+                of {(entry.fp_decided ?? 0).toLocaleString()} decided
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <span className="text-xs font-normal text-gray-500">not measured</span>
+        )}
       </td>
       <td className="px-5 py-3 align-top text-right text-gray-300">
         {entry.total_hits.toLocaleString()}

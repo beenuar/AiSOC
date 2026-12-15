@@ -81,5 +81,9 @@ Two things this table cannot tell you, stated so nobody infers them:
 1. A loaded rule still has to match on a field some connector emits. That
    property is enforced separately by `scripts/check_detection_fields.py`.
 2. Executable is not the same as tuned. `false_positives:` is prose and is
-   not machine-checked; there is no per-rule false-positive-rate gate.
+   not machine-checked; there is no per-rule false-positive-rate gate. What
+   exists instead is a measurement: each tenant's fire count and decided
+   false-positive rate per rule, from its own alerts, at
+   `GET /api/v1/detection/tuning/noise` and on the console's Detection Tuning
+   page (`services/api/app/services/rule_noise.py`).
 

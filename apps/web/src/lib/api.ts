@@ -6318,6 +6318,10 @@ export interface TuningEntry {
   /** Materialised false-positive rate in ``[0, 1]``. */
   fp_rate: number;
   total_hits: number;
+  /** Decided alerts behind ``fp_rate``; 0 means the rate was not measured. */
+  fp_decided?: number;
+  /** True when the figures come from this tenant's alerts in the last 30 days. */
+  measured?: boolean;
   /** ISO-8601 timestamp of the rule's last hit; ``null`` if it has never fired. */
   last_triggered_at: string | null;
   tags: string[];
@@ -6400,7 +6404,36 @@ export interface AutoTuneRequest {
   enabled: boolean;
 }
 
+export interface RuleNoiseEntry {
+  rule_id: string;
+  rule_name: string | null;
+  fires: number;
+  decided: number;
+  false_positives: number;
+  valid_detections: number;
+  /** ``null`` when none of the rule's alerts were decided: not measured, not zero. */
+  fp_rate: number | null;
+  last_fired: string | null;
+  suppression_candidate: boolean;
+}
+
+export interface RuleNoiseResponse {
+  window_days: number;
+  rules: RuleNoiseEntry[];
+  total_fires: number;
+  suppression_candidates: number;
+}
+
 export const tuningApi = {
+  /**
+   * Per-rule fire count and decided false-positive rate for every rule that
+   * raised an alert in the window, whichever engine fired it.
+   */
+  noise: (windowDays = 30) =>
+    request<RuleNoiseResponse>("/api/v1/detection/tuning/noise", {
+      params: { window_days: windowDays },
+    }),
+
   /**
    * Fetch the rule tuning workbench feed.
    *
