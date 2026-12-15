@@ -217,6 +217,32 @@ _CLOUD_RAW_FIELDS = {"cloud_provider", "region", "account_id", "project_id", "su
 _INSIDER_RAW_FIELDS = {"data_volume_mb", "file_count", "destination_domain", "is_off_hours", "device_type", "removable_media"}
 
 
+def matched_capabilities(state: InvestigationState) -> list[str]:
+    """The specialist capabilities this alert's own signals point at, or ``[]``.
+
+    :func:`classify_signals` falls back to all four when nothing matches,
+    which suits an analyst-requested investigation. The autonomous triage
+    path uses this instead, so an unmatched alert costs no extra model call.
+
+    A raw field counts only when it holds a value: the fused-alert envelope
+    carries ``username``, ``url`` and friends as keys on every alert, often
+    ``None``, and key presence alone would route every alert to identity.
+    """
+    raw = state.raw_alert or {}
+    summary = (state.alert_summary or "").lower()
+    rationale = " ".join(state.confidence_basis or []).lower()
+    findings_blob = " ".join(state.findings or []).lower()
+    haystack = " ".join([summary, rationale, findings_blob])
+    present = {k for k, v in raw.items() if v not in (None, "", [], {})}
+    table = (
+        ("phishing", _PHISHING_KEYWORDS, _PHISHING_RAW_FIELDS),
+        ("identity", _IDENTITY_KEYWORDS, _IDENTITY_RAW_FIELDS),
+        ("cloud", _CLOUD_KEYWORDS, _CLOUD_RAW_FIELDS),
+        ("insider", _INSIDER_KEYWORDS, _INSIDER_RAW_FIELDS),
+    )
+    return [name for name, keywords, fields in table if any(kw in haystack for kw in keywords) or bool(present & fields)]
+
+
 def classify_signals(state: InvestigationState) -> list[str]:
     """Pick which sub-agent capabilities should run for this alert.
 

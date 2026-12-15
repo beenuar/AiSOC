@@ -359,6 +359,8 @@ Source: [`services/agents/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `AISOC_SIEM_WRITEBACK_ENABLED` | `1` | Whether the triage worker asks the API to project a verdict onto the finding that raised the alert. Off means nothing is attempted. |
 | `AISOC_AGENTS_SERVICE_TOKEN` | — | Shared secret the agents service presents to the API: the writeback route, identity context, and the context bundle's incident-context fetch (graph identity/asset/cloud/business/threat dimensions) all resolve it before the shared `AISOC_SERVICE_TOKEN`. **Unset disables each service path loudly** — the writeback posts nothing with a warning, and the bundle marks the dimension *unavailable* rather than dialing toward a guaranteed 401, so "no credential" never reads as "no business context". |
 | `AISOC_SIEM_WRITEBACK_TIMEOUT_S` | `20` | Timeout for the writeback call. A timeout is a skipped writeback, never a failed triage. |
+| `AISOC_RETRIAGE_ENABLED` | `1` | When a story escalates (three or more kill-chain stages), re-triage up to 5 of its still-open members with the story as evidence. Each re-triage is its own ledger run carrying the verdict diff; at most 3 per alert. `0` turns it off. |
+| `AISOC_TRIAGE_SPECIALIST_ENABLED` | `1` | When an LLM verdict is unsure (needs review, or confidence below 0.7) and the alert names a domain, consult that one specialist (phishing, identity, cloud or insider). Never auto-closes. `0` turns it off. |
 
 ### Tenant BYOK in Settings → Deployment & AI
 
