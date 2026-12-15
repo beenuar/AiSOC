@@ -229,13 +229,6 @@
       "arg-type": 2,
       "assignment": 2
     },
-    "app/live_actions/capability_contracts.py": {
-      "attr-defined": 7
-    },
-    "app/security/ssrf_guard.py": {
-      "attr-defined": 6,
-      "union-attr": 1
-    },
     "app/services/approval_gate.py": {
       "arg-type": 1
     },
@@ -268,18 +261,11 @@
     "app/playbook/engine.py": {
       "misc": 1
     },
-    "app/playbook/ssrf_guard.py": {
-      "attr-defined": 6,
-      "union-attr": 1
-    },
     "app/playbook/store.py": {
       "valid-type": 1
     },
     "app/policy/guardrails.py": {
       "arg-type": 1
-    },
-    "app/security/llm_resolver.py": {
-      "arg-type": 2
     },
     "app/tools/mitre_full.py": {
       "attr-defined": 19,
@@ -327,13 +313,6 @@
     }
   },
   "services/api": {
-    "app/_vendor/action_contracts/capability_contracts.py": {
-      "attr-defined": 7
-    },
-    "app/_vendor/ssrf_guard.py": {
-      "attr-defined": 6,
-      "union-attr": 1
-    },
     "app/api/v1/endpoints/identity_timeline.py": {
       "assignment": 1
     },
@@ -342,9 +321,6 @@
     },
     "app/api/v1/endpoints/plugins.py": {
       "assignment": 8
-    },
-    "app/auth/saml.py": {
-      "var-annotated": 1
     },
     "app/core/scheduler_lock.py": {
       "func-returns-value": 1
@@ -483,10 +459,6 @@
     "app/connectors/posture/aws.py": {
       "no-redef": 1
     },
-    "app/security/ssrf_guard.py": {
-      "attr-defined": 6,
-      "union-attr": 1
-    },
     "tests/test_pipeline_filter_rules.py": {
       "arg-type": 1
     },
@@ -548,10 +520,6 @@
   },
   "services/threatintel": {
     "app/feeds/pipeline.py": {
-      "union-attr": 1
-    },
-    "app/security/ssrf_guard.py": {
-      "attr-defined": 6,
       "union-attr": 1
     }
   },

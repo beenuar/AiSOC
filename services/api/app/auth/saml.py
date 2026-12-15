@@ -347,7 +347,7 @@ async def saml_metadata() -> Response:
         from onelogin.saml2.settings import OneLogin_Saml2_Settings  # type: ignore[import]
 
         settings_obj = OneLogin_Saml2_Settings(settings=_saml_settings(), sp_validation_only=True)
-        metadata, _errors = settings_obj.get_sp_metadata(), []
+        metadata = settings_obj.get_sp_metadata()
         return Response(content=metadata, media_type="application/xml")
     except ImportError:
         sp_acs = os.getenv("SAML_SP_ACS_URL", "http://localhost:8000/auth/saml/acs")

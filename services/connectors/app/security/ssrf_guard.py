@@ -54,7 +54,14 @@ from __future__ import annotations
 import ipaddress
 import os
 import socket
+from typing import TypeAlias
 from urllib.parse import urlsplit
+
+#: What ``ipaddress.ip_address`` returns. Named rather than spelled as the
+#: private ``ipaddress._BaseAddress``, which declares none of the ``is_*``
+#: properties this module classifies on, so the type checker could not see
+#: that a typo in one of them would disable a check.
+IPAddress: TypeAlias = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
 class SSRFError(ValueError):
@@ -122,7 +129,7 @@ def _allow_private_by_default() -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _is_disallowed_address(ip: ipaddress._BaseAddress, *, allow_private: bool) -> tuple[bool, str]:
+def _is_disallowed_address(ip: IPAddress, *, allow_private: bool) -> tuple[bool, str]:
     """Return ``(blocked, reason)`` for an IP address.
 
     When ``allow_private`` is True we still reject loopback, link-local,
@@ -182,7 +189,7 @@ def _remedy(reason: str, *, allow_private: bool) -> str:
     return ""
 
 
-def _coerce_ip(value: str) -> ipaddress._BaseAddress | None:
+def _coerce_ip(value: str) -> IPAddress | None:
     """Try to parse ``value`` as an IP address (v4 or v6), return None if not."""
     try:
         return ipaddress.ip_address(value)
@@ -190,7 +197,7 @@ def _coerce_ip(value: str) -> ipaddress._BaseAddress | None:
         return None
 
 
-def _resolve_host_addresses(host: str) -> list[ipaddress._BaseAddress]:
+def _resolve_host_addresses(host: str) -> list[IPAddress]:
     """Resolve ``host`` via ``getaddrinfo`` and return all unique IP objects.
 
     Raises :class:`SSRFError` if the host cannot be resolved.
@@ -200,11 +207,13 @@ def _resolve_host_addresses(host: str) -> list[ipaddress._BaseAddress]:
     except OSError as exc:
         raise SSRFError(f"could not resolve hostname {host!r}: {exc}") from exc
 
-    addrs: list[ipaddress._BaseAddress] = []
+    addrs: list[IPAddress] = []
     seen: set[str] = set()
     for info in infos:
         sockaddr = info[4]
-        addr_str = sockaddr[0] if sockaddr else ""
+        # getaddrinfo types the host as ``str | int`` across families; it is a
+        # string for AF_INET/AF_INET6, which are the only families resolved.
+        addr_str = str(sockaddr[0]) if sockaddr else ""
         # IPv6 sockaddrs can include zone IDs ("fe80::1%eth0"); strip them.
         addr_str = addr_str.split("%", 1)[0]
         if not addr_str or addr_str in seen:
