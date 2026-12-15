@@ -25,6 +25,7 @@ from typing import Any
 # is not eaten by `_in`. Kept identical to scripts/generate_detections.py.
 OPERATORS: list[tuple[str, str, str]] = sorted(
     [
+        ("_not_pattern_match_any", "not_pattern_match_any", "NOT PATTERN_MATCH_ANY"),
         ("_pattern_match_any_cs", "pattern_match_any_cs", "PATTERN_MATCH_ANY_CS"),
         ("_pattern_match_any", "pattern_match_any", "PATTERN_MATCH_ANY"),
         ("_in_cidr_any", "in_cidr_any", "IN_CIDR_ANY"),
@@ -174,6 +175,31 @@ def _check(field: str, op: str, expected: Any, event: dict[str, Any]) -> bool:
                 if str(pat).lower() in actual_str.lower():
                     return True
         return False
+
+    # The exact complement of `pattern_match_any`, including on absence: a
+    # field the event does not carry is True here because it is False there.
+    # That is Sigma's `not filter` — a filter that cannot be evaluated excludes
+    # nothing — and it is why this operator exists. The other negations here
+    # deliberately return False on a missing field, so the Sigma compiler had
+    # to refuse every negated equality, prefix and suffix filter (496 rules)
+    # rather than compile one that silently narrowed. This one is only ever
+    # emitted as the negated half of a filter beside a positive selection, and
+    # a rule that compiled to nothing but negation would fire on an empty
+    # event, which the compiler's proof step refuses.
+    if op == "not_pattern_match_any":
+        if not isinstance(expected, list):
+            return False
+        if actual is None:
+            return True
+        actual_str = str(actual)
+        for pat in expected:
+            try:
+                if re.search(str(pat), actual_str, re.IGNORECASE):
+                    return False
+            except re.error:
+                if str(pat).lower() in actual_str.lower():
+                    return False
+        return True
 
     # The case-sensitive twin of the operator above, and the only one Sigma's
     # `|re` can compile to. Upstream `|re` is case-sensitive, so folding it

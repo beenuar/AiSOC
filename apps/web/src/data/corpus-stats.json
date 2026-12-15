@@ -1,5 +1,5 @@
 {
-  "executable": 3027,
+  "executable": 3368,
   "windowed": 90,
   "onDisk": 7409,
   "quarantined": 4382,
@@ -9,9 +9,9 @@
   "marketplaceItems": 7590,
   "categories": {
     "application": 196,
-    "cloud": 404,
+    "cloud": 408,
     "data-exfil": 72,
-    "endpoint": 1985,
+    "endpoint": 2322,
     "identity": 283,
     "network": 63,
     "threat-anomaly": 24

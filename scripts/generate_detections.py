@@ -84,6 +84,7 @@ from detection_specs_index import CATEGORIES  # noqa: E402  (after sys.path twea
 
 OPERATORS: list[tuple[str, str, str]] = sorted(
     [
+        ("_not_pattern_match_any", "not_pattern_match_any", "NOT PATTERN_MATCH_ANY"),
         ("_pattern_match_any_cs", "pattern_match_any_cs", "PATTERN_MATCH_ANY_CS"),
         ("_pattern_match_any", "pattern_match_any", "PATTERN_MATCH_ANY"),
         ("_in_cidr_any", "in_cidr_any", "IN_CIDR_ANY"),

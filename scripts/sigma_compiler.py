@@ -26,10 +26,13 @@ map across directly.
 
 **Absence.** Sigma's ``not filter`` is true when the filtered field is missing,
 because a filter that cannot be evaluated does not exclude anything. Of the
-matcher's negative operators only ``not_in`` and ``not_contains_any`` behave
-that way; ``neq``, ``not_startswith`` and ``not_endswith_any`` all return False
-on a missing field, which would silently narrow the rule. Those compile to a
-refusal rather than to something that looks equivalent.
+matcher's negative operators only ``not_in``, ``not_contains_any`` and
+``not_pattern_match_any`` behave that way; ``neq``, ``not_startswith`` and
+``not_endswith_any`` all return False on a missing field, which would silently
+narrow the rule. Equality, prefix and suffix tests compile to
+``pattern_match_any`` and negate to its exact complement,
+``not_pattern_match_any``; ``|re``, ``|cidr`` and ``null`` have no faithful
+complement yet and still refuse.
 
 The compiler never decides that a rule works. It proposes one, and
 ``scripts/compile_sigma_ruleset.py`` replays a vendor-shaped event through the
@@ -287,7 +290,7 @@ def compile_field(raw_key: str, value: Any) -> Leaf:
             pats = [sigma_value_to_regex(s) for s in strings]
             if want_all:
                 raise Refusal(R_ALL_MOD, f"{name}|contains|all with wildcards")
-            return Leaf(f"{name}_pattern_match_any", pats, name, faithfully_negatable=False)
+            return _pattern_leaf(name, pats)
         if want_all:
             return Leaf(f"{name}_contains_all", strings, name, faithfully_negatable=True)
         return Leaf(
@@ -303,13 +306,30 @@ def compile_field(raw_key: str, value: Any) -> Leaf:
         raise Refusal(R_ALL_MOD, f"{name}|all")
 
     if "startswith" in mods:
-        return Leaf(f"{name}_pattern_match_any", ["^" + sigma_value_to_regex(s) for s in strings], name, False)
+        return _pattern_leaf(name, ["^" + sigma_value_to_regex(s) for s in strings])
     if "endswith" in mods:
-        return Leaf(f"{name}_pattern_match_any", [sigma_value_to_regex(s) + "$" for s in strings], name, False)
+        return _pattern_leaf(name, [sigma_value_to_regex(s) + "$" for s in strings])
 
     # Bare equality. Sigma compares case-insensitively and allows wildcards, so
     # this is an anchored case-insensitive regex rather than `eq`/`in`.
-    return Leaf(f"{name}_pattern_match_any", ["^" + sigma_value_to_regex(s) + "$" for s in strings], name, False)
+    return _pattern_leaf(name, ["^" + sigma_value_to_regex(s) + "$" for s in strings])
+
+
+def _pattern_leaf(name: str, patterns: list[str]) -> Leaf:
+    """A case-insensitive pattern leaf, negatable through its exact complement.
+
+    ``not_pattern_match_any`` is True on a missing field because
+    ``pattern_match_any`` is False there, which is Sigma's reading of
+    ``not filter``. Before it existed every negated equality, prefix and
+    suffix filter was refused.
+    """
+    return Leaf(
+        f"{name}_pattern_match_any",
+        patterns,
+        name,
+        faithfully_negatable=True,
+        negated_key=f"{name}_not_pattern_match_any",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -578,6 +598,7 @@ def _fields_of(clause: Any, out: set[str] | None = None) -> set[str]:
                 continue
             base = key
             for suffix in (
+                "_not_pattern_match_any",
                 "_pattern_match_any",
                 "_not_contains_any",
                 "_contains_any",

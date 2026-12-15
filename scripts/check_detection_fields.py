@@ -150,6 +150,7 @@ _DERIVED_FIELD_PATTERN = re.compile(
 #: ratcheted, and fine all along. A list that mirrors another and is checked
 #: in one direction only drifts in exactly the direction things change.
 _OPERATOR_SUFFIXES = (
+    "not_pattern_match_any",
     "not_contains_any",
     "not_startswith_any",
     "not_endswith_any",
