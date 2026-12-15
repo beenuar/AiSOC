@@ -1242,7 +1242,11 @@ def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
         for name, password in _datastore_passwords(s):
             if password in PUBLISHED_DATASTORE_PASSWORDS:
                 msgs.append(
-                    f"{name} uses a password published in docker-compose.yml ({password!r}). Run `make env` "
+                    # The name alone; echoing the matched password back would
+                    # put a credential-shaped value in the logs (CodeQL
+                    # py/clear-text-logging-sensitive-data), and the operator
+                    # fixing this needs the variable, not the value.
+                    f"{name} uses a password published in docker-compose.yml. Run `make env` "
                     "(scripts/ensure_env.py) to generate real secrets into .env, then recreate the stack."
                 )
 

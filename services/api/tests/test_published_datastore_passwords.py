@@ -53,6 +53,10 @@ def test_every_compose_password_fallback_is_known() -> None:
 def test_a_published_password_is_named(override: dict[str, object], name: str) -> None:
     msgs = [m for m in warn_if_insecure_defaults(_settings(**override)) if "published in docker-compose.yml" in m]
     assert len(msgs) == 1 and msgs[0].startswith(name)
+    # The variable name is the actionable part. The password itself must not
+    # be echoed into a message that is logged (CodeQL flagged the first
+    # version of this warning for exactly that).
+    assert not any(p in msgs[0] for p in PUBLISHED_DATASTORE_PASSWORDS)
 
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
