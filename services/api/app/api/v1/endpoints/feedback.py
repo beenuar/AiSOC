@@ -67,7 +67,7 @@ from app.api.v1.endpoints.alert_writeback import optional_user, service_token_va
 from app.db.rls import set_rls_context
 from app.models.alert import Alert
 from app.security.tenant_scope import scoped_tenant_or_403
-from app.services import sla_events
+from app.services import fusion_ranker_feedback, sla_events
 from app.services.analyst_feedback import (
     REASON_CODES,
     active_statements,
@@ -267,6 +267,18 @@ async def submit_alert_override(
     )
     if prior_signature:
         await db.commit()
+
+    # The model that orders the queue learns from the same correction.
+    # Best-effort and after the commit: the override already stands.
+    ranker = await fusion_ranker_feedback.send_label(
+        tenant_id=user.tenant_id,
+        alert_id=alert_uuid,
+        analyst_id=str(user.user_id),
+        corrected_verdict=payload.corrected_verdict,
+        priority=alert.priority,
+    )
+    if not ranker["sent"]:
+        logger.info("analyst.ranker_not_told", alert_id=str(alert_uuid), detail=ranker["detail"])
 
     # Persist into institutional memory.
     signature = await record_override(

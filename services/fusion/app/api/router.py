@@ -250,7 +250,8 @@ async def ml_status(principal: ScopedPrincipal):
     """Return current ML model training status."""
     if _worker_ref is None or _worker_ref.engine is None:
         raise HTTPException(status_code=503, detail="Fusion worker not ready")
-    return _worker_ref.engine.ml_scorer.status()
+    tenant = scoped_tenant_or_403(principal, None)
+    return _worker_ref.engine.ml_scorer.status(tenant)
 
 
 @router.post("/ml/feedback")
@@ -272,8 +273,10 @@ async def submit_feedback(feedback: AnalystFeedback, principal: ScopedPrincipal)
         permission="alerts:write",
     )
     feedback.tenant_id = scoped_tenant_or_403(principal, feedback.tenant_id)
-    await _worker_ref.engine.ml_scorer.record_feedback(feedback)
-    return {"status": "accepted", "alert_id": str(feedback.alert_id)}
+    outcome = await _worker_ref.engine.ml_scorer.record_feedback(feedback)
+    # `paired` False means this replica never scored that alert (or has
+    # forgotten it), so the label was counted and not trained on.
+    return {"status": "accepted", "alert_id": str(feedback.alert_id), "paired": outcome["paired"]}
 
 
 @router.post("/ml/retrain")
@@ -294,8 +297,7 @@ async def trigger_retrain(principal: ScopedPrincipal):
         verb="triggering ML retraining",
         permission="alerts:write",
     )
-    result = await _worker_ref.engine.ml_scorer.retrain()
-    return result
+    return await _worker_ref.engine.ml_scorer.retrain(scoped_tenant_or_403(principal, None))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
