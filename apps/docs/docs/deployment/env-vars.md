@@ -426,6 +426,17 @@ vault-encrypted, not read from the environment.
 
 ---
 
+## Fusion service (`services/fusion`)
+
+Source: [`services/fusion/app/`](https://github.com/beenuar/AiSOC/tree/main/services/fusion/app)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AISOC_FUSION_BATCH_MAX_RECORDS` | `500` | Records fetched per batch. Each partition's records are handled in order, partitions concurrently, with one commit per partition per batch. `0` restores the one-record loop. |
+| `AISOC_FUSION_BATCH_TIMEOUT_MS` | `200` | How long a fetch waits for records before handling what it has. |
+
+---
+
 ## Realtime service (`services/realtime`)
 
 Source: [`services/realtime/src/index.ts`](https://github.com/beenuar/AiSOC/blob/main/services/realtime/src/index.ts)
@@ -469,12 +480,14 @@ Source: [`services/ingest/internal/config/config.go`](https://github.com/beenuar
 |----------|---------|-------------|
 | `HTTP_PORT` | `8080` | HTTP listener port |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Comma-separated broker list (canonical; `KAFKA_BROKERS` accepted as alias) |
-| `KAFKA_TOPIC` | `security.events` | Topic for normalized events |
+| `KAFKA_TOPIC` | `aisoc.raw_events` | Topic for normalized events |
 | `REDIS_ADDR` | `localhost:6379` | Redis address (for dedup and rate limiting) |
 | `DATABASE_DSN` | `postgres://aisoc:aisoc@localhost:5432/aisoc?sslmode=disable` | Postgres DSN |
 | `ATTCK_DATA_PATH` | — | Path to MITRE ATT&CK STIX bundle for technique tagging |
 | `NORMALIZER_MODE` | `auto` | `auto`, `strict`, or `passthrough` |
 | `MAX_BATCH_SIZE` | `1000` | Max events flushed per batch |
+| `KAFKA_BATCH_TIMEOUT_MS` | `10` | How long a partial batch waits before it is flushed. Publishes are synchronous, and kafka-go's own default is one second, which capped a one-record write (the customer Kafka input) near one record per second. |
+| `KAFKA_COMPRESSION` | — (none) | Producer codec: `gzip`, `snappy`, `lz4` or `zstd`. Every Python consumer decodes `gzip` out of the box; the others need the codec library in each consuming service. An unknown name stops ingest at startup. |
 | `WORKER_COUNT` | `4` | Number of normalization workers |
 | `TENANT_HEADER_KEY` | `X-AiSOC-Tenant` | HTTP header that carries the tenant slug |
 | `JWT_SECRET` | — | **Required outside `ENV=development`.** HMAC secret used to verify ingest tokens. |

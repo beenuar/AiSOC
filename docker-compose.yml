@@ -221,6 +221,11 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # Partitions for auto-created topics. A consumer group cannot run more
+      # members than partitions, and the broker default is one, so scaling
+      # fusion or agents replicas under Compose did nothing. Applies to topics
+      # created after this is set; an existing topic keeps its count.
+      KAFKA_NUM_PARTITIONS: ${KAFKA_NUM_PARTITIONS:-12}
       KAFKA_LOG_RETENTION_HOURS: 168
     networks:
       - aisoc
@@ -702,6 +707,10 @@ services:
       AISOC_NEO4J_URI: bolt://neo4j:7687
       AISOC_NEO4J_USER: neo4j
       AISOC_NEO4J_PASSWORD: ${NEO4J_PASSWORD:-neo4j_dev_secret}
+      # Producer batching: a partial batch flushes after this many ms (kafka-go
+      # defaults to one second). Compression: none|gzip|snappy|lz4|zstd.
+      KAFKA_BATCH_TIMEOUT_MS: "${KAFKA_BATCH_TIMEOUT_MS:-10}"
+      KAFKA_COMPRESSION: "${KAFKA_COMPRESSION:-}"
     networks:
       - aisoc
     restart: unless-stopped
@@ -804,6 +813,10 @@ services:
       # service; in CORE this resolves to nothing and enrichment is skipped,
       # which is the same outcome as before but now deliberate.
       ENRICHMENT_SERVICE_URL: ${ENRICHMENT_SERVICE_URL:-http://enrichment:8082}
+      # Batched consumption: partitions run concurrently, in order within each.
+      # 0 records restores the one-record loop.
+      AISOC_FUSION_BATCH_MAX_RECORDS: "${AISOC_FUSION_BATCH_MAX_RECORDS:-500}"
+      AISOC_FUSION_BATCH_TIMEOUT_MS: "${AISOC_FUSION_BATCH_TIMEOUT_MS:-200}"
     networks:
       - aisoc
     restart: unless-stopped

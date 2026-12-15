@@ -136,7 +136,8 @@ was invisible rather than noisy:
 ### Fusion replicas are capped by partitions, not by the HPA
 
 Fusion replicas are members of one Kafka consumer group, so the useful ceiling
-is the partition count. With `numPartitions: 3`, a fourth replica idles.
+is the partition count. The chart now defaults to `numPartitions: 12`; with
+the old default of 3, a fourth replica idled.
 Raise `kafka.deploy.numPartitions` before raising `maxReplicas`, and note that
 increasing partitions on an existing topic does not redistribute the data
 already in it.
