@@ -69,7 +69,7 @@ from app._vendor.llm_contract_rules import (
 )
 from app.services import llm_health
 from app.services.llm_cloud_auth import CloudAuthError, resolve_request_headers
-from app.services.llm_credential_transport import auth_headers
+from app.services.llm_credential_transport import auth_headers, normalize_completion_token_limit
 
 # These names are re-exports: callers do
 # `from app.services.llm_safety import LLMContractViolation`, and the rules
@@ -128,6 +128,7 @@ async def safe_chat_completions_request(
     validated = LLMInputContract.validate(messages)
 
     payload: dict[str, Any] = {"model": model, "messages": validated, **extra_body}
+    normalize_completion_token_limit(url, payload)
 
     # Serialised here rather than handed to httpx as `json=`, because one
     # family signs these exact bytes. A signature computed over a body that

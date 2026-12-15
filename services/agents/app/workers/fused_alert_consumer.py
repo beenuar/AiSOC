@@ -1272,8 +1272,18 @@ class FusedAlertTriageWorker:
         # enrichment/investigation failure never fails the triage outcome.
         escalated = state.status is not AgentStatus.COMPLETED
         if escalated:
-            with timer.measure("escalate"):
-                await self._maybe_escalate(state, writer=writer)
+            # A cached verdict or a circuit-open decision permits review, not
+            # a new paid graph. In particular a cached needs_review must not
+            # re-enter the investigation on every occurrence of the alert.
+            if decision.decision is Decision.ALLOW:
+                with timer.measure("escalate"):
+                    await self._maybe_escalate(state, writer=writer)
+            else:
+                logger.info(
+                    "auto_triage_worker.escalation_governor_blocked",
+                    run_id=str(state.run_id),
+                    reason=decision.decision.value,
+                )
 
         # Queue every action that needs sign-off so a human can actually give
         # it. Until v9.0 proposed actions were persisted as JSON and stopped
@@ -1813,36 +1823,60 @@ class FusedAlertTriageWorker:
 
         Shares the same graph runner as the manual investigations API. Every
         node is recorded to the ledger under the deterministic run_id, so a
-        restart re-runs idempotently. Best-effort + budgeted — a failure or
-        timeout leaves the durable verdict intact and the alert escalated.
+        ledger replay is idempotent, but inference is not. Claim the run
+        before doing any graph work. A failed or interrupted attempt remains
+        for analyst review rather than automatically spending again.
         """
         # Two independent switches. The env flag is the operator's; the
         # writer's is the caller's, and a shadow run declines because every
         # graph node records itself to the ledger.
         if not _escalation_enabled() or not writer.escalation_allowed:
             return
-        # Pre-fetch the same context an analyst-initiated investigation gets.
-        # The manual orchestrator has built a ContextBundle since T2.1; the
-        # escalation path never did, so the high-volume automatic route
-        # investigated with strictly less context — no graph neighbourhood, no
-        # blast radius, no historical verdicts for the same entities — than a
-        # human clicking "investigate" on the identical alert.
-        state.context_bundle = await prefetch_context_bundle_dict(
-            case_id=str(state.incident_id),
-            tenant_id=str(state.tenant_id),
-            alert_summary=state.alert_summary or "",
-            raw_alert=state.raw_alert or {},
-        )
+        governor = get_governor()
+        tenant_id = str(state.tenant_id)
+
+        def budget_exhausted() -> bool:
+            if not governor.state(tenant_id)["hard_breached"]:
+                return False
+            logger.info("auto_triage_worker.escalation_budget_exhausted", run_id=str(state.run_id))
+            return True
+
+        # Triage itself may have exhausted the tenant's rolling budget.
+        if budget_exhausted():
+            return
+        claimed_at = await ledger_module.claim_auto_escalation(run_id=state.run_id, tenant_ref=tenant_id)
+        if not claimed_at:
+            logger.info("auto_triage_worker.escalation_not_claimed", run_id=str(state.run_id))
+            return
+        tracker = CostTracker(run_id=str(state.run_id), tenant_id=tenant_id, persist=writer.persists_cost)
+        entered_graph = False
         try:
-            async with CostTracker(
-                run_id=str(state.run_id),
-                tenant_id=str(state.tenant_id),
-                persist=writer.persists_cost,
-            ):
-                await run_escalation(state, budget=default_budget(), seq_start=1)
+            # Other requests can exhaust the budget while we wait for the
+            # ledger or fetch the same context as a manual investigation.
+            if budget_exhausted():
+                return
+            state.context_bundle = await prefetch_context_bundle_dict(
+                case_id=str(state.incident_id),
+                tenant_id=tenant_id,
+                alert_summary=state.alert_summary or "",
+                raw_alert=state.raw_alert or {},
+            )
+            async with tracker:
+                if budget_exhausted():
+                    return
+                budget = default_budget()
+                entered_graph = True
+                await run_escalation(state, budget=budget, seq_start=1)
             _METRICS["escalated"] += 1
         except Exception as exc:  # noqa: BLE001 — escalation is best-effort over a durable verdict
             logger.warning("auto_triage_worker.escalation_failed", run_id=str(state.run_id), error=str(exc))
+        finally:
+            # Never release an attempted graph: a failed/cancelled call can
+            # incur real cost even if we did not receive a usage record.
+            if not entered_graph:
+                await ledger_module.release_unused_auto_escalation(run_id=state.run_id, tenant_ref=tenant_id, claimed_at=claimed_at)
+            elif writer.persists_cost and tracker.calls_made:
+                governor.record_spend(tenant_id, tracker.measured_cost_usd or 0.0, tracker.total_tokens)
 
     async def _resolve_tenant_llm(self, tenant_id: uuid.UUID) -> Any:
         """Resolve the tenant's LLM config, or None to force deterministic triage."""

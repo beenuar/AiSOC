@@ -106,6 +106,18 @@ def auth_headers(provider: str, api_key: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
 
 
+def is_openai_api(url: str) -> bool:
+    """Match the OpenAI API host, including its regional endpoints."""
+    host = (urlsplit(url).hostname or "").rstrip(".")
+    return host == "api.openai.com" or host.endswith(".api.openai.com")
+
+
+def normalize_completion_token_limit(url: str, body: dict[str, Any]) -> None:
+    """Translate the legacy token limit for OpenAI; keep it for compatible servers."""
+    if "max_tokens" in body and is_openai_api(url):
+        body.setdefault("max_completion_tokens", body.pop("max_tokens"))
+
+
 def _setting(settings: Mapping[str, Any] | None, name: str) -> str:
     """One non-secret string field, or ``""``.
 
@@ -264,6 +276,8 @@ __all__ = [
     "PROVIDERS_REQUIRING_ENDPOINT",
     "auth_headers",
     "completions_url",
+    "is_openai_api",
     "is_unroutable",
     "models_url",
+    "normalize_completion_token_limit",
 ]

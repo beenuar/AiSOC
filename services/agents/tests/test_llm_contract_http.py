@@ -53,7 +53,15 @@ def _mock_async_client(response_json: dict[str, Any], status: int = 200):
 
 
 @pytest.mark.asyncio
-async def test_safe_chat_completions_request_success(contract_enforced) -> None:
+@pytest.mark.parametrize(
+    ("url", "token_field"),
+    [
+        (DEFAULT_OPENAI_CHAT_COMPLETIONS_URL, "max_completion_tokens"),
+        ("https://eu.api.openai.com/v1/chat/completions", "max_completion_tokens"),
+        ("http://ollama:11434/v1/chat/completions", "max_tokens"),
+    ],
+)
+async def test_safe_chat_completions_request_success(contract_enforced, url: str, token_field: str) -> None:
     """Happy-path: contract passes, body forwarded, parsed JSON returned."""
     expected_response = {"choices": [{"message": {"content": "hello"}}]}
     client, _ = _mock_async_client(expected_response)
@@ -66,6 +74,7 @@ async def test_safe_chat_completions_request_success(contract_enforced) -> None:
                 {"role": "system", "content": "You are an analyst."},
                 {"role": "user", "content": "Summarise this alert title: Suspicious login"},
             ],
+            url=url,
             max_tokens=128,
         )
 
@@ -74,10 +83,11 @@ async def test_safe_chat_completions_request_success(contract_enforced) -> None:
     # bytes rather than a `json=` kwarg: one family signs the body it sends,
     # so the helper serialises once and posts those exact bytes.
     call_kwargs = client.post.call_args
-    assert call_kwargs.args[0] == DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
+    assert call_kwargs.args[0] == url
     body = json.loads(call_kwargs.kwargs["content"])
     assert body["model"] == "gpt-4o-mini"
-    assert body["max_tokens"] == 128
+    assert {"max_tokens", "max_completion_tokens"} & body.keys() == {token_field}
+    assert body[token_field] == 128
     assert body["messages"][0]["role"] == "system"
     headers = call_kwargs.kwargs["headers"]
     assert headers["Authorization"] == "Bearer sk-test"
