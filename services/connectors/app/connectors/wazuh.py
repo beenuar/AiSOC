@@ -56,6 +56,7 @@ from app.connectors.base import (
     Capability,
     ConnectorSchema,
     Field,
+    _parse_checkpoint_time,
 )
 
 logger = structlog.get_logger()
@@ -548,6 +549,27 @@ class WazuhConnector(BaseConnector):
         )
         return findings
 
+    def _complete_alert_prefix(self, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Defer the last timestamp group when the next page is incomplete.
+
+        Pagination breaks ties with _doc but the durable cursor uses _id.
+        A smaller id can therefore follow a larger one at the same instant.
+        An incomplete page cannot prove the previous timestamp is finished,
+        even if the hits it did return all have later timestamps.
+        """
+        if not hits or not isinstance(hits[-1], dict):
+            return []
+        boundary = _parse_checkpoint_time(self._row_time(hits[-1]))
+        if boundary is None:
+            return []
+        for index, hit in enumerate(hits):
+            stamp = _parse_checkpoint_time(self._row_time(hit)) if isinstance(hit, dict) else None
+            if stamp is None:
+                return []
+            if stamp >= boundary:
+                return hits[:index]
+        return []
+
     async def _search(self, query: dict[str, Any], *, feed: str) -> list[dict[str, Any]]:
         """POST an OpenSearch DSL query at the alert index; read it to the end.
 
@@ -627,6 +649,7 @@ class WazuhConnector(BaseConnector):
                 # ones. Applying the watermark to it would discard those
                 # missing alerts on recovery. Inventory has no watermark.
                 if feed == "wazuh.alerts" and (reason := _partial_search_reason(payload)):
+                    hits = self._complete_alert_prefix(hits)
                     logger.warning("wazuh.partial_search", feed=feed, reason=reason, page=page_number + 1, rows=len(hits))
                     return hits
 

@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -250,17 +250,57 @@ async def test_partial_success_cannot_skip_an_older_alert(monkeypatch: pytest.Mo
 
 
 @pytest.mark.asyncio
-async def test_partial_continuation_keeps_only_complete_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("prefix_size", [0, 998], ids=["all-tied", "complete-prefix"])
+async def test_partial_continuation_defers_the_whole_boundary_instant(monkeypatch: pytest.MonkeyPatch, prefix_size: int) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    prefix = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(prefix_size)]
+    boundary = now - timedelta(seconds=30)
+    tied = [_hit(f"z-{i:04}", boundary) for i in range(1000 - prefix_size)]
+    tied[0]["_source"]["@timestamp"] = boundary.astimezone(timezone(timedelta(hours=8))).isoformat()
+    missed = _hit("a", boundary)
+    for doc, hit in enumerate([*tied, missed]):
+        hit["sort"][1] = doc
+    # Even if a partial page only shows a later hit, it could have omitted
+    # another row at the preceding page's last instant.
+    newer = _hit("newer", now)
+    continuations = iter([(True, [missed]), (True, [newer]), (False, [missed, newer])])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if "search_after" not in body:
+            return httpx.Response(200, json={"hits": {"hits": [*prefix, *tied]}})
+        assert body["search_after"] == tied[-1]["sort"]
+        partial, rows = next(continuations)
+        return httpx.Response(200, json={"timed_out": partial, "hits": {"hits": rows}})
+
+    connector = _connector(monkeypatch, handler)
+    cursor = {"time": (now - timedelta(hours=1)).isoformat(), "id": "accepted"}
+    connector.set_checkpoint(cursor)
+    initial = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in initial] == [hit["_id"] for hit in prefix]
+    staged = connector.get_checkpoint()
+    assert staged == ({"time": prefix[-1]["_source"]["@timestamp"], "id": prefix[-1]["_id"]} if prefix else None)
+    connector.set_checkpoint(staged or cursor)
+    assert await connector.fetch_alerts() == []
+    assert connector.get_checkpoint() is None
+    connector.set_checkpoint(staged or cursor)
+    recovered = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in recovered] == ["a", *(hit["_id"] for hit in tied), "newer"]
+    assert connector.get_checkpoint() == {"time": newer["_source"]["@timestamp"], "id": "newer"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("position", [0, -1])
+async def test_partial_continuation_does_not_guess_unknown_timestamps(monkeypatch: pytest.MonkeyPatch, position: int) -> None:
     now = datetime.now(UTC)
-    prefix = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(1000)]
+    page = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(1000)]
+    page[position]["_source"].pop("@timestamp")
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "search_after" not in json.loads(request.content):
-            return httpx.Response(200, json={"hits": {"hits": prefix}})
-        return httpx.Response(200, json={"timed_out": True, "hits": {"hits": [_hit("partial", now)]}})
+            return httpx.Response(200, json={"hits": {"hits": page}})
+        return httpx.Response(200, json={"timed_out": True, "hits": {"hits": []}})
 
     connector = _connector(monkeypatch, handler)
-    connector.set_checkpoint({"time": (now - timedelta(hours=1)).isoformat(), "id": "accepted"})
-    rows = await connector.fetch_alerts()
-    assert [row["alert_id"] for row in rows] == [hit["_id"] for hit in prefix]
-    assert connector.get_checkpoint() == {"time": prefix[-1]["_source"]["@timestamp"], "id": prefix[-1]["_id"]}
+    assert await connector.fetch_alerts() == []
+    assert connector.get_checkpoint() is None
