@@ -137,8 +137,17 @@ CREATE TABLE IF NOT EXISTS aisoc.raw_events (
 -- polls / backfills / Kafka replays of the same event dedup on merge instead of
 -- accumulating duplicate lake rows. Queries needing exact-once before a merge
 -- can still use `FINAL` or `LIMIT 1 BY event_id`.
+--
+-- Partitioned by month only. It was (month, tenant_id), which multiplies the
+-- partition count by the tenant count: a 400-day TTL across 500 tenants is
+-- roughly 6,500 live partitions, each with its own parts to merge, and
+-- ClickHouse degrades well before that. Tenant isolation and tenant pruning
+-- come from `tenant_id` leading the sort key, which every lake query filters
+-- on first, so dropping it from the partition key costs no query its index.
+-- This file runs only on a fresh volume; an existing deployment keeps the
+-- partitioning it was created with until it rebuilds the table.
 ENGINE = ReplacingMergeTree(ingest_time)
-PARTITION BY (toYYYYMM(event_time), tenant_id)
+PARTITION BY toYYYYMM(event_time)
 ORDER BY (tenant_id, event_time, class_uid, event_id)
 TTL toDateTime(event_time) + INTERVAL 400 DAY
 SETTINGS index_granularity = 8192;
