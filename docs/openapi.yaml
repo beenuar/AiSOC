@@ -13597,6 +13597,47 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/execution-switches:
+    get:
+      tags:
+      - execution-switches
+      summary: Get Execution Switches
+      operationId: get_execution_switches_api_v1_execution_switches_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionSwitchesResponse'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - execution-switches
+      summary: Put Execution Switches
+      operationId: put_execution_switches_api_v1_execution_switches_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecutionSwitchesUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionSwitchesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/operating-model/shifts:
     get:
       tags:
@@ -33147,6 +33188,34 @@ components:
       - error
       - execution_time_ms
       title: ExecuteRuleResponse
+    ExecutionSwitchesResponse:
+      properties:
+        playbook_actions_execute:
+          $ref: '#/components/schemas/SwitchState'
+        siem_writeback_execute:
+          $ref: '#/components/schemas/SwitchState'
+      type: object
+      required:
+      - playbook_actions_execute
+      - siem_writeback_execute
+      title: ExecutionSwitchesResponse
+    ExecutionSwitchesUpdate:
+      properties:
+        playbook_actions_execute:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Playbook Actions Execute
+        siem_writeback_execute:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Siem Writeback Execute
+      additionalProperties: false
+      type: object
+      title: ExecutionSwitchesUpdate
+      description: Only the fields present are changed. ``null`` clears the tenant
+        setting.
     ExplainResponse:
       properties:
         run:
@@ -44828,6 +44897,29 @@ components:
       required:
       - reason
       title: SuppressRequest
+    SwitchState:
+      properties:
+        deployment_mode:
+          type: string
+          title: Deployment Mode
+        deployment_variable:
+          type: string
+          title: Deployment Variable
+        tenant_value:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Tenant Value
+        effective:
+          type: boolean
+          title: Effective
+      type: object
+      required:
+      - deployment_mode
+      - deployment_variable
+      - tenant_value
+      - effective
+      title: SwitchState
     SyncResult:
       properties:
         posted:
