@@ -1147,6 +1147,36 @@ def realtime_ticket_secret(s: Settings | None = None) -> str | None:
     return None
 
 
+#: Every datastore password docker-compose.yml publishes as a `${VAR:-literal}`
+#: fallback. ``tests/test_published_datastore_passwords.py`` reads the compose
+#: file and fails when a fallback is missing from this set, so it cannot drift.
+PUBLISHED_DATASTORE_PASSWORDS: frozenset[str] = frozenset(
+    {"aisoc_app_dev_secret", "aisoc_dev_secret", "redis_dev_secret", "clickhouse_dev_secret", "changeme", "admin"}
+)
+
+
+def _datastore_passwords(s: Settings) -> list[tuple[str, str]]:
+    """(setting name, password) for every datastore credential the API holds."""
+    from urllib.parse import unquote as _unquote
+    from urllib.parse import urlsplit as _urlsplit
+
+    found: list[tuple[str, str]] = []
+    for name in ("DATABASE_URL", "DATABASE_MIGRATION_URL", "REDIS_URL"):
+        value = str(getattr(s, name, "") or "")
+        if not value:
+            continue
+        try:
+            password = _urlsplit(value).password
+        except ValueError:
+            continue
+        if password:
+            found.append((name, _unquote(password)))
+    clickhouse = str(getattr(s, "CLICKHOUSE_PASSWORD", "") or "")
+    if clickhouse:
+        found.append(("CLICKHOUSE_PASSWORD", clickhouse))
+    return found
+
+
 def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
     """Emit a structured warning for each insecure default still in place.
 
@@ -1202,6 +1232,19 @@ def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
                 "the server offers it and cleartext when it does not, with no way to "
                 "tell which happened. Set sslmode explicitly."
             )
+
+    # Datastore passwords that docker-compose.yml publishes as `${VAR:-literal}`
+    # fallbacks. The base compose file defaults ENVIRONMENT to production and
+    # has no preflight (only docker-compose.prod.yml runs one), so a stack
+    # started without `make env` came up in production on credentials anyone
+    # can read in this repository. In production these messages stop the boot.
+    if not is_dev_env(s.ENVIRONMENT):
+        for name, password in _datastore_passwords(s):
+            if password in PUBLISHED_DATASTORE_PASSWORDS:
+                msgs.append(
+                    f"{name} uses a password published in docker-compose.yml ({password!r}). Run `make env` "
+                    "(scripts/ensure_env.py) to generate real secrets into .env, then recreate the stack."
+                )
 
     if s.SECRET_KEY in INSECURE_SECRET_KEY_DEFAULTS:
         msgs.append("SECRET_KEY is set to a known insecure placeholder; rotate before exposing this instance to the network.")
