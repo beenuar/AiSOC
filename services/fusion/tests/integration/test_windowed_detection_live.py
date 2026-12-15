@@ -33,6 +33,7 @@ import pytest_asyncio
 from app.services.windowed_detection import (
     FIRE_CLAIM_SECONDS,
     FIRED_CONFIRMED,
+    SequenceRule,
     WindowedDetectionEngine,
     WindowRule,
 )
@@ -188,3 +189,35 @@ async def test_re_delivery_does_not_inflate_the_count_on_a_real_server(redis):  
     keys = [k for k in await redis.keys(f"aisoc:wd:{tenant}:*") if not k.endswith(tuple(f":fired:{n}" for n in range(100)))]
     assert keys, "the observation should have been recorded"
     assert await redis.zcard(keys[0]) == 1, "ten deliveries of one event are one member"
+
+
+_SEQUENCE = SequenceRule(
+    id="wd-seq-live-spray-then-success",
+    name="Failures then a success",
+    severity="high",
+    category="identity",
+    mitre=["T1110"],
+    sequence=(
+        {"event_type": "authentication", "outcome": "failure"},
+        {"event_type": "authentication", "outcome": "success"},
+    ),
+    group_by="user",
+    window_seconds=600,
+)
+
+
+def _auth(tenant: str, outcome: str, when: str) -> dict:
+    raw = {"event_type": "authentication", "outcome": outcome, "user": "alice", "timestamp": when}
+    return {"tenant_id": tenant, "ocsf_event": {"tenant_uid": tenant, "raw_data": json.dumps(raw)}}
+
+
+@pytest.mark.asyncio
+async def test_a_pipelined_sequence_fires_out_of_order_against_a_real_server(redis):  # noqa: ANN001
+    """The stage reads ride the same pipeline as the writes; a real server proves they see them."""
+    engine = WindowedDetectionEngine(redis, rules=(), sequences=(_SEQUENCE,))
+    tenant = str(uuid.uuid4())
+    # The success arrives first, as a polled connector delivers it.
+    assert await engine.evaluate(_auth(tenant, "success", "2026-10-27T12:01:00Z")) == []
+    hits = await engine.evaluate(_auth(tenant, "failure", "2026-10-27T12:00:00Z"))
+    assert [h.rule_id for h in hits] == [_SEQUENCE.id]
+    assert engine.rule_errors == 0
