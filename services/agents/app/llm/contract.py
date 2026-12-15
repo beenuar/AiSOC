@@ -37,7 +37,7 @@ from langchain_core.messages import AIMessage
 
 from app.core.cost_telemetry import record_llm_call
 from app.llm.cloud_auth import resolve_request_headers
-from app.llm.credential_transport import auth_headers
+from app.llm.credential_transport import auth_headers, normalize_completion_token_limit
 from app.llm.response_cache import ResponseCache
 
 # Wave 1 — content-addressed response cache in the LLM hot path. Identical
@@ -318,6 +318,7 @@ async def safe_chat_completions_request(
 
     body: dict[str, Any] = {"model": model, "messages": materialised}
     body.update(extra_body)
+    normalize_completion_token_limit(url, body)
 
     # Serialised here rather than handed to httpx as `json=`, because one
     # family signs these exact bytes. A signature over a body that is then
