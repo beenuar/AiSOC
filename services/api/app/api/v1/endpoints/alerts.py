@@ -1027,29 +1027,37 @@ async def get_alert_stats(
     """Get alert statistics for the dashboard."""
 
     tenant_filter = Alert.tenant_id == current_user.tenant_id
-
-    # Total count
-    total_result = await db.execute(select(func.count()).select_from(Alert).where(tenant_filter))
-    total = total_result.scalar_one()
-
-    # By severity
-    sev_result = await db.execute(select(Alert.severity, func.count()).where(tenant_filter).group_by(Alert.severity))
-    by_severity = {row[0]: row[1] for row in sev_result.all()}
-
-    # By status
-    status_result = await db.execute(select(Alert.status, func.count()).where(tenant_filter).group_by(Alert.status))
-    by_status = {row[0]: row[1] for row in status_result.all()}
-
-    # New last 24h
     cutoff = datetime.now(UTC) - timedelta(hours=24)
-    new_24h_result = await db.execute(select(func.count()).select_from(Alert).where(and_(tenant_filter, Alert.created_at >= cutoff)))
-    new_last_24h = new_24h_result.scalar_one()
 
-    # Critical open
-    crit_result = await db.execute(
-        select(func.count()).select_from(Alert).where(and_(tenant_filter, Alert.severity == "critical", unresolved_filter(Alert.status)))
-    )
-    critical_open = crit_result.scalar_one()
+    # One scan, not five. The dashboard calls this on every load and it used
+    # to read the tenant's whole alert table five times (total, by severity,
+    # by status, last 24h, critical open). Grouping by (severity, status)
+    # with two filtered counts answers all five from one pass, and every
+    # figure below is a sum over the same rows, so they cannot disagree.
+    rows = (
+        await db.execute(
+            select(
+                Alert.severity,
+                Alert.status,
+                func.count(),
+                func.count().filter(Alert.created_at >= cutoff),
+                func.count().filter(and_(Alert.severity == "critical", unresolved_filter(Alert.status))),
+            )
+            .where(tenant_filter)
+            .group_by(Alert.severity, Alert.status)
+        )
+    ).all()
+    total = 0
+    new_last_24h = 0
+    critical_open = 0
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for severity, status_value, count, recent, critical in rows:
+        total += count
+        new_last_24h += recent
+        critical_open += critical
+        by_severity[severity] = by_severity.get(severity, 0) + count
+        by_status[status_value] = by_status.get(status_value, 0) + count
 
     return AlertStatsResponse(
         total=total,

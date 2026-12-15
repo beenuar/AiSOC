@@ -425,30 +425,32 @@ async def test_list_alerts_rejects_invalid_confidence_label() -> None:
 
 @pytest.mark.asyncio
 async def test_get_alert_stats_scopes_every_query_by_tenant() -> None:
-    """All five aggregations in /alerts/stats must filter on tenant_id."""
+    """/alerts/stats answers from one tenant-scoped scan.
+
+    It used to run five statements (total, by severity, by status, last 24h,
+    critical open), each reading the tenant's whole alert table. One grouped
+    statement now returns (severity, status, count, recent, critical) rows
+    and every figure is summed from them, so they cannot disagree.
+    """
     user = _user()
-    # Five queries: total, by_severity (group_by), by_status (group_by),
-    # new_24h (count), critical_open (count). The grouped queries are
-    # served as list[tuple] via result.all(); the count queries via
-    # result.scalar_one().
     db = _mk_db(
         [
-            7,  # total
-            [("critical", 3), ("high", 4)],  # by_severity
-            [("new", 5), ("triaging", 2)],  # by_status
-            2,  # new_last_24h
-            3,  # critical_open
+            [
+                ("critical", "new", 2, 1, 2),
+                ("critical", "resolved", 1, 0, 0),
+                ("high", "new", 3, 1, 0),
+                ("high", "triaging", 1, 0, 0),
+            ],
         ]
     )
     resp = await get_alert_stats(current_user=user, db=db)
     assert resp.total == 7
     assert resp.by_severity == {"critical": 3, "high": 4}
-    assert resp.by_status == {"new": 5, "triaging": 2}
+    assert resp.by_status == {"new": 5, "resolved": 1, "triaging": 1}
     assert resp.new_last_24h == 2
-    assert resp.critical_open == 3
-    # The 5 SQL statements all touch ``alerts`` and must bind tenant_id.
+    assert resp.critical_open == 2
     _assert_tenant_scoped(db.executed, user.tenant_id)
-    assert len(db.executed) == 5
+    assert len(db.executed) == 1
 
 
 # ────────────────────────────────────────────────────────────────────────────

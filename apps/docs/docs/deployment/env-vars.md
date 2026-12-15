@@ -20,6 +20,7 @@ The API uses bare environment variable names (no prefix). Booleans accept `true`
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `AISOC_API_BACKGROUND_WORKERS` | `1` | `0` makes this replica serve HTTP only: none of the API's 17 background workers (retention, hunts, sweeps, schedulers, webhook delivery, war-room sync and the rest) start. Run web replicas with `0` and one or more replicas of the same image with `1`, so sweeps stop competing with request latency. Scheduled sweeps already take a lock, so several worker replicas are safe. |
 | `APP_NAME` | `AiSOC API` | Display name in OpenAPI docs |
 | `APP_VERSION` | _resolved, see below_ | The running release. Reported by `GET /health`, by `GET /api/v1/system/version`, and as `info.version` in the OpenAPI document — one fact, three surfaces. The API serves `/health`, not `/healthz` |
 | `VERSION` | — | **Not read.** `Settings.VERSION` is a read-only alias for `APP_VERSION`, not a field, so a bare `VERSION` variable in the environment is ignored. It is deliberately unbindable: `VERSION` is a name the release workflow already exports for its own purposes, and nothing but the build arg and the tree should be able to move the version a process reports |
