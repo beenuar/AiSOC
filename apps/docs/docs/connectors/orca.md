@@ -1,23 +1,23 @@
 ---
 sidebar_position: 20
 title: Orca Security
-description: Orca Security CNAPP alerts across workload, container, cloud configuration, identity, and data risk surfaces into AiSOC via the unified /api/alerts API.
+description: Orca Security CNAPP alerts across workload, container, cloud configuration, identity, and data risk surfaces into AiSOC through the serving layer query API.
 ---
 
 # Orca Security
 
-The Orca Security connector pulls **open security alerts** from an Orca
+The Orca Security connector pulls **security alerts** from an Orca
 tenant into AiSOC. One connector instance covers every Orca surface —
 **workload**, **container**, **cloud configuration (CSPM)**, **identity
-(CIEM)**, and **data risk (DSPM)** — because the `/api/alerts` REST
-endpoint aggregates findings across all of them. There is no per-product
+(CIEM)**, and **data risk (DSPM)** — because the serving layer's `Alert`
+model aggregates findings across all of them. There is no per-product
 configuration to babysit.
 
 ## What you get
 
 | Source | Orca endpoint | Notes |
 |---|---|---|
-| Alerts | `GET /api/alerts` | Open alerts only, last poll window |
+| Alerts | `POST /api/serving-layer/query` | `Alert` model, alerts created in the poll window, paged by offset |
 
 Events are normalized with `source: orca` and the original Orca alert
 envelope is preserved on `raw_event` so playbooks can target specific
@@ -52,21 +52,29 @@ shows it once.
 3. **API URL** — leave blank unless you're on a region-specific
    endpoint. The default `https://api.orcasecurity.io` works for the
    standard commercial cloud.
-4. **Test connection** — AiSOC calls `GET /api/user/session` to confirm
-   the token is valid and live.
+4. **Test connection** — AiSOC sends a one-row serving layer query to
+   confirm the token is valid and live.
 5. **Save**.
 
 ## Polling details
 
 - Default interval: **300 seconds**.
-- Each poll requests alerts opened in the last `interval` seconds via
-  `start_at_gte` (ISO-8601).
-- Only alerts with `status = "open"` are pulled. Resolved / dismissed
-  alerts are filtered out at the source.
-- Result set is capped at 200 alerts per poll. If your tenant routinely
-  emits more than that in 5 minutes, lower the polling interval rather
-  than raising the cap — it keeps each request well within Orca's API
-  timeout.
+- Each poll queries the `Alert` model for alerts created at or after the
+  start of the window (`CreatedAt >= <ISO-8601 time>`), oldest first, 200
+  alerts per request. The connector pages with `start_at_index` and keeps
+  requesting pages until one comes back shorter than the page size, so a
+  window with more than 200 alerts is read in full.
+- The window is two poll intervals wide, so a poll the scheduler skipped is
+  re-read by the next one. After a failed or empty poll it opens at the last
+  alert AiSOC ingested (up to seven days back) instead of sliding forward,
+  and alerts already ingested are dropped by the checkpoint.
+- A single poll reads at most 25 pages (5,000 alerts). If that limit is
+  reached AiSOC logs a warning (`connector.paging.page_cap_reached`) with the
+  page and alert counts, and the next poll continues from the last ingested
+  alert.
+- The query does not filter on alert status. Alerts are selected by
+  creation time only, so a later status change of an alert already ingested
+  is not re-posted.
 
 ## Severity mapping
 
@@ -89,7 +97,7 @@ need to distinguish `hazardous` vs `critical` vs `high` still can.
 
 ## Coverage breakdown
 
-The unified `/api/alerts` endpoint includes findings from every Orca
+The serving layer `Alert` model includes findings from every Orca
 module you license:
 
 | Module | What you'll see in AiSOC |
@@ -118,21 +126,26 @@ findings flows through the
 revoked. Test directly:
 
 ```bash
-curl https://api.orcasecurity.io/api/user/session \
-  -H "Authorization: Token YOUR_TOKEN"
+curl -X POST https://api.orcasecurity.io/api/serving-layer/query \
+  -H "Authorization: Token $ORCA_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query": {"models": ["Alert"], "type": "object_set"}, "limit": 1}'
 ```
 
-A 200 response with a JSON session body confirms the token is good — the
-issue is then in the AiSOC field value.
+A 200 response with a JSON body confirms the token is good — the issue is
+then in the AiSOC field value.
 
 **`orca auth failed: HTTP 403`** — the token's role does not have
 permission to read alerts. Reassign the token to **Auditor** or higher
 in **Settings → Users & Permissions → API Tokens → Edit**.
 
-**`events_added: 0` between polls** — the tenant generated no new
-**open** alerts in the last 5 minutes. Resolved alerts are filtered out
-at the source by the `status = "open"` filter; that is expected steady
-state for a quiet tenant.
+**`events_added: 0` between polls** — the tenant created no new alerts
+since the last ingested one. That is the expected steady state for a quiet
+tenant.
+
+**`orca.fetch_failed` with `reason=rate_limited`** — Orca answered HTTP 429.
+The poll returns nothing and the next one re-reads the window; if it
+persists, lengthen the polling interval.
 
 **Tenant on a region-specific endpoint** — set the **API URL** field to
 the regional value (e.g. `https://api.eu.orcasecurity.io`). The console

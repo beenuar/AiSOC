@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 import respx
 import structlog.testing
+from app.connectors._paging import DEFAULT_MAX_PAGES
 from app.connectors.orca import OrcaConnector
 
 
@@ -209,12 +212,48 @@ async def test_test_connection_html_error_status_names_wrong_host():
     assert "HTML page" in result["error"]
 
 
+def _row(alert_id: str, created_at: str, risk: str = "high") -> dict:
+    """A synthetic serving-layer row: fields wrapped in ``{"value": ...}``."""
+    return {
+        "id": f"orca-{alert_id}",
+        "type": "alert",
+        "name": alert_id,
+        "data": {
+            "AlertId": {"value": alert_id},
+            "AlertType": {"value": "Example rule"},
+            "Description": {"value": f"Example finding {alert_id}"},
+            "RiskLevel": {"value": risk},
+            "CreatedAt": {"value": created_at},
+            "AssetData": {
+                "value": {
+                    "asset_name": "example-host",
+                    "cloud_provider": "aws",
+                    "asset_vendor_id": "i-0example",
+                    "asset_regions": ["eu-west-1"],
+                }
+            },
+        },
+    }
+
+
+def _rows(start: int, count: int) -> list[dict]:
+    return [_row(f"a{n:04d}", f"2026-01-01T00:{n // 60:02d}:{n % 60:02d}+00:00") for n in range(start, start + count)]
+
+
+def _paged(pages: list[list[dict]]):
+    """A side-effect serving a page per call, in order, with an empty tail."""
+    calls = iter(pages)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": next(calls, [])})
+
+    return handler
+
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_fetch_alerts_html_response_logs_distinct_reason():
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(
-        return_value=httpx.Response(200, text=_HTML_PAGE, headers={"content-type": "text/html"})
-    )
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text=_HTML_PAGE, headers={"content-type": "text/html"}))
     conn = OrcaConnector(api_token="t")
     with structlog.testing.capture_logs() as logs:
         alerts = await conn.fetch_alerts()
@@ -226,9 +265,7 @@ async def test_fetch_alerts_html_response_logs_distinct_reason():
 @respx.mock
 @pytest.mark.asyncio
 async def test_fetch_alerts_invalid_json_logs_distinct_reason():
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(
-        return_value=httpx.Response(200, text="not json", headers={"content-type": "application/json"})
-    )
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text="not json", headers={"content-type": "application/json"}))
     conn = OrcaConnector(api_token="t")
     with structlog.testing.capture_logs() as logs:
         alerts = await conn.fetch_alerts()
@@ -238,97 +275,207 @@ async def test_fetch_alerts_invalid_json_logs_distinct_reason():
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fetch_alerts_data_envelope():
-    """Orca tenants on the standard envelope return ``{"data": [...]}.``"""
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "data": [
-                    {
-                        "alert_id": "a1",
-                        "description": "Misconfig",
-                        "state": {"severity": "critical"},
-                        "asset": {"name": "host-1", "vendor": "aws"},
-                    },
-                    {
-                        "alert_id": "a2",
-                        "description": "Vuln",
-                        "state": {"severity": "medium"},
-                    },
-                ]
-            },
-        )
+async def test_fetch_alerts_handles_error():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(500, text="boom"))
+    conn = OrcaConnector(api_token="t")
+    with structlog.testing.capture_logs() as logs:
+        alerts = await conn.fetch_alerts()
+    assert alerts == []
+    assert any(e["event"] == "orca.fetch_failed" and e.get("status") == 500 for e in logs)
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_rate_limit_is_logged_distinctly():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(429, text="slow down", headers={"retry-after": "30"}))
+    conn = OrcaConnector(api_token="t")
+    with structlog.testing.capture_logs() as logs:
+        alerts = await conn.fetch_alerts()
+    assert alerts == []
+    assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "rate_limited" and e.get("retry_after") == "30" for e in logs)
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_missing_or_empty_data_is_tolerated():
+    route = respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, json={"status": "success"}))
+    conn = OrcaConnector(api_token="t")
+    assert await conn.fetch_alerts() == []
+    route.mock(return_value=httpx.Response(200, json={"data": None}))
+    assert await conn.fetch_alerts() == []
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_single_page_normalizes_serving_layer_rows():
+    respx.post(_PROBE_URL).mock(
+        side_effect=_paged([[_row("a1", "2026-01-01T00:00:01+00:00", "critical"), _row("a2", "2026-01-01T00:00:02+00:00", "medium")]])
     )
     conn = OrcaConnector(api_token="t")
     alerts = await conn.fetch_alerts(since_seconds=300)
-    assert len(alerts) == 2
-    assert alerts[0]["external_id"] == "a1"
-    # Orca's ``critical`` flows straight through to AiSOC's ``critical`` —
-    # no collapse to ``high``.
+    assert [a["external_id"] for a in alerts] == ["a1", "a2"]
     assert alerts[0]["severity"] == "critical"
     assert alerts[1]["severity"] == "medium"
 
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fetch_alerts_results_envelope():
-    """Some Orca versions ship results in ``{"results": [...]}``."""
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "results": [
-                    {
-                        "alert_id": "r1",
-                        "state": {"severity": "high"},
-                    }
-                ]
-            },
-        )
-    )
+async def test_fetch_alerts_pages_until_a_short_page_in_order():
+    route = respx.post(_PROBE_URL).mock(side_effect=_paged([_rows(0, 200), _rows(200, 200), _rows(400, 7)]))
     conn = OrcaConnector(api_token="t")
     alerts = await conn.fetch_alerts()
-    assert len(alerts) == 1
-    assert alerts[0]["external_id"] == "r1"
+    assert [a["external_id"] for a in alerts] == [f"a{n:04d}" for n in range(407)]
+    assert route.call_count == 3
 
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fetch_alerts_bare_list():
-    """Bare-list fallback for older endpoints."""
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(
-        return_value=httpx.Response(
-            200,
-            json=[{"alert_id": "b1", "state": {"severity": "low"}}],
-        )
-    )
+async def test_fetch_alerts_stops_after_a_page_shorter_than_limit():
+    route = respx.post(_PROBE_URL).mock(side_effect=_paged([_rows(0, 199), _rows(199, 5)]))
     conn = OrcaConnector(api_token="t")
     alerts = await conn.fetch_alerts()
-    assert len(alerts) == 1
-    assert alerts[0]["severity"] == "low"
+    assert len(alerts) == 199
+    assert route.call_count == 1
 
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fetch_alerts_handles_error():
-    respx.get("https://api.orcasecurity.io/api/alerts").mock(return_value=httpx.Response(500, text="boom"))
+async def test_fetch_alerts_request_body_shape_and_offsets():
+    route = respx.post(_PROBE_URL).mock(side_effect=_paged([_rows(0, 200), _rows(200, 200), []]))
     conn = OrcaConnector(api_token="t")
-    alerts = await conn.fetch_alerts()
-    assert alerts == []
+    await conn.fetch_alerts(since_seconds=300)
+    assert route.call_count == 3
+    bodies = [json.loads(c.request.content) for c in route.calls]
+    assert [b["start_at_index"] for b in bodies] == [0, 200, 400]
+    assert {b["limit"] for b in bodies} == {200}
+    first = bodies[0]
+    assert first["query"]["models"] == ["Alert"]
+    assert first["query"]["type"] == "object_set"
+    assert first["order_by[]"] == ["CreatedAt"]
+    condition = first["query"]["with"]["values"][0]
+    assert condition["key"] == "CreatedAt"
+    assert condition["operator"] == "gte"
+    assert condition["type"] == "datetime"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", condition["values"][0])
+    # The window start is identical on every page so the offsets stay valid.
+    assert {json.loads(c.request.content)["query"]["with"]["values"][0]["values"][0] for c in route.calls} == {condition["values"][0]}
+    request = route.calls[0].request
+    assert request.method == "POST"
+    assert request.headers["Authorization"] == "Token t"
 
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fetch_alerts_passes_status_open():
-    """We only ever pull open alerts to keep volume sane."""
-    route = respx.get("https://api.orcasecurity.io/api/alerts").mock(return_value=httpx.Response(200, json={"data": []}))
+async def test_fetch_alerts_logs_a_warning_when_the_page_cap_is_hit():
+    cap = DEFAULT_MAX_PAGES
+    route = respx.post(_PROBE_URL).mock(side_effect=lambda request: httpx.Response(200, json={"data": _rows(0, 200)}))
     conn = OrcaConnector(api_token="t")
-    await conn.fetch_alerts()
-    assert route.called
-    call_url = str(route.calls[0].request.url)
-    assert "status=open" in call_url
-    assert "start_at_gte=" in call_url
+    with structlog.testing.capture_logs() as logs:
+        alerts = await conn.fetch_alerts()
+    assert route.call_count == cap
+    assert len(alerts) == cap * 200
+    warning = next(e for e in logs if e["event"] == "connector.paging.page_cap_reached")
+    assert warning["log_level"] == "warning"
+    assert warning["feed"] == "orca.alerts"
+    assert warning["pages"] == cap
+    assert warning["rows"] == cap * 200
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_keeps_earlier_pages_when_a_later_page_fails():
+    calls = iter([httpx.Response(200, json={"data": _rows(0, 200)}), httpx.Response(500, text="boom")])
+    respx.post(_PROBE_URL).mock(side_effect=lambda request: next(calls))
+    conn = OrcaConnector(api_token="t")
+    alerts = await conn.fetch_alerts()
+    assert len(alerts) == 200
+
+
+def _window_start_seconds_ago(route) -> float:
+    value = json.loads(route.calls[0].request.content)["query"]["with"]["values"][0]["values"][0]
+    start = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return (datetime.now(UTC) - start).total_seconds()
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_window_covers_one_skipped_poll():
+    """Two intervals are requested, so a skipped run is re-read, not lost."""
+    route = respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, json={"data": []}))
+    conn = OrcaConnector(api_token="t")
+    await conn.fetch_alerts(since_seconds=300)
+    assert 595 <= _window_start_seconds_ago(route) <= 610
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_window_opens_at_the_persisted_cursor():
+    route = respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, json={"data": []}))
+    conn = OrcaConnector(api_token="t")
+    cursor = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    conn.set_checkpoint({"time": cursor, "id": "a0001"})
+    await conn.fetch_alerts(since_seconds=300)
+    # cursor age plus the overlap cushion, far wider than two intervals
+    assert 2 * 3600 <= _window_start_seconds_ago(route) <= 2 * 3600 + 120
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_fetch_alerts_drops_rows_at_or_before_the_cursor_and_stages_the_advance():
+    rows = [
+        _row("a1", "2026-01-01T00:00:01+00:00"),
+        _row("a2", "2026-01-01T00:00:02+00:00"),
+        _row("a3", "2026-01-01T00:00:03+00:00"),
+    ]
+    respx.post(_PROBE_URL).mock(side_effect=_paged([rows]))
+    conn = OrcaConnector(api_token="t")
+    conn.set_checkpoint({"time": "2026-01-01T00:00:02+00:00", "id": "a2"})
+    alerts = await conn.fetch_alerts()
+    assert [a["external_id"] for a in alerts] == ["a3"]
+    assert conn.get_checkpoint() == {"time": "2026-01-01T00:00:03+00:00", "id": "a3"}
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_failed_poll_does_not_advance_the_checkpoint():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(500, text="boom"))
+    conn = OrcaConnector(api_token="t")
+    conn.set_checkpoint({"time": "2026-01-01T00:00:02+00:00", "id": "a2"})
+    assert await conn.fetch_alerts() == []
+    assert conn.get_checkpoint() is None
+
+
+def test_normalize_serving_layer_alert():
+    conn = OrcaConnector(api_token="t")
+    from app.connectors.orca import _flatten
+
+    raw = _flatten(_row("alert-9", "2026-01-01T00:00:09+00:00", "hazardous"))
+    norm = conn.normalize(raw)
+    assert norm == {
+        "source": "orca",
+        "category": "cloud",
+        "external_id": "alert-9",
+        "title": "Example rule",
+        "description": "Example finding alert-9",
+        "severity": "critical",
+        "hostname": "example-host",
+        "cloud_resource": "i-0example",
+        "cloud_platform": "aws",
+        "cloud_region": "eu-west-1",
+        "rule_name": "Example rule",
+        "raw_event": raw,
+        "created_at": "2026-01-01T00:00:09+00:00",
+    }
+    assert raw["_envelope"] == {"id": "orca-alert-9", "type": "alert", "name": "alert-9"}
+
+
+def test_normalize_serving_layer_alert_prefers_title_and_tolerates_gaps():
+    conn = OrcaConnector(api_token="t")
+    norm = conn.normalize({"AlertId": "x", "Title": "Named", "RiskLevel": "informational", "AssetData": {"asset_regions": []}})
+    assert norm["title"] == "Named"
+    assert norm["severity"] == "info"
+    assert norm["cloud_region"] is None
+    assert norm["description"] == ""
 
 
 def test_custom_api_url_strips_trailing_slash():
