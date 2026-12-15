@@ -1423,6 +1423,12 @@ services:
       # on a port nothing forwards to: `connectors:8003` was refused from
       # inside the network and the published host port answered nothing.
       PORT: 8003
+      # One replica under compose, so no election by default. Scale this
+      # service and set AISOC_SCHEDULER_LEADER_ELECTION=true (and optionally
+      # AISOC_SCHEDULER_SHARDS) so two replicas never poll the same vendor.
+      AISOC_SCHEDULER_LEADER_ELECTION: ${AISOC_SCHEDULER_LEADER_ELECTION:-false}
+      AISOC_SCHEDULER_SHARDS: ${AISOC_SCHEDULER_SHARDS:-1}
+      AISOC_SCHEDULER_LEASE_SECONDS: ${AISOC_SCHEDULER_LEASE_SECONDS:-90}
       # Without one of these the tenant-scope dependency fails closed and
       # every route answers 503, including the catalog the API proxies — so
       # the console silently fell back to the 26-entry catalog bundled in the

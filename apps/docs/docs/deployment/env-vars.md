@@ -419,6 +419,14 @@ in every service that runs it, and compose delivers them to `api`,
 | `AISOC_SSRF_ALLOW_HOSTS` | — | Comma-separated **exact** hostnames to admit (no wildcards, no CIDR). A named host skips the IP-range checks; the cloud-metadata block list still applies and cannot be overridden. |
 | `AISOC_SSRF_EXTRA_BLOCKED_HOSTS` | — | Comma-separated extra hosts or IPs to deny on top of the built-in block list. |
 
+Running more than one replica:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AISOC_SCHEDULER_LEADER_ELECTION` | `false` | `true` elects which replica polls, through a lease row in Postgres, so two replicas never poll the same vendor. The Helm chart turns it on. |
+| `AISOC_SCHEDULER_SHARDS` | `1` | With election on, splits connectors into this many shards (1 to 256) by a stable hash of the connector id. Each shard is its own lease, and each replica holds at most its fair share (shards divided by live replicas, rounded up), so polling spreads across replicas and a dead replica's shards are taken over when its leases expire. `1` is the single-leader behaviour. Use several times the replica count so the work divides evenly. |
+| `AISOC_SCHEDULER_LEASE_SECONDS` | `90` | Lease duration; renewal runs every third of it. Values under 10 are refused. |
+
 The service's port, auth and Kafka variables are set by compose and documented
 inline in `docker-compose.yml`; the connector-specific credentials (Splunk,
 CrowdStrike, …) are entered per connector instance in the console and stored

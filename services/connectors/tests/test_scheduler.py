@@ -1554,3 +1554,48 @@ def test_an_unrelated_scheduler_event_is_ignored(caplog):
         scheduler._on_scheduler_event(SimpleNamespace(code=EVENT_JOB_EXECUTED, job_id="connector:x"))
 
     assert "connector.scheduler.poll_skipped" not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Sharded scheduling: a replica schedules only the connectors in its shards.
+# ---------------------------------------------------------------------------
+
+
+class _HeldShards:
+    """Stands in for ShardedLeases with a fixed held set; ownership is the real hash."""
+
+    def __init__(self, shards: int, held: set[int]) -> None:
+        self.shards = shards
+        self.held = frozenset(held)
+
+    def owns(self, connector_id: object) -> bool:
+        from app.leader_lease import shard_of
+
+        return shard_of(connector_id, self.shards) in self.held
+
+
+@pytest.mark.asyncio
+async def test_a_sharded_replica_schedules_only_its_own_connectors_and_drops_the_rest():
+    from app.leader_lease import shard_of
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+    instances = [_make_instance(connector_type="extrahop", connector_config={"poll_interval_seconds": 120}) for _ in range(40)]
+    sched = ConnectorScheduler(engine=_FakeEngine(instances), ingest_client=_FakeIngestClient(), vault=_FakeVault())
+    sched._poll_one = AsyncMock()
+    aps = AsyncIOScheduler(timezone="UTC")
+    aps.start(paused=False)
+    sched._scheduler = aps
+    try:
+        sched._shards = _HeldShards(4, {0, 1})  # type: ignore[assignment]
+        await sched.reload_jobs()
+        scheduled = {job.id for job in aps.get_jobs() if job.id.startswith("connector:")}
+        expected = {f"connector:{i.id}" for i in instances if shard_of(i.id, 4) in {0, 1}}
+        assert scheduled == expected and 0 < len(expected) < len(instances)
+
+        # Shed shard 1: its connectors' jobs go on the next reload.
+        sched._shards = _HeldShards(4, {0})  # type: ignore[assignment]
+        await sched.reload_jobs()
+        scheduled = {job.id for job in aps.get_jobs() if job.id.startswith("connector:")}
+        assert scheduled == {f"connector:{i.id}" for i in instances if shard_of(i.id, 4) == 0}
+    finally:
+        aps.shutdown(wait=False)
