@@ -24,7 +24,7 @@ from app.services.alert_bulk_close import (
     BulkCloseOverMatch,
     bulk_close_alerts,
 )
-from app.services.alert_entity_filter import AlertEntityType, entity_filter
+from app.services.alert_entity_filter import AlertEntityType, entity_filter, suggest_entity_values
 from app.services.alert_queue import (
     AlertAlreadyClaimedError,
     AlertNotFoundError,
@@ -837,6 +837,10 @@ async def list_alerts(
         str | None,
         Query(min_length=1, max_length=2048, description="Exact, case-sensitive entity value; surrounding whitespace is trimmed."),
     ] = None,
+    connector_type: Annotated[
+        str | None,
+        Query(min_length=1, max_length=100, description="Exact match on the connector type shown in the alert list."),
+    ] = None,
 ) -> AlertListResponse:
     """List alerts for the current tenant with filtering and pagination.
 
@@ -906,6 +910,8 @@ async def list_alerts(
         filters.append(Alert.severity == severity)
     if status:
         filters.append(Alert.status == status)
+    if connector_type is not None:
+        filters.append(Alert.connector_type == connector_type)
     if unresolved_only:
         filters.append(unresolved_filter(Alert.status))
     if created_within_hours is not None:
@@ -985,6 +991,32 @@ async def list_alerts(
         pages=(total + page_size - 1) // page_size,
         facets=facets,
     )
+
+
+@router.get("/connector-types", response_model=list[str])
+async def list_alert_connector_types(
+    current_user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    db: TenantDBSession,
+) -> list[str]:
+    """List connectors represented in the tenant's alerts, including historical alerts."""
+    result = await db.execute(
+        select(Alert.connector_type)
+        .where(Alert.tenant_id == current_user.tenant_id, Alert.connector_type.is_not(None))
+        .distinct()
+        .order_by(Alert.connector_type)
+    )
+    return [connector for connector in result.scalars() if connector and connector.strip()]
+
+
+@router.get("/entity-values", response_model=list[str])
+async def list_alert_entity_values(
+    current_user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    db: TenantDBSession,
+    entity_type: Annotated[AlertEntityType, Query()],
+    prefix: Annotated[str, Query(min_length=2, max_length=2048)],
+) -> list[str]:
+    """Suggest exact values of the selected entity type from recent alerts."""
+    return await suggest_entity_values(db, current_user.tenant_id, entity_type, prefix)
 
 
 @router.get("/stats", response_model=AlertStatsResponse)

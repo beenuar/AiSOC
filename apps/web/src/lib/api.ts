@@ -2206,6 +2206,7 @@ export interface AlertFilters {
   /** Filter by created_at, not event_time; powers the 24-hour posture KPI. */
   createdWithinHours?: number;
   source?: string;
+  connectorType?: string;
   assignee?: string;
   startTime?: string;
   endTime?: string;
@@ -2259,7 +2260,10 @@ export interface AlertUpdate {
  * for. Silence here is a UX bug, not a compatibility shim.
  */
 function alertListParams(filters: AlertFilters): Record<string, string> {
-  const { pageSize, unresolvedOnly, createdWithinHours, startTime, endTime, entityType, entityValue, ...rest } = filters;
+  const {
+    pageSize, unresolvedOnly, createdWithinHours, startTime, endTime,
+    entityType, entityValue, connectorType, ...rest
+  } = filters;
   // Every pass-through key is enumerated at compile time — a missing or extra
   // key is a type error — so the property names written below are constants,
   // never a name derived from runtime input (CodeQL js/remote-property-injection),
@@ -2289,6 +2293,7 @@ function alertListParams(filters: AlertFilters): Record<string, string> {
   if (endTime) params.event_until = endTime;
   if (entityType) params.entity_type = entityType;
   if (entityValue) params.entity_value = entityValue;
+  if (connectorType) params.connector_type = connectorType;
   return params;
 }
 
@@ -2324,6 +2329,11 @@ export const alertsApi = {
       facets: normalizeAlertFacets(raw.facets),
     } satisfies AlertsResponse;
   },
+
+  connectorTypes: () => request<string[]>("/api/v1/alerts/connector-types"),
+
+  entityValues: (entityType: AlertEntityType, prefix: string) =>
+    request<string[]>("/api/v1/alerts/entity-values", { params: { entity_type: entityType, prefix } }),
 
   get: async (id: string) => {
     const raw = await request<unknown>(`/api/v1/alerts/${id}`);

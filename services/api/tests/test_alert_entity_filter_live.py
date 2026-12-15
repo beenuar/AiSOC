@@ -1,4 +1,4 @@
-"""Entity filters through the shipped HTTP app and real PostgreSQL.
+"""Alert list filters through the shipped HTTP app and real PostgreSQL.
 
 Only the authenticated identity is supplied by the fixture. Query validation,
 permission checks, the tenant-scoped database dependency, JSONB predicates,
@@ -57,6 +57,7 @@ async def api():
         {
             "title": "pipeline host",
             "severity": "critical",
+            "connector": "github",
             "entities": [{"type": "host", "value": HOST}, {"type": "user", "value": "alice"}],
             "hosts": [HOST],
             "users": ["alice"],
@@ -64,11 +65,17 @@ async def api():
             "iocs": [{"type": "ip", "value": IP}, {"type": "domain", "value": DOMAIN}, {"type": "url", "value": URL}],
             "disposition": "needs_review",
         },
-        {"title": "alias host", "severity": "high", "status": "triaged", "entities": [{"type": "device", "value": HOST}]},
-        {"title": "legacy host", "status": "resolved", "hosts": [HOST], "age": 72},
-        {"title": "longer host", "entities": [{"type": "host", "value": HOST + "0"}]},
+        {"title": "longer host", "connector": "github_enterprise", "entities": [{"type": "host", "value": HOST + "0"}]},
+        {
+            "title": "alias host",
+            "severity": "high",
+            "status": "triaged",
+            "connector": "github",
+            "entities": [{"type": "device", "value": HOST}, {"type": "hostname", "value": "WKS-ALIAS"}],
+        },
+        {"title": "legacy host", "status": "resolved", "connector": "google_workspace", "hosts": [HOST, "WKS-LEGACY"], "age": 72},
         {"title": "different case", "entities": [{"type": "host", "value": HOST.lower()}]},
-        {"title": "same value user", "entities": [{"type": "user", "value": HOST}]},
+        {"title": "same value user", "entities": [{"type": "user", "value": HOST}, {"type": "user", "value": "WKS-USER"}]},
         {"title": "split type and value", "entities": [{"type": "host", "value": "other"}, {"type": "user", "value": HOST}]},
         {"title": "unsupported kind", "entities": [{"type": "hash", "value": HOST}]},
         {"title": "legacy user", "users": ["alice"]},
@@ -78,9 +85,20 @@ async def api():
         {"title": "entity url", "entities": [{"type": "url", "value": URL}]},
         {"title": "legacy asset", "assets": [LITERAL]},
         {"title": "literal entity", "entities": [{"type": "asset", "value": LITERAL}]},
-        {"title": "empty entities"},
-        {"title": "foreign host", "foreign": True, "severity": "critical", "entities": [{"type": "host", "value": HOST}]},
-        {"title": "foreign ip", "foreign": True, "iocs": [{"type": "ip", "value": IP}, {"type": "domain", "value": DOMAIN}]},
+        {"title": "empty entities", "connector": ""},
+        {
+            "title": "foreign host",
+            "foreign": True,
+            "severity": "critical",
+            "connector": "github",
+            "entities": [{"type": "host", "value": HOST}, {"type": "host", "value": "WKS-FOREIGN"}],
+        },
+        {
+            "title": "foreign ip",
+            "foreign": True,
+            "connector": "foreign-connector",
+            "iocs": [{"type": "ip", "value": IP}, {"type": "domain", "value": DOMAIN}],
+        },
     ]
     principal = CurrentUser(
         user_id=uuid.uuid4(),
@@ -101,9 +119,9 @@ async def api():
                 event_time = now - timedelta(hours=row.get("age", 1), minutes=index)
                 await conn.execute(
                     text("""INSERT INTO alerts
-                        (id, tenant_id, title, severity, status, disposition, event_time, first_seen, last_seen,
+                        (id, tenant_id, title, severity, status, disposition, connector_type, event_time, first_seen, last_seen,
                          created_at, updated_at, entities, iocs, affected_hosts, affected_users, affected_ips, affected_assets)
-                        VALUES (:id, :tenant, :title, :severity, :status, :disposition, :ts, :ts, :ts, :ts, :ts,
+                        VALUES (:id, :tenant, :title, :severity, :status, :disposition, :connector, :ts, :ts, :ts, :ts, :ts,
                                 CAST(:entities AS jsonb), CAST(:iocs AS jsonb), CAST(:hosts AS jsonb),
                                 CAST(:users AS jsonb), CAST(:ips AS jsonb), CAST(:assets AS jsonb))"""),
                     {
@@ -113,6 +131,7 @@ async def api():
                         "severity": row.get("severity", "low"),
                         "status": row.get("status", "new"),
                         "disposition": row.get("disposition"),
+                        "connector": row.get("connector"),
                         "ts": event_time,
                         **{key: json.dumps(row.get(key, [])) for key in ("entities", "iocs", "hosts", "users", "ips", "assets")},
                     },
@@ -248,4 +267,64 @@ async def test_entity_filter_does_not_bypass_read_permission(api):
     client, principal, _ = api
     principal.resolved_permissions = frozenset()
     response = await client.get("/api/v1/alerts", params={"entity_type": "host", "entity_value": HOST})
+    assert response.status_code == 403, response.text
+
+
+async def test_connector_filter_scopes_pages_totals_and_facets(api):
+    first = await _list(api, connector_type="github", page_size=1)
+    second = await _list(api, connector_type="github", page_size=1, page=2)
+    assert [row["title"] for data in (first, second) for row in data["items"]] == ["pipeline host", "alias host"]
+    assert first["total"] == second["total"] == 2
+    assert first["pages"] == second["pages"] == 2
+    assert first["facets"] == {
+        "by_severity": {"critical": 1, "high": 1},
+        "by_status": {"new": 1, "triaged": 1},
+        "unresolved": 2,
+    }
+    assert second["facets"] == first["facets"]
+
+    combined = await _list(api, connector_type="github", status="triaged", entity_type="host", entity_value=HOST)
+    assert [row["title"] for row in combined["items"]] == ["alias host"]
+    assert (await _list(api, connector_type="github", status="resolved", entity_type="host", entity_value=HOST))["total"] == 0
+    assert (await _list(api, connector_type="nonexistent"))["total"] == 0
+
+
+async def test_connector_options_come_from_all_visible_alerts(api):
+    client, principal, foreign_tenant = api
+    response = await client.get("/api/v1/alerts/connector-types")
+    assert response.status_code == 200, response.text
+    assert response.json() == ["github", "github_enterprise", "google_workspace"]
+
+    principal.tenant_id = foreign_tenant
+    response = await client.get("/api/v1/alerts/connector-types")
+    assert response.status_code == 200, response.text
+    assert response.json() == ["foreign-connector", "github"]
+
+
+@pytest.mark.parametrize(
+    "kind, prefix, expected",
+    [
+        ("host", "wks", {HOST, HOST + "0", HOST.lower(), "WKS-ALIAS", "WKS-LEGACY"}),
+        ("domain", "REPO", {DOMAIN}),
+        ("asset", "fin", {LITERAL}),
+    ],
+)
+async def test_entity_value_suggestions_follow_the_selected_kind(api, kind, prefix, expected):
+    client, _, _ = api
+    response = await client.get("/api/v1/alerts/entity-values", params={"entity_type": kind, "prefix": prefix})
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == len(expected)
+    assert set(response.json()) == expected
+    for value in response.json():
+        assert (await _list(api, entity_type=kind, entity_value=value))["total"] > 0
+
+
+@pytest.mark.parametrize(
+    "path, params",
+    [("connector-types", {}), ("entity-values", {"entity_type": "host", "prefix": "wks"})],
+)
+async def test_filter_options_require_alert_read_permission(api, path, params):
+    client, principal, _ = api
+    principal.resolved_permissions = frozenset()
+    response = await client.get(f"/api/v1/alerts/{path}", params=params)
     assert response.status_code == 403, response.text

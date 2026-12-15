@@ -150,6 +150,7 @@ class Alert(Base):
 
     __table_args__ = (
         Index("ix_alerts_tenant_severity_status", "tenant_id", "severity", "status"),
+        Index("ix_alerts_tenant_connector_type", "tenant_id", "connector_type"),
         Index("ix_alerts_tenant_created", "tenant_id", "created_at"),
         Index("ix_alerts_tenant_event_time", "tenant_id", "event_time"),
     )

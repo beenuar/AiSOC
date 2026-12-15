@@ -8,13 +8,21 @@ import { NavigationTestProvider } from '@/test/NavigationTestProvider';
 const state = vi.hoisted(() => ({
   filters: {} as Record<string, unknown>,
   savedViews: [] as unknown[],
+  connectorTypes: ['github', 'google_workspace'],
+  entitySuggestions: [] as string[],
+  entitySuggestionKey: undefined as unknown,
 }));
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: vi.fn() }),
   default: (key: unknown) => {
     if (Array.isArray(key) && key[0] === 'alerts') state.filters = key[1];
+    if (Array.isArray(key) && key[0] === 'alert-entity-values') state.entitySuggestionKey = key;
     return {
-      data: Array.isArray(key) && key[0] === 'saved-views' ? state.savedViews : undefined,
+      data: new Map<unknown, unknown>([
+        ['saved-views', state.savedViews],
+        ['alert-connector-types', state.connectorTypes],
+        ['alert-entity-values', state.entitySuggestions],
+      ]).get(Array.isArray(key) ? key[0] : key),
       isLoading: false,
       error: undefined,
       mutate: vi.fn(),
@@ -34,11 +42,65 @@ async function renderUrl() {
 beforeEach(() => {
   state.filters = {};
   state.savedViews = [];
+  state.entitySuggestions = [];
+  state.entitySuggestionKey = undefined;
   window.history.replaceState(null, '', '/alerts?view=alerts');
 });
 afterEach(cleanup);
 
+describe('Alerts connector filter', () => {
+  it('selects and clears a connector without dropping other filters', async () => {
+    window.history.replaceState(null, '', '/alerts?view=alerts&page=3&severity=high&entity_type=host&entity_value=WIN-01');
+    await renderUrl();
+    const connector = screen.getByLabelText('Connector');
+    const user = userEvent.setup();
+    await user.selectOptions(connector, 'google_workspace');
+
+    expect(state.filters).toMatchObject({
+      connectorType: 'google_workspace', entityType: 'host', entityValue: 'WIN-01', severity: 'high', page: 1,
+    });
+    expect(new URLSearchParams(window.location.search).get('connector_type')).toBe('google_workspace');
+
+    await user.selectOptions(connector, '');
+    expect(state.filters.connectorType).toBeUndefined();
+    expect(state.filters.entityValue).toBe('WIN-01');
+    expect(new URLSearchParams(window.location.search).has('connector_type')).toBe(false);
+  });
+
+  it('restores connector deep links and saved views', async () => {
+    state.savedViews = [{
+      id: 'connector-preset', name: 'GitHub alerts', view_type: 'alerts',
+      is_default: false, filters: { connectorType: 'github' },
+    }];
+    window.history.replaceState(null, '', '/alerts?connector_type=retired_connector');
+    await renderUrl();
+    expect(screen.getByRole('tab', { name: 'Alerts' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Connector')).toHaveValue('retired_connector');
+
+    await userEvent.click(screen.getByRole('button', { name: 'GitHub alerts' }));
+    expect(screen.getByLabelText('Connector')).toHaveValue('github');
+    expect(state.filters.connectorType).toBe('github');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByLabelText('Connector')).toHaveValue('');
+    expect(state.filters.connectorType).toBeUndefined();
+  });
+});
+
 describe('Alerts entity filter', () => {
+  it('suggests values for the selected entity type without applying the draft', async () => {
+    state.entitySuggestions = ['WIN-01'];
+    await renderUrl();
+    const user = userEvent.setup();
+    const input = screen.getByLabelText('Entity value') as HTMLInputElement;
+    await user.selectOptions(screen.getByLabelText('Entity type'), 'host');
+    await user.type(input, 'wi');
+
+    await waitFor(() => expect(state.entitySuggestionKey).toEqual(['alert-entity-values', 'host', 'wi']));
+    expect(input.list?.options[0].value).toBe('WIN-01');
+    expect(state.filters.entityValue).toBeUndefined();
+  });
+
   it('applies a trimmed exact value on Enter, resets pagination, and preserves other filters', async () => {
     window.history.replaceState(null, '', '/alerts?view=alerts&page=3&pageSize=50&severity=high&search=login&keep=a&keep=b#queue');
     await renderUrl();
