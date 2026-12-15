@@ -578,6 +578,74 @@ def _coerce_uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
+async def load_retriage_candidates(
+    *,
+    tenant_ref: str,
+    alert_ids: list[str],
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Alert rows a story escalation may re-triage, newest first.
+
+    Returns each still-open alert among ``alert_ids`` with the fields the
+    fused-alert envelope carries, its current AI verdict and confidence, and
+    ``generation``: 1 + the re-triage runs it already has, read from the
+    ledger rather than kept anywhere else, so replicas agree and a restart
+    forgets nothing. Resolved alerts are excluded in the query: re-opening a
+    closed alert is an analyst-visible change nobody asked for.
+
+    Best-effort: no database, an unknown tenant or an error yields ``[]``.
+    """
+    ids: list[uuid.UUID] = []
+    for raw in alert_ids:
+        parsed = _coerce_uuid(raw)
+        if parsed is not None and parsed not in ids:
+            ids.append(parsed)
+    if not ids or limit <= 0:
+        return []
+    pool = await get_pool()
+    if pool is None:
+        return []
+    try:
+        async with pool.acquire() as conn:
+            tenant_id = await _resolve_tenant_id(conn, tenant_ref)
+            if tenant_id is None:
+                return []
+            async with conn.transaction():
+                await _set_rls_context(conn, tenant_id)
+                rows = await conn.fetch(
+                    """
+                    SELECT a.id, a.title, a.severity, a.status, a.disposition, a.disposition_source,
+                           a.ai_score, a.rule_id, a.rule_name, a.mitre_techniques, a.connector_id,
+                           a.connector_type, a.affected_ips, a.affected_hosts, a.affected_users,
+                           a.raw_event,
+                           (SELECT count(*) FROM investigation_runs r
+                             WHERE r.tenant_id = a.tenant_id
+                               AND r.raw_alert->>'id' = a.id::text
+                               AND r.raw_alert ? 'retriage') AS retriages
+                      FROM alerts a
+                     WHERE a.tenant_id = $1
+                       AND a.id = ANY($2::uuid[])
+                       AND a.status NOT IN ('resolved', 'closed')
+                     ORDER BY a.created_at DESC
+                     LIMIT $3
+                    """,
+                    tenant_id,
+                    ids,
+                    limit,
+                )
+    except Exception as exc:  # noqa: BLE001 — re-triage is additive; never fail the alert that asked
+        logger.warning("ledger.retriage_candidates_failed", error=str(exc))
+        return []
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        record = dict(row)
+        record["id"] = str(record["id"])
+        record["tenant_id"] = str(tenant_id)
+        record["generation"] = int(record.pop("retriages") or 0) + 1
+        out.append(record)
+    return out
+
+
 async def persist_auto_triage(
     *,
     run_id: uuid.UUID,

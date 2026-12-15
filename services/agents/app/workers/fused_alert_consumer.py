@@ -94,9 +94,11 @@ from app.llm.factory import llm_override
 from app.memory import precedent
 from app.memory.outcomes import AI, suppression_refusal
 from app.models.state import AgentStatus, InvestigationState
+from app.orchestrator import router as router_module
 from app.playbook import alert_trigger
 from app.routing.model_router import is_deterministic_mode
 from app.security.llm_resolver import resolve_llm_config
+from app.workers import retriage as retriage_module
 from app.workers.business_context import BusinessContextApplier
 from app.workers.entity_lane import EntityLanes, entity_of
 from app.workers.reflex_observability import StageTimer, decision_contract, queue_delay_ms
@@ -201,6 +203,8 @@ def permanent_failure_action(exc: BaseException) -> str | None:
 
 _METRICS = {
     "triaged": 0,
+    "specialist_consulted": 0,
+    "retriaged": 0,
     "deduplicated": 0,
     "fusion_duplicates_skipped": 0,
     "deterministic": 0,
@@ -285,6 +289,92 @@ def _approvals_enabled() -> bool:
     the queue had no producer. Disable with AISOC_AGENT_RAISE_APPROVALS=0.
     """
     return _truthy("AISOC_AGENT_RAISE_APPROVALS")
+
+
+def _specialist_enabled() -> bool:
+    """Consult a domain specialist on uncertain autonomous verdicts. On by default."""
+    return _truthy("AISOC_TRIAGE_SPECIALIST_ENABLED", "1")
+
+
+#: Below this confidence an LLM verdict counts as unsure enough to consult the
+#: domain specialist the alert names.
+_SPECIALIST_CONFIDENCE_FLOOR = 0.7
+
+
+def _retriage_enabled() -> bool:
+    """Re-triage a story's open members when the story escalates. On by default.
+
+    ``retriage.py`` decided *whether* and *under what identity* to run again
+    and had no caller, so correlated evidence arriving never revisited an
+    alert that had already been triaged. ``AISOC_RETRIAGE_ENABLED=0`` turns
+    the sweep off; each run is still bounded by
+    ``retriage.MAX_RETRIAGES_PER_ALERT`` and :data:`_RETRIAGE_MEMBERS_PER_STORY`.
+    """
+    return _truthy("AISOC_RETRIAGE_ENABLED", "1")
+
+
+#: How many of a story's open members one escalation may re-triage. Each is a
+#: model call on the hot path, and a busy story can hold fifty members.
+_RETRIAGE_MEMBERS_PER_STORY = 5
+
+
+def _json_value(value: Any, default: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return default
+    return value if value is not None else default
+
+
+def retriage_message(row: dict[str, Any], *, trigger: retriage_module.RetriageTrigger, assignment: dict[str, Any]) -> dict[str, Any]:
+    """A fused-alert envelope for an existing alert row, marked as a re-triage.
+
+    The envelope is what :meth:`AutoTriageWorker.triage` already consumes, so
+    a re-triage runs the same pipeline, gates and persistence as the first
+    triage did. Only the run identity and the prior verdict differ, and both
+    ride in ``_retriage``.
+    """
+    first = lambda value: value[0] if isinstance(value, list) and value else None  # noqa: E731
+    ips = _json_value(row.get("affected_ips"), [])
+    hosts = _json_value(row.get("affected_hosts"), [])
+    users = _json_value(row.get("affected_users"), [])
+    alert_row_id = str(row["id"])
+    run_id = retriage_module.retriage_run_id(_NAMESPACE, alert_row_id=alert_row_id, workflow_version=WORKFLOW_VERSION, trigger=trigger)
+    context = (
+        f"this alert is now a member of story {assignment.get('chain_id') or '?'} "
+        f"({int(assignment.get('member_count') or 0)} alerts across {int(assignment.get('stage_span') or 0)} kill-chain stages, "
+        f"story severity {assignment.get('story_severity') or 'unknown'}): {assignment.get('escalation_reason') or ''}"
+    ).strip()
+    return {
+        "id": alert_row_id,
+        "alert_row_id": alert_row_id,
+        "tenant_id": row.get("tenant_id"),
+        "alert": {
+            "id": alert_row_id,
+            "title": row.get("title"),
+            "severity": row.get("severity"),
+            "rule_id": row.get("rule_id"),
+            "rule_name": row.get("rule_name"),
+            "src_ip": first(ips),
+            "hostname": first(hosts),
+            "username": first(users),
+            "mitre_techniques": _json_value(row.get("mitre_techniques"), []),
+            "raw_event": _json_value(row.get("raw_event"), {}),
+            "connector_id": str(row["connector_id"]) if row.get("connector_id") else None,
+            "connector_type": row.get("connector_type"),
+        },
+        "_retriage": {
+            "run_id": str(run_id),
+            "trigger": trigger.kind,
+            "trigger_fingerprint": trigger.fingerprint(),
+            "evidence": trigger.evidence,
+            "generation": int(row.get("generation") or 1),
+            "previous_verdict": str(row.get("disposition") or ""),
+            "previous_confidence": float(row.get("ai_score") or 0.0),
+            "context": context,
+        },
+    }
 
 
 def _groundedness_gate_enabled() -> bool:
@@ -985,6 +1075,21 @@ class FusedAlertTriageWorker:
         if state is None:
             logger.warning("auto_triage_worker.unprocessable", keys=sorted(message.keys()) if isinstance(message, dict) else None)
             return None
+        retriage = message.get("_retriage") if isinstance(message, dict) else None
+        if not isinstance(retriage, dict):
+            retriage = None
+        if retriage is not None:
+            # Its own deterministic identity: without it the run collides
+            # with the first triage on (run_id, seq) and writes nothing while
+            # reporting success. The marker on raw_alert is what the ledger
+            # counts to enforce the per-alert ceiling.
+            state.run_id = uuid.UUID(str(retriage["run_id"]))
+            state.raw_alert = {
+                **(state.raw_alert or {}),
+                "retriage": {k: retriage.get(k) for k in ("trigger", "trigger_fingerprint", "evidence", "generation")},
+            }
+            if retriage.get("context"):
+                state.alert_summary = f"{state.alert_summary} — Correlated evidence: {retriage['context']}"[:2000]
 
         if bc_matched:
             # Carried on the state so (a) the prompt can say a tenant rule
@@ -1034,7 +1139,9 @@ class FusedAlertTriageWorker:
         # prior benign/FP outcome, auto-resolve the repeat WITHOUT re-triage
         # (this is what makes alert volume actually shrink over time). Gated on
         # trust (human prior, or corroborated high-confidence AI prior).
-        if _memory_suppression_enabled():
+        # A re-triage exists because new evidence arrived: a prior verdict for
+        # the same signature is exactly what it must not be answered from.
+        if _memory_suppression_enabled() and retriage is None:
             with timer.measure("memory_suppression"):
                 suppressed = await self._maybe_suppress_from_memory(state, fingerprint, bc_matched, writer=writer)
             if suppressed is not None:
@@ -1062,7 +1169,7 @@ class FusedAlertTriageWorker:
         # verdict production already produced: that measures the cache rather
         # than the agent, and the figure describes something that already
         # happened.
-        if decision.decision is Decision.DEDUPLICATED and decision.cached_verdict and writer.uses_dedup_cache:
+        if retriage is None and decision.decision is Decision.DEDUPLICATED and decision.cached_verdict and writer.uses_dedup_cache:
             _METRICS["deduplicated"] += 1
             verdict = normalize_disposition(decision.cached_verdict.get("verdict"), default=NEEDS_REVIEW)
             confidence = max(0.0, min(1.0, float(decision.cached_verdict.get("confidence") or 0.0)))
@@ -1154,6 +1261,9 @@ class FusedAlertTriageWorker:
                         ),
                     ):
                         state, tier = await self._llm_triage(state)
+                        if tier == "llm":
+                            with timer.measure("specialist"):
+                                state = await self._consult_specialist(state)
                 else:
                     with timer.measure("decide"):
                         state = await run_triage(state)
@@ -1242,6 +1352,22 @@ class FusedAlertTriageWorker:
             verdict, confidence = self._apply_groundedness_gate(state, verdict, confidence)
 
         _METRICS["triaged"] += 1
+        verdict_diff: retriage_module.VerdictDiff | None = None
+        if retriage is not None:
+            verdict_diff = retriage_module.VerdictDiff(
+                previous_verdict=str(retriage.get("previous_verdict") or ""),
+                previous_confidence=float(retriage.get("previous_confidence") or 0.0),
+                new_verdict=str(verdict or NEEDS_REVIEW),
+                new_confidence=float(confidence or 0.0),
+                trigger_kind=str(retriage.get("trigger") or ""),
+                trigger_fingerprint=str(retriage.get("trigger_fingerprint") or ""),
+                generation=int(retriage.get("generation") or 1),
+            )
+            # Recorded on the run, so "why did this verdict change" is
+            # answerable from the ledger alone.
+            state.findings.append(verdict_diff.summary())
+            state.raw_alert["retriage"]["verdict_diff"] = verdict_diff.as_payload()
+            _METRICS["retriaged"] += 1
         with timer.measure("persist"):
             await self._record(state, tier=tier, verdict=verdict, confidence=confidence, tokens=tokens, cost=cost, writer=writer)
 
@@ -1303,6 +1429,11 @@ class FusedAlertTriageWorker:
         if isinstance(writer, ShadowModeTriageWriter) and writer.recorded:
             _METRICS["shadow_decisions_recorded"] += 1
 
+        retriaged: list[dict[str, Any]] = []
+        if retriage is None and not shadow:
+            with timer.measure("retriage"):
+                retriaged = await self._retriage_story(message)
+
         stage_timings = timer.as_millis()
         contract = decision_contract(
             state,
@@ -1354,7 +1485,106 @@ class FusedAlertTriageWorker:
             "queue_delay_ms": queued_ms,
             "stage_timings_ms": stage_timings,
             "decision_contract": contract,
+            # None on a first triage; the diff on a re-triage, so a reader
+            # can tell "the new evidence moved the verdict" from "it did not".
+            "verdict_diff": verdict_diff.as_payload() if verdict_diff is not None else None,
+            # The story members this alert's arrival re-triaged, each with
+            # its own outcome or the reason it was declined.
+            "retriaged": retriaged,
         }
+
+    async def _consult_specialist(self, state: InvestigationState) -> InvestigationState:
+        """Ask the one specialist the alert's domain names, when triage is unsure.
+
+        The phishing, identity, cloud and insider agents ran only on the
+        analyst-requested ``/investigate`` path; autonomous triage never
+        consulted them. Now an uncertain LLM verdict (needs review, or below
+        :data:`_SPECIALIST_CONFIDENCE_FLOOR`) on an alert whose own fields or
+        wording name a domain gets that one specialist, merged by the
+        router's join. One extra model call, and only on alerts a human would
+        otherwise pick up cold. The join never auto-closes: it leaves
+        ``state.status`` as triage set it, so the closure gate still decides.
+        """
+        if not _specialist_enabled() or state.status is AgentStatus.COMPLETED:
+            return state
+        verdict = str(state.verdict or "").lower()
+        if verdict not in {"", NEEDS_REVIEW, "suspicious", "unknown"} and float(state.confidence or 0.0) >= _SPECIALIST_CONFIDENCE_FLOOR:
+            return state
+        capabilities = router_module.matched_capabilities(state)
+        if not capabilities:
+            return state
+        name = capabilities[0]
+        status = state.status
+        try:
+            branch = await router_module._resolve_runner(name)(state.model_copy(deep=True))
+        except Exception as exc:  # noqa: BLE001 — a specialist failure keeps the triage verdict
+            logger.warning("auto_triage_worker.specialist_failed", capability=name, error=str(exc))
+            state.findings.append(f"{name} specialist failed: {type(exc).__name__}")
+            return state
+        joined = router_module._join_states(state, [branch])
+        joined.status = status
+        joined.findings.append(
+            f"consulted the {name} specialist: {branch.verdict or 'no verdict'} at {float(branch.confidence or 0.0):.2f}"
+        )
+        _METRICS["specialist_consulted"] += 1
+        return joined
+
+    async def _retriage_story(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        """Re-triage the open members of a story this alert just escalated.
+
+        Fusion's chain grouper raises a story's severity above its highest
+        member once the sequence spans three kill-chain stages, and records
+        why. A member triaged as benign on its own may not be benign inside
+        that story, which is the case ``retriage.py`` was written for and
+        that nothing called. Best-effort: the alert that triggered this is
+        already durable, so a failure here is logged and reported, never
+        raised into the retry path.
+        """
+        if not _retriage_enabled() or not isinstance(message, dict):
+            return []
+        enrichments = message.get("enrichments") if isinstance(message.get("enrichments"), dict) else {}
+        assignment = enrichments.get("attack_chain") if isinstance(enrichments, dict) else None
+        trigger = retriage_module.chain_escalation_trigger(assignment if isinstance(assignment, dict) else None)
+        if trigger is None or not isinstance(assignment, dict):
+            return []
+        member_ids = [str(i) for i in (assignment.get("prior_alert_ids") or []) if i]
+        if not member_ids:
+            return []
+        tenant_ref = str(message.get("tenant_id") or (message.get("alert") or {}).get("tenant_id") or "")
+        try:
+            rows = await ledger_module.load_retriage_candidates(
+                tenant_ref=tenant_ref, alert_ids=member_ids, limit=_RETRIAGE_MEMBERS_PER_STORY
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("auto_triage_worker.retriage_load_failed", error=str(exc))
+            return []
+        outcomes: list[dict[str, Any]] = []
+        for row in rows:
+            ok, reason = retriage_module.should_retriage(
+                previous_verdict=str(row.get("disposition") or ""),
+                generation=int(row.get("generation") or 1),
+                trigger=trigger,
+            )
+            if not ok:
+                outcomes.append({"alert_id": row["id"], "retriaged": False, "reason": reason})
+                continue
+            try:
+                summary = await self.triage(retriage_message(row, trigger=trigger, assignment=assignment))
+            except Exception as exc:  # noqa: BLE001 — one member must not stop the rest
+                logger.warning("auto_triage_worker.retriage_failed", alert_id=row["id"], error=str(exc))
+                outcomes.append({"alert_id": row["id"], "retriaged": False, "reason": f"failed: {exc}"})
+                continue
+            outcomes.append(
+                {
+                    "alert_id": row["id"],
+                    "retriaged": summary is not None,
+                    "reason": reason,
+                    "verdict_diff": (summary or {}).get("verdict_diff"),
+                }
+            )
+        if outcomes:
+            logger.info("auto_triage_worker.story_retriage", chain_id=str(assignment.get("chain_id") or ""), outcomes=outcomes)
+        return outcomes
 
     async def _answer_triage_questions(self, state: InvestigationState) -> tuple[list[triage_questions_module.QuestionAnswer], list[str]]:
         """Answer this tenant's standing questions from the collected evidence.

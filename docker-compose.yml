@@ -952,6 +952,9 @@ services:
       CLICKHOUSE_DATABASE: "${CLICKHOUSE_DATABASE:-aisoc}"
       CLICKHOUSE_USER: "${CLICKHOUSE_USER:-aisoc}"
       CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD:-aisoc_dev_secret}"
+      # Story re-triage and specialist consult on uncertain verdicts (both on).
+      AISOC_RETRIAGE_ENABLED: "${AISOC_RETRIAGE_ENABLED:-1}"
+      AISOC_TRIAGE_SPECIALIST_ENABLED: "${AISOC_TRIAGE_SPECIALIST_ENABLED:-1}"
     # /readyz goes 503 while the triage subscription is detached (and
     # recovers on its own once supervision re-attaches, #1930) — this was
     # the one Kafka-consuming Python service with no healthcheck, so a
