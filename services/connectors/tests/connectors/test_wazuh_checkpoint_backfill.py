@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -200,3 +200,123 @@ class TestTheIssue1860SequenceEndToEnd:
         connector.set_checkpoint({"time": old["_source"]["@timestamp"], "id": "doc-A"})
         out = await connector.fetch_alerts(since_seconds=300)
         assert [a["alert_id"] for a in out] == ["doc-B"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "partial",
+    [
+        {"timed_out": True},
+        {"terminated_early": True},
+        {"_shards": {"total": 2, "successful": 1, "failed": 1}},
+        {"_shards": {"total": 2, "successful": 1, "failed": 0}},
+    ],
+    ids=["timeout", "early-termination", "failed-shard", "unallocated-shard"],
+)
+async def test_partial_success_cannot_skip_an_older_alert(monkeypatch: pytest.MonkeyPatch, partial: dict[str, Any]) -> None:
+    now = datetime.now(UTC)
+    old = _hit("accepted", now - timedelta(hours=3))
+    missing = _hit("missing", now - timedelta(hours=2))
+    newer = _hit("newer", now - timedelta(hours=1))
+    healthy = {"timed_out": False, "_shards": {"total": 2, "successful": 2, "failed": 0, "skipped": 1}}
+    responses = iter(
+        [
+            {**partial, "hits": {"hits": [newer]}},
+            {**healthy, "hits": {"hits": [old, missing, newer]}},
+        ]
+    )
+
+    windows: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        windows.append(_requested_lookback(request))
+        return httpx.Response(200, json=next(responses))
+
+    connector = _connector(monkeypatch, handler)
+    cursor = {"time": old["_source"]["@timestamp"], "id": old["_id"]}
+    connector.set_checkpoint(cursor)
+    first = await connector.fetch_alerts()
+    advanced = connector.get_checkpoint()
+
+    # As in the scheduler, resume from the previously accepted cursor if
+    # nothing was staged. A partial read must not move it past "missing".
+    connector.set_checkpoint(advanced or cursor)
+    recovered = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in recovered] == ["missing", "newer"]
+    assert first == []
+    assert advanced is None
+    assert min(windows) > 2 * 3600
+    assert connector.get_checkpoint() == {"time": newer["_source"]["@timestamp"], "id": "newer"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("prefix_size", "submillisecond"),
+    [(0, False), (998, False), (998, True)],
+    ids=["all-tied", "complete-prefix", "same-indexed-millisecond"],
+)
+async def test_partial_continuation_defers_the_whole_boundary_instant(
+    monkeypatch: pytest.MonkeyPatch, prefix_size: int, submillisecond: bool
+) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    prefix = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(prefix_size)]
+    boundary = now - timedelta(seconds=30)
+    tied = [_hit(f"z-{i:04}", boundary) for i in range(1000 - prefix_size)]
+    tied[0]["_source"]["@timestamp"] = boundary.astimezone(timezone(timedelta(hours=8))).isoformat()
+    missed = _hit("a", boundary)
+    if submillisecond:
+        # All three values share one indexed millisecond, so the smallest
+        # instant can actually occur on page two.
+        for hit, us in [(tied[0], 10), (tied[1], 20), (missed, 5)]:
+            hit["_source"]["@timestamp"] = boundary.replace(microsecond=us).isoformat()
+    for doc, hit in enumerate([*tied, missed]):
+        hit["sort"][1] = doc
+    # Even if a partial page only shows a later hit, it could have omitted
+    # another row at the preceding page's last instant.
+    newer = _hit("newer", now)
+    continuations = iter([(True, [missed]), (True, [newer]), (False, [missed, newer])])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if "search_after" not in body:
+            return httpx.Response(200, json={"hits": {"hits": [*prefix, *tied]}})
+        assert body["search_after"] == tied[-1]["sort"]
+        partial, rows = next(continuations)
+        return httpx.Response(200, json={"timed_out": partial, "hits": {"hits": rows}})
+
+    connector = _connector(monkeypatch, handler)
+    cursor = {"time": (now - timedelta(hours=1)).isoformat(), "id": "accepted"}
+    connector.set_checkpoint(cursor)
+    initial = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in initial] == [hit["_id"] for hit in prefix]
+    staged = connector.get_checkpoint()
+    assert staged == ({"time": prefix[-1]["_source"]["@timestamp"], "id": prefix[-1]["_id"]} if prefix else None)
+    connector.set_checkpoint(staged or cursor)
+    assert await connector.fetch_alerts() == []
+    assert connector.get_checkpoint() is None
+    connector.set_checkpoint(staged or cursor)
+    recovered = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in recovered] == ["a", *(hit["_id"] for hit in tied), "newer"]
+    assert connector.get_checkpoint() == {"time": newer["_source"]["@timestamp"], "id": "newer"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("position", "field", "value"),
+    [(0, "_source", {}), (-1, "_source", {}), (0, "sort", None), (0, "sort", []), (-1, "sort", [None, 1]), (0, "sort", [False, 1])],
+)
+async def test_partial_continuation_does_not_guess_unknown_timestamps(
+    monkeypatch: pytest.MonkeyPatch, position: int, field: str, value: Any
+) -> None:
+    now = datetime.now(UTC)
+    page = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(1000)]
+    page[position][field] = value
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "search_after" not in json.loads(request.content):
+            return httpx.Response(200, json={"hits": {"hits": page}})
+        return httpx.Response(200, json={"timed_out": True, "hits": {"hits": []}})
+
+    connector = _connector(monkeypatch, handler)
+    assert await connector.fetch_alerts() == []
+    assert connector.get_checkpoint() is None

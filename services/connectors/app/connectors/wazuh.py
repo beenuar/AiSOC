@@ -45,6 +45,7 @@ API references
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -56,6 +57,7 @@ from app.connectors.base import (
     Capability,
     ConnectorSchema,
     Field,
+    _parse_checkpoint_time,
 )
 
 logger = structlog.get_logger()
@@ -115,6 +117,24 @@ def is_vulnerability_source(source: dict[str, Any]) -> bool:
         return True
     data = source.get("data")
     return isinstance(data, dict) and isinstance(data.get("vulnerability"), dict)
+
+
+def _partial_search_reason(payload: dict[str, Any]) -> str | None:
+    """OpenSearch can return only a subset of matches with HTTP 200."""
+    if payload.get("timed_out"):
+        return "timed_out"
+    if payload.get("terminated_early"):
+        return "terminated_early"
+    shards = payload.get("_shards")
+    if isinstance(shards, dict):
+        if shards.get("failed"):
+            return "failed_shards"
+        # OpenSearch counts skipped shards as successful; unallocated
+        # shards count as neither successful nor failed.
+        total, successful = shards.get("total"), shards.get("successful")
+        if isinstance(total, int) and isinstance(successful, int) and successful < total:
+            return "unavailable_shards"
+    return None
 
 
 def _risk_from_level(level: int | float | str | None) -> float | None:
@@ -530,6 +550,38 @@ class WazuhConnector(BaseConnector):
         )
         return findings
 
+    def _complete_alert_prefix(self, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Defer the last timestamp group when the next page is incomplete.
+
+        Pagination breaks ties with _doc but the durable cursor uses _id.
+        A smaller id can therefore follow a larger one at the same instant.
+        An incomplete page cannot prove the previous timestamp is finished,
+        even if the hits it did return all have later timestamps.
+        """
+
+        def timestamps(hit: dict[str, Any]) -> tuple[datetime, int] | None:
+            if not isinstance(hit, dict):
+                return None
+            values = hit.get("sort")
+            # Our unformatted date sort returns a JSON integer, not a bool.
+            if not isinstance(values, list) or not values or type(values[0]) is not int:
+                return None
+            stamp = _parse_checkpoint_time(self._row_time(hit))
+            return (stamp, values[0]) if stamp is not None else None
+
+        boundary = timestamps(hits[-1]) if hits else None
+        if boundary is None:
+            return []
+        for index, hit in enumerate(hits):
+            current = timestamps(hit)
+            if current is None:
+                return []
+            # An indexed date can tie at millisecond precision while the
+            # original _source values retain different microseconds.
+            if current[0] >= boundary[0] or current[1] >= boundary[1]:
+                return hits[:index]
+        return []
+
     async def _search(self, query: dict[str, Any], *, feed: str) -> list[dict[str, Any]]:
         """POST an OpenSearch DSL query at the alert index; read it to the end.
 
@@ -603,6 +655,14 @@ class WazuhConnector(BaseConnector):
                         logger.warning("wazuh.search_returned_non_json")
                         return []
                     logger.warning("connector.paging.next_page_unparseable", feed=feed, rows=len(hits))
+                    return hits
+
+                # A partial page may contain newer alerts but omit older
+                # ones. Applying the watermark to it would discard those
+                # missing alerts on recovery. Inventory has no watermark.
+                if feed == "wazuh.alerts" and (reason := _partial_search_reason(payload)):
+                    hits = self._complete_alert_prefix(hits)
+                    logger.warning("wazuh.partial_search", feed=feed, reason=reason, page=page_number + 1, rows=len(hits))
                     return hits
 
                 page = (payload.get("hits") or {}).get("hits") or []
