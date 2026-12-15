@@ -27,6 +27,8 @@ import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SavedViewsBar } from '@/components/saved-views/SavedViewsBar';
 import { useLocale } from '@/components/i18n/LocaleProvider';
+import { QuickCreateModal } from '@/components/shared/QuickCreateModal';
+import toast from 'react-hot-toast';
 import { demoFallback } from '@/lib/demoFallback';
 import { mergeAlertFiltersFromUrl, readAlertDrilldown } from '@/lib/alertDrilldown';
 
@@ -505,6 +507,8 @@ export function AlertsView({
     if (searchKey === '') return undefined;
     return readAlertDrilldown(new URLSearchParams(searchKey));
   }, [searchKey]);
+  const [creatingAlert, setCreatingAlert] = useState(false);
+  const { mutate } = useSWRConfig();
   const [localFilters, setFilters] = useState<AlertFilters>({
     page: 1,
     pageSize: 25,
@@ -662,15 +666,26 @@ export function AlertsView({
           </div>
           <div className="flex items-center gap-2">
             <button
-              disabled
-              title="Manual alert creation is planned for v1.1"
-              className="bg-gray-700 text-gray-400 text-sm px-4 py-2 rounded-lg cursor-not-allowed select-none"
+              type="button"
+              onClick={() => setCreatingAlert(true)}
+              className="bg-blue-600 hover:bg-blue-500 text-white text-sm px-4 py-2 rounded-lg"
             >
               + Create Alert
             </button>
-            <span className="text-xs font-medium rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5">
-              Planned for v1.1
-            </span>
+            <QuickCreateModal
+              open={creatingAlert}
+              heading="Raise an alert"
+              submitLabel="Create alert"
+              allowInfo
+              descriptionPlaceholder="Who reported it, what they saw, and when"
+              onClose={() => setCreatingAlert(false)}
+              onSubmit={async ({ title, description, severity }) => {
+                await alertsApi.createManual({ title, description, severity });
+                toast.success("Alert created");
+                setCreatingAlert(false);
+                void mutate((key) => Array.isArray(key) && key[0] === "alerts");
+              }}
+            />
           </div>
         </div>
       </div>
