@@ -51,6 +51,7 @@ overrides:
   http-proxy-middleware@>=0.8.0 <3.0.0-beta.0: '>=2.0.12 <3'
   http-proxy-middleware@>=3.0.0-beta.0 <4: '>=3.0.11 <4'
   terser@>=5.0.0 <5.51.3: '>=5.51.3 <6'
+  semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
 
 importers:
 
@@ -3012,7 +3013,7 @@ packages:
       react-router: 5.3.4(react@19.3.1)
       react-router-config: 5.1.1(react-router@5.3.4)(react@19.3.1)
       react-router-dom: 5.3.4(react@19.3.1)
-      semver: 7.8.5
+      semver: 7.8.6
       serve-handler: 6.1.7
       tinypool: 2.2.0
       tslib: 2.8.1
@@ -10598,7 +10599,7 @@ packages:
       postcss-modules-scope: 3.2.1(postcss@8.5.35)
       postcss-modules-values: 4.0.0(postcss@8.5.35)
       postcss-value-parser: 4.2.0
-      semver: 7.8.5
+      semver: 7.8.6
       webpack: 5.108.4(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.35)
     dev: false
 
@@ -17093,7 +17094,7 @@ packages:
       cosmiconfig: 8.3.6(typescript@6.0.3)
       jiti: 1.21.7
       postcss: 8.5.35
-      semver: 7.8.5
+      semver: 7.8.6
       webpack: 5.108.4(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.35)
     transitivePeerDependencies:
       - typescript
@@ -18612,18 +18613,12 @@ packages:
     resolution: {integrity: sha512-0Ju4+6A8iOnpL/Thra7dZsSlOHYAHIeMxfhWQRI1/VLcT3WDBZKKtQt/QkBOsiIN9ZpuvHE6cGZ0x4glCMmfiA==}
     engines: {node: '>=12'}
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
     dev: false
 
   /semver@6.3.2:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
-
-  /semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
-    engines: {node: '>=10'}
-    hasBin: true
-    dev: false
 
   /semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
@@ -19996,7 +19991,7 @@ packages:
       is-yarn-global: 0.4.1
       latest-version: 7.0.0
       pupa: 3.3.0
-      semver: 7.8.5
+      semver: 7.8.6
       semver-diff: 4.0.0
       xdg-basedir: 5.1.0
     dev: false

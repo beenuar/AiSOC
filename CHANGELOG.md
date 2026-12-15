@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document, and an honest empty state when nothing matches.
 ### Security
 
+- **semver ReDoS (range parsing) closed in both pnpm roots** (Dependabot
+  #294–#296). Scoped overrides pin the vulnerable ranges only —
+  `semver@>=7.0.0 <7.8.6` to `>=7.8.6 <8` in the root workspace and
+  `apps/mobile`, plus `semver@>=6.0.0 <6.3.2` to `>=6.3.2 <7` in
+  `apps/mobile` — so every lockfile entry lands on 7.8.6 / 6.3.2, verified
+  against the registry's own integrity hashes, with nothing outside the
+  vulnerable ranges re-resolved.
+
 - **Federated search's ES|QL translator no longer splices `free_text` into the
   query raw** (CWE-943, reported with a live-cluster reproduction in #2311).
   A double quote in the field ended the LIKE string literal and every stage
