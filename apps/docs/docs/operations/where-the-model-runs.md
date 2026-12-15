@@ -126,8 +126,8 @@ require their own endpoint and are **refused** without it rather than falling
 back to the deployment's: every fallback available at that point would send
 the tenant's key somewhere they did not choose.
 
-**Test it before you rely on it.** The *Test* button places one real
-one-token completion and reports what happened:
+**Test it before you rely on it.** The *Test* button requests one short
+completion from the selected model and reports what happened:
 
 | Outcome | Means |
 |---|---|
@@ -147,10 +147,9 @@ curl -sX POST localhost:8000/api/v1/llm/credentials/test \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-It places one token against a fixed prompt, so it costs essentially nothing
-and is safe to run from a health check. See the
-[REST reference](../api/rest#testing-a-credential) for the full response
-shape.
+The probe sends a fixed prompt with a bounded completion budget. OpenAI's
+budget includes reasoning tokens as well as the short reply. See the
+[REST reference](../api/rest#testing-a-credential) for the full response shape.
 
 **Choosing a model on a custom endpoint.** With the `custom` provider, *List
 models from endpoint* asks the endpoint's `/models` and offers the chat models

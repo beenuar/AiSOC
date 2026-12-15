@@ -44,7 +44,7 @@ import structlog
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
 from app.services.llm_cloud_auth import external_dependencies
-from app.services.llm_credential_transport import completions_url
+from app.services.llm_credential_transport import completions_url, is_openai_api
 from app.services.llm_safety import safe_chat_completions_request
 from app.services.llm_tenant_routing import PROVIDER_DEFAULTS
 
@@ -52,10 +52,11 @@ logger = structlog.get_logger(__name__)
 
 Outcome = Literal["ok", "refused", "unreachable", "unverified"]
 
-#: Short. A human is waiting on this in a settings panel, and a provider that
-#: takes longer than this to answer a one-token completion is not one triage
-#: should be pointed at either.
+#: Keep the wait short for an operator testing a credential in Settings.
 PROBE_TIMEOUT_SECONDS = 15.0
+
+#: Allow room for reasoning tokens as well as the short reply.
+_OPENAI_PROBE_TOKEN_LIMIT = 1024
 
 #: Where each provider's chat-completions endpoint lives when the tenant did
 #: not give a base URL. Only the hosted ones have a default; the local and
@@ -97,10 +98,20 @@ def _from_status(response: httpx.Response, model: str, latency_ms: int) -> Probe
     """Turn the provider's refusal into something an operator can act on."""
     code = response.status_code
 
-    if code in (401, 403):
+    if code == 401:
         return ProbeResult(
             outcome="refused",
             detail=f"The provider rejected the credential (HTTP {code}). Check the key.",
+            model=model,
+            latency_ms=latency_ms,
+        )
+    if code == 403:
+        return ProbeResult(
+            outcome="refused",
+            detail=(
+                "The provider denied access (HTTP 403). Check the key's permissions "
+                "for Chat Completions and whether the selected model is enabled for its project."
+            ),
             model=model,
             latency_ms=latency_ms,
         )
@@ -203,18 +214,18 @@ async def probe_credential(
         # written the same way. `services/agents/tests/test_llm_contract_no_bypass.py`
         # enforces this and caught the first version of this function.
         #
-        # One token: a reachability and authorisation check, not a capability
-        # evaluation, and a longer generation bills the tenant for output
-        # nobody reads.
+        # OpenAI counts reasoning against the completion limit; one token can
+        # be exhausted before the model starts its reply.
+        openai_api = is_openai_api(url)
         await safe_chat_completions_request(
             provider=provider,
             credential_settings=settings,
             api_key=api_key or "aisoc-no-auth",
             model=resolved_model,
-            messages=[{"role": "user", "content": "ping"}],
+            messages=[{"role": "user", "content": "Reply with OK." if openai_api else "ping"}],
             url=url,
             timeout=PROBE_TIMEOUT_SECONDS,
-            max_tokens=1,
+            max_tokens=_OPENAI_PROBE_TOKEN_LIMIT if openai_api else 1,
         )
     except httpx.HTTPStatusError as exc:
         # The helper calls `raise_for_status`, and the status code is exactly
@@ -238,7 +249,7 @@ async def probe_credential(
     latency_ms = int((time.monotonic() - started) * 1000)
     return ProbeResult(
         outcome="ok",
-        detail=f"Completed a one-token request against '{resolved_model}' in {latency_ms} ms.",
+        detail=f"Completed a test request against '{resolved_model}' in {latency_ms} ms.",
         model=resolved_model,
         latency_ms=latency_ms,
     )

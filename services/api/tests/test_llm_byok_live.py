@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -38,17 +39,44 @@ def provider_http(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, list[d
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
-            payload = json.dumps(
-                {
-                    "id": "byok-live-fixture",
-                    "object": "chat.completion",
-                    "created": 1,
-                    "model": body["model"],
-                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
-                }
-            ).encode()
-            self.send_response(200 if self.path.endswith("/v1/chat/completions") else 404)
+            target = urlsplit(self.path)
+            status = 200 if target.path.endswith("/v1/chat/completions") else 404
+            response = {
+                "id": "byok-live-fixture",
+                "object": "chat.completion",
+                "created": 1,
+                "model": body["model"],
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            }
+            if target.hostname == "api.openai.com":
+                if self.headers["Authorization"] == "Bearer forbidden-fixture-key":
+                    status = 403
+                    response = {"error": {"message": "Missing scope: model.request"}}
+                elif "max_tokens" in body or "max_completion_tokens" not in body:
+                    status = 400
+                    response = {
+                        "error": {
+                            "message": (
+                                "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
+                            ),
+                            "type": "invalid_request_error",
+                            "param": "max_tokens",
+                        }
+                    }
+                elif body["max_completion_tokens"] == 1:
+                    status = 400
+                    response = {
+                        "error": {
+                            "message": (
+                                "Could not finish the message because max_tokens or model output limit was reached. "
+                                "Please try again with higher max_tokens."
+                            ),
+                            "type": "invalid_request_error",
+                        }
+                    }
+            payload = json.dumps(response).encode()
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -240,10 +268,36 @@ async def test_no_stored_key_reaches_only_the_selected_endpoint(live_byok, same_
     request = live_byok["requests"][0]
     assert request["path"] == ("/gateway/v1/chat/completions" if same_gateway else "/tenant/v1/chat/completions")
     assert request["body"]["model"] == model
+    assert request["body"]["max_tokens"] == 1
+    assert "max_completion_tokens" not in request["body"]
     assert request["headers"]["authorization"] == "Bearer " + ("gateway-live-fixture-key" if same_gateway else "aisoc-no-auth")
     assert "foreign-provider-fixture-key" not in str(request)
     if not same_gateway:
         assert "gateway-live-fixture-key" not in str(request)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("forbidden", [False, True])
+async def test_openai_credential_probe_accepts_modern_models_and_reports_permission_denials(live_byok, monkeypatch, forbidden):
+    # Route the OpenAI hostname through the local HTTP fixture without dialing OpenAI.
+    monkeypatch.setenv("http_proxy", live_byok["endpoint"].removesuffix("/tenant/v1"))
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("AISOC_SSRF_ALLOW_HOSTS", "api.openai.com")
+    api_key = "forbidden-fixture-key" if forbidden else "tenant-live-fixture-key"
+    await _save(live_byok, provider="openai", base_url="http://api.openai.com/v1", model="gpt-6-luna", api_key=api_key)
+
+    result = await live_byok["client"].post("/api/v1/llm/credentials/test", headers=live_byok["headers"][0])
+
+    assert result.status_code == 200, result.text
+    assert result.json()["outcome"] == ("refused" if forbidden else "ok"), result.text
+    if forbidden:
+        assert "HTTP 403" in result.json()["detail"]
+        assert "permissions" in result.json()["detail"]
+    assert len(live_byok["requests"]) == 1
+    request = live_byok["requests"][0]
+    assert request["headers"]["authorization"] == f"Bearer {api_key}"
+    assert request["body"]["max_completion_tokens"] == 1024
+    assert "max_tokens" not in request["body"]
 
 
 @pytest.mark.asyncio

@@ -361,7 +361,7 @@ curl -sX POST "$AISOC_API/api/v1/llm/credentials/test" \
 ```json
 {
   "outcome": "ok",
-  "detail": "Completed a one-token request against 'gpt-4o-mini' in 412 ms.",
+  "detail": "Completed a test request against 'gpt-4o-mini' in 412 ms.",
   "provider": "openai",
   "model": "gpt-4o-mini",
   "latency_ms": 412

@@ -36,6 +36,7 @@ from langchain_openai import ChatOpenAI
 
 from app.core.gateway_cost import INCLUDE_HEADERS_PARAM
 from app.llm.contract import DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
+from app.llm.credential_transport import is_openai_api
 from app.llm.model_pins import get_pin
 
 # The routing rule (which URL, which bearer, and when an alias has nowhere to
@@ -157,7 +158,7 @@ def _needs_legacy_max_tokens(base_url: str | None) -> bool:
     """
     if not base_url:
         return False
-    return "api.openai.com" not in base_url.lower()
+    return not is_openai_api(base_url)
 
 
 def make_chat_model(
