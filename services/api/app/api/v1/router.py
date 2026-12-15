@@ -41,6 +41,7 @@ from app.api.v1.endpoints import (
     elevation,
     email_approval,
     evaluations,
+    execution_switches,
     federated,
     feedback,
     fusion,
@@ -276,6 +277,7 @@ api_router.include_router(costs.router)
 api_router.include_router(push.router)
 api_router.include_router(oncall.router)
 api_router.include_router(siem_content.router)
+api_router.include_router(execution_switches.router)
 api_router.include_router(operating_model.router)
 api_router.include_router(approvals.router)
 api_router.include_router(outbound_webhooks.router)

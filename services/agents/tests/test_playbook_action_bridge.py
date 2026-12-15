@@ -230,6 +230,11 @@ class TestWhatTheBridgeSends:
         assert action_bridge.actions_execute() is False
         monkeypatch.setenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "1")
         assert action_bridge.actions_execute() is True
+        # per-tenant asks to execute and lets the API apply the tenant's switch.
+        monkeypatch.setenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "per-tenant")
+        assert action_bridge.actions_execute() is True
+        monkeypatch.setenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "sometimes")
+        assert action_bridge.actions_execute() is False
 
     @pytest.mark.parametrize(
         ("context_value", "expected"),

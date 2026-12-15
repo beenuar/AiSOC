@@ -203,6 +203,21 @@ allows, and can never allow one it refuses. `AISOC_AGENTS_SERVICE_TOKEN` must
 also be set, or the agents service cannot reach the API's service path and the
 step fails closed saying so.
 
+**Execution can be switched per tenant.** The deployment variable sets a mode
+and each tenant's own switch refines it, with no restart:
+
+| `AISOC_PLAYBOOK_ACTIONS_EXECUTE` | A tenant with no setting | A tenant set to `true` | A tenant set to `false` |
+|---|---|---|---|
+| `0` (default) | previews | previews | previews |
+| `1` | executes | executes | previews |
+| `per-tenant` | previews | executes | previews |
+
+`0` is the kill switch: no tenant setting can override it. A tenant
+administrator reads and changes the tenant's switch at
+`GET`/`PUT /api/v1/execution-switches` (`settings:read` / `settings:write`),
+and every change is written to the audit log. `AISOC_SIEM_WRITEBACK_EXECUTE`
+takes the same three values and works the same way for SIEM writeback.
+
 **Every declared step type has a handler.** `approval` was once the exception
 — the engine had no pause and no resume, so the step failed closed and twelve
 shipped playbooks aborted on it. It is a durable pause now; see
