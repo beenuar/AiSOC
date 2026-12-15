@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
-import type { AlertEntityType, AlertFilters } from '@/lib/api';
+import { useEffect, useId, useState } from 'react';
+import useSWR from 'swr';
+import { alertsApi, type AlertEntityType, type AlertFilters } from '@/lib/api';
 import { ALERT_ENTITY_LABELS, isAlertEntityType } from '@/lib/alertEntityFilter';
 
 export function EntityAlertFilter({
@@ -17,6 +18,21 @@ export function EntityAlertFilter({
   const [entityType, setEntityType] = useState<AlertEntityType | ''>(filters.entityType ?? '');
   const [entityValue, setEntityValue] = useState(filters.entityValue ?? '');
   const value = entityValue.trim();
+  const [suggestionPrefix, setSuggestionPrefix] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSuggestionPrefix(value), 250);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+
+  const isApplied = entityType === filters.entityType && value === filters.entityValue;
+  const { data: suggestions } = useSWR(
+    entityType && value.length >= 2 && value === suggestionPrefix && !isApplied
+      ? ['alert-entity-values', entityType, value] as const
+      : null,
+    ([, type, prefix]) => alertsApi.entityValues(type, prefix),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  );
 
   return (
     <form
@@ -52,6 +68,7 @@ export function EntityAlertFilter({
         <label htmlFor={`${id}-value`} className="block text-xs text-gray-400">Entity value</label>
         <input
           id={`${id}-value`}
+          list={entityType ? `${id}-suggestions` : undefined}
           value={entityValue}
           onChange={(event) => setEntityValue(event.target.value)}
           maxLength={2048}
@@ -61,6 +78,9 @@ export function EntityAlertFilter({
           aria-describedby={`${id}-hint`}
           className="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
+        <datalist id={`${id}-suggestions`}>
+          {Array.isArray(suggestions) && suggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}
+        </datalist>
       </div>
       <button
         type="submit"
@@ -70,7 +90,8 @@ export function EntityAlertFilter({
         Apply entity filter
       </button>
       <p id={`${id}-hint`} className="w-full text-xs text-gray-500">
-        Exact match, including letter case. Leave the type as All types to search across entity kinds.
+        Choose a type and enter at least two characters for suggestions from recent alerts.
+        The applied value matches exactly, including letter case. All types searches across entity kinds.
       </p>
       {filters.entityValue && (
         <button

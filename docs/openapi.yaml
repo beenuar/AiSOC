@@ -981,6 +981,18 @@ paths:
           title: Entity Value
         description: Exact, case-sensitive entity value; surrounding whitespace is
           trimmed.
+      - name: connector_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 100
+          - type: 'null'
+          description: Exact match on the connector type shown in the alert list.
+          title: Connector Type
+        description: Exact match on the connector type shown in the alert list.
       responses:
         '200':
           description: Successful Response
@@ -988,6 +1000,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AlertListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/alerts/connector-types:
+    get:
+      tags:
+      - alerts
+      summary: List Alert Connector Types
+      description: List connectors represented in the tenant's alerts, including historical
+        alerts.
+      operationId: list_alert_connector_types_api_v1_alerts_connector_types_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+                title: Response List Alert Connector Types Api V1 Alerts Connector
+                  Types Get
+      security:
+      - HTTPBearer: []
+  /api/v1/alerts/entity-values:
+    get:
+      tags:
+      - alerts
+      summary: List Alert Entity Values
+      description: Suggest exact values of the selected entity type from recent alerts.
+      operationId: list_alert_entity_values_api_v1_alerts_entity_values_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entity_type
+        in: query
+        required: true
+        schema:
+          enum:
+          - host
+          - user
+          - ip
+          - domain
+          - asset
+          - url
+          type: string
+          title: Entity Type
+      - name: prefix
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 2048
+          title: Prefix
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                title: Response List Alert Entity Values Api V1 Alerts Entity Values
+                  Get
         '422':
           description: Validation Error
           content:

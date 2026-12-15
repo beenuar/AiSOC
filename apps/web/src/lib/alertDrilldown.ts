@@ -6,6 +6,7 @@ export type AlertDrilldown = ReturnType<typeof readAlertDrilldown>;
 const DRILLDOWN_FILTER_KEYS = [
   'severity',
   'status',
+  'connectorType',
   'unresolvedOnly',
   'createdWithinHours',
   'entityType',
@@ -23,6 +24,7 @@ const QUEUE_URL_FILTER_KEYS = [
 export function readAlertDrilldown(params: { get: (name: string) => string | null | undefined }) {
   const severity = params.get('severity');
   const status = params.get('status');
+  const connectorType = params.get('connector_type');
   const hours = params.get('created_within_hours');
   const parsedHours = hours && /^\d{1,4}$/.test(hours) ? Number(hours) : undefined;
   const createdWithinHours =
@@ -66,6 +68,7 @@ export function readAlertDrilldown(params: { get: (name: string) => string | nul
     ...(disposition !== undefined ? { disposition } : {}),
     ...(severity && /^(critical|high|medium|low|info)$/.test(severity) ? { severity } : {}),
     ...(status && /^[a-z_]{1,40}$/.test(status) ? { status } : {}),
+    ...(connectorType && [...connectorType].length <= 100 ? { connectorType } : {}),
     ...(unresolvedOnly ? { unresolvedOnly: true } : {}),
     ...(createdWithinHours !== undefined ? { createdWithinHours } : {}),
   };

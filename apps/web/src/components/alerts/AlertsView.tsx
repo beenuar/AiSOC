@@ -107,6 +107,7 @@ const MOCK_ALERTS: Alert[] = Array.from({ length: 25 }, (_, i): Alert => {
     confidenceScore: Math.round(confScore * 100),
   };
 });
+const MOCK_CONNECTOR_TYPES = [...new Set(MOCK_ALERTS.map((alert) => alert.source))].sort();
 
 /**
  * The aggregate the API would return for a set of alerts.
@@ -269,6 +270,13 @@ function FiltersBar({
 }) {
   const severities = ['all', 'critical', 'high', 'medium', 'low', 'info'] as const;
   const statuses = ['all', 'new', 'investigating', 'triaged', 'resolved', 'false_positive'] as const;
+  const { data, error, isLoading } = useSWR(
+    'alert-connector-types',
+    alertsApi.connectorTypes,
+    { fallbackData: demoFallback(MOCK_CONNECTOR_TYPES) },
+  );
+  const connectorTypes = Array.isArray(data) ? data : [];
+  const selectedConnector = filters.connectorType;
 
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-gray-900/40 border border-gray-800/60 rounded-xl">
@@ -305,6 +313,26 @@ function FiltersBar({
           </button>
         ))}
       </div>
+      <label className="inline-flex items-center gap-2 text-xs text-gray-400">
+        Connector
+        <select
+          value={selectedConnector ?? ''}
+          onChange={(event) => onChange({ ...filters, connectorType: event.target.value || undefined, page: 1 })}
+          disabled={!selectedConnector && connectorTypes.length === 0}
+          className="max-w-52 rounded-lg border border-gray-700 bg-gray-950 px-3 py-1.5 text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+        >
+          <option value="">All connectors</option>
+          {selectedConnector && !connectorTypes.includes(selectedConnector) && (
+            <option value={selectedConnector}>{selectedConnector}</option>
+          )}
+          {connectorTypes.map((connector) => <option key={connector} value={connector}>{connector}</option>)}
+        </select>
+      </label>
+      {connectorTypes.length === 0 && (
+        <span className="text-xs text-gray-500" role="status">
+          {isLoading ? 'Loading connectors…' : error ? 'Could not load connectors.' : 'No connectors on alerts yet.'}
+        </span>
+      )}
       {filters.unresolvedOnly && (
         <button
           type="button"
@@ -520,21 +548,23 @@ export function AlertsView({
     return () => window.removeEventListener(ALERTS_VIEW_MODE_EVENT, onPaletteViewMode);
   }, [searchKey]);
 
+  const demoAlerts = demoFallback(MOCK_ALERTS)?.filter(
+    (alert) => !filters.connectorType || alert.source === filters.connectorType,
+  );
   const { data, error, isLoading } = useSWR(
     ['alerts', filters],
     () => alertsApi.list(filters),
     {
-      fallbackData: filters.entityValue ? undefined : demoFallback({
-        alerts: MOCK_ALERTS,
-        total: MOCK_ALERTS.length,
+      fallbackData: filters.entityValue || !demoAlerts ? undefined : {
+        alerts: demoAlerts,
+        total: demoAlerts.length,
         page: 1,
         pageSize: 25,
         // In the hosted demo the mock set *is* the whole result set — there
         // is no server behind it — so counting it here is the same aggregate
-        // the API computes, not a page-derived figure. `demoFallback` keeps
-        // the whole object out of a real deployment.
-        facets: demoFacets(MOCK_ALERTS),
-      }),
+        // the API computes, not a page-derived figure.
+        facets: demoFacets(demoAlerts),
+      },
       refreshInterval: 30000,
     }
   );
@@ -551,6 +581,7 @@ export function AlertsView({
         newFilters.pageSize && newFilters.pageSize !== 25 ? newFilters.pageSize : undefined,
       severity: newFilters.severity || undefined,
       status: newFilters.status || undefined,
+      connector_type: newFilters.connectorType || undefined,
       disposition: newFilters.disposition || undefined,
       search: newFilters.search || undefined,
       entity_type: newFilters.entityType || undefined,
@@ -687,20 +718,20 @@ function AlertsTable({
   // because the rail is only rendered inside the "alerts" view mode.
   // Switching to the entities tab unmounts this state cleanly, which is
   // what we want — the rail is alert-scoped, not entity-scoped.
-  const entityScope = JSON.stringify([filters.entityType, filters.entityValue]);
-  const [selected, setSelected] = useState<{ scope: string; id: string | null }>({ scope: entityScope, id: null });
-  if (selected.scope !== entityScope) setSelected({ scope: entityScope, id: null });
-  const selectedAlertId = selected.scope === entityScope ? selected.id : null;
-  const setSelectedAlertId = (id: string | null) => setSelected({ scope: entityScope, id });
+  const filterScope = JSON.stringify([filters.connectorType, filters.entityType, filters.entityValue]);
+  const [selected, setSelected] = useState<{ scope: string; id: string | null }>({ scope: filterScope, id: null });
+  if (selected.scope !== filterScope) setSelected({ scope: filterScope, id: null });
+  const selectedAlertId = selected.scope === filterScope ? selected.id : null;
+  const setSelectedAlertId = (id: string | null) => setSelected({ scope: filterScope, id });
   // Depth 9.3 — bulk selection, separate from the rail's single selection.
   // A Set rather than an array so toggling is O(1) and the "select all on
   // this page" header checkbox does not have to scan.
-  const [checked, setChecked] = useState<{ scope: string; ids: Set<string> }>({ scope: entityScope, ids: new Set() });
+  const [checked, setChecked] = useState<{ scope: string; ids: Set<string> }>({ scope: filterScope, ids: new Set() });
   // Clear the stored selection as well as hiding it, so removing the filter
-  // cannot revive actions on alerts selected under the previous entity.
-  if (checked.scope !== entityScope) setChecked({ scope: entityScope, ids: new Set() });
-  const checkedIds = checked.scope === entityScope ? checked.ids : new Set<string>();
-  const setCheckedIds = (ids: Set<string>) => setChecked({ scope: entityScope, ids });
+  // cannot revive actions on alerts selected under the previous filter.
+  if (checked.scope !== filterScope) setChecked({ scope: filterScope, ids: new Set() });
+  const checkedIds = checked.scope === filterScope ? checked.ids : new Set<string>();
+  const setCheckedIds = (ids: Set<string>) => setChecked({ scope: filterScope, ids });
   // Preserve the highlight after a default writes its own URL. Until it has
   // actually loaded, applied filters or an entity draft must take precedence.
   const [defaultLoaded, setDefaultLoaded] = useState(false);
@@ -710,12 +741,12 @@ function AlertsTable({
 
   const toggleChecked = useCallback((id: string) => {
     setChecked((previous) => {
-      const next = new Set(previous.scope === entityScope ? previous.ids : []);
+      const next = new Set(previous.scope === filterScope ? previous.ids : []);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return { scope: entityScope, ids: next };
+      return { scope: filterScope, ids: next };
     });
-  }, [entityScope]);
+  }, [filterScope]);
 
   return (
     <div className="space-y-4">
@@ -1016,13 +1047,15 @@ function AlertsTableGrid({
             filter-aware copy is the difference between an analyst thinking
             "the system is broken" and "I should clear my filters".
           */}
-          {filters.severity || filters.status || filters.unresolvedOnly || filters.createdWithinHours || filters.entityValue ? (
+          {filters.severity || filters.status || filters.connectorType || filters.unresolvedOnly || filters.createdWithinHours || filters.entityValue ? (
             <EmptyState
               icon={EmptyStateIcons.search}
               title="No alerts match these filters"
-              description={filters.entityValue
-                ? 'Try another entity value or clear the filters to widen the search.'
-                : 'Try clearing the severity, status, unresolved-only, or creation-time filters to widen the search.'}
+              description={filters.connectorType
+                ? 'Try another connector or clear the filters to widen the search.'
+                : filters.entityValue
+                  ? 'Try another entity value or clear the filters to widen the search.'
+                  : 'Try clearing the severity, status, unresolved-only, or creation-time filters to widen the search.'}
               action={
                 <button
                   onClick={() => onFilterChange({ page: 1, pageSize: filters.pageSize ?? 25, sort: filters.sort })}
