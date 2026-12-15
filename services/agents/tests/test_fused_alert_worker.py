@@ -63,6 +63,10 @@ def _no_ledger_db(monkeypatch):
     monkeypatch.setattr(worker_mod.ledger_module, "start_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "complete_run", _noop)
     monkeypatch.setattr(worker_mod.ledger_module, "persist_auto_triage", _persist_noop)
+    async def _claim(*args, **kwargs):  # noqa: ANN002, ANN003
+        return True
+
+    monkeypatch.setattr(worker_mod.ledger_module, "claim_auto_escalation", _claim)
     # Force the deterministic path unless a test overrides (no LLM key in CI).
     monkeypatch.setenv("AISOC_DETERMINISTIC", "0")
     # Escalation runs the full graph (external calls); off by default in unit
@@ -335,6 +339,42 @@ async def test_non_auto_closed_alert_escalates_to_full_graph(monkeypatch):
     result = await _worker().triage(_fused())
     assert result["verdict"] not in ("false_positive", "benign", "benign_true_positive")
     assert "state" in called  # escalation ran
+
+
+@pytest.mark.parametrize("decision", [Decision.DEDUPLICATED, Decision.CIRCUIT_OPEN])
+async def test_governor_denial_never_enters_graph(monkeypatch, decision):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+    cached = {"verdict": "needs_review", "confidence": 0.55} if decision is Decision.DEDUPLICATED else None
+    monkeypatch.setattr(
+        worker_mod,
+        "get_governor",
+        lambda: _FakeGovernor(GovernorDecision(decision=decision, reason="test", remaining_usd=0.0, cached_verdict=cached)),
+    )
+
+    async def forbidden(*args, **kwargs):  # noqa: ANN002, ANN003
+        pytest.fail("governor denial must not enter escalation")
+
+    monkeypatch.setattr(worker_mod, "run_escalation", forbidden)
+    result = await _worker().triage(_fused())
+    assert result["verdict"] is not None
+
+
+async def test_unclaimed_escalation_never_prefetches_or_runs(monkeypatch):
+    monkeypatch.setenv("AISOC_AGENT_ESCALATE_TO_GRAPH", "1")
+    monkeypatch.setattr(worker_mod, "resolve_llm_config", _fake_llm_config(allowed=False))
+
+    async def denied(*args, **kwargs):  # noqa: ANN002, ANN003
+        return False
+
+    async def forbidden(*args, **kwargs):  # noqa: ANN002, ANN003
+        pytest.fail("unclaimed work must not start")
+
+    monkeypatch.setattr(worker_mod.ledger_module, "claim_auto_escalation", denied)
+    monkeypatch.setattr(worker_mod, "prefetch_context_bundle_dict", forbidden)
+    monkeypatch.setattr(worker_mod, "run_escalation", forbidden)
+    result = await _worker().triage(_fused())
+    assert result["verdict"] is not None
 
 
 async def test_high_confidence_auto_closed_does_not_escalate(monkeypatch):
