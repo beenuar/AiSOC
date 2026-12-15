@@ -264,3 +264,53 @@ async def test_cost_summary_default_carries_no_money():
     empty = CostSummary()
     assert empty.measured_usd is None and empty.measured_calls == 0
     assert empty.estimated_usd is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("measured", [0.125, 0.0, None])
+async def test_failed_investigation_stream_keeps_recorded_costs(monkeypatch: pytest.MonkeyPatch, measured: float | None):
+    """A stream failure cannot undo calls that already returned."""
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from app.core import cost_telemetry
+    from app.core.gateway_cost import GatewayCost
+    from app.investigator import orchestrator
+
+    tenant, run = uuid4(), uuid4()
+    close = AsyncMock()
+    flush = AsyncMock()
+    monkeypatch.setattr(orchestrator, "prefetch_context_bundle_dict", AsyncMock(return_value={}))
+    monkeypatch.setattr(orchestrator.ledger, "start_run", AsyncMock(return_value=tenant))
+    monkeypatch.setattr(orchestrator.ledger, "complete_run", close)
+    monkeypatch.setattr(cost_telemetry, "_flush_to_db", flush)
+
+    async def broken_stream(state):
+        tracker = cost_telemetry.current_cost_tracker()
+        assert tracker is not None
+        if measured is not None:
+            tracker.record("aisoc-recon", 10, 5, 1.0, gateway_cost=GatewayCost(measured))
+        tracker.record("gpt-4o-mini", 1000, 1000, 1.0)
+        tracker.record("aisoc-report", 12, 3, 1.0)
+        yield {"recon": state}
+        raise RuntimeError("stream interrupted")
+
+    orch = orchestrator.InvestigatorOrchestrator()
+    monkeypatch.setattr(orch, "_graph", SimpleNamespace(astream=broken_stream))
+    events = [event async for event in orch.stream("case", "summary", tenant_id=str(tenant), run_id=run)]
+
+    assert events[-1]["type"] == "error"
+    assert events[-1]["error"] == "stream interrupted"
+    close.assert_awaited_once_with(
+        run_id=run,
+        tenant_id=tenant,
+        status="failed",
+        error="stream interrupted",
+        total_cost_usd=measured,
+        measured_call_count=int(measured is not None),
+        estimated_cost_usd=pytest.approx(0.00075),
+        estimated_call_count=1,
+        unpriced_call_count=1,
+        total_tokens=2015 if measured is None else 2030,
+    )
+    flush.assert_awaited_once()
