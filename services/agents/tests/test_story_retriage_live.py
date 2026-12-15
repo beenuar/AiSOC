@@ -115,7 +115,7 @@ async def _run(monkeypatch, conn, message, *, verdict: str):
     monkeypatch.setattr(worker, "_write_back_to_source", AsyncMock(return_value=None))
     monkeypatch.setattr(worker, "_answer_triage_questions", AsyncMock(return_value=([], [])))
     monkeypatch.setattr(ledger, "get_pool", AsyncMock(return_value=TestPool()))
-    monkeypatch.setattr(worker_module, "get_governor", lambda: CostGovernor())
+    monkeypatch.setattr(worker_module, "get_governor", CostGovernor)
     monkeypatch.setattr(worker_module, "resolve_llm_config", _no_llm())
     monkeypatch.setattr(worker_module, "run_triage", _deterministic(verdict, 0.9))
     monkeypatch.setattr(worker_module, "_memory_suppression_enabled", lambda: False)

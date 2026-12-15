@@ -335,7 +335,10 @@ def retriage_message(row: dict[str, Any], *, trigger: retriage_module.RetriageTr
     triage did. Only the run identity and the prior verdict differ, and both
     ride in ``_retriage``.
     """
-    first = lambda value: value[0] if isinstance(value, list) and value else None  # noqa: E731
+
+    def first(value: Any) -> Any:
+        return value[0] if isinstance(value, list) and value else None
+
     ips = _json_value(row.get("affected_ips"), [])
     hosts = _json_value(row.get("affected_hosts"), [])
     users = _json_value(row.get("affected_users"), [])
