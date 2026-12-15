@@ -74,7 +74,7 @@ _SEVERITY_MAP: dict[str, str] = {
 
 _HTML_ERROR = (
     "the response was an HTML page: api_url looks like the Orca web console; "
-    "use the API address (for example https://api.<region>.orcasecurity.io)"
+    "use the API address (for example https://api.{region}.orcasecurity.io)"
 )
 
 
@@ -152,7 +152,7 @@ class OrcaConnector(BaseConnector):
                         "Override only if your tenant lives on a region-specific "
                         "Orca endpoint. The default works for the standard "
                         "commercial cloud. Use the API address "
-                        "(https://api.<region>.orcasecurity.io), not the web "
+                        "(https://api.{region}.orcasecurity.io), not the web "
                         "console address."
                     ),
                 ),
