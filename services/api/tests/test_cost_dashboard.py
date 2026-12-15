@@ -57,6 +57,7 @@ def _cost(
     estimated_call_count: int = 0,
     unpriced_call_count: int = 0,
     resolved_model: str | None = None,
+    served_models_mixed: bool | None = None,
 ) -> CostRow:
     """Builder that fills sensible defaults for a CostRow.
 
@@ -85,6 +86,7 @@ def _cost(
         estimated_call_count=estimated_call_count,
         unpriced_call_count=unpriced_call_count,
         resolved_model=resolved_model,
+        served_models_mixed=served_models_mixed,
     )
 
 
@@ -294,7 +296,7 @@ def test_byok_savings_hosted_reports_max_zero() -> None:
     savings_fn = _internal_helpers["_byok_savings"]
     # Hosted provider where the recorded cost matches imputed → zero savings.
     rows = [
-        _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500, cost_usd=0.0125),
+        _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500, cost_usd=0.0075),
     ]
     result = savings_fn(rows, LlmContext(provider="openai", is_local=False))
     assert result.is_byok_active is False
@@ -305,7 +307,7 @@ def test_byok_savings_hosted_with_discount_reports_positive() -> None:
     savings_fn = _internal_helpers["_byok_savings"]
     # Operator paid less than list price (negotiated rate) → positive
     # potential additional savings if they switched to BYOK.
-    rows = [_cost(model="gpt-4o", cost_usd=0.001)]  # imputed ≈ $0.0125
+    rows = [_cost(model="gpt-4o", cost_usd=0.001)]  # imputed ≈ $0.0075
     result = savings_fn(rows, LlmContext(provider="openai", is_local=False))
     assert result.is_byok_active is False
     assert result.savings_usd > 0
@@ -323,6 +325,92 @@ def test_byok_savings_empty_rows() -> None:
     assert result.imputed_is_estimable is False
     assert result.imputed_public_cost_usd == 0.0
     assert result.savings_usd == 0.0
+
+
+def test_mixed_served_models_row_is_not_priced_at_one_models_rate() -> None:
+    imputed_for_row = _internal_helpers["_imputed_for_row"]
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=True)) is None
+    # Single-model and unknown rows keep their price; unknown is not proof of a mixture.
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=False)) is not None
+    assert imputed_for_row(_cost(model="gpt-4o", served_models_mixed=None)) is not None
+
+
+def test_mixed_served_models_row_is_counted_as_unpriced_in_the_model_breakdown() -> None:
+    breakdown = _internal_helpers["_model_breakdown"]
+    rows = [
+        _cost(
+            model="aisoc-investigation",
+            resolved_model="openai/gpt-4o",
+            served_models_mixed=True,
+            prompt_tokens=4000,
+            completion_tokens=1000,
+            cost_usd=0.02,
+        )
+    ]
+    (entry,) = breakdown(rows)
+    assert entry.imputed_is_estimable is False
+    assert entry.imputed_public_cost_usd == 0.0
+    assert entry.unpriced_tokens == 5000
+    assert entry.resolved_model is None
+    assert entry.served_models_mixed is True
+    assert entry.total_cost_usd == pytest.approx(0.02)
+
+
+def test_distinct_single_served_models_do_not_get_one_label_in_the_aggregate() -> None:
+    breakdown = _internal_helpers["_model_breakdown"]
+    rows = [
+        _cost(model="aisoc-investigation", resolved_model=model, served_models_mixed=False, cost_usd=0.01)
+        for model in ("openai/gpt-4o", "openai/gpt-4o-mini")
+    ]
+    for ordered in (rows, list(reversed(rows))):
+        (entry,) = breakdown(ordered)
+        assert entry.resolved_model is None
+        assert entry.served_models_mixed is True
+        assert entry.total_cost_usd == pytest.approx(0.02)
+        assert entry.imputed_is_estimable
+        assert entry.unpriced_tokens == 0
+
+
+def test_byok_savings_leave_out_a_mixed_served_models_row() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    single = _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500)
+    mixed = _cost(model="gpt-4o", prompt_tokens=8000, completion_tokens=2000, served_models_mixed=True)
+    result = savings_fn([single, mixed], LlmContext(provider="local-ollama", is_local=True))
+    assert result.imputed_public_cost_usd == pytest.approx(_impute_public_cost("gpt-4o", 1000, 500))
+    assert result.savings_usd == pytest.approx(result.imputed_public_cost_usd)
+    assert result.unpriced_tokens == 10_000
+
+
+def test_hosted_savings_compare_imputed_and_measured_over_the_same_rows() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    # Fully measured and billed at list price: nothing to save on these calls.
+    matched = _cost(model="gpt-4o", prompt_tokens=1000, completion_tokens=500, cost_usd=0.0075)
+    # Two calls, one measured. Re-pricing all 3,000 tokens against the measured
+    # cost of one call would book the unmeasured call's list price as a saving.
+    partial = _cost(
+        model="gpt-4o",
+        prompt_tokens=2000,
+        completion_tokens=1000,
+        cost_usd=0.001,
+        call_count=2,
+        measured_call_count=1,
+    )
+    result = savings_fn([matched, partial], LlmContext(provider="openai", is_local=False))
+    assert result.savings_usd == 0.0
+    assert result.imputed_public_cost_usd == pytest.approx(0.0075)
+    assert result.unpriced_tokens == 3000
+    # The recorded figure remains the window's whole measured spend.
+    assert result.recorded_cost_usd == pytest.approx(0.0085)
+
+
+def test_hosted_savings_are_not_estimable_when_no_row_is_fully_measured() -> None:
+    savings_fn = _internal_helpers["_byok_savings"]
+    partial = _cost(model="gpt-4o", cost_usd=0.001, call_count=2, measured_call_count=1)
+    result = savings_fn([partial], LlmContext(provider="openai", is_local=False))
+    assert result.imputed_is_estimable is False
+    assert result.imputed_public_cost_usd == 0.0
+    assert result.savings_usd == 0.0
+    assert result.unpriced_tokens == 1500
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +486,7 @@ def test_build_dashboard_end_to_end() -> None:
             model="gpt-4o",
             prompt_tokens=10_000,
             completion_tokens=5_000,
-            cost_usd=0.125,  # cheaper than imputed → operator saved
+            cost_usd=0.05,  # cheaper than imputed → operator saved
             started_at=datetime(2026, 5, 3, 14, 0, tzinfo=UTC),
         ),
         _cost(
@@ -407,7 +495,7 @@ def test_build_dashboard_end_to_end() -> None:
             model="gpt-4o",
             prompt_tokens=5000,
             completion_tokens=2000,
-            cost_usd=0.05,
+            cost_usd=0.02,
             started_at=datetime(2026, 5, 3, 15, 0, tzinfo=UTC),
         ),
     ]
