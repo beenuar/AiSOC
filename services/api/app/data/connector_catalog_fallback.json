@@ -2810,7 +2810,7 @@
     "category": "cloud",
     "connector_id": "orca",
     "connector_name": "Orca Security",
-    "description": "Orca Security CNAPP. Pulls open alerts across workload, container, cloud configuration, identity, and data risk surfaces from the unified /api/alerts REST endpoint.",
+    "description": "Orca Security CNAPP. Pulls open alerts across workload, container, cloud configuration, identity, and data risk surfaces from the serving layer query API.",
     "docs_url": "/docs/connectors/orca",
     "fields": [
       {

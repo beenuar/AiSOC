@@ -127,7 +127,7 @@ revoked. Test directly:
 
 ```bash
 curl -X POST https://api.orcasecurity.io/api/serving-layer/query \
-  -H "Authorization: Token YOUR_TOKEN" \
+  -H "Authorization: Token $ORCA_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"query": {"models": ["Alert"], "type": "object_set"}, "limit": 1}'
 ```
