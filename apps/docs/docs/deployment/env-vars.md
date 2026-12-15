@@ -438,6 +438,17 @@ Source: [`services/fusion/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `AISOC_FUSION_BATCH_MAX_RECORDS` | `500` | Records fetched per batch. Each partition's records are handled in order, partitions concurrently, with one commit per partition per batch. `0` restores the one-record loop. |
 | `AISOC_FUSION_BATCH_TIMEOUT_MS` | `200` | How long a fetch waits for records before handling what it has. |
 
+Promotion of vendor findings. An OCSF *Findings* event (class 2000 to 2999) is
+already an alert in the source product's judgment, so it is promoted without
+passing a detection rule, but only at or above a severity floor: a vendor's
+own Informational findings stay in the event lake. A finding with no severity
+(or `severity_id` 0, Unknown) is still promoted.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AISOC_FINDINGS_MIN_SEVERITY_ID` | `2` (Low) | Minimum OCSF `severity_id` (1 Informational to 6 Fatal) a Findings event needs to become an alert. `1` restores promoting every finding. |
+| `AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR` | — | Per-connector-type override, `type=id,type=id` (for example `qualys=4,crowdstrike_falcon=2`). |
+
 ---
 
 ## Realtime service (`services/realtime`)

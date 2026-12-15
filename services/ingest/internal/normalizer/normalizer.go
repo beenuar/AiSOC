@@ -143,7 +143,7 @@ var connectorProfiles = map[string]connectorProfile{
 	// rows at all, and promoting each one would turn a search result set into
 	// an alert queue. A Splunk finding that has already passed Splunk's own
 	// correlation arrives as connector type `splunk` at 2001 below, and is
-	// always promoted.
+	// promoted at Low and above.
 	//
 	// The severity map was literally empty. That changed nothing at runtime —
 	// severity mapping already falls through to `_canonicalSeverityMap`, so a
@@ -312,7 +312,7 @@ var connectorProfiles = map[string]connectorProfile{
 	// 2001 Security Finding rather than 3005/6003, because the connector
 	// ships a curated ~80-event allow-list — it has already decided these
 	// are security-relevant, which is the same reasoning that puts a Splunk
-	// notable at 2001. Category 2 is always promoted, so an IAM policy
+	// notable at 2001. Category 2 is promoted at Low and above, so an IAM policy
 	// change does not need to clear a severity bar to reach a human.
 	"aws_cloudtrail": {
 		product:   OcsfProduct{Name: "CloudTrail", VendorName: "AWS"},
@@ -339,7 +339,7 @@ var connectorProfiles = map[string]connectorProfile{
 	// activity (a tool call, a model invocation, an MCP request) is 6003 API
 	// Activity: category 6, so should_promote() leaves it in the lake unless
 	// severity reaches high, and analysts hunt it. A guardrail finding is 2001
-	// Security Finding: category 2, which the promoter always promotes,
+	// Security Finding: category 2, which the promoter promotes at Low and above,
 	// because something has already judged it worth a human's attention.
 	//
 	// Collapsing them would fail in one of two ways. All-2001 means a chatty
@@ -842,7 +842,10 @@ func genericProfile(connectorType string) connectorProfile {
 
 // Mirrors the fusion promotion policy in
 // services/fusion/app/services/promoter.py: OCSF category 2 (Findings) is
-// always promoted, and anything else needs severity_id >= 4.
+// promoted at severity_id >= 2 (Low) by default, or when it carries no
+// severity at all; anything else needs severity_id >= 4. Fusion can move the
+// Findings floor per deployment (AISOC_FINDINGS_MIN_SEVERITY_ID) or per
+// connector, so the warning here names the default and the knob.
 //
 // Duplicated rather than shared because the two services do not share a
 // runtime, and kept honest by TestUnpromotableWarningMatchesFusionPolicy,
@@ -850,6 +853,8 @@ func genericProfile(connectorType string) connectorProfile {
 const (
 	findingsCategory     = 2
 	promoteSeverityFloor = 4
+	// findingsSeverityFloor is fusion's default, _FINDINGS_FLOOR_DEFAULT.
+	findingsSeverityFloor = 2
 )
 
 // unpromotableWarning describes, on the event itself, why this event can never
@@ -866,10 +871,16 @@ const (
 // warning, so routine informational telemetry that is *meant* to stay in the
 // lake and has a severity does not acquire one.
 func unpromotableWarning(classUID int, severityID interface{}) string {
+	sev, ok := severityID.(int)
 	if classUID/1000 == findingsCategory {
+		if ok && sev > 0 && sev < findingsSeverityFloor {
+			return fmt.Sprintf(
+				"not promoted by default: OCSF class %d is a Finding, but severity_id %d is below fusion's default Findings floor of %d; lower AISOC_FINDINGS_MIN_SEVERITY_ID (or set AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR) on fusion to promote it",
+				classUID, sev, findingsSeverityFloor,
+			)
+		}
 		return ""
 	}
-	sev, ok := severityID.(int)
 	if ok && sev >= promoteSeverityFloor {
 		return ""
 	}

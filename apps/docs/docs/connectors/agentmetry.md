@@ -54,7 +54,7 @@ encode:
 | Event kind | OCSF class | What happens |
 |---|---|---|
 | Routine activity (`action.type: tool_called`, `session_start`, `approval_request`, `mcp_schema`, …) | `6003` API Activity | Archived to the event lake for hunting. Not promoted to an alert — a coding agent emits an event per tool call, and promoting each one floods the queue with its normal operation. |
-| Correlated detections (`action.type: detection`) | `2001` Security Finding | Always promoted to an alert, whatever the severity — Agentmetry's rule engine already judged the sequence worth attention, the same reasoning that promotes a Splunk notable. |
+| Correlated detections (`action.type: detection`) | `2001` Security Finding | Promoted to an alert at every severity Agentmetry emits (`low` and above) — Agentmetry's rule engine already judged the sequence worth attention, the same reasoning that promotes a Splunk notable. |
 
 Detection severity is read from `detection.severity`
 (`critical | high | medium | low`) and preserved tier for tier — a critical
@@ -128,7 +128,7 @@ real captured events in `services/ingest`'s test suite:
   detections.** `generic-json` reads a top-level `severity` field;
   Agentmetry carries severity at `action.outcome` / `detection.severity`.
 - **Every routine tool call becomes an alert.** `generic-json` maps
-  everything to class `2001`, which is always promoted — one busy coding
+  everything to class `2001`, which is promoted at Low and above — one busy coding
   agent is an alert flood.
 - **Titles, descriptions, ATT&CK technique ids and the event timestamp are
   lost** (`detection.title` and friends are nested fields `generic-json`
@@ -144,7 +144,7 @@ template and the real registry in Go tests — class routing per event kind,
 the full severity ladder including the critical tier, ATT&CK carry,
 ATLAS exclusion, malformed-event handling, and the generic-json comparison
 above. The promotion outcomes stated here follow the fusion promoter's
-policy (category 2 always promoted; otherwise `severity_id >= 4`), which is
+policy (category 2 promoted at `severity_id >= 2`, or with no severity; otherwise `severity_id >= 4`), which is
 pinned by its own cross-service test.
 
 **Additional synthetic mapping coverage:**

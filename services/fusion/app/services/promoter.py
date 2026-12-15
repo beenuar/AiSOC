@@ -8,10 +8,17 @@ fusion worker now subscribes to that topic and runs every message through
 
 Promotion policy (deterministic, no LLM, documented honestly):
 
-* **Vendor-asserted findings are promoted.** Any event in the OCSF *Findings*
-  category (``class_uid`` 2000–2999 — Security Finding, Detection Finding,
-  etc.) is already an alert in the source product's judgment; dropping it on
-  the floor would be silent data loss.
+* **Vendor-asserted findings are promoted at Low and above.** An event in the
+  OCSF *Findings* category (``class_uid`` 2000–2999 — Security Finding,
+  Detection Finding, etc.) is already an alert in the source product's
+  judgment, but a vendor's own *Informational* finding is not: EDR, CSPM and
+  vulnerability sources emit those by the thousand, and promoting every one
+  flooded the triage queue. The floor is ``AISOC_FINDINGS_MIN_SEVERITY_ID``
+  (OCSF ``severity_id``, default 2 = Low), overridable per connector type with
+  ``AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR`` (``type=id,type=id``). A finding
+  with no severity, or ``severity_id`` 0 (Unknown), is still promoted: an
+  unscored vendor alert cannot be judged below anything. Not-promoted findings
+  are still archived to the lake and explained by :func:`_note_not_promoted`.
 * **High/critical telemetry is promoted.** Non-finding events with
   ``severity_id >= 4`` (High / Critical / Fatal on the OCSF ladder) are
   promoted so a critical Okta or K8s event is never invisible to the SOC.
@@ -220,12 +227,47 @@ def _risk_score(ocsf: dict[str, Any]) -> float | None:
     return max(0.0, min(1.0, float(value)))
 
 
-def should_promote(ocsf: dict[str, Any]) -> bool:
-    """Deterministic promotion decision — see module docstring for policy."""
+#: OCSF severity_id 2 = Low. A Findings event below this is a vendor's own
+#: informational note, not an alert.
+_FINDINGS_FLOOR_DEFAULT = 2
+
+
+def _parse_floor(raw: str | None, default: int) -> int:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return value if 0 <= value <= 6 else default
+
+
+def _findings_floor(connector_type: str | None) -> int:
+    """The minimum OCSF ``severity_id`` a Findings event needs to be promoted.
+
+    Read per call rather than cached so a test or an operator changing the
+    environment of a running process is honoured; it is two ``getenv`` calls
+    on a path that already parses JSON.
+    """
+    default = _parse_floor(os.getenv("AISOC_FINDINGS_MIN_SEVERITY_ID"), _FINDINGS_FLOOR_DEFAULT)
+    if connector_type:
+        for pair in os.getenv("AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR", "").split(","):
+            name, _, value = pair.partition("=")
+            if name.strip().lower() == connector_type.strip().lower() and value.strip():
+                return _parse_floor(value, default)
+    return default
+
+
+def _is_finding(ocsf: dict[str, Any]) -> bool:
     class_uid = ocsf.get("class_uid")
-    if isinstance(class_uid, int) and class_uid // 1000 == _FINDINGS_CATEGORY:
-        return True
+    return isinstance(class_uid, int) and class_uid // 1000 == _FINDINGS_CATEGORY
+
+
+def should_promote(ocsf: dict[str, Any], *, connector_type: str | None = None) -> bool:
+    """Deterministic promotion decision — see module docstring for policy."""
     severity_id = ocsf.get("severity_id")
+    if _is_finding(ocsf):
+        if not isinstance(severity_id, int) or isinstance(severity_id, bool) or severity_id == 0:
+            return True
+        return severity_id >= _findings_floor(connector_type)
     return isinstance(severity_id, int) and severity_id >= _PROMOTE_SEVERITY_FLOOR
 
 
@@ -270,7 +312,7 @@ class _Sampler:
 _sampler = _Sampler()
 
 
-def _not_promoted_reason(class_uid: int | None, severity_id: int | None) -> str:
+def _not_promoted_reason(class_uid: int | None, severity_id: int | None, connector_type: str | None = None) -> str:
     """Which promotion condition failed, in a string an operator can act on.
 
     Both conditions have to fail for an event to land here, so the reason
@@ -278,6 +320,12 @@ def _not_promoted_reason(class_uid: int | None, severity_id: int | None) -> str:
     different fixes (a connector profile's `classUID`, or its severity map).
     """
     category = class_uid // 1000 if isinstance(class_uid, int) else None
+    if category == _FINDINGS_CATEGORY and isinstance(severity_id, int):
+        floor = _findings_floor(connector_type)
+        return (
+            f"OCSF class {class_uid} is a Finding, but its severity_id {severity_id} is below the Findings floor of "
+            f"{floor}; set AISOC_FINDINGS_MIN_SEVERITY_ID or AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR to change it"
+        )
     class_part = (
         f"OCSF class {class_uid} is category {category}, not {_FINDINGS_CATEGORY} (Findings)"
         if category is not None
@@ -317,7 +365,7 @@ def _note_not_promoted(message: dict[str, Any], ocsf: dict[str, Any]) -> None:
     connector_id, connector_type, class_uid = extract_provenance(message, ocsf)
     severity_raw = ocsf.get("severity_id")
     severity_id = severity_raw if isinstance(severity_raw, int) else None
-    reason = _not_promoted_reason(class_uid, severity_id)
+    reason = _not_promoted_reason(class_uid, severity_id, connector_type)
     shape: _Shape = (connector_type or "unknown", class_uid, severity_id, reason)
 
     if shape not in _sampler.explained and len(_sampler.explained) < _MAX_TRACKED_SHAPES:
@@ -386,7 +434,8 @@ def promote_normalized_event(message: dict[str, Any]) -> RawAlert | None:
         logger.warning("promoter.malformed_message", keys=sorted(message.keys()))
         return None
 
-    if not should_promote(ocsf):
+    _, connector_type, _ = extract_provenance(message, ocsf)
+    if not should_promote(ocsf, connector_type=connector_type):
         _note_not_promoted(message, ocsf)
         return None
 

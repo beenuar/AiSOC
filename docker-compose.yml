@@ -804,6 +804,10 @@ services:
       # /lake/sql and the hunt surface, not alerting. CORE runs without it and
       # the writer disables itself.
       AISOC_LAKE_WRITER_ENABLED: "${AISOC_LAKE_WRITER_ENABLED:-false}"
+      # Findings promotion floor (OCSF severity_id; 2 = Low). Informational
+      # vendor findings stay in the lake. See the env-vars docs page.
+      AISOC_FINDINGS_MIN_SEVERITY_ID: "${AISOC_FINDINGS_MIN_SEVERITY_ID:-2}"
+      AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR: "${AISOC_FINDINGS_MIN_SEVERITY_BY_CONNECTOR:-}"
       CLICKHOUSE_HOST: clickhouse
       CLICKHOUSE_PORT: "9000"
       CLICKHOUSE_DATABASE: aisoc

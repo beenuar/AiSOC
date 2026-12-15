@@ -54,8 +54,9 @@ def _message(ocsf_overrides: dict | None = None) -> dict:
 
 
 class TestShouldPromote:
-    def test_findings_category_always_promotes(self):
-        assert should_promote({"class_uid": 2004, "severity_id": 1})
+    def test_findings_category_promotes_at_low_and_above(self):
+        assert should_promote({"class_uid": 2004, "severity_id": 2})
+        assert not should_promote({"class_uid": 2004, "severity_id": 1})
 
     def test_high_severity_non_finding_promotes(self):
         assert should_promote({"class_uid": 3002, "severity_id": 4})
@@ -114,7 +115,10 @@ class TestPromoteNormalizedEvent:
         assert a is not None and b is not None
         assert a.deterministic_id() == b.deterministic_id()
 
-    def test_severity_ladder(self):
+    def test_severity_ladder(self, monkeypatch):
+        # The mapping is what is under test here, so the Findings floor is
+        # lowered to let an Informational finding through.
+        monkeypatch.setenv("AISOC_FINDINGS_MIN_SEVERITY_ID", "1")
         for sev_id, expected in [
             (5, AlertSeverity.CRITICAL),
             (4, AlertSeverity.HIGH),
