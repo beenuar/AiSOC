@@ -163,6 +163,47 @@ async def _set_rls_context(conn: asyncpg.Connection, tenant_id: uuid.UUID) -> No
     await conn.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant_id))
 
 
+async def claim_auto_escalation(*, run_id: uuid.UUID, tenant_ref: str) -> bool:
+    """Reserve at most one automatic graph attempt for a durable triage run.
+
+    A committed claim survives worker restarts and is shared by replicas.
+    Never spend when the ledger is unavailable; the triage verdict remains
+    available for manual investigation. Manual runs do not use this gate.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return False
+    try:
+        async with pool.acquire() as conn:
+            tenant_id = await _resolve_tenant_id(conn, tenant_ref)
+            if tenant_id is None:
+                return False
+            async with conn.transaction():
+                await _set_rls_context(conn, tenant_id)
+                claimed = await conn.fetchval(
+                    """
+                    UPDATE investigation_runs AS r
+                       SET auto_escalation_claimed_at = now()
+                     WHERE r.id = $1
+                       AND r.tenant_id = $2
+                       AND r.auto_escalation_claimed_at IS NULL
+                       AND NOT EXISTS (
+                           SELECT 1 FROM investigation_events AS e
+                            WHERE e.run_id = r.id
+                              AND e.tenant_id = r.tenant_id
+                              AND e.kind = 'graph_step'
+                       )
+                    RETURNING r.id
+                    """,
+                    run_id,
+                    tenant_id,
+                )
+                return claimed is not None
+    except Exception as exc:  # noqa: BLE001 — fail closed on paid work
+        logger.warning("ledger.auto_escalation_claim_failed", run_id=str(run_id), error=str(exc))
+        return False
+
+
 async def start_run(
     *,
     run_id: uuid.UUID,
