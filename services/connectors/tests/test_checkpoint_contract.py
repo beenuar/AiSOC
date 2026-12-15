@@ -186,6 +186,10 @@ class TestAdoptionIsCountedNotAssumed:
         # dropped against this cursor.
         "zscaler": (("event_time",), ("row_id",)),
         "sophos_central": (("created_at", "when"), ("id",)),
+        # Offset-paged serving-layer read, oldest first by creation time:
+        # a poll the page cap cut short or a failed poll is re-requested
+        # from the cursor, and the overlap re-reads are dropped against it.
+        "orca": (("CreatedAt",), ("AlertId",)),
         "m365_audit": (("CreationTime",), ("Id",)),
         "azure_activity": (("eventTimestamp",), ("eventDataId", "id")),
         # Depth plan 4.1. Reads an object store rather than a time-windowed
