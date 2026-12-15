@@ -45,6 +45,7 @@ API references
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -557,16 +558,27 @@ class WazuhConnector(BaseConnector):
         An incomplete page cannot prove the previous timestamp is finished,
         even if the hits it did return all have later timestamps.
         """
-        if not hits or not isinstance(hits[-1], dict):
-            return []
-        boundary = _parse_checkpoint_time(self._row_time(hits[-1]))
+
+        def timestamps(hit: dict[str, Any]) -> tuple[datetime, int] | None:
+            if not isinstance(hit, dict):
+                return None
+            values = hit.get("sort")
+            # Our unformatted date sort returns a JSON integer, not a bool.
+            if not isinstance(values, list) or not values or type(values[0]) is not int:
+                return None
+            stamp = _parse_checkpoint_time(self._row_time(hit))
+            return (stamp, values[0]) if stamp is not None else None
+
+        boundary = timestamps(hits[-1]) if hits else None
         if boundary is None:
             return []
         for index, hit in enumerate(hits):
-            stamp = _parse_checkpoint_time(self._row_time(hit)) if isinstance(hit, dict) else None
-            if stamp is None:
+            current = timestamps(hit)
+            if current is None:
                 return []
-            if stamp >= boundary:
+            # An indexed date can tie at millisecond precision while the
+            # original _source values retain different microseconds.
+            if current[0] >= boundary[0] or current[1] >= boundary[1]:
                 return hits[:index]
         return []
 

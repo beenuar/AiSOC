@@ -250,14 +250,25 @@ async def test_partial_success_cannot_skip_an_older_alert(monkeypatch: pytest.Mo
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("prefix_size", [0, 998], ids=["all-tied", "complete-prefix"])
-async def test_partial_continuation_defers_the_whole_boundary_instant(monkeypatch: pytest.MonkeyPatch, prefix_size: int) -> None:
+@pytest.mark.parametrize(
+    ("prefix_size", "submillisecond"),
+    [(0, False), (998, False), (998, True)],
+    ids=["all-tied", "complete-prefix", "same-indexed-millisecond"],
+)
+async def test_partial_continuation_defers_the_whole_boundary_instant(
+    monkeypatch: pytest.MonkeyPatch, prefix_size: int, submillisecond: bool
+) -> None:
     now = datetime.now(UTC).replace(microsecond=0)
     prefix = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(prefix_size)]
     boundary = now - timedelta(seconds=30)
     tied = [_hit(f"z-{i:04}", boundary) for i in range(1000 - prefix_size)]
     tied[0]["_source"]["@timestamp"] = boundary.astimezone(timezone(timedelta(hours=8))).isoformat()
     missed = _hit("a", boundary)
+    if submillisecond:
+        # All three values share one indexed millisecond, so the smallest
+        # instant can actually occur on page two.
+        for hit, us in [(tied[0], 10), (tied[1], 20), (missed, 5)]:
+            hit["_source"]["@timestamp"] = boundary.replace(microsecond=us).isoformat()
     for doc, hit in enumerate([*tied, missed]):
         hit["sort"][1] = doc
     # Even if a partial page only shows a later hit, it could have omitted
@@ -290,11 +301,16 @@ async def test_partial_continuation_defers_the_whole_boundary_instant(monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("position", [0, -1])
-async def test_partial_continuation_does_not_guess_unknown_timestamps(monkeypatch: pytest.MonkeyPatch, position: int) -> None:
+@pytest.mark.parametrize(
+    ("position", "field", "value"),
+    [(0, "_source", {}), (-1, "_source", {}), (0, "sort", None), (0, "sort", []), (-1, "sort", [None, 1]), (0, "sort", [False, 1])],
+)
+async def test_partial_continuation_does_not_guess_unknown_timestamps(
+    monkeypatch: pytest.MonkeyPatch, position: int, field: str, value: Any
+) -> None:
     now = datetime.now(UTC)
     page = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(1000)]
-    page[position]["_source"].pop("@timestamp")
+    page[position][field] = value
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "search_after" not in json.loads(request.content):
