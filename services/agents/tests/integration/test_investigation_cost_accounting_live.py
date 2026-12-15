@@ -120,3 +120,42 @@ async def test_four_stage_http_calls_persist_once_with_cache_breakdown(
                 await connection.execute("DELETE FROM aisoc_run_costs WHERE run_id = $1 AND tenant_id = $2", run_id, tenant_id)
         finally:
             await connection.close()
+
+
+async def test_pool_reset_failure_after_commit_does_not_repeat_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use a real database and inject failure only at asyncpg's reset hook."""
+    run_id = str(uuid.uuid4())
+    tenant_id = f"synthetic-cost-{uuid.uuid4()}"
+    reset_calls = 0
+
+    async def fail_first_reset(conn: asyncpg.Connection) -> None:
+        nonlocal reset_calls
+        reset_calls += 1
+        if reset_calls == 1:
+            assert not conn.is_in_transaction()
+            raise RuntimeError("synthetic reset failure after commit")
+
+    pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1, reset=fail_first_reset)
+    monkeypatch.setattr(cost_telemetry, "_POOL", pool)
+    sql = "SELECT call_count, total_prompt_tokens, total_completion_tokens FROM aisoc_run_costs WHERE run_id=$1 AND tenant_id=$2"
+    connection = await asyncpg.connect(DSN, timeout=5)
+    try:
+        async with cost_telemetry.CostTracker(run_id=run_id, tenant_id=tenant_id) as tracker:
+            tracker.record("synthetic-model", prompt_tokens=100, completion_tokens=30, latency_ms=1)
+            await tracker.flush()
+            assert reset_calls == 1
+            first = await connection.fetchrow(sql, run_id, tenant_id)
+            assert first is not None
+            assert tuple(first) == (1, 100, 30)
+
+        final = await connection.fetchrow(sql, run_id, tenant_id)
+        assert final is not None
+        assert tuple(final) == (1, 100, 30)
+    finally:
+        await pool.close()
+        try:
+            await connection.execute("DELETE FROM aisoc_run_costs WHERE run_id=$1 AND tenant_id=$2", run_id, tenant_id)
+        finally:
+            await connection.close()

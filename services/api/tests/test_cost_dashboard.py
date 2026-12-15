@@ -337,11 +337,38 @@ def test_mixed_served_models_row_is_not_priced_at_one_models_rate() -> None:
 
 def test_mixed_served_models_row_is_counted_as_unpriced_in_the_model_breakdown() -> None:
     breakdown = _internal_helpers["_model_breakdown"]
-    rows = [_cost(model="gpt-4o", served_models_mixed=True, prompt_tokens=4000, completion_tokens=1000)]
+    rows = [
+        _cost(
+            model="aisoc-investigation",
+            resolved_model="openai/gpt-4o",
+            served_models_mixed=True,
+            prompt_tokens=4000,
+            completion_tokens=1000,
+            cost_usd=0.02,
+        )
+    ]
     (entry,) = breakdown(rows)
     assert entry.imputed_is_estimable is False
     assert entry.imputed_public_cost_usd == 0.0
     assert entry.unpriced_tokens == 5000
+    assert entry.resolved_model is None
+    assert entry.served_models_mixed is True
+    assert entry.total_cost_usd == pytest.approx(0.02)
+
+
+def test_distinct_single_served_models_do_not_get_one_label_in_the_aggregate() -> None:
+    breakdown = _internal_helpers["_model_breakdown"]
+    rows = [
+        _cost(model="aisoc-investigation", resolved_model=model, served_models_mixed=False, cost_usd=0.01)
+        for model in ("openai/gpt-4o", "openai/gpt-4o-mini")
+    ]
+    for ordered in (rows, list(reversed(rows))):
+        (entry,) = breakdown(ordered)
+        assert entry.resolved_model is None
+        assert entry.served_models_mixed is True
+        assert entry.total_cost_usd == pytest.approx(0.02)
+        assert entry.imputed_is_estimable
+        assert entry.unpriced_tokens == 0
 
 
 def test_byok_savings_leave_out_a_mixed_served_models_row() -> None:

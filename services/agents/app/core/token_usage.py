@@ -88,7 +88,7 @@ def extract_token_usage(response: Any) -> TokenUsage:
     for mapping, names in (
         (details, ("cached_tokens", "cache_creation_tokens", "cache_write_tokens")),
         (raw, ("cache_read_input_tokens", "cache_creation_input_tokens")),
-        (normalized, ("cache_read", "cache_creation")),
+        (normalized, ("cache_read", "cache_creation", "cache_creation_5m", "cache_creation_1h")),
         (ttl, ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens")),
     ):
         if any(name in mapping and mapping[name] is not None and _count(mapping[name]) is None for name in names):

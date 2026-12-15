@@ -184,6 +184,7 @@ class ModelBreakdown(BaseModel):
     #: What the gateway resolved ``model`` to, when it said. An `aisoc-<role>`
     #: row is a request label; this is the thing that was actually billed.
     resolved_model: str | None = None
+    served_models_mixed: bool | None = None
     runs: int
     calls: int
     total_prompt_tokens: int
@@ -479,6 +480,8 @@ def _model_breakdown(rows: list[CostRow]) -> list[ModelBreakdown]:
             "imputed": None,
             "unpriced_tokens": 0,
             "resolved": None,
+            "mixed_served": False,
+            "unknown_served": False,
             "latency_ms": 0.0,
         }
     )
@@ -509,14 +512,20 @@ def _model_breakdown(rows: list[CostRow]) -> list[ModelBreakdown]:
             agg["unpriced_tokens"] += r.prompt_tokens + r.completion_tokens
         else:
             agg["imputed"] = (agg["imputed"] or 0.0) + imputed
-        if r.resolved_model and not agg["resolved"]:
-            agg["resolved"] = r.resolved_model
+        agg["mixed_served"] |= r.served_models_mixed is True
+        agg["unknown_served"] |= r.served_models_mixed is None or not r.resolved_model
+        if r.resolved_model:
+            if agg["resolved"] is None:
+                agg["resolved"] = r.resolved_model
+            elif agg["resolved"] != r.resolved_model:
+                agg["mixed_served"] = True
         agg["latency_ms"] += r.latency_ms
 
     breakdowns = [
         ModelBreakdown(
             model=m,
-            resolved_model=agg["resolved"],
+            resolved_model=None if agg["mixed_served"] else agg["resolved"],
+            served_models_mixed=True if agg["mixed_served"] else None if agg["unknown_served"] else False,
             runs=len(agg["runs"]),
             calls=int(agg["calls"]),
             total_prompt_tokens=int(agg["prompt"]),

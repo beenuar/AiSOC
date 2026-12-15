@@ -37758,6 +37758,11 @@ components:
           - type: string
           - type: 'null'
           title: Resolved Model
+        served_models_mixed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Served Models Mixed
         runs:
           type: integer
           title: Runs
@@ -37859,6 +37864,11 @@ components:
           - type: string
           - type: 'null'
           title: Resolved Model
+        served_models_mixed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Served Models Mixed
         total_prompt_tokens:
           type: integer
           title: Total Prompt Tokens

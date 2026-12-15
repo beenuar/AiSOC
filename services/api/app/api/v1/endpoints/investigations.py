@@ -98,6 +98,7 @@ class ModelCostBreakdown(BaseModel):
     #: What the gateway resolved ``model`` to. ``model`` is usually a logical
     #: alias, which is a request label rather than the thing billed.
     resolved_model: str | None = None
+    served_models_mixed: bool | None = None
     total_prompt_tokens: int
     total_completion_tokens: int
     #: Cache tokens are included in total_prompt_tokens. Counts qualify
@@ -356,6 +357,7 @@ async def _fetch_model_costs(
             """
             SELECT model,
                    resolved_model,
+                   served_models_mixed,
                    total_prompt_tokens,
                    total_completion_tokens,
                    total_cache_read_tokens,
@@ -384,7 +386,8 @@ async def _fetch_model_costs(
     return [
         ModelCostBreakdown(
             model=row["model"],
-            resolved_model=(str(row["resolved_model"]) if row["resolved_model"] else None),
+            resolved_model=(str(row["resolved_model"]) if row["resolved_model"] and not row.get("served_models_mixed") else None),
+            served_models_mixed=row.get("served_models_mixed"),
             total_prompt_tokens=int(row["total_prompt_tokens"] or 0),
             total_completion_tokens=int(row["total_completion_tokens"] or 0),
             total_cache_read_tokens=int(row["total_cache_read_tokens"] or 0),

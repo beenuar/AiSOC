@@ -58,6 +58,7 @@ def _row() -> dict:
     return {
         "model": "aisoc-investigation",
         "resolved_model": "openai/gpt-4o-mini",
+        "served_models_mixed": True,
         "runs": 1,
         "calls": 3,
         "call_count": 3,
@@ -104,6 +105,8 @@ def _assert_cache_components(body: dict) -> None:
 async def test_model_cost_detail_preserves_cache_components_without_adding_them():
     rows = await _fetch_model_costs(_Session(), uuid.uuid4())
     _assert_cache_components(rows[0].model_dump())
+    assert rows[0].served_models_mixed is True
+    assert rows[0].resolved_model is None
 
 
 def test_cost_aggregate_preserves_cache_components_and_coverage():

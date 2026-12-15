@@ -101,7 +101,10 @@ enable provider prompt caching or claim that a repeated prompt guarantees a hit.
   the row was written before migration 185. The row label (`resolved_model`)
   still holds one model: the first served model seen in a flush, overwritten by
   any later flush that names a model. The flag, not the label, is the authority
-  for mixing. The spend is the gateway's per-call figure and is correct. Against
+  for mixing. Both cost APIs expose the flag and omit the resolved-model label
+  when it would misattribute known mixed spend to one model. For a dashboard
+  bucket the flag also accounts for distinct served labels across its rows.
+  The spend is the gateway's per-call figure and is correct. Against
   the label's list price the row reads as 1 + 19f, where f is the Sonnet-class
   share of Haiku-equivalent spend: 8.6 at f = 0.4 in the synthetic suite
   `services/agents/tests/test_cost_telemetry_exactly_once.py`. Production rows with

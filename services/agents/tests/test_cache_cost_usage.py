@@ -141,6 +141,16 @@ def test_service_tier_pricing_requires_the_gateway():
     assert rec.cost_source == UNPRICED
 
 
+@pytest.mark.parametrize("field", ["cache_creation_5m", "cache_creation_1h"])
+@pytest.mark.parametrize("bad", [True, -1, "not-a-count"])
+def test_invalid_normalized_write_ttl_is_not_an_uncached_estimate(field, bad):
+    normalized = {"input_tokens": 100, "output_tokens": 10, "input_token_details": {field: bad}}
+    assert not extract_token_usage(response(normalized=normalized)).supports_estimate
+
+    normalized["input_token_details"].update(cache_creation_5m=0, cache_creation_1h=0)
+    assert extract_token_usage(response(normalized=normalized)).supports_estimate
+
+
 def test_partial_write_ttl_without_a_total_cannot_be_priced_as_ordinary_input():
     rec = describe_llm_call(
         response(

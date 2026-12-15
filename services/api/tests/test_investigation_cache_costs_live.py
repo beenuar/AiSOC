@@ -188,3 +188,31 @@ async def test_dashboard_sql_preserves_cache_parts_without_invented_cache_saving
     assert model.cache_read_cost_call_count == 2
     assert model.cache_creation_cost_call_count == 1
     assert model.unpriced_tokens == 10500
+
+
+@pytest.mark.asyncio
+async def test_mixed_served_models_keep_measured_cost_without_a_single_name(cache_api):
+    await cache_api.db.execute(
+        text("UPDATE aisoc_run_costs SET served_models_mixed = TRUE, resolved_model = 'openai/gpt-4o-mini' WHERE run_id = :run"),
+        {"run": str(cache_api.run)},
+    )
+    detail = await cache_api.client.get(f"/api/v1/investigations/{cache_api.run}")
+    assert detail.status_code == 200, detail.text
+    cost = detail.json()["model_costs"][0]
+    assert cost["served_models_mixed"] is True
+    assert cost["resolved_model"] is None
+    assert cost["total_cost_usd"] == 1.25
+
+    now = datetime.now(UTC)
+    rows = await _fetch_cost_rows(cache_api.db, cache_api.tenant, now - timedelta(days=1), now + timedelta(days=1))
+    dashboard = build_dashboard_from_rows(
+        DashboardInputs(
+            tenant_id=cache_api.tenant,
+            period_start=now - timedelta(days=1),
+            period_end=now + timedelta(days=1),
+            cost_rows=rows,
+        )
+    )
+    assert dashboard.by_model[0].served_models_mixed is True
+    assert dashboard.by_model[0].resolved_model is None
+    assert dashboard.by_model[0].total_cost_usd == 1.75
