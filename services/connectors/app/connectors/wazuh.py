@@ -117,6 +117,24 @@ def is_vulnerability_source(source: dict[str, Any]) -> bool:
     return isinstance(data, dict) and isinstance(data.get("vulnerability"), dict)
 
 
+def _partial_search_reason(payload: dict[str, Any]) -> str | None:
+    """OpenSearch can return only a subset of matches with HTTP 200."""
+    if payload.get("timed_out"):
+        return "timed_out"
+    if payload.get("terminated_early"):
+        return "terminated_early"
+    shards = payload.get("_shards")
+    if isinstance(shards, dict):
+        if shards.get("failed"):
+            return "failed_shards"
+        # OpenSearch counts skipped shards as successful; unallocated
+        # shards count as neither successful nor failed.
+        total, successful = shards.get("total"), shards.get("successful")
+        if isinstance(total, int) and isinstance(successful, int) and successful < total:
+            return "unavailable_shards"
+    return None
+
+
 def _risk_from_level(level: int | float | str | None) -> float | None:
     """Project Wazuh's 0–15 rule level onto 0–1, or None when unreadable.
 
@@ -603,6 +621,13 @@ class WazuhConnector(BaseConnector):
                         logger.warning("wazuh.search_returned_non_json")
                         return []
                     logger.warning("connector.paging.next_page_unparseable", feed=feed, rows=len(hits))
+                    return hits
+
+                # A partial page may contain newer alerts but omit older
+                # ones. Applying the watermark to it would discard those
+                # missing alerts on recovery. Inventory has no watermark.
+                if feed == "wazuh.alerts" and (reason := _partial_search_reason(payload)):
+                    logger.warning("wazuh.partial_search", feed=feed, reason=reason, page=page_number + 1, rows=len(hits))
                     return hits
 
                 page = (payload.get("hits") or {}).get("hits") or []

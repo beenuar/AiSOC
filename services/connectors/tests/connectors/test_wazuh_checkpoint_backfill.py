@@ -200,3 +200,67 @@ class TestTheIssue1860SequenceEndToEnd:
         connector.set_checkpoint({"time": old["_source"]["@timestamp"], "id": "doc-A"})
         out = await connector.fetch_alerts(since_seconds=300)
         assert [a["alert_id"] for a in out] == ["doc-B"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "partial",
+    [
+        {"timed_out": True},
+        {"terminated_early": True},
+        {"_shards": {"total": 2, "successful": 1, "failed": 1}},
+        {"_shards": {"total": 2, "successful": 1, "failed": 0}},
+    ],
+    ids=["timeout", "early-termination", "failed-shard", "unallocated-shard"],
+)
+async def test_partial_success_cannot_skip_an_older_alert(monkeypatch: pytest.MonkeyPatch, partial: dict[str, Any]) -> None:
+    now = datetime.now(UTC)
+    old = _hit("accepted", now - timedelta(hours=3))
+    missing = _hit("missing", now - timedelta(hours=2))
+    newer = _hit("newer", now - timedelta(hours=1))
+    healthy = {"timed_out": False, "_shards": {"total": 2, "successful": 2, "failed": 0, "skipped": 1}}
+    responses = iter(
+        [
+            {**partial, "hits": {"hits": [newer]}},
+            {**healthy, "hits": {"hits": [old, missing, newer]}},
+        ]
+    )
+
+    windows: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        windows.append(_requested_lookback(request))
+        return httpx.Response(200, json=next(responses))
+
+    connector = _connector(monkeypatch, handler)
+    cursor = {"time": old["_source"]["@timestamp"], "id": old["_id"]}
+    connector.set_checkpoint(cursor)
+    first = await connector.fetch_alerts()
+    advanced = connector.get_checkpoint()
+
+    # As in the scheduler, resume from the previously accepted cursor if
+    # nothing was staged. A partial read must not move it past "missing".
+    connector.set_checkpoint(advanced or cursor)
+    recovered = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in recovered] == ["missing", "newer"]
+    assert first == []
+    assert advanced is None
+    assert min(windows) > 2 * 3600
+    assert connector.get_checkpoint() == {"time": newer["_source"]["@timestamp"], "id": "newer"}
+
+
+@pytest.mark.asyncio
+async def test_partial_continuation_keeps_only_complete_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.now(UTC)
+    prefix = [_hit(f"doc-{i}", now - timedelta(seconds=1100 - i)) for i in range(1000)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "search_after" not in json.loads(request.content):
+            return httpx.Response(200, json={"hits": {"hits": prefix}})
+        return httpx.Response(200, json={"timed_out": True, "hits": {"hits": [_hit("partial", now)]}})
+
+    connector = _connector(monkeypatch, handler)
+    connector.set_checkpoint({"time": (now - timedelta(hours=1)).isoformat(), "id": "accepted"})
+    rows = await connector.fetch_alerts()
+    assert [row["alert_id"] for row in rows] == [hit["_id"] for hit in prefix]
+    assert connector.get_checkpoint() == {"time": prefix[-1]["_source"]["@timestamp"], "id": prefix[-1]["_id"]}
