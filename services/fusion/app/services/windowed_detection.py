@@ -88,6 +88,7 @@ from typing import Any
 import structlog
 
 from app.models.alert import AlertSeverity, RawAlert
+from app.services.attack_tactics import tactics_for
 from app.services.derived_fields import enrich, parse_event_time, requested_derived_fields
 from app.services.detection_engine import DetectionHit
 from app.services.detection_matcher import matches
@@ -908,6 +909,7 @@ class WindowedDetectionEngine:
             src_ip=fields.get("src_ip"),
             hostname=fields.get("hostname") or fields.get("host"),
             username=fields.get("user"),
+            mitre_tactics=tactics_for(hit.mitre),
             mitre_techniques=hit.mitre,
             raw_event=ocsf,
             connector_id=connector_id,

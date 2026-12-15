@@ -50,6 +50,7 @@ from typing import Any
 import structlog
 
 from app.models.alert import AlertSeverity, RawAlert
+from app.services.attack_tactics import tactics_for
 from app.services.derived_fields import enrich, requested_derived_fields
 from app.services.detection_matcher import matches
 from app.services.provenance import extract_provenance
@@ -440,6 +441,7 @@ class DetectionEngine:
             dst_ip=_get(ocsf, "dst_endpoint", "ip"),
             hostname=_get(ocsf, "device", "name"),
             username=_get(ocsf, "actor", "user", "name"),
+            mitre_tactics=tactics_for(hit.mitre),
             mitre_techniques=hit.mitre,
             raw_event=ocsf,
             connector_id=connector_id,
