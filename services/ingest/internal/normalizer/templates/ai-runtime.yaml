@@ -9,7 +9,7 @@
 # `should_promote()` requires severity_id >= 4 and routine activity stays in the
 # ClickHouse lake where it is hunted rather than alerted on. A guardrail
 # violation or an injection detection is a *finding* and uses ai-finding.yaml,
-# which is category 2 and therefore always promoted.
+# which is category 2 and therefore promoted at Low and above.
 #
 # Prompt and response text are deliberately absent from the field map. The SDK
 # sends hashes and lengths by default; an operator who opts into full capture

@@ -16,7 +16,7 @@
 #     be hunted — a coding agent emits an event per tool call, and promoting
 #     each one floods the queue with the agent's normal operation.
 #   * A correlated detection (action.type: detection) is 2001 Security
-#     Finding via class_map. Category 2, always promoted: Agentmetry's own
+#     Finding via class_map. Category 2, promoted at Low and above: Agentmetry's own
 #     rule engine already judged the sequence worth a human's attention, the
 #     same reasoning that puts a Splunk notable at 2001 — a medium detection
 #     must not be silently dropped for missing a severity bar.

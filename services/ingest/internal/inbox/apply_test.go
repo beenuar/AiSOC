@@ -272,7 +272,7 @@ func TestApply_MetadataAlwaysCarriesProductIdentity(t *testing.T) {
 func TestApply_ClassMapRoutesEventKindsToDifferentClasses(t *testing.T) {
 	// One webhook URL can carry routine activity and correlated findings
 	// (Agentmetry posts both through one sink). The class split is what
-	// decides promotion — category 2 is always promoted, category 6 stays
+	// decides promotion — category 2 is promoted at Low and above, category 6 stays
 	// in the lake — so it has to be per event, keyed on a payload field.
 	tmpl := &Template{
 		ID:         "split",
