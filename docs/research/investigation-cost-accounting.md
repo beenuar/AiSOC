@@ -94,15 +94,26 @@ enable provider prompt caching or claim that a repeated prompt guarantees a hit.
   acknowledgement is lost after the database accepted it cannot be detected by
   the process; there is no per-record idempotency key.
 - **Mixed served models.** `served_models_mixed` is TRUE when the calls booked
-  into a row were served by more than one model, FALSE when one model served all
-  of them, and NULL for rows written before migration 185. The row label
-  (`resolved_model`) still holds one model. The spend is the gateway's per-call
-  figure and is correct. Against the label's list price the row reads as
-  1 + 19f, where f is the Sonnet-class share of Haiku-equivalent spend: 8.6 at
-  f = 0.4 in the synthetic suite `services/agents/tests/test_cost_telemetry_exactly_once.py`.
-  Production rows with that ratio are not evidence of double counting.
+  into a row were served by more than one model, FALSE when every call in the row
+  was attributed to one model, and NULL when any call carried no attribution or
+  the row was written before migration 185. The row label (`resolved_model`)
+  still holds one model: the first served model seen in a flush, overwritten by
+  any later flush that names a model. The flag, not the label, is the authority
+  for mixing. The spend is the gateway's per-call figure and is correct. Against
+  the label's list price the row reads as 1 + 19f, where f is the Sonnet-class
+  share of Haiku-equivalent spend: 8.6 at f = 0.4 in the synthetic suite
+  `services/agents/tests/test_cost_telemetry_exactly_once.py`. Production rows with
+  that ratio are not evidence of double counting.
 - **Not backfilled.** No historical row is rewritten. Its cache counts stay zero
   and its mixed flag stays NULL, which means unknown.
+- **Limits.** A process crash before `__aexit__` loses the unflushed records. The
+  investigation has no checkpointer, so a crashed run is not resumed. Escalation
+  re-entry under the same `run_id` in the same process adds to the existing row
+  (tested as `test_reentry_under_one_run_id_is_additive`). A record added after
+  close is logged as `cost_telemetry.record_after_close` and reaches the table only
+  if `flush()` is called again. Whether a commit accepted by the database but
+  unacknowledged to the process is booked twice needs a per-record ledger; that
+  is a decision for maintainers, not made here.
 
 ## Verification and historical data
 

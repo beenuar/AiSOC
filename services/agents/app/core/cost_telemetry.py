@@ -495,12 +495,13 @@ async def _flush_to_db(
 ) -> None:
     """Write every record not yet committed for ``run_id`` into ``aisoc_run_costs``.
 
-    Idempotent. Records are grouped by model label and each group is one
+    Records are grouped by model label and each group is one
     transaction: its mixed-model mark, its additive upsert and its cache update
     commit together or not at all. A record is marked ``flushed`` only after its
     group's commit returns, so a failed or cancelled write leaves that group
-    pending and the next flush sends it exactly once. Records already marked are
-    skipped, so calling this again cannot add a record a second time.
+    pending and the next flush sends it. Records already marked are skipped. The
+    one case that can still add a record twice is a commit the database accepted
+    but never acknowledged to this process; see docs/research/investigation-cost-accounting.md.
     """
     pending = [record for record in records if not record.flushed]
     if not pending:
@@ -526,6 +527,7 @@ async def _flush_to_db(
                 "calls": 0,
                 "resolved": None,
                 "served": set(),
+                "unattributed": 0,
                 "records": [],
             },
         )
@@ -546,12 +548,23 @@ async def _flush_to_db(
             m["served"].add(r.resolved_model)
             if not m["resolved"]:
                 m["resolved"] = r.resolved_model
+        else:
+            m["unattributed"] += 1
 
     for model, agg in by_model.items():
         # The label is one value per row, but the calls may have been served by
         # different models (for example after a gateway fallback). Record that
         # fact rather than letting the first label stand for all of them.
-        mixed = len(agg["served"]) > 1
+        # Tri-state. TRUE: two or more served models were named. FALSE: every call
+        # in the group was attributed and one model served them. NULL: a call carried
+        # no attribution, so a single served model is not proven.
+        mixed: bool | None
+        if len(agg["served"]) > 1:
+            mixed = True
+        elif agg["unattributed"] == 0:
+            mixed = False
+        else:
+            mixed = None
         cache = _cache_summary(agg["records"])
         try:
             async with pool.acquire() as conn:
@@ -572,6 +585,7 @@ async def _flush_to_db(
                                     WHEN aisoc_run_costs.resolved_model IS NOT NULL
                                          AND EXCLUDED.resolved_model IS NOT NULL
                                          AND aisoc_run_costs.resolved_model <> EXCLUDED.resolved_model THEN TRUE
+                                    WHEN EXCLUDED.served_models_mixed IS NULL THEN NULL
                                     WHEN aisoc_run_costs.served_models_mixed IS NULL THEN NULL
                                     ELSE FALSE
                                 END
@@ -689,6 +703,7 @@ class CostTracker:
 
     _token: Any = field(default=None, init=False, repr=False)
     _flush_lock: asyncio.Lock | None = field(default=None, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
 
     # ── In-loop budget enforcement (parity 2.6) ──────────────────────────
 
@@ -708,6 +723,7 @@ class CostTracker:
         return self
 
     async def __aexit__(self, *_: Any) -> None:
+        self._closed = True
         try:
             await self.flush()
         finally:
@@ -757,6 +773,15 @@ class CostTracker:
 
     def _add_record(self, rec: CallRecord) -> CallRecord:
         self._records.append(rec)
+        if self._closed:
+            # Recorded after the final flush. It reaches aisoc_run_costs only if
+            # flush() is called again after close, which the tracker never does.
+            logger.warning(
+                "cost_telemetry.record_after_close",
+                run_id=self.run_id,
+                model=rec.model,
+                cost_source=rec.cost_source,
+            )
         logger.info(
             "cost_telemetry.call",
             run_id=self.run_id,

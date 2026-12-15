@@ -87,7 +87,7 @@ def gateway_reply(
     *,
     prompt: int,
     completion: int,
-    served: str,
+    served: str | None,
     cost_usd: float | None,
     cost_headers: tuple[str, ...] = ("x-litellm-response-cost",),
     cache_read: int | None = None,
@@ -101,7 +101,9 @@ def gateway_reply(
     LiteLLM's Anthropic and Bedrock usage code, it already includes cache reads
     and cache writes. ``cost_usd`` is the total the gateway put in the header.
     """
-    headers: dict[str, str] = {"x-litellm-model-name": served, "x-litellm-call-id": uuid.uuid4().hex}
+    headers: dict[str, str] = {"x-litellm-call-id": uuid.uuid4().hex}
+    if served is not None:
+        headers["x-litellm-model-name"] = served
     if cost_usd is not None:
         for name in cost_headers:
             headers[name] = repr(cost_usd)
@@ -379,7 +381,7 @@ async def test_retry_books_only_the_response_that_arrived(db: SyntheticRunCosts)
     assert_booked_as_delivered("retry", db, run_id, llm)
 
 
-async def test_resume_reentry_under_one_run_id_is_additive(db: SyntheticRunCosts) -> None:
+async def test_reentry_under_one_run_id_is_additive(db: SyntheticRunCosts) -> None:
     """Escalation re-enters the same run_id in a new tracker. Each execution flushes once."""
     run_id = str(uuid.uuid4())
     first = FakeChatModel(
@@ -397,7 +399,7 @@ async def test_resume_reentry_under_one_run_id_is_additive(db: SyntheticRunCosts
         await call(second)
     expected = expected_totals(first.delivered + second.delivered)
     booked = booked_totals(db, run_id)
-    record_result("resume_reentry", expected, booked)
+    record_result("reentry_same_run_id", expected, booked)
     assert booked.calls == expected.calls == 3
     assert booked.prompt == expected.prompt
     assert booked.usd == pytest.approx(expected.usd, rel=1e-9)
@@ -600,6 +602,23 @@ async def test_single_model_row_is_not_marked_mixed(db: SyntheticRunCosts) -> No
         for _ in range(3):
             await call(llm)
     assert db.rows(run_id)[0]["served_models_mixed"] == 0
+
+
+async def test_unattributed_call_in_a_single_model_row_leaves_the_flag_unknown(db: SyntheticRunCosts) -> None:
+    """One unattributed call means a single served model is not proven, so the flag is NULL, not FALSE."""
+    run_id = str(uuid.uuid4())
+    llm = FakeChatModel(
+        "aisoc-triage",
+        [
+            gateway_reply(prompt=500, completion=40, served=HAIKU_MODEL, cost_usd=haiku_cost(500, 40)),
+            gateway_reply(prompt=500, completion=40, served=None, cost_usd=haiku_cost(500, 40)),
+        ],
+    )
+    async with CostTracker(run_id=run_id, tenant_id="synthetic"):
+        await call(llm)
+        await call(llm)
+    assert booked_totals(db, run_id).usd == pytest.approx(expected_totals(llm.delivered).usd, rel=1e-9)
+    assert db.rows(run_id)[0]["served_models_mixed"] is None
 
 
 async def test_historical_row_without_the_flag_stays_unknown(db: SyntheticRunCosts) -> None:
