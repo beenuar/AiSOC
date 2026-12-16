@@ -64,6 +64,7 @@ vi.mock('@/lib/api', () => ({
     currentUser: vi.fn(() => null),
     updateUserPreferences: vi.fn(() => Promise.resolve()),
   },
+  investigationsApi: { getCostAggregate: vi.fn() },
   connectorsApi: { list: vi.fn(() => Promise.resolve([])) },
   alertsApi: { list: vi.fn(() => Promise.resolve({ items: [], total: 0 })) },
 }));
@@ -74,7 +75,14 @@ vi.mock('@/lib/demoMode', () => ({
   demoFallback: () => undefined,
 }));
 
-import { TIME_WINDOWS, type TimeWindow } from '@/lib/timeWindow';
+vi.mock('./DashboardWelcome', () => ({ DashboardWelcome: () => null }));
+vi.mock('./LiveFeedPanel', () => ({ LiveFeedPanel: () => null }));
+
+import { TimeWindowProvider } from '@/components/layout/TimeWindowProvider';
+import { metricsApi } from '@/lib/api';
+import { TIME_WINDOWS, TIME_WINDOW_STORAGE_KEY, type TimeWindow } from '@/lib/timeWindow';
+
+import { DashboardView } from './DashboardView';
 
 import { FunnelKpiBar } from './FunnelKpiBar';
 
@@ -83,7 +91,20 @@ describe('the global time window drives the fetches', () => {
     swrCalls.length = 0;
     dashboardCalls.length = 0;
     funnelCalls.length = 0;
+    vi.mocked(metricsApi.getSOC).mockClear();
     window.localStorage.clear();
+  });
+
+  it.each(TIME_WINDOWS)('the dashboard keys and fetches SOC metrics for %s', (period) => {
+    window.localStorage.setItem(TIME_WINDOW_STORAGE_KEY, period);
+    render(
+      <TimeWindowProvider>
+        <DashboardView />
+      </TimeWindowProvider>,
+    );
+
+    expect(metricsApi.getSOC).toHaveBeenLastCalledWith(period);
+    expect(swrCalls).toContainEqual(['soc-metrics', period]);
   });
 
   it.each(TIME_WINDOWS)('a %s window reaches the funnel request', (period: TimeWindow) => {
