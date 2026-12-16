@@ -95,7 +95,18 @@ jobs:
           echo "version=v${previous}" >> "$GITHUB_OUTPUT"
 
       - name: Install a psql client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        # The hosted runner image already ships a psql; apt is only the
+        # fallback, and it retries, because a mirror outage on this one step
+        # red a required check across every open pull request for hours
+        # (exit 100 from apt-get, 2026-12-16).
+        run: |
+          set -euo pipefail
+          if command -v psql >/dev/null 2>&1; then psql --version; exit 0; fi
+          for n in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client && exit 0
+            echo "apt attempt $n failed; retrying in $((n*20))s" >&2; sleep $((n*20))
+          done
+          exit 1
 
       # Three steps below run this image. Pull it once, through the shared
       # retry helper, so a transient GHCR denial costs a retry rather than a
@@ -343,7 +354,18 @@ jobs:
           python-version: '3.11'
 
       - name: Install a psql client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        # The hosted runner image already ships a psql; apt is only the
+        # fallback, and it retries, because a mirror outage on this one step
+        # red a required check across every open pull request for hours
+        # (exit 100 from apt-get, 2026-12-16).
+        run: |
+          set -euo pipefail
+          if command -v psql >/dev/null 2>&1; then psql --version; exit 0; fi
+          for n in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client && exit 0
+            echo "apt attempt $n failed; retrying in $((n*20))s" >&2; sleep $((n*20))
+          done
+          exit 1
 
       # This tree's runner, not the released image's. `run_migrations` imports
       # `app.core.config`, so this is the settings surface plus asyncpg --
