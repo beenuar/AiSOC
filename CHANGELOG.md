@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Per-tenant execution switches** (#2370). `AISOC_PLAYBOOK_ACTIONS_EXECUTE`
+  and `AISOC_SIEM_WRITEBACK_EXECUTE` now set a deployment mode (`0` kill
+  switch, `1` on unless a tenant opts out, `per-tenant` off unless a tenant
+  opts in), refined per tenant at `/api/v1/execution-switches` without a
+  restart and with every change audited.
+- **Per-rule noise measured from each tenant's alerts** (#2368): fire count,
+  decided false-positive rate and suppression candidates at
+  `/api/v1/detection/tuning/noise` and on the Detection Tuning page. The
+  tuning workbench classifies on these instead of columns nothing wrote.
+- **Connector polling shards across replicas** (#2375) with
+  `AISOC_SCHEDULER_SHARDS`, one lease per shard and a fair share per replica.
+- **Re-triage on new evidence and specialist consultation** in autonomous
+  triage (#2359), and the ML priority ranker learns from analyst overrides,
+  per tenant (#2360).
+- **Console "New Case" and "+ Create Alert"** are live (#2362).
+- **Rule alerts carry ATT&CK tactics** as well as techniques (#2356).
+- **Negated Sigma filters compile** through an exact-complement operator
+  (#2374): 1,830 imported Sigma rules proven to fire become 2,171.
 - **The per-alert runbook matcher now reaches the analyst who wrote the
   runbooks** (#2310). The knowledge base's triage retrieval — full-text over
   runbooks, playbooks and SOPs, tenant-scoped, citation-resolving — has fed
@@ -21,6 +39,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   investigation rail's new "Response runbooks" panel renders the chunks with
   the relevance score shown, the derived query echoed, a link to the source
   document, and an honest empty state when nothing matches.
+### Changed
+
+- **Pipeline throughput** (#2361): fusion consumes in batches with
+  partitions processed concurrently, ingest's Kafka writer batches and
+  compresses, and topics default to 12 partitions. Windowed detection makes
+  one Redis round trip per rule per event (#2366). Alert stats are one
+  grouped query, and the API's background workers can be switched off per
+  replica (#2364).
+- **Findings promote only at or above a severity floor** (#2357), default
+  `low`, configurable per connector.
+- The lake partitions `raw_events` by month rather than by month and tenant
+  on new volumes (#2376). `kafka-ui` is pinned (#2377).
+- The prompt-injection guard flags sentences addressed to a reader inside
+  machine-written fields (#2371); held-out detection is unchanged and
+  recorded as such.
+
 ### Security
 
 - **semver ReDoS (range parsing) closed in both pnpm roots** (Dependabot
@@ -31,6 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against the registry's own integrity hashes, with nothing outside the
   vulnerable ranges re-resolved.
 
+- **Production refuses a datastore password published in
+  `docker-compose.yml`** (#2365).
+- Type-checking debt in the SSRF guards, capability contracts and LLM
+  credential resolver is cleared and banked out of the baseline (#2367).
 - **Federated search's ES|QL translator no longer splices `free_text` into the
   query raw** (CWE-943, reported with a live-cluster reproduction in #2311).
   A double quote in the field ended the LIKE string literal and every stage
@@ -46,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Documented settings reach their containers** (#2358): 58 variables the
+  docs told operators to set were read by a service and declared by no
+  compose service, so setting them changed nothing. A gate now holds every
+  documented variable to its compose declaration.
+- **`escalations` and `mcp` publish images** (#2363), so a Helm install no
+  longer pulls an image that was never built.
 - **An alert whose vendor published no risk score no longer scores as if the
   vendor had scored it zero** (#2309). Three layers compounded:
   `RawAlert.risk_score` defaulted to `0.0` (now `None`), the promoter never
