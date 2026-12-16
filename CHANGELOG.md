@@ -57,6 +57,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Vite dev-server RCE (network-exposed) closed in both affected lockfiles**
+  (Dependabot #297, #298 — critical). `apps/mobile` pins the vulnerable range
+  to the remediating patch line via a scoped pnpm override
+  (`vite@>=8.3.0 <8.3.7` → `>=8.3.7 <8.4.0`); the cursor-extension's isolated
+  npm lockfile clamps its single transitive consumer with `overrides.vite =
+  "~8.3.7"`. Both land exactly 8.3.8, integrity verified against the
+  registry; nothing outside the vulnerable range re-resolved.
+
 - **semver ReDoS (range parsing) closed in both pnpm roots** (Dependabot
   #294–#296). Scoped overrides pin the vulnerable ranges only —
   `semver@>=7.0.0 <7.8.6` to `>=7.8.6 <8` in the root workspace and
