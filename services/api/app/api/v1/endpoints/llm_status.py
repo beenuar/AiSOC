@@ -370,7 +370,8 @@ async def tenant_llm_status(
     )
     tenant_contributed = tenant_base or tenant_model
     env_contributed = (not tenant_base and bool(env_base_url)) or (not tenant_model and bool(env_model))
-    env_key_set = env_key_set and inherit_env_key
+    daybreak_blue = cred.provider == "openai" and (cred.settings or {}).get("daybreak_blue") is True
+    env_key_set = env_key_set and inherit_env_key and not daybreak_blue
 
     tenant_key_set = False
     if cred.api_key_vault:

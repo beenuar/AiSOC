@@ -69,7 +69,12 @@ from app._vendor.llm_contract_rules import (
 )
 from app.services import llm_health
 from app.services.llm_cloud_auth import CloudAuthError, resolve_request_headers
-from app.services.llm_credential_transport import auth_headers, normalize_completion_token_limit
+from app.services.llm_credential_transport import (
+    OPENAI_RESPONSES_URL,
+    auth_headers,
+    daybreak_blue_payload,
+    normalize_completion_token_limit,
+)
 
 # These names are re-exports: callers do
 # `from app.services.llm_safety import LLMContractViolation`, and the rules
@@ -103,9 +108,10 @@ async def safe_chat_completions_request(
     credential_settings: Mapping[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
     client: httpx.AsyncClient | None = None,
+    daybreak_blue: bool = False,
     **extra_body: Any,
 ) -> dict[str, Any]:
-    """Validate ``messages``, then POST them to a chat-completions endpoint.
+    """Validate ``messages``, then POST them to the configured generation endpoint.
 
     Raises :class:`LLMContractViolation` **before** the network call, so a
     prompt that breaches the contract never reaches the provider. That ordering
@@ -127,8 +133,13 @@ async def safe_chat_completions_request(
     """
     validated = LLMInputContract.validate(messages)
 
-    payload: dict[str, Any] = {"model": model, "messages": validated, **extra_body}
-    normalize_completion_token_limit(url, payload)
+    if daybreak_blue:
+        if provider != "openai" or url != OPENAI_RESPONSES_URL:
+            raise ValueError("Daybreak Blue requires the direct OpenAI Responses endpoint")
+        payload = daybreak_blue_payload(model, validated, **extra_body)
+    else:
+        payload = {"model": model, "messages": validated, **extra_body}
+        normalize_completion_token_limit(url, payload)
 
     # Serialised here rather than handed to httpx as `json=`, because one
     # family signs these exact bytes. A signature computed over a body that

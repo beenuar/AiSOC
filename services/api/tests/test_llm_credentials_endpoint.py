@@ -909,10 +909,33 @@ class TestSettingsAreNonSecretAndPerFamily:
         assert "api_key" in exc.value.detail
 
     def test_a_family_that_takes_no_settings_says_so(self) -> None:
-        payload = LlmCredentialUpsert(provider="openai", api_key="sk-test", settings={"region": "us-east-1"})
+        payload = LlmCredentialUpsert(provider="anthropic", api_key="sk-test", settings={"region": "us-east-1"})
         with pytest.raises(HTTPException) as exc:
             _enforce_provider_invariants(payload, existing=None)
         assert "takes no settings" in exc.value.detail
+
+    @pytest.mark.parametrize(
+        ("overrides", "detail"),
+        [
+            ({"settings": {"daybreak_blue": "true"}}, "must be a boolean"),
+            ({"provider": "anthropic"}, "takes no settings"),
+            ({"base_url": "https://proxy.example/v1"}, "direct OpenAI endpoint"),
+            ({"model": "gpt-4o-mini"}, "Select a model available with Daybreak Blue"),
+            ({"model": None}, "Select a model available with Daybreak Blue"),
+        ],
+    )
+    def test_daybreak_requires_direct_openai_and_a_compatible_model(self, overrides: dict, detail: str) -> None:
+        params = {
+            "provider": "openai",
+            "api_key": "test-project-key",
+            "model": "gpt-6-luna",
+            "settings": {"daybreak_blue": True},
+        }
+        payload = LlmCredentialUpsert(**(params | overrides))
+        with pytest.raises(HTTPException) as exc:
+            _enforce_provider_invariants(payload, existing=None)
+        assert exc.value.status_code == 422
+        assert detail in exc.value.detail
 
     def test_vertex_cannot_be_saved_without_a_project(self) -> None:
         """Its route is a path under the project; there is no request to

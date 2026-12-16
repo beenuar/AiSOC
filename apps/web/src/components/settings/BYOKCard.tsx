@@ -213,6 +213,7 @@ export function BYOKCard({
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [enabled, setEnabled] = useState(true);
+  const [daybreakBlue, setDaybreakBlue] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [discovering, setDiscovering] = useState(false);
   // Remembers which base URL the list came from: a list fetched for one
@@ -238,11 +239,13 @@ export function BYOKCard({
       setBaseUrl(credential.base_url ?? '');
       setModel(credential.model ?? '');
       setEnabled(credential.enabled);
+      setDaybreakBlue(credential.provider === 'openai' && credential.settings.daybreak_blue === true);
     } else {
       setProvider('openai');
       setBaseUrl('');
       setModel('');
       setEnabled(true);
+      setDaybreakBlue(false);
     }
     setApiKey('');
     setFormError(null);
@@ -276,6 +279,9 @@ export function BYOKCard({
       model: model.trim() ? model.trim() : null,
       api_key: apiKey.trim() ? apiKey.trim() : null,
       enabled,
+      ...(provider === 'openai' && (daybreakBlue || credential?.settings.daybreak_blue === true)
+        ? { settings: { daybreak_blue: daybreakBlue } }
+        : {}),
     };
 
     setSubmitting(true);
@@ -490,6 +496,11 @@ export function BYOKCard({
               <span className="text-xs text-gray-500">Provider default</span>
             )}
           </KeyValue>
+          {credential.provider === 'openai' && credential.settings.daybreak_blue === true ? (
+            <KeyValue label="API mode">
+              <span className="text-xs text-gray-300">Daybreak Blue · Responses API</span>
+            </KeyValue>
+          ) : null}
           <KeyValue label="API key">
             <span
               className={clsx(
@@ -593,7 +604,11 @@ export function BYOKCard({
         <Field label="Provider">
           <select
             value={provider}
-            onChange={e => setProvider(e.target.value as LlmWritableProvider)}
+            onChange={e => {
+              const selected = e.target.value as LlmWritableProvider;
+              setProvider(selected);
+              if (selected !== 'openai') setDaybreakBlue(false);
+            }}
             disabled={submitting}
             className={inputClass()}
           >
@@ -607,7 +622,9 @@ export function BYOKCard({
         <Field
           label="Model"
           hint={
-            provider === 'openai' || provider === 'anthropic'
+            daybreakBlue
+              ? 'Enter a model available with Daybreak Blue, for example gpt-6-luna.'
+              : provider === 'openai' || provider === 'anthropic'
               ? 'Provider-specific identifier. Leave blank for the selected provider default.'
               : 'Enter the model served by this endpoint, its deployment name, or a gateway alias.'
           }
@@ -617,7 +634,9 @@ export function BYOKCard({
             value={model}
             onChange={e => setModel(e.target.value)}
             placeholder={
-              provider === 'openai' || provider === 'anthropic'
+              daybreakBlue
+                ? 'gpt-6-luna'
+                : provider === 'openai' || provider === 'anthropic'
                 ? 'provider default'
                 : 'model, deployment, or gateway alias'
             }
@@ -730,7 +749,15 @@ export function BYOKCard({
       ) : (
         <p className="mt-4 text-xs text-gray-500">{NOT_DISCOVERABLE_HINT[provider]}</p>
       )}
-      <div className="mt-4">
+      <div className="mt-4 space-y-3">
+        {provider === 'openai' ? (
+          <Toggle
+            checked={daybreakBlue}
+            onChange={setDaybreakBlue}
+            label="Use Daybreak Blue"
+            description="For internal alert explanations and automatic triage. Requires a supported model and a key from a named OpenAI API project with Daybreak Blue enabled. Leave Base URL blank for direct OpenAI access."
+          />
+        ) : null}
         <Toggle
           checked={enabled}
           onChange={setEnabled}

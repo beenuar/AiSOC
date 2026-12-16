@@ -685,7 +685,7 @@ async def run_auto_triage(state: InvestigationState) -> InvestigationState:
                 HumanMessage(content=alert_context),
             ],
         )
-        raw_text = response.content
+        raw_text = response.content if isinstance(response.content, str) else response.text
         requested_model = getattr(llm, "model_name", None) or getattr(llm, "model", None)
         # Who actually served the call, by the strongest party that said:
         # the gateway's header, or the endpoint naming itself in the body.
@@ -712,6 +712,8 @@ async def run_auto_triage(state: InvestigationState) -> InvestigationState:
             response=str(raw_text),
             duration_ms=round((time.monotonic() - t0) * 1000),
         )
+        if getattr(response, "response_metadata", {}).get("status") == "incomplete":
+            raise ValueError("Incomplete model response")
         result = _parse_llm_response(raw_text)
     except Exception as exc:
         # Issue #571: do NOT swallow + return a null-verdict RUNNING state.
