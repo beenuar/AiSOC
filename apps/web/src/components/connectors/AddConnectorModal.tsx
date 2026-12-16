@@ -1327,6 +1327,15 @@ export function AddConnectorModal({
   // step to poll for the first event.
   const [createdConnector, setCreatedConnector] = useState<Connector | null>(null);
 
+  // The wizard stays mounted between opens. A previous test must not
+  // update a different selection, edited settings, or a reopened dialog.
+  const revision = useRef(0);
+  const invalidateTest = () => {
+    revision.current += 1;
+    setTesting(false);
+    setTestResult(null);
+  };
+
   // Load catalog whenever the modal opens. We don't keep stale data around
   // between opens because the operator may have added a new connector class
   // and redeployed.
@@ -1339,6 +1348,8 @@ export function AddConnectorModal({
     setSelected(null);
     setValues({});
     setInstanceName('');
+    setTesting(false);
+    setSaving(false);
     setTestResult(null);
     setQuery('');
     // Snapshot the category prop at open time. Subsequent prop changes
@@ -1376,6 +1387,7 @@ export function AddConnectorModal({
 
     return () => {
       cancelled = true;
+      revision.current += 1;
     };
     // We intentionally only re-run when the modal toggles open. The primed
     // id and category props are read at open-time; changing them mid-flow
@@ -1409,11 +1421,12 @@ export function AddConnectorModal({
   const handleBack = () => {
     setStep('pick');
     setSelected(null);
-    setTestResult(null);
+    invalidateTest();
   };
 
   const handleTest = async () => {
     if (!selected) return;
+    const current = ++revision.current;
     setTesting(true);
     setTestResult(null);
     try {
@@ -1423,6 +1436,7 @@ export function AddConnectorModal({
         auth_config,
         connector_config,
       });
+      if (revision.current !== current) return;
       setTestResult(result);
       if (result.success) {
         toast.success('Connection test passed');
@@ -1430,6 +1444,7 @@ export function AddConnectorModal({
         toast.error(result.error ?? result.message ?? 'Connection test failed');
       }
     } catch (err) {
+      if (revision.current !== current) return;
       // `ApiError.message` is only "API 502 Bad Gateway — /api/v1/connectors/test".
       // The reason the operator can act on — which service refused, with what
       // status, and what to set — is in the response body, so a bare `.message`
@@ -1439,7 +1454,7 @@ export function AddConnectorModal({
       setTestResult({ success: false, error: msg });
       toast.error(msg);
     } finally {
-      setTesting(false);
+      if (revision.current === current) setTesting(false);
     }
   };
 
@@ -1449,6 +1464,7 @@ export function AddConnectorModal({
       toast.error('Please give this connector an instance name');
       return;
     }
+    const current = ++revision.current;
     setSaving(true);
     try {
       const { auth_config, connector_config } = partitionFormValues(selected.fields, values);
@@ -1466,16 +1482,20 @@ export function AddConnectorModal({
       // wizard and is what gives a first-time operator confidence the
       // connector actually works end-to-end.
       onCreated?.(created);
+      // A completed create still belongs in the list, but the operator may
+      // have closed this wizard and started configuring a different one.
+      if (revision.current !== current) return;
       setCreatedConnector(created);
       setStep('verify');
     } catch (err) {
+      if (revision.current !== current) return;
       // Same reasoning as handleTest: a save refused by the credential vault
       // answers 500 with a detail that names AISOC_CREDENTIAL_KEY, and the
       // status line names nothing.
       const msg = describeApiError(err, 'Failed to save connector');
       toast.error(msg);
     } finally {
-      setSaving(false);
+      if (revision.current === current) setSaving(false);
     }
   };
 
@@ -1633,14 +1653,19 @@ export function AddConnectorModal({
                 )}
 
                 {step === 'configure' && selected && (
-                  <ConfigStep
-                    entry={selected}
-                    values={values}
-                    setValues={setValues}
-                    instanceName={instanceName}
-                    setInstanceName={setInstanceName}
-                    testResult={testResult}
-                  />
+                  <fieldset disabled={saving} className="min-w-0">
+                    <ConfigStep
+                      entry={selected}
+                      values={values}
+                      setValues={(next) => {
+                        invalidateTest();
+                        setValues(next);
+                      }}
+                      instanceName={instanceName}
+                      setInstanceName={setInstanceName}
+                      testResult={testResult}
+                    />
+                  </fieldset>
                 )}
 
                 {step === 'verify' && createdConnector && (
