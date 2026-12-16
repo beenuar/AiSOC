@@ -23,10 +23,10 @@ import {
   type CopilotConversation,
   type CopilotMessage,
 } from '@/lib/api';
-import { presentCopilotResponse } from '@/lib/copilotReply';
+import { presentCopilotReply, presentCopilotResponse } from '@/lib/copilotReply';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { canUseDemoData } from '@/lib/demoFallback';
-import { describeApiFailure } from '@/lib/failure';
+import { describeApiFailure, statusOf } from '@/lib/failure';
 
 // ─── Suggested prompts ───────────────────────────────────────────────────────
 
@@ -421,6 +421,12 @@ export function CopilotView() {
   // rather than making the operator retype it.
   const [failedPrompt, setFailedPrompt] = useState<string | null>(null);
   const [everSucceeded, setEverSucceeded] = useState(false);
+  const [history, setHistory] = useState<
+    { id: string; state: 'loading' } | { id: string; state: 'failed'; error: unknown } | null
+  >(null);
+  const historyRequest = useRef(0);
+  const loadingHistory = useRef(false);
+  const sendingChat = useRef(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   const conversationsState = useSWR(
@@ -431,11 +437,13 @@ export function CopilotView() {
   const conversations: CopilotConversation[] =
     conversationsState.data?.conversations ?? [];
 
+  useEffect(() => () => { historyRequest.current += 1; }, []);
+
   // Auto-scroll thread to bottom on new messages.
   useEffect(() => {
     const el = scrollerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, sending]);
+  }, [conversationId, messages.length, sending]);
 
   /**
    * `replay` re-issues a prompt already in the thread (the retry after a
@@ -443,7 +451,8 @@ export function CopilotView() {
    */
   const send = async (prompt: string, { replay = false }: { replay?: boolean } = {}) => {
     const trimmed = prompt.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sendingChat.current || loadingHistory.current || history) return;
+    sendingChat.current = true;
 
     if (!replay) {
       const userMsg: CopilotMessage = {
@@ -483,6 +492,7 @@ export function CopilotView() {
       setError(err);
       setFailedPrompt(trimmed);
     } finally {
+      sendingChat.current = false;
       setSending(false);
     }
   };
@@ -494,18 +504,60 @@ export function CopilotView() {
     }
   };
 
-  const startNew = () => {
+  const clearThread = () => {
     setMessages([]);
+    setInput('');
     setConversationId(undefined);
     setError(null);
     setFailedPrompt(null);
   };
 
+  const startNew = () => {
+    if (sendingChat.current) return;
+    historyRequest.current += 1;
+    loadingHistory.current = false;
+    setHistory(null);
+    clearThread();
+  };
+
+  const openConversation = async (id: string) => {
+    if (sendingChat.current || (id === conversationId && !history)) return;
+    const request = ++historyRequest.current;
+    loadingHistory.current = true;
+    setHistory({ id, state: 'loading' });
+    try {
+      const detail = await copilotApi.getConversation(id);
+      if (historyRequest.current !== request) return;
+      if (detail.id !== id) throw new Error('The server returned a different conversation.');
+      const restored = detail.messages.map((message) =>
+        presentCopilotReply({
+          ...message,
+          createdAt: 'timestamp' in message && typeof message.timestamp === 'string'
+            ? message.timestamp
+            : message.createdAt,
+        }),
+      );
+      clearThread();
+      setMessages(restored);
+      setConversationId(id);
+      setHistory(null);
+    } catch (error) {
+      if (historyRequest.current === request) setHistory({ id, state: 'failed', error });
+    } finally {
+      if (historyRequest.current === request) loadingHistory.current = false;
+    }
+  };
+
   const empty = messages.length === 0;
   const demo = canUseDemoData();
+  const historyFailure = history?.state === 'failed'
+    ? statusOf(history.error) === 404
+      ? 'This conversation is no longer available.'
+      : describeApiFailure(history.error, { subject: 'conversation history' })
+    : null;
   const status = copilotStatus({
-    sendError: error,
-    conversationsError: conversationsState.error,
+    sendError: history ? null : error,
+    conversationsError: history?.state === 'failed' ? history.error : conversationsState.error,
     conversationsLoaded: conversationsState.data !== undefined,
     everSucceeded,
     demo,
@@ -517,6 +569,7 @@ export function CopilotView() {
       <aside className="hidden flex-col gap-3 rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 lg:flex">
         <button
           onClick={startNew}
+          disabled={sending}
           className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-emerald-950 shadow-sm transition-colors hover:bg-emerald-400"
         >
           New chat
@@ -561,11 +614,13 @@ export function CopilotView() {
                   <button
                     className={clsx(
                       'block w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-                      c.id === conversationId
+                      c.id === (history?.id ?? conversationId)
                         ? 'bg-slate-800 text-white'
                         : 'text-slate-300 hover:bg-slate-800/60',
                     )}
-                    onClick={() => setConversationId(c.id)}
+                    onClick={() => void openConversation(c.id)}
+                    disabled={sending}
+                    aria-current={c.id === (history?.id ?? conversationId)}
                     title={c.title}
                   >
                     {c.title}
@@ -588,7 +643,7 @@ export function CopilotView() {
               coverage.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-400" title={status.detail}>
+          <div className="flex items-center gap-2 text-xs text-slate-400" title={historyFailure ?? status.detail}>
             <span className={clsx('inline-block h-2 w-2 rounded-full', STATUS_DOT[status.tone])} />
             {status.label}
           </div>
@@ -596,7 +651,27 @@ export function CopilotView() {
 
         {/* Thread */}
         <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-4">
-          {empty ? (
+          {history?.state === 'loading' ? (
+            <p role="status" className="text-sm text-slate-300">Loading conversation…</p>
+          ) : history?.state === 'failed' ? (
+            <div className="space-y-2 text-sm text-slate-300">
+              <p role="alert">{historyFailure}</p>
+              <button
+                type="button"
+                className="rounded-md border border-slate-700 px-3 py-2 hover:bg-slate-800"
+                onClick={() => void openConversation(history.id)}
+              >
+                Retry loading conversation
+              </button>
+              <button
+                type="button"
+                className="ml-2 rounded-md px-3 py-2 hover:bg-slate-800"
+                onClick={() => setHistory(null)}
+              >
+                Back to chat
+              </button>
+            </div>
+          ) : empty ? (
             <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center">
               <h2 className="text-lg font-semibold text-white">
                 Copilot
@@ -627,7 +702,7 @@ export function CopilotView() {
             </div>
           ) : (
             <ul className="mx-auto max-w-3xl space-y-4">
-              <AnimatePresence initial={false}>
+              <AnimatePresence key={conversationId} initial={false}>
                 {messages.map((m) => (
                   <motion.li
                     key={m.id}
@@ -744,16 +819,17 @@ export function CopilotView() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
+              disabled={history !== null}
               rows={1}
               placeholder="Ask anything — try 'investigate WIN-FIN-DB01'…"
               className="flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none"
             />
             <button
               onClick={() => void send(input)}
-              disabled={!input.trim() || sending}
+              disabled={!input.trim() || sending || history !== null}
               className={clsx(
                 'flex-none rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
-                input.trim() && !sending
+                input.trim() && !sending && history === null
                   ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400'
                   : 'bg-slate-800 text-slate-500',
               )}
