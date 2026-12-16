@@ -40,6 +40,12 @@ func New(cfg *config.Config) (*Publisher, error) {
 	}
 	kafkaTransport := transport.WriterTransport()
 
+	codec, err := WriterCompression(cfg.KafkaCompression)
+	if err != nil {
+		return nil, err
+	}
+	batchTimeout := WriterBatchTimeout(cfg.KafkaBatchTimeoutMs)
+
 	w := &kafka.Writer{
 		Transport:              kafkaTransport,
 		Addr:                   kafka.TCP(cfg.KafkaBrokers),
@@ -47,6 +53,8 @@ func New(cfg *config.Config) (*Publisher, error) {
 		Balancer:               &kafka.Hash{},
 		MaxAttempts:            5,
 		BatchSize:              cfg.MaxBatchSize,
+		BatchTimeout:           batchTimeout,
+		Compression:            codec,
 		RequiredAcks:           kafka.RequireAll,
 		AllowAutoTopicCreation: true,
 	}
@@ -59,6 +67,8 @@ func New(cfg *config.Config) (*Publisher, error) {
 			Topic:                  cfg.VulnKafkaTopic,
 			Balancer:               &kafka.Hash{},
 			MaxAttempts:            3,
+			BatchTimeout:           batchTimeout,
+			Compression:            codec,
 			AllowAutoTopicCreation: true,
 		}
 	}
@@ -75,6 +85,8 @@ func New(cfg *config.Config) (*Publisher, error) {
 			Topic:                  cfg.GraphUpdatesTopic,
 			Balancer:               &kafka.Hash{},
 			MaxAttempts:            3,
+			BatchTimeout:           batchTimeout,
+			Compression:            codec,
 			AllowAutoTopicCreation: true,
 		}
 	}
@@ -85,6 +97,41 @@ func New(cfg *config.Config) (*Publisher, error) {
 		graphWriter: graphWriter,
 		cfg:         cfg,
 	}, nil
+}
+
+// WriterBatchTimeout is how long a partial batch may wait before it is flushed.
+//
+// Every publish here is synchronous: WriteMessages returns once its batch is
+// acknowledged. kafka-go flushes a partial batch only when BatchTimeout
+// elapses, and its default is one second, so a write carrying fewer events
+// than BatchSize waited up to a second on every call. The customer Kafka
+// input publishes one record per call, which capped it near one record per
+// second. A non-positive value falls back to 10ms.
+func WriterBatchTimeout(ms int) time.Duration {
+	if ms <= 0 {
+		ms = 10
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// WriterCompression maps KAFKA_COMPRESSION onto a kafka-go codec. An unknown
+// name is an error at construction rather than a silent "none", so a typo
+// cannot quietly ship uncompressed traffic an operator believes is compressed.
+func WriterCompression(name string) (kafka.Compression, error) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "none":
+		return 0, nil
+	case "gzip":
+		return kafka.Gzip, nil
+	case "snappy":
+		return kafka.Snappy, nil
+	case "lz4":
+		return kafka.Lz4, nil
+	case "zstd":
+		return kafka.Zstd, nil
+	default:
+		return 0, fmt.Errorf("KAFKA_COMPRESSION=%q is not one of none, gzip, snappy, lz4, zstd", name)
+	}
 }
 
 // PublishGraphUpdate sends a graph-mutation envelope to security.graph_updates.

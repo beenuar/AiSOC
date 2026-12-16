@@ -528,7 +528,11 @@ kafka:
     clusterId: "aisoc-kraft-cluster-0"
     replicationFactor: 3
     minInsyncReplicas: 2
-    numPartitions: 3
+    # A consumer group cannot use more members than partitions, so this is
+    # the ceiling on fusion and agents replicas. 12 leaves headroom over the
+    # default HPA maxReplicas (6). Raising it on an installed topic needs a
+    # manual `kafka-topics.sh --alter --partitions`; the hook only creates.
+    numPartitions: 12
     persistence:
       enabled: true
       size: 50Gi

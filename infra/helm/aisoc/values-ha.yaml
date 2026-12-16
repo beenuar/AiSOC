@@ -42,7 +42,11 @@ kafka:
     # One partition per fusion replica, so more than one replica can actually
     # consume. A single-partition topic pins the whole consumer group to one
     # pod and makes multi-replica fusion decorative.
-    numPartitions: 3
+    # A consumer group cannot use more members than partitions, so this is
+    # the ceiling on fusion and agents replicas. 12 leaves headroom over the
+    # default HPA maxReplicas (6). Raising it on an installed topic needs a
+    # manual `kafka-topics.sh --alter --partitions`; the hook only creates.
+    numPartitions: 12
     persistence:
       enabled: true
       size: 50Gi

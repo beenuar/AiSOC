@@ -11,18 +11,28 @@ import (
 
 // Config holds all ingest service configuration
 type Config struct {
-	HTTPPort        int
-	KafkaBrokers    string
-	KafkaTopic      string
-	RedisAddr       string
-	DatabaseDSN     string
-	AttckDataPath   string
-	NormalizerMode  string // "strict" | "lenient"
-	MaxBatchSize    int
-	WorkerCount     int
-	TenantHeaderKey string
-	JWTSecret       string
-	MetricsPort     int
+	HTTPPort       int
+	KafkaBrokers   string
+	KafkaTopic     string
+	RedisAddr      string
+	DatabaseDSN    string
+	AttckDataPath  string
+	NormalizerMode string // "strict" | "lenient"
+	MaxBatchSize   int
+	// KafkaBatchTimeoutMs bounds how long a partial batch waits before the
+	// writer flushes it. kafka-go's default is one second, and every write
+	// here is synchronous, so a request or a Kafka-input record carrying a
+	// handful of events waited up to a second for its own acknowledgement.
+	KafkaBatchTimeoutMs int
+	// KafkaCompression is the producer codec: "", "none", "gzip", "snappy",
+	// "lz4" or "zstd". Empty means none. Every Python consumer decodes gzip
+	// with no extra package; the others need the codec library installed in
+	// each consuming service, so they are opt-in.
+	KafkaCompression string
+	WorkerCount      int
+	TenantHeaderKey  string
+	JWTSecret        string
+	MetricsPort      int
 
 	// /v1/ingest authentication.
 	//
@@ -223,17 +233,19 @@ func Load() (*Config, error) {
 		// Canonical env var is KAFKA_BOOTSTRAP_SERVERS (matches
 		// .env.example and docker-compose). KAFKA_BROKERS is honored
 		// as a back-compat alias for older deployments.
-		KafkaBrokers:    getEnvFallback("KAFKA_BOOTSTRAP_SERVERS", "KAFKA_BROKERS", "localhost:9092"),
-		KafkaTopic:      getEnv("KAFKA_TOPIC", "aisoc.raw_events"),
-		RedisAddr:       getEnv("REDIS_ADDR", "localhost:6379"),
-		DatabaseDSN:     getEnv("DATABASE_DSN", ""),
-		AttckDataPath:   getEnv("ATTCK_DATA_PATH", "/data/enterprise-attack.json"),
-		NormalizerMode:  getEnv("NORMALIZER_MODE", "lenient"),
-		MaxBatchSize:    mustGetEnvInt("MAX_BATCH_SIZE", 1000),
-		WorkerCount:     mustGetEnvInt("WORKER_COUNT", 8),
-		TenantHeaderKey: getEnv("TENANT_HEADER_KEY", "X-Tenant-ID"),
-		JWTSecret:       getEnv("JWT_SECRET", ""),
-		MetricsPort:     mustGetEnvInt("METRICS_PORT", 9090),
+		KafkaBrokers:        getEnvFallback("KAFKA_BOOTSTRAP_SERVERS", "KAFKA_BROKERS", "localhost:9092"),
+		KafkaTopic:          getEnv("KAFKA_TOPIC", "aisoc.raw_events"),
+		RedisAddr:           getEnv("REDIS_ADDR", "localhost:6379"),
+		DatabaseDSN:         getEnv("DATABASE_DSN", ""),
+		AttckDataPath:       getEnv("ATTCK_DATA_PATH", "/data/enterprise-attack.json"),
+		NormalizerMode:      getEnv("NORMALIZER_MODE", "lenient"),
+		MaxBatchSize:        mustGetEnvInt("MAX_BATCH_SIZE", 1000),
+		KafkaBatchTimeoutMs: mustGetEnvInt("KAFKA_BATCH_TIMEOUT_MS", 10),
+		KafkaCompression:    getEnv("KAFKA_COMPRESSION", ""),
+		WorkerCount:         mustGetEnvInt("WORKER_COUNT", 8),
+		TenantHeaderKey:     getEnv("TENANT_HEADER_KEY", "X-Tenant-ID"),
+		JWTSecret:           getEnv("JWT_SECRET", ""),
+		MetricsPort:         mustGetEnvInt("METRICS_PORT", 9090),
 
 		// Per-service override wins over the shared platform token, the
 		// same precedence app.security.tenant_scope.resolve_service_token

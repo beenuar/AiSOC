@@ -736,6 +736,13 @@ class FusionWorker:
         self._attached = True
         self._attach_count += 1
         self._loop_done.clear()
+        if settings.consumer_batch_max_records > 0 and hasattr(consumer, "getmany"):
+            try:
+                await self._consume_batches(consumer)
+            finally:
+                self._attached = False
+                self._loop_done.set()
+            return
         try:
             async for msg in consumer:
                 if not self._running or self._stop_event.is_set():
@@ -802,6 +809,73 @@ class FusionWorker:
         finally:
             self._attached = False
             self._loop_done.set()
+
+    async def _consume_batches(self, consumer: Any) -> None:
+        """Fetch in batches; each partition in order, partitions concurrently.
+
+        The one-record loop handled and committed a single record at a time
+        across every partition, so throughput was one record's latency
+        end to end. Here a batch is fetched with ``getmany``, each partition's
+        records are handled **in order** (ingest keys records by entity, so
+        an entity's events stay ordered), different partitions run
+        concurrently, and each partition commits once, at the offset after
+        the last record it handled.
+
+        The durability rules are the one-record loop's, per partition: a
+        record that could not be handled or captured stops that partition's
+        batch where it is, is not committed past, and ends the loop so Kafka
+        re-delivers it. Other partitions commit what they finished.
+        """
+        while self._running and not self._stop_event.is_set():
+            batches = await consumer.getmany(
+                timeout_ms=settings.consumer_batch_timeout_ms,
+                max_records=settings.consumer_batch_max_records,
+            )
+            if not batches:
+                await self._flush_lake_if_stale()
+                continue
+            pending = sum(len(records) for records in batches.values())
+            self._inflight += pending
+            try:
+                results = await asyncio.gather(*(self._run_partition(tp, records) for tp, records in batches.items()))
+                checkpoint = {tp: offset for tp, offset, _ in results if offset is not None}
+                if checkpoint:
+                    try:
+                        await consumer.commit(checkpoint)
+                    except Exception as commit_exc:  # noqa: BLE001
+                        logger.warning("fusion.commit_failed", error=str(commit_exc))
+                await self._flush_lake_if_stale()
+            finally:
+                self._inflight -= pending
+            if not all(ok for _, _, ok in results):
+                break
+
+    async def _run_partition(self, tp: Any, records: list[Any]) -> tuple[Any, int | None, bool]:
+        """Handle one partition's records in order. Returns (partition, next offset, all handled)."""
+        next_offset: int | None = None
+        for msg in records:
+            if not self._running or self._stop_event.is_set():
+                return tp, next_offset, True
+            if not await self._handle_message(msg):
+                logger.error(
+                    "fusion.message_not_durable",
+                    topic=msg.topic,
+                    partition=msg.partition,
+                    offset=msg.offset,
+                    detail="offset not committed; the message will be re-delivered",
+                )
+                return tp, next_offset, False
+            next_offset = msg.offset + 1
+        return tp, next_offset, True
+
+    async def _flush_lake_if_stale(self) -> None:
+        if self._lake is None:
+            return
+        try:
+            await self._lake.flush_if_stale()
+        except Exception as flush_exc:  # noqa: BLE001 — the lake is not the alert path
+            _METRICS["errors"] += 1
+            logger.error("fusion.lake_flush_failed", error=str(flush_exc), exc_info=True)
 
     async def _handle_message(self, msg: Any) -> bool:
         """Process one Kafka record, returning whether its offset may commit.

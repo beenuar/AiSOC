@@ -63,6 +63,14 @@ class Settings(BaseSettings):
     # How long stop() waits for the in-flight message before closing clients.
     # Work that does not finish is left uncommitted, so it is re-delivered.
     shutdown_grace_seconds: float = Field(default=15.0, alias="AISOC_SHUTDOWN_GRACE_SECONDS")
+    # Batched consumption. The loop used to handle and commit one record at
+    # a time across every partition, so one slow record (an LLM-bound sink, a
+    # Postgres stall) stalled every partition behind it. Records are now
+    # fetched in batches and each partition's batch is handled in order,
+    # partitions concurrently, with one commit per batch. 0 restores the
+    # one-record loop.
+    consumer_batch_max_records: int = Field(default=500, alias="AISOC_FUSION_BATCH_MAX_RECORDS")
+    consumer_batch_timeout_ms: int = Field(default=200, alias="AISOC_FUSION_BATCH_TIMEOUT_MS")
 
     # Phase A1 — archive every normalized OCSF event into the ClickHouse event
     # lake (app/services/lake_writer.py). Independent of promotion: an event
