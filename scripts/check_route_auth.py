@@ -122,6 +122,9 @@ PUBLIC_ROUTES: dict[str, str] = {
         "outside a development environment, and the handler only logs and counts"
     ),
     "services/fusion/app/api/router.py::metrics": "Prometheus scrape of worker counters; no tenant data, numeric series only",
+    "services/actions/app/service_metrics.py::metrics": "Prometheus scrape of this service's own counters; no tenant data, numeric series only (the shared service_metrics module)",
+    "services/connectors/app/service_metrics.py::metrics": "Prometheus scrape of this service's own counters; no tenant data, numeric series only (the shared service_metrics module)",
+    "services/ueba/app/service_metrics.py::metrics": "Prometheus scrape of this service's own counters; no tenant data, numeric series only (the shared service_metrics module)",
     "services/fusion/app/api/router.py::metrics_prometheus": (
         "the same worker counters in exposition format (#1881) — the shape the bundled scrape job can parse; "
         "tenant ids appear only as label values on backlog counts, the same figures the JSON route already exposes"
