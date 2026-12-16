@@ -2732,9 +2732,25 @@ export interface CaseTask {
   id: string;
   title: string;
   status: "todo" | "in_progress" | "done";
-  assignee?: string;
-  dueAt?: string;
+  assignee?: string | null;
+  dueAt?: string | null;
   createdAt: string;
+}
+
+function isCaseTask(value: unknown): value is CaseTask {
+  if (typeof value !== "object" || value === null) return false;
+  const task = value as Record<string, unknown>;
+  return typeof task.id === "string" && task.id.length > 0
+    && typeof task.title === "string"
+    && (task.status === "todo" || task.status === "in_progress" || task.status === "done")
+    && typeof task.createdAt === "string" && Number.isFinite(Date.parse(task.createdAt))
+    && (task.assignee == null || typeof task.assignee === "string")
+    && (task.dueAt == null || typeof task.dueAt === "string");
+}
+
+function requireCaseTask(value: unknown): CaseTask {
+  if (!isCaseTask(value)) throw new Error("The case service returned invalid task data.");
+  return value;
 }
 
 export interface Case {
@@ -3113,17 +3129,23 @@ export const casesApi = {
   getTimeline: (id: string) =>
     request<{ events: CaseTimelineEvent[] }>(`/api/v1/cases/${id}/timeline`),
 
+  async listTasks(id: string): Promise<CaseTask[]> {
+    const tasks = await request<unknown>(`/api/v1/cases/${encodeURIComponent(id)}/tasks`);
+    if (!Array.isArray(tasks)) throw new Error("The case service returned an invalid task list.");
+    return tasks.map(requireCaseTask);
+  },
+
   addTask: (id: string, task: Partial<CaseTask>) =>
-    request<CaseTask>(`/api/v1/cases/${id}/tasks`, {
+    request<unknown>(`/api/v1/cases/${encodeURIComponent(id)}/tasks`, {
       method: "POST",
       body: JSON.stringify(task),
-    }),
+    }).then(requireCaseTask),
 
   updateTask: (caseId: string, taskId: string, task: Partial<CaseTask>) =>
-    request<CaseTask>(`/api/v1/cases/${caseId}/tasks/${taskId}`, {
+    request<unknown>(`/api/v1/cases/${encodeURIComponent(caseId)}/tasks/${encodeURIComponent(taskId)}`, {
       method: "PATCH",
       body: JSON.stringify(task),
-    }),
+    }).then(requireCaseTask),
 
   investigate: (caseId: string, alertSummary?: string) =>
     request<{ run_id: string; case_id: string; status: string; message: string }>(
