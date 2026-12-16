@@ -53,6 +53,7 @@ import { RelatedCasesPanel } from "./RelatedCasesPanel";
 import { ContextualActions } from "@/components/copilot/ContextualActions";
 import { canUseDemoData } from "@/lib/demoFallback";
 import { useUrlTab } from "@/hooks/useUrlTab";
+import { useCaseComments } from "./useCaseComments";
 
 type WorkspaceTab =
   | "overview"
@@ -335,7 +336,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   }, [data, useFallback, caseId]);
 
   // ─── Investigation state ───────────────────────────────────────────────────
-  const [fetchedTimeline, setFetchedTimeline] = useState<CaseTimelineEvent[]>([]);
+  const comments = useCaseComments(caseId, caseRecord?.id);
 
   const [investigating, setInvestigating] = useState(false);
   const [investigationRunId, setInvestigationRunId] = useState<string | null>(null);
@@ -369,24 +370,6 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
     },
     [stopPolling, closeWs]
   );
-
-  // The case detail payload carries no timeline; the dedicated
-  // /cases/{id}/timeline endpoint synthesises opened/status/investigation
-  // events. Fetch it so the Overview timeline is never blank by silence.
-  useEffect(() => {
-    let cancelled = false;
-    casesApi
-      .getTimeline(caseId)
-      .then((res) => {
-        if (!cancelled && Array.isArray(res?.events)) setFetchedTimeline(res.events);
-      })
-      .catch(() => {
-        /* overview falls back to inline timeline */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [caseId]);
 
   // Restore the latest terminal run on mount — run state lives only in
   // memory, so a refresh left the Investigation tab on its idle prompt even
@@ -576,7 +559,6 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
 
   // ─── Local mutations (optimistic) ──────────────────────────────────────────
 
-  const [newComment, setNewComment] = useState("");
   const [newTask, setNewTask] = useState("");
   const [statusUpdating, setStatusUpdating] = useState(false);
   // WS-D2 — track summary-download state so the button can show "Generating…"
@@ -635,43 +617,6 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
       toast.error(`Status unchanged — ${message}`);
     } finally {
       setStatusUpdating(false);
-    }
-  };
-
-  const addComment = async () => {
-    const trimmed = newComment.trim();
-    if (!caseRecord || !trimmed) return;
-    const previousTimeline = caseRecord.timeline ?? [];
-    const optimistic: CaseTimelineEvent = {
-      id: `tl-tmp-${Date.now()}`,
-      type: "comment",
-      timestamp: new Date().toISOString(),
-      title: "Comment",
-      description: trimmed,
-      actor: "you",
-    };
-    void mutate(
-      { ...caseRecord, timeline: [...previousTimeline, optimistic] },
-      { revalidate: false }
-    );
-    setNewComment("");
-    try {
-      await casesApi.addComment(caseRecord.id, trimmed);
-      toast.success("Comment added");
-    } catch (e: unknown) {
-      if (canUseDemoData()) {
-        // The hosted demo has no write path; the local entry is the product.
-        toast("Saved locally (writes disabled in demo)");
-        return;
-      }
-      // The optimistic entry has to come back off. This branch used to show
-      // the demo copy on every deployment, so a 422 read as "saved" and the
-      // note silently vanished on the next reload (#1932). Restore the
-      // composer so the analyst's text is not lost either.
-      void mutate({ ...caseRecord, timeline: previousTimeline }, { revalidate: false });
-      setNewComment(trimmed);
-      const message = e instanceof Error ? e.message : "the case service rejected the write";
-      toast.error(`Comment not saved — ${message}`);
     }
   };
 
@@ -780,7 +725,9 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   }
 
   const sortedTimeline = [
-    ...new Map([...fetchedTimeline, ...(caseRecord.timeline ?? [])].map((e) => [e.id, e])).values(),
+    ...new Map(
+      [...(caseRecord.timeline ?? []), ...comments.events, ...comments.timeline].map((e) => [e.id, e]),
+    ).values(),
   ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   const tasks = caseRecord.tasks ?? [];
@@ -1197,27 +1144,51 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
               <Panel title="Notes & comments">
                 <div className="space-y-2">
                   <textarea
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
+                    value={comments.draft}
+                    onChange={(e) => comments.setDraft(e.target.value)}
                     rows={4}
                     placeholder="Drop your findings, IOCs, or next steps…"
                     className="w-full resize-none rounded-md border border-slate-700/70 bg-slate-900/40 px-2 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:border-emerald-500/40 focus:outline-none"
                   />
                   <div className="flex items-center justify-end gap-2">
                     <button
-                      onClick={() => setNewComment("")}
+                      onClick={() => comments.setDraft("")}
                       className="rounded-md border border-slate-700/70 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-600"
                     >
                       Clear
                     </button>
                     <button
-                      onClick={() => void addComment()}
-                      disabled={!newComment.trim()}
+                      onClick={() => void comments.post()}
+                      disabled={!comments.draft.trim()}
                       className="rounded-md bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                     >
                       Post
                     </button>
                   </div>
+                  {comments.failedDrafts.map((failed) => (
+                    <div key={failed.id} className="rounded-md border border-amber-500/30 px-2 py-1.5 text-xs text-amber-200">
+                      <p>Could not confirm comment</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words">{failed.text}</p>
+                      <p className="mt-1">It may have been saved. Check the timeline before posting again.</p>
+                      <button
+                        type="button"
+                        disabled={comments.checkingTimeline}
+                        onClick={() => void comments.checkTimeline(failed)}
+                        className="mt-1 mr-3 underline disabled:opacity-50"
+                      >
+                        {comments.checkingTimeline ? "Checking…" : "Check timeline"}
+                      </button>
+                      {comments.draft !== "" && <p className="mt-1">Finish the current draft before restoring this comment.</p>}
+                      <button
+                        type="button"
+                        disabled={comments.checkingTimeline || !failed.checked || comments.draft !== ""}
+                        onClick={() => comments.restore(failed)}
+                        className="mt-1 underline disabled:opacity-50"
+                      >
+                        Restore failed draft
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </Panel>
 
