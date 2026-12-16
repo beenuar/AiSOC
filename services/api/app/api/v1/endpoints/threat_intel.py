@@ -19,6 +19,7 @@ See ``app.core.security.ROLE_PERMISSIONS`` for the authoritative map.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import uuid
@@ -73,9 +74,12 @@ class IOCOut(IOCCreate):
     tenant_id: uuid.UUID
     is_active: bool
     false_positive: bool
-    first_seen: str
-    last_seen: str
-    created_at: str
+    # Datetimes, as the columns are. Declared `str`, so every route answering
+    # with this model (list, create, get) failed response validation with a
+    # 500 on any real row: pydantic does not coerce a datetime to a string.
+    first_seen: datetime
+    last_seen: datetime
+    created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -287,6 +291,56 @@ async def get_ioc(
     ioc = await db.get(ThreatIntelIOC, ioc_id)
     if not ioc or ioc.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail="IOC not found")
+    return ioc
+
+
+#: The largest enrichment one write may add, serialised. An indicator row is
+#: read on every alert that matches it, and a plugin echoing a whole vendor
+#: report into it would make every one of those reads carry that report.
+_ENRICHMENT_MAX_BYTES = 64_000
+
+
+class IOCEnrichmentPatch(BaseModel):
+    """Enrichment a plugin found for an indicator, keyed by source."""
+
+    enrichments: dict[str, Any] = Field(
+        description=(
+            "Merged into the indicator's context under `enrichments`, one top-level key per source "
+            '(for example `{"virustotal": {...}}`). A key already present is replaced; keys not '
+            "named are kept. Nothing outside `context.enrichments` changes."
+        ),
+        min_length=1,
+    )
+
+
+@router.patch("/iocs/{ioc_id}", response_model=IOCOut)
+async def patch_ioc_enrichments(
+    ioc_id: uuid.UUID,
+    body: IOCEnrichmentPatch,
+    current_user: Annotated[AuthUser, Depends(require_permission("threat_intel:write"))],
+    db: AsyncSession = Depends(get_db),
+) -> ThreatIntelIOC:
+    """Record enrichment for an indicator.
+
+    The plugin SDKs have always offered `patch_indicator`, and it called a
+    route that did not exist, so every enricher plugin that tried to write
+    its result back got a 404. This is that route, scoped to the caller's
+    tenant like the read beside it.
+    """
+    if len(json.dumps(body.enrichments, default=str)) > _ENRICHMENT_MAX_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="enrichment too large")
+    ioc = await db.get(ThreatIntelIOC, ioc_id)
+    if not ioc or ioc.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=404, detail="IOC not found")
+    context = dict(ioc.context or {})
+    existing = context.get("enrichments")
+    merged = dict(existing) if isinstance(existing, dict) else {}
+    merged.update(body.enrichments)
+    context["enrichments"] = merged
+    # A new dict, so SQLAlchemy sees the JSONB column change.
+    ioc.context = context
+    await db.commit()
+    await db.refresh(ioc)
     return ioc
 
 

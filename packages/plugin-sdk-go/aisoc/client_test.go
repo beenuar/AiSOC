@@ -64,7 +64,7 @@ func TestClientAddCaseNote(t *testing.T) {
 // ── PatchIndicator ────────────────────────────────────────────────────────
 
 func TestClientPatchIndicator(t *testing.T) {
-	srv := newTestServer(t, "/api/v1/indicators/ind1", http.StatusOK, map[string]any{"updated": true})
+	srv := newTestServer(t, "/api/v1/threat-intel/iocs/ind1", http.StatusOK, map[string]any{"updated": true})
 	client := aisoc.NewClient(pctxFor(srv.URL), 0)
 
 	data, err := client.PatchIndicator(context.Background(), "ind1", map[string]any{"geo": "US"})
@@ -98,19 +98,17 @@ func TestClientErrorOnNon2xx(t *testing.T) {
 	}
 }
 
-// ── CompletePlaybookStep ──────────────────────────────────────────────────
+// ── GetPlaybookRun ────────────────────────────────────────────────────────
 
-func TestClientCompletePlaybookStep(t *testing.T) {
-	srv := newTestServer(t, "/api/v1/playbook-runs/run1/steps/step1/complete",
-		http.StatusOK, map[string]any{"status": "done"})
+func TestClientGetPlaybookRun(t *testing.T) {
+	srv := newTestServer(t, "/api/v1/playbooks/runs/run1", http.StatusOK, map[string]any{"status": "completed"})
 	client := aisoc.NewClient(pctxFor(srv.URL), 0)
 
-	data, err := client.CompletePlaybookStep(context.Background(), "run1", "step1",
-		map[string]any{"output": "ok"})
+	data, err := client.GetPlaybookRun(context.Background(), "run1")
 	if err != nil {
-		t.Fatalf("CompletePlaybookStep: %v", err)
+		t.Fatalf("GetPlaybookRun: %v", err)
 	}
-	if data["status"] != "done" {
-		t.Fatalf("expected status=done, got %v", data["status"])
+	if data["status"] != "completed" {
+		t.Fatalf("expected status=completed, got %v", data["status"])
 	}
 }

@@ -97,7 +97,7 @@ class AiSOCClient:
         """Append a plain-text note to a case timeline."""
         return await self._post(
             f"/api/v1/cases/{case_id}/notes",
-            {"content": note},
+            {"body": note},
         )
 
     async def update_case_severity(self, case_id: str, severity: str) -> dict[str, Any]:
@@ -110,32 +110,24 @@ class AiSOCClient:
     # ── Indicators API ────────────────────────────────────────────────────────
 
     async def get_indicator(self, indicator_id: str) -> dict[str, Any]:
-        """Fetch a raw indicator record."""
-        return await self._get(f"/api/v1/indicators/{indicator_id}")
+        """Fetch an indicator (a threat-intel IOC) by ID."""
+        return await self._get(f"/api/v1/threat-intel/iocs/{indicator_id}")
 
     async def patch_indicator(
         self, indicator_id: str, enrichments: dict[str, Any]
     ) -> dict[str, Any]:
-        """Merge enrichment data into an existing indicator record."""
+        """Merge enrichment into an indicator, one top-level key per source.
+
+        A key already present is replaced and keys not named are kept. Needs
+        the ``threat_intel:write`` permission.
+        """
         return await self._patch(
-            f"/api/v1/indicators/{indicator_id}",
+            f"/api/v1/threat-intel/iocs/{indicator_id}",
             {"enrichments": enrichments},
         )
 
     # ── Playbook runs API ─────────────────────────────────────────────────────
 
     async def get_playbook_run(self, run_id: str) -> dict[str, Any]:
-        """Fetch playbook run status."""
-        return await self._get(f"/api/v1/playbook-runs/{run_id}")
-
-    async def complete_playbook_step(
-        self,
-        run_id: str,
-        step_id: str,
-        result: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Signal that a manual or async step is complete."""
-        return await self._post(
-            f"/api/v1/playbook-runs/{run_id}/steps/{step_id}/complete",
-            result,
-        )
+        """Fetch a playbook run's status and step results."""
+        return await self._get(f"/api/v1/playbooks/runs/{run_id}")

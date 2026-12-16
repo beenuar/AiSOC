@@ -159,7 +159,7 @@
     },
     "src/aisoc_plugin_sdk/client.py": {
       "import-not-found": 1,
-      "no-any-return": 7
+      "no-any-return": 6
     },
     "src/aisoc_plugin_sdk/connector.py": {
       "import-not-found": 1,
