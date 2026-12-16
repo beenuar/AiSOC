@@ -5,6 +5,12 @@ import http from 'http';
 import { WebSocketServer } from 'ws';
 import { Kafka } from 'kafkajs';
 import Redis from 'ioredis';
+import {
+  FUSED_FANOUT_GROUP_BASE,
+  GRAPH_FANOUT_GROUP_BASE,
+  PUSH_GROUP,
+  fanoutGroupId,
+} from './consumerGroups';
 import pino from 'pino';
 import rateLimit from 'express-rate-limit';
 
@@ -523,13 +529,16 @@ function superviseConsumer(
 
 // --- Kafka consumer: bridge fused alerts to WebSocket clients ---
 async function startKafkaConsumer(onCrash: (err: unknown) => void) {
-  const consumer = kafka.consumer({ groupId: 'aisoc-realtime-ws' });
+  // A group of this replica's own, so every replica sees every alert: the
+  // browsers connected here are this replica's to serve. See consumerGroups.
+  const groupId = fanoutGroupId(FUSED_FANOUT_GROUP_BASE);
+  const consumer = kafka.consumer({ groupId });
   consumer.on(consumer.events.CRASH, (event) => onCrash(event.payload.error));
 
   await consumer.connect();
   await consumer.subscribe({ topic: KAFKA_TOPIC_FUSED, fromBeginning: false });
 
-  log.info({ topic: KAFKA_TOPIC_FUSED }, 'Kafka consumer connected');
+  log.info({ topic: KAFKA_TOPIC_FUSED, groupId }, 'Kafka consumer connected');
 
   await consumer.run({
     eachMessage: async ({ message }) => {
@@ -543,7 +552,32 @@ async function startKafkaConsumer(onCrash: (err: unknown) => void) {
           payload: event,
           timestamp: new Date().toISOString(),
         });
+      } catch (err) {
+        log.warn({ err }, 'Failed to parse Kafka message');
+      }
+    },
+  });
 
+  return consumer;
+}
+
+// --- Kafka consumer: mobile push for fused alerts ---
+// One group shared by every replica, unlike the broadcast above: a phone
+// should buzz once per alert, not once per realtime replica.
+async function startPushConsumer(onCrash: (err: unknown) => void) {
+  const consumer = kafka.consumer({ groupId: PUSH_GROUP });
+  consumer.on(consumer.events.CRASH, (event) => onCrash(event.payload.error));
+
+  await consumer.connect();
+  await consumer.subscribe({ topic: KAFKA_TOPIC_FUSED, fromBeginning: false });
+  log.info({ topic: KAFKA_TOPIC_FUSED, groupId: PUSH_GROUP }, 'Push Kafka consumer connected');
+
+  await consumer.run({
+    eachMessage: async ({ message }) => {
+      if (!message.value) return;
+      try {
+        const event = JSON.parse(message.value.toString());
+        const tenantId = event?.alert?.tenant_id || event?.tenant_id || 'default';
         // Every recognised severity reaches the push manager; the per-device
         // threshold decides what is actually sent. Unknown values stay WS-only.
         const severity = String(
@@ -578,7 +612,7 @@ async function startKafkaConsumer(onCrash: (err: unknown) => void) {
             );
         }
       } catch (err) {
-        log.warn({ err }, 'Failed to parse Kafka message');
+        log.warn({ err }, 'Failed to parse Kafka message for push');
       }
     },
   });
@@ -601,7 +635,9 @@ async function startGraphUpdateConsumer(onCrash: (err: unknown) => void) {
     return;
   }
 
-  const consumer = kafka.consumer({ groupId: 'aisoc-realtime-graph' });
+  // Per replica for the same reason as the fused-alert broadcast.
+  const groupId = fanoutGroupId(GRAPH_FANOUT_GROUP_BASE);
+  const consumer = kafka.consumer({ groupId });
   consumer.on(consumer.events.CRASH, (event) => onCrash(event.payload.error));
 
   await consumer.connect();
@@ -614,7 +650,7 @@ async function startGraphUpdateConsumer(onCrash: (err: unknown) => void) {
   });
 
   log.info(
-    { topic: KAFKA_TOPIC_GRAPH_UPDATES, groupId: 'aisoc-realtime-graph' },
+    { topic: KAFKA_TOPIC_GRAPH_UPDATES, groupId },
     'Graph update Kafka consumer connected',
   );
 
@@ -919,6 +955,11 @@ server.listen(PORT, '::', () => {
   // stays silently detached. Fired rather than awaited so the HTTP/WS
   // listener is fully up before either Kafka round-trip completes.
   superviseConsumer(KAFKA_TOPIC_FUSED, startKafkaConsumer);
+  // Only when push is configured, so a deployment without it is not reported
+  // as having a detached consumer.
+  if (pushManager.enabled) {
+    superviseConsumer(`${KAFKA_TOPIC_FUSED}:push`, startPushConsumer);
+  }
 
   // Only supervised when it is configured. An empty KAFKA_TOPIC_GRAPH_UPDATES
   // turns this fan-out off deliberately, and reporting a switched-off consumer
