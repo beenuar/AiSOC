@@ -4,7 +4,10 @@ import type { CopilotMessage } from './api';
 export interface CopilotProvenance {
   source?: 'llm' | 'template' | null;
   notice?: string | null;
-  grounding?: { uncited?: string[] } | null;
+  grounding?: {
+    uncited?: string[];
+    citations?: Array<{ claim: string; refs: string[] }>;
+  } | null;
   data_access?: Array<{ status: string; truncated?: boolean }>;
 }
 
@@ -25,13 +28,32 @@ export function presentCopilotReply(
   if (metadata.data_access?.some((read) => read.truncated)) {
     notices.push('Evidence was truncated. This answer does not cover all matching records.');
   }
-  const uncited = metadata.grounding?.uncited ?? [];
+  const grounding = metadata.grounding ?? reply.grounding;
+  const uncited = grounding?.uncited ?? [];
   if (uncited.length > 0) {
     notices.push(`Not supported by anything this answer was given: ${uncited.join(', ')}. Verify before acting.`);
   }
-  return notices.length > 0
-    ? { ...reply, content: [...new Set(notices), '', '---', '', reply.content].join('\n') }
-    : reply;
+  // Grounding comes from the records actually read, not IDs mentioned in prose.
+  const sources = [];
+  if (Array.isArray(grounding?.citations)) {
+    for (const citation of grounding.citations) {
+      if (!citation?.claim || typeof citation.claim !== 'string' || !Array.isArray(citation.refs)) continue;
+      for (const ref of new Set(citation.refs)) {
+        if (typeof ref !== 'string' || !ref.trim()) continue;
+        const record = /^(alert|case):([\w-]+)$/.exec(ref);
+        sources.push({
+          label: `${citation.claim} · ${ref}`,
+          href: record ? `/${record[1]}s/${record[2]}` : undefined,
+        });
+      }
+    }
+  }
+  if (!notices.length && !sources.length) return reply;
+  return {
+    ...reply,
+    content: notices.length ? [...new Set(notices), '', '---', '', reply.content].join('\n') : reply.content,
+    citations: sources.length ? [...(reply.citations ?? []), ...sources] : reply.citations,
+  };
 }
 
 export function presentCopilotResponse(
