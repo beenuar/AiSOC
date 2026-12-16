@@ -548,7 +548,7 @@ describe('AlertDetailView status and recoverable loading', () => {
       category: null,
       mitre_tactics: [],
       mitre_techniques: [],
-      connector_type: 'wazuh',
+      connector_type: 'syslog_cef',
       ai_score: null,
       ai_summary: null,
       ai_recommendations: [],
