@@ -165,6 +165,26 @@ groups:
             logs and confirm the connector queue isn't backed up.
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/detection-pipeline-stalled.md
 
+      - alert: AisocWindowedDetectionSkipping
+        # Windowed (threshold and sequence) rules are fail-soft: when Redis
+        # raises, the rule is skipped and counted rather than wedging the
+        # pipeline. Before this alert nothing watched the count, so a Redis
+        # outage silenced every brute-force, spray and sequence rule while
+        # the stateless rules kept the pipeline looking healthy.
+        expr: sum by (job) (increase(aisoc_fusion_consumer_windowed_rule_errors[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: detect
+        annotations:
+          summary: Windowed detection rules are being skipped on {{ $labels.job }}
+          description: |
+            Fusion skipped windowed or sequence rule evaluations in the
+            last 10 minutes because Redis, or the rule, raised. Those
+            events were not evaluated by any threshold or sequence rule.
+            Check Redis reachability from fusion first.
+          runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/windowed-detection-skipping.md
+
       - alert: AisocActionExecutorFailureRateHigh
         # Live-action dispatcher tracks failures via
         # `aisoc_action_executor_failures_total` vs

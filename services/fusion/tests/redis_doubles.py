@@ -25,18 +25,59 @@ from __future__ import annotations
 from typing import Any
 
 
+class FakePipeline:
+    """Queues commands and runs them in order on :meth:`execute`, like redis-py.
+
+    Command methods return the pipeline rather than a coroutine, which is the
+    real client's shape: an engine that awaited a queued command would fail
+    here the same way it fails against Redis.
+    """
+
+    def __init__(self, redis: FakeRedis) -> None:
+        self._redis = redis
+        self._queued: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_") or not callable(getattr(self._redis, name, None)):
+            raise AttributeError(name)
+
+        def queue(*args: Any, **kwargs: Any) -> FakePipeline:
+            self._queued.append((name, args, kwargs))
+            return self
+
+        return queue
+
+    async def execute(self) -> list[Any]:
+        self._redis.round_trips += 1
+        self._redis.in_pipeline = True
+        try:
+            return [await getattr(self._redis, name)(*args, **kwargs) for name, args, kwargs in self._queued]
+        finally:
+            self._redis.in_pipeline = False
+            self._queued = []
+
+
 class FakeRedis:
-    """Sorted sets, string keys with NX/EX, and the engine's two Lua scripts."""
+    """Sorted sets, string keys with NX/EX, pipelines, and the engine's two Lua scripts."""
 
     def __init__(self) -> None:
         self.zsets: dict[str, dict[str, float]] = {}
         self.strings: dict[str, str] = {}
         #: Set to make every command raise, for the fail-soft paths.
         self.failing = False
+        #: Network round trips the engine made: one per pipeline ``execute``
+        #: and one per command awaited on its own.
+        self.round_trips = 0
+        self.in_pipeline = False
+
+    def pipeline(self, transaction: bool = True) -> FakePipeline:  # noqa: FBT001, FBT002, ARG002
+        return FakePipeline(self)
 
     def _check(self) -> None:
         if self.failing:
             raise ConnectionError("redis down")
+        if not self.in_pipeline:
+            self.round_trips += 1
 
     async def zadd(self, key: str, mapping: dict[str, float]) -> None:
         self._check()

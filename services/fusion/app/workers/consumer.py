@@ -1655,9 +1655,16 @@ class FusionWorker:
         # absence of an exception is what makes the offset commit safe.
         logger.debug("fusion.publish_acknowledged", key=key, acknowledged=acknowledged is not None)
 
-    @staticmethod
-    def get_metrics() -> dict:
-        return dict(_METRICS)
+    def get_metrics(self) -> dict:
+        metrics = dict(_METRICS)
+        # Windowed rules skipped because Redis (or the rule) raised. The
+        # engine counted these, but nothing exported the count, so a Redis
+        # outage that silenced every threshold and sequence rule read on a
+        # dashboard exactly like a quiet estate.
+        windowed = getattr(self, "_windowed", None)
+        if windowed is not None:
+            metrics["windowed_rule_errors"] = int(windowed.rule_errors)
+        return metrics
 
     async def consumer_lag(self) -> int | None:
         """Total backlog across the partitions this replica is assigned.

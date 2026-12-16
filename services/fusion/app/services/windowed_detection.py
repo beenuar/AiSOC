@@ -729,18 +729,27 @@ class WindowedDetectionEngine:
         retain = rule.window_seconds + SEQUENCE_REORDER_TOLERANCE_SECONDS
         base = f"{self._prefix}:seq:{tenant}:{rule.id}:{entity}"
 
+        # One round trip for the writes and every stage read. Each command
+        # used to be awaited on its own: three per matched stage plus one per
+        # stage, per sequence rule, per event. The pipeline is not a
+        # transaction: the reads see the writes because Redis runs one
+        # connection's commands in order, which is all the search needs.
+        pipe = self._redis.pipeline(transaction=False)
         for index in matched:
             key = f"{base}:{index}"
-            await self._redis.zadd(key, {token: when})
+            pipe.zadd(key, {token: when})
             # Trimmed against this event's own time, not the wall clock: an
             # event that arrives late is old by construction, and trimming it
             # against now would discard the observation it just made.
-            await self._redis.zremrangebyscore(key, 0, when - retain)
-            await self._redis.expire(key, retain)
+            pipe.zremrangebyscore(key, 0, when - retain)
+            pipe.expire(key, retain)
+        for index in range(len(rule.sequence)):
+            pipe.zrangebyscore(f"{base}:{index}", when - retain, when + retain, withscores=True)
+        replies = await pipe.execute()
+        stage_replies = replies[3 * len(matched) :]
 
         observations: list[list[tuple[float, str]]] = []
-        for index in range(len(rule.sequence)):
-            entries = await self._redis.zrangebyscore(f"{base}:{index}", when - retain, when + retain, withscores=True)
+        for entries in stage_replies:
             stage: list[tuple[float, str]] = []
             for member, score in entries or []:
                 name = member.decode() if isinstance(member, bytes | bytearray) else str(member)
@@ -788,15 +797,20 @@ class WindowedDetectionEngine:
         # which made it "one delivery" rather than "one event", so the
         # consumer's at-least-once re-delivery inflated the count.
         member = member if member is not None else identity
-        await self._redis.zadd(key, {member: when})
+        # Every command up to the threshold test goes out as one pipeline:
+        # one round trip per rule per event instead of five. Commands on one
+        # connection run in order, so both counts see this event's write and
+        # the trim, exactly as the sequential awaits did.
+        pipe = self._redis.pipeline(transaction=False)
+        pipe.zadd(key, {member: when})
         # Trimmed against this event's own time, not the wall clock: an
         # event that arrives late is old by construction, and trimming it
         # against now would discard the observation it just made. Same
         # reasoning as the sequence path.
         retain = rule.window_seconds + REORDER_TOLERANCE_SECONDS
-        await self._redis.zremrangebyscore(key, 0, when - retain)
+        pipe.zremrangebyscore(key, 0, when - retain)
         # Expire the key a window after the last event so idle entities are reaped.
-        await self._redis.expire(key, retain + 60)
+        pipe.expire(key, retain + 60)
 
         # Two window-length spans anchored on this event: the one ending at
         # it and the one starting at it. ``ZCOUNT`` answers each in
@@ -815,8 +829,9 @@ class WindowedDetectionEngine:
         # inside the span, which neither anchored span fully covers -- that
         # burst is detected on the next matching event for the entity rather
         # than immediately, and `window_seconds` is the delay bound.
-        trailing = await self._redis.zcount(key, when - rule.window_seconds, when)
-        leading = await self._redis.zcount(key, when, when + rule.window_seconds)
+        pipe.zcount(key, when - rule.window_seconds, when)
+        pipe.zcount(key, when, when + rule.window_seconds)
+        trailing, leading = (await pipe.execute())[-2:]
         if max(int(trailing or 0), int(leading or 0)) < rule.threshold:
             return None
 
