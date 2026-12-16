@@ -2912,6 +2912,8 @@ export interface CaseFilters {
   severity?: string;
   assignee?: string;
   search?: string;
+  limit?: number;
+  offset?: number;
   page?: number;
   pageSize?: number;
 }
