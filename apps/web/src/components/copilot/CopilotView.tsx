@@ -27,6 +27,7 @@ import { presentCopilotReply, presentCopilotResponse } from '@/lib/copilotReply'
 import { Skeleton } from '@/components/ui/Skeleton';
 import { canUseDemoData } from '@/lib/demoFallback';
 import { describeApiFailure, statusOf } from '@/lib/failure';
+import { shouldSubmitCopilot } from './copilotComposer';
 
 // ─── Suggested prompts ───────────────────────────────────────────────────────
 
@@ -444,16 +445,13 @@ export function CopilotView() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [conversationId, messages.length, sending]);
 
-  /**
-   * `replay` re-issues a prompt already in the thread (the retry after a
-   * failure) without appending a second identical user bubble.
-   */
-  const send = async (prompt: string, { replay = false }: { replay?: boolean } = {}) => {
+  // Only submitting the composer consumes the draft. A retry already has a user bubble.
+  const send = async (prompt: string, source: 'composer' | 'retry' | 'suggestion' = 'suggestion') => {
     const trimmed = prompt.trim();
     if (!trimmed || sendingChat.current || loadingHistory.current || history) return;
     sendingChat.current = true;
 
-    if (!replay) {
+    if (source !== 'retry') {
       const userMsg: CopilotMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
@@ -462,7 +460,7 @@ export function CopilotView() {
       };
       setMessages((prev) => [...prev, userMsg]);
     }
-    setInput('');
+    if (source === 'composer') setInput('');
     setSending(true);
     setError(null);
     setFailedPrompt(null);
@@ -497,9 +495,9 @@ export function CopilotView() {
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (shouldSubmitCopilot(e.nativeEvent)) {
       e.preventDefault();
-      void send(input);
+      void send(input, 'composer');
     }
   };
 
@@ -757,7 +755,8 @@ export function CopilotView() {
                             <button
                               key={idx}
                               onClick={() => void send(s)}
-                              className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-200 transition-colors hover:bg-emerald-500/20"
+                              disabled={sending}
+                              className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-200 transition-colors enabled:hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {s}
                             </button>
@@ -799,7 +798,7 @@ export function CopilotView() {
                     {failedPrompt && (
                       <button
                         type="button"
-                        onClick={() => void send(failedPrompt, { replay: true })}
+                        onClick={() => void send(failedPrompt, 'retry')}
                         className="mt-2 rounded border border-amber-400/40 px-2 py-1 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-400/10"
                       >
                         Retry that question
@@ -825,7 +824,7 @@ export function CopilotView() {
               className="flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none"
             />
             <button
-              onClick={() => void send(input)}
+              onClick={() => void send(input, 'composer')}
               disabled={!input.trim() || sending || history !== null}
               className={clsx(
                 'flex-none rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
