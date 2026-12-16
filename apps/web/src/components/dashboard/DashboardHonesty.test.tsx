@@ -336,7 +336,7 @@ describe('a mean over no samples is unmeasured, not zero', () => {
       calibration_curve: [],
     });
 
-    render(<SOCMetricsDashboard />);
+    render(<SOCMetricsDashboard period="7d" />);
 
     // Exactly the two rate tiles; the three means have samples here, so a
     // count of two also proves the change did not blank anything else.
@@ -364,12 +364,17 @@ describe('a mean over no samples is unmeasured, not zero', () => {
       calibration_curve: [],
     });
 
-    render(<SOCMetricsDashboard />);
+    render(<SOCMetricsDashboard period="1h" />);
 
+    expect(screen.getByText('Alert Volume (1h)')).toBeTruthy();
+    expect(screen.getByText('Cases Opened (1h)')).toBeTruthy();
+    expect(screen.getByText('Cases Closed (1h)')).toBeTruthy();
+    expect(screen.getByText('Analyst Overrides (1h)')).toBeTruthy();
+    expect(screen.getByText('Agent Confidence Calibration (30d)')).toBeTruthy();
     expect(screen.getByText('25.0%')).toBeTruthy();
-    expect(screen.getByText(/over 8 decided verdicts in 7d/i)).toBeTruthy();
+    expect(screen.getByText(/over 8 decided verdicts in 1h/i)).toBeTruthy();
     expect(screen.getByText('50.0%')).toBeTruthy();
-    expect(screen.getByText(/over 4 gate decisions in 7d/i)).toBeTruthy();
+    expect(screen.getByText(/over 4 gate decisions in 1h/i)).toBeTruthy();
   });
 
   it('keeps rendering rates for an API build that sends no denominators', () => {
