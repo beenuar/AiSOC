@@ -1261,6 +1261,7 @@ class FusedAlertTriageWorker:
                             else None,
                             base_url=cfg.base_url if getattr(cfg, "base_url_from_tenant", False) else None,
                             model=cfg.model if getattr(cfg, "model_from_tenant", False) else None,
+                            daybreak_blue=getattr(cfg, "daybreak_blue", False),
                         ),
                     ):
                         state, tier = await self._llm_triage(state)

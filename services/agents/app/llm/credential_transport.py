@@ -32,6 +32,11 @@ from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 #: already fell back to this; it is restated here so the module stays
 #: self-contained enough to be vendored.
 DEFAULT_OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
+OPENAI_API_BASE = "https://api.openai.com/v1"
+OPENAI_RESPONSES_URL = f"{OPENAI_API_BASE}/responses"
+DAYBREAK_BLUE = "daybreak_blue"
+# Models available to projects with Blue approval alone.
+DAYBREAK_BLUE_MODELS = frozenset({"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna"})
 
 #: A base that already names an API version takes ``/chat/completions``; a bare
 #: host takes ``/v1/chat/completions``. Deciding from what the base carries
@@ -73,6 +78,37 @@ PROVIDERS_REQUIRING_ENDPOINT = frozenset(
 #: that case since migration 038, and naming one would be a positioning
 #: decision rather than a capability.
 GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def is_direct_openai_base(base_url: str | None) -> bool:
+    return (base_url or "").strip().rstrip("/") in {"", "https://api.openai.com", OPENAI_API_BASE}
+
+
+def daybreak_blue_payload(model: str, messages: list[Any], *, max_tokens: int, reasoning_effort: str = "low") -> dict[str, Any]:
+    """Build a stateless, text-only Responses request from validated messages."""
+    if model not in DAYBREAK_BLUE_MODELS:
+        raise ValueError("Model is not supported with Daybreak Blue")
+    return {
+        "model": model,
+        "input": messages,
+        "max_output_tokens": max_tokens,
+        "reasoning": {"effort": reasoning_effort},
+        "store": False,
+        "access_programs": {"cyber": DAYBREAK_BLUE},
+    }
+
+
+def responses_text(response: Mapping[str, Any]) -> str:
+    """Take completed assistant text, ignoring reasoning and refusals."""
+    if response.get("status") != "completed":
+        return ""
+    return "".join(
+        part["text"]
+        for item in response.get("output") or []
+        if isinstance(item, dict) and item.get("type") == "message" and item.get("role") == "assistant"
+        for part in item.get("content") or []
+        if isinstance(part, dict) and part.get("type") == "output_text" and isinstance(part.get("text"), str)
+    ).strip()
 
 
 def is_unroutable(provider: str, base_url: str | None) -> bool:
@@ -271,13 +307,20 @@ def models_url(
 
 
 __all__ = [
+    "DAYBREAK_BLUE",
+    "DAYBREAK_BLUE_MODELS",
     "DEFAULT_AZURE_API_VERSION",
     "DEFAULT_OPENAI_CHAT_COMPLETIONS_URL",
+    "OPENAI_API_BASE",
+    "OPENAI_RESPONSES_URL",
     "PROVIDERS_REQUIRING_ENDPOINT",
     "auth_headers",
     "completions_url",
+    "daybreak_blue_payload",
+    "is_direct_openai_base",
     "is_openai_api",
     "is_unroutable",
     "models_url",
     "normalize_completion_token_limit",
+    "responses_text",
 ]

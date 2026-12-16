@@ -168,14 +168,37 @@ secret. If there is no matching deployment key, the clients send the non-secret
 The endpoint must accept or ignore that placeholder; this is not a guarantee
 that the request has no Authorization header.
 
+### OpenAI Daybreak Blue
+
+For an approved internal SOC workspace, open **Settings → Deployment & AI** and
+edit the **Bring-your-own-LLM (BYOK)** credential:
+
+1. Select **OpenAI** and leave **Base URL** blank to use its direct endpoint.
+2. Enter a [Daybreak Blue model](https://developers.openai.com/api/docs/guides/daybreak#choose-the-model-and-access-program),
+   such as `gpt-6-luna`. Use a key from a named OpenAI API project with
+   Daybreak Blue enabled. Leave the key field blank to keep a saved direct
+   OpenAI key. Individual Codex approval does not grant API access.
+3. Turn on **Use Daybreak Blue**, save, and click **Test**. The test confirms
+   the access program using a short prompt with no alert data.
+
+The setting is off by default. When enabled, alert explanations and automatic
+triage use the Responses API with `access_programs.cyber` set to `daybreak_blue`
+and response storage disabled. The project must be approved for internal
+defensive use. Turn the setting off to return to Chat Completions.
+On non-Compose deployments, give both the API and agents services the shared
+`AISOC_CREDENTIAL_KEY` so agents can decrypt the saved OpenAI key. When the key
+is envelope-encrypted, only the API service can use it.
+
+### Provider transports
+
 The UI does **not** implement native Bedrock Converse/Invoke requests. Direct
 Anthropic BYOK uses Anthropic's OpenAI-compatible API. Three families have a
 transport of their own — `azure-openai` (its `api-key` header, the deployment
 in the path, a dated `api-version`), `google-vertex` (a service account
 exchanged for a short-lived access token) and `aws-bedrock` (a Bedrock API key,
 or an access-key pair signed with **AWS SigV4**, implemented in-tree since
-v23.9.0). Everything else is OpenAI Chat Completions over a bearer token
-whatever name is on the endpoint.
+v23.9.0). Standard OpenAI and the remaining providers use Chat Completions
+over a bearer token.
 
 **Listing models.** The console's *List models from endpoint* button asks the
 endpoint's `/models` route and offers the chat-capable entries, for every

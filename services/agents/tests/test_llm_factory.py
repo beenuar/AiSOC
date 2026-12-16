@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -264,6 +265,59 @@ async def test_direct_anthropic_uses_compatible_request_parameters(monkeypatch, 
     assert payload["max_completion_tokens"] == 256
     assert "max_tokens" not in payload
     assert "deployment-provider-key" not in str(seen[0].headers)
+
+
+@pytest.mark.asyncio
+async def test_daybreak_triage_reads_structured_responses_text(monkeypatch):
+    from app.agents import auto_triage_agent
+    from app.models.state import InvestigationState
+
+    def respond(request):
+        assert str(request.url) == "https://api.openai.com/v1/responses"
+        assert request.headers["authorization"] == "Bearer tenant-project-fixture-key"
+        body = json.loads(request.content)
+        assert body["model"] == "gpt-6-luna"
+        assert body["access_programs"] == {"cyber": "daybreak_blue"}
+        assert body["text"]["format"] == {"type": "json_object"}
+        assert body["max_output_tokens"] == 2048
+        assert body["store"] is False
+        assert {"temperature", "messages", "max_tokens", "enable_thinking", "tools"}.isdisjoint(body)
+        reply = '{"verdict":"true_positive","confidence":0.8,"rationale":"Repeated sign-in failures require review."}'
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_triage_fixture",
+                "object": "response",
+                "created_at": 1,
+                "model": body["model"],
+                "status": "completed",
+                "output": [
+                    {"id": "rs_fixture", "type": "reasoning", "summary": []},
+                    {
+                        "id": "msg_fixture",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": reply, "annotations": []}],
+                    },
+                ],
+            },
+        )
+
+    monkeypatch.setenv("AISOC_LLM_THINKING", "off")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+
+        def make_model(role, **kwargs):
+            return make_chat_model(role, http_async_client=client, max_retries=0, **kwargs)
+
+        monkeypatch.setattr(auto_triage_agent, "make_chat_model", make_model)
+        with llm_override(api_key="tenant-project-fixture-key", base_url="https://api.openai.com", model="gpt-6-luna", daybreak_blue=True):
+            state = await auto_triage_agent.run_auto_triage(
+                InvestigationState(incident_id=uuid4(), tenant_id=uuid4(), alert_summary="Repeated sign-in failures.")
+            )
+
+    assert state.verdict == "true_positive"
+    assert state.llm_exchanges[0]["serving_model"] == "gpt-6-luna"
 
 
 def test_anthropic_parameter_handling_does_not_apply_to_other_hosts():

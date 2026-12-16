@@ -317,6 +317,30 @@ describe('WS-H2 — BYOKCard: edit/create form', () => {
     expect(mockToastSuccess).toHaveBeenCalledWith('BYOK credential saved.');
   });
 
+  it.each([false, true])('updates Daybreak Blue from %s without rotating the saved key', async (previous) => {
+    await renderDeploymentTab({
+      credential: credentialFixture({
+        model: 'gpt-6-luna',
+        settings: previous ? { daybreak_blue: true } : {},
+      }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+
+    const daybreak = screen.getByRole('switch', { name: 'Use Daybreak Blue' });
+    expect(daybreak).toHaveAttribute('aria-checked', String(previous));
+    await userEvent.click(daybreak);
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(mockUpsertLlmCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai',
+        api_key: null,
+        model: 'gpt-6-luna',
+        settings: { daybreak_blue: !previous },
+      }),
+    );
+  });
+
   it('distinguishes provider defaults from endpoint-defined model names', async () => {
     await renderDeploymentTab({ credential: null });
     await userEvent.click(

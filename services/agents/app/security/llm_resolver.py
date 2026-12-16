@@ -156,6 +156,7 @@ class LlmConfig:
     model_from_tenant: bool = False
     base_url_from_tenant: bool = False
     api_key_from_tenant: bool = False
+    daybreak_blue: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +334,7 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
     tenant_contributed_model = False
     tenant_contributed_key = False
     allows_no_auth = False
+    daybreak_blue = False
 
     skip_db_lookup = tenant_ref is None or not tenant_ref.strip() or tenant_ref == "default"
     # `tenant_ref is not None` restates what skip_db_lookup already implies, so
@@ -380,20 +382,28 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
                     api_key_from_tenant=False,
                 )
             if row is not None:
+                provider = row.get("provider", "")
+                # asyncpg returns JSONB as a string unless a codec is registered.
+                credential_settings = row.get("settings") or {}
+                if isinstance(credential_settings, str):
+                    credential_settings = json.loads(credential_settings)
+                daybreak_blue = (
+                    provider == "openai" and isinstance(credential_settings, dict) and credential_settings.get("daybreak_blue") is True
+                )
                 base_url, model, tenant_contributed_base_url, tenant_contributed_model, inherit_env_key = tenant_route(
-                    provider=row.get("provider", ""),
+                    provider=provider,
                     base_url=row.get("base_url"),
                     model=row.get("model"),
                     env_base=env_base_url,
                     env_model=env_model,
                 )
-                if not inherit_env_key:
+                if daybreak_blue or not inherit_env_key:
                     # Do not send the gateway master/provider environment key
                     # to a destination selected by a tenant.
                     api_key = None
                     env_key = None
                 vault_token = row.get("api_key_vault")
-                allows_no_auth = allows_unauthenticated(row.get("provider", ""), row.get("base_url"), bool(vault_token))
+                allows_no_auth = allows_unauthenticated(provider, row.get("base_url"), bool(vault_token))
                 if vault_token:
                     api_key = _decrypt_vault_token(vault_token, tenant_ref)
                     if api_key is not None:
@@ -452,6 +462,7 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
         model_from_tenant=tenant_contributed_model,
         base_url_from_tenant=tenant_contributed_base_url,
         api_key_from_tenant=tenant_contributed_key,
+        daybreak_blue=daybreak_blue,
     )
 
 

@@ -927,6 +927,9 @@ services:
       # unreachable on a default deployment (#1822).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
+      # The tenant LLM credential is encrypted by the API and read by agents.
+      AISOC_CREDENTIAL_KEY: ${AISOC_CREDENTIAL_KEY:-}
+      AISOC_CREDENTIAL_KEY_ROTATION_FROM: ${AISOC_CREDENTIAL_KEY_ROTATION_FROM:-}
       REDIS_URL: redis://:${REDIS_PASSWORD:-redis_dev_secret}@redis:6379/4
       CORE_API_URL: http://api:8000
       # Phase B1 — auto-triage every fused alert off the Kafka stream (copilot:

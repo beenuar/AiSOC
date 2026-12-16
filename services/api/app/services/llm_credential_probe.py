@@ -44,7 +44,16 @@ import structlog
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
 from app.services.llm_cloud_auth import external_dependencies
-from app.services.llm_credential_transport import completions_url, is_openai_api
+from app.services.llm_credential_transport import (
+    DAYBREAK_BLUE,
+    DAYBREAK_BLUE_MODELS,
+    OPENAI_API_BASE,
+    OPENAI_RESPONSES_URL,
+    completions_url,
+    is_direct_openai_base,
+    is_openai_api,
+    responses_text,
+)
 from app.services.llm_safety import safe_chat_completions_request
 from app.services.llm_tenant_routing import PROVIDER_DEFAULTS
 
@@ -143,6 +152,19 @@ def _from_status(response: httpx.Response, model: str, latency_ms: int) -> Probe
     )
 
 
+def _daybreak_failure(response: httpx.Response, model: str, latency_ms: int) -> ProbeResult:
+    code = response.status_code
+    if code == 429:
+        return ProbeResult("unverified", "OpenAI rate-limited the request before Daybreak Blue could be verified.", model, latency_ms)
+    if code in (401, 403):
+        detail = "Check that the key belongs to a named OpenAI API project with Daybreak Blue enabled."
+    elif code in (400, 404):
+        detail = "Check that this model supports Daybreak Blue and is available to the API project."
+    else:
+        detail = "OpenAI did not complete the Daybreak Blue request."
+    return ProbeResult("refused", f"{detail} (HTTP {code})", model, latency_ms)
+
+
 async def probe_credential(
     *,
     provider: str,
@@ -150,9 +172,15 @@ async def probe_credential(
     model: str | None,
     api_key: str | None,
     settings: Mapping[str, Any] | None = None,
+    daybreak_blue: bool = False,
 ) -> ProbeResult:
     """One minimal completion. Never raises; every failure is a reported state."""
-    resolved_base = _base_url_for(provider, base_url)
+    if daybreak_blue:
+        if provider != "openai" or not is_direct_openai_base(base_url) or not api_key:
+            return ProbeResult("refused", "Daybreak Blue requires a project API key and the direct OpenAI endpoint.", model)
+        if model not in DAYBREAK_BLUE_MODELS:
+            return ProbeResult("refused", "Select a model available with Daybreak Blue.", model)
+    resolved_base = OPENAI_API_BASE if daybreak_blue else _base_url_for(provider, base_url)
     if not resolved_base:
         return ProbeResult(
             outcome="refused",
@@ -201,9 +229,10 @@ async def probe_credential(
     # this family specifically. A probe that is OpenAI-shaped for everyone can
     # succeed while runtime fails -- and for Azure it could not even succeed,
     # because the deployment lives in the path and `api-version` is required.
-    url = completions_url(provider, resolved_base, resolved_model, settings=settings)
+    url = OPENAI_RESPONSES_URL if daybreak_blue else completions_url(provider, resolved_base, resolved_model, settings=settings)
 
     started = time.monotonic()
+    options: dict[str, Any] = {"reasoning_effort": "none"} if daybreak_blue else {}
     try:
         # Through `safe_chat_completions_request`, not a raw `client.post`.
         #
@@ -217,7 +246,8 @@ async def probe_credential(
         # OpenAI counts reasoning against the completion limit; one token can
         # be exhausted before the model starts its reply.
         openai_api = is_openai_api(url)
-        await safe_chat_completions_request(
+        max_tokens = _OPENAI_PROBE_TOKEN_LIMIT if openai_api else 1
+        payload = await safe_chat_completions_request(
             provider=provider,
             credential_settings=settings,
             api_key=api_key or "aisoc-no-auth",
@@ -225,13 +255,14 @@ async def probe_credential(
             messages=[{"role": "user", "content": "Reply with OK." if openai_api else "ping"}],
             url=url,
             timeout=PROBE_TIMEOUT_SECONDS,
-            max_tokens=_OPENAI_PROBE_TOKEN_LIMIT if openai_api else 1,
+            max_tokens=32 if daybreak_blue else max_tokens,
+            daybreak_blue=daybreak_blue,
+            **options,
         )
     except httpx.HTTPStatusError as exc:
-        # The helper calls `raise_for_status`, and the status code is exactly
-        # what separates "the key is wrong" from "the model name is wrong"
-        # from "you were rate-limited, so it works".
-        return _from_status(exc.response, resolved_model, int((time.monotonic() - started) * 1000))
+        # A rate limit can confirm reachability without confirming Daybreak.
+        classify = _daybreak_failure if daybreak_blue else _from_status
+        return classify(exc.response, resolved_model, int((time.monotonic() - started) * 1000))
     except httpx.TimeoutException:
         return ProbeResult(
             outcome="unreachable",
@@ -247,6 +278,14 @@ async def probe_credential(
         )
 
     latency_ms = int((time.monotonic() - started) * 1000)
+    if daybreak_blue:
+        programs = payload.get("access_programs")
+        serving_model = payload.get("model") or resolved_model
+        if not isinstance(programs, dict) or programs.get("cyber") != DAYBREAK_BLUE:
+            return ProbeResult("unverified", "OpenAI did not confirm Daybreak Blue in its response.", serving_model, latency_ms)
+        if not responses_text(payload):
+            return ProbeResult("refused", "OpenAI confirmed Daybreak Blue but returned no completed text.", serving_model, latency_ms)
+        return ProbeResult("ok", "OpenAI confirmed Daybreak Blue through the Responses API.", serving_model, latency_ms)
     return ProbeResult(
         outcome="ok",
         detail=f"Completed a test request against '{resolved_model}' in {latency_ms} ms.",

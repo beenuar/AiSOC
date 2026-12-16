@@ -36,7 +36,7 @@ from langchain_openai import ChatOpenAI
 
 from app.core.gateway_cost import INCLUDE_HEADERS_PARAM
 from app.llm.contract import DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
-from app.llm.credential_transport import is_openai_api
+from app.llm.credential_transport import DAYBREAK_BLUE, DAYBREAK_BLUE_MODELS, OPENAI_API_BASE, is_direct_openai_base, is_openai_api
 from app.llm.model_pins import get_pin
 
 # The routing rule (which URL, which bearer, and when an alias has nowhere to
@@ -85,9 +85,13 @@ _llm_override: contextvars.ContextVar[dict[str, str] | None] = contextvars.Conte
 
 
 @contextlib.contextmanager
-def llm_override(*, api_key: str | None = None, base_url: str | None = None, model: str | None = None) -> Iterator[None]:
+def llm_override(
+    *, api_key: str | None = None, base_url: str | None = None, model: str | None = None, daybreak_blue: bool = False
+) -> Iterator[None]:
     """Bind a per-tenant BYOK override for the duration of the block."""
     override = {k: v for k, v in (("api_key", api_key), ("base_url", base_url), ("model", model)) if v}
+    if daybreak_blue:
+        override["access_program"] = DAYBREAK_BLUE
     token = _llm_override.set(override or None)
     try:
         yield
@@ -191,14 +195,21 @@ def make_chat_model(
     ``drop_params: true`` (``infra/litellm/config.yaml``), so the parameter is
     dropped rather than erroring, and the caller degrades to today's behaviour.
     """
-    override = _llm_override.get()
-    model = (override or {}).get("model") or resolve_model_alias(role)
-    base_url = (override or {}).get("base_url") or resolve_base_url(model)
+    override = _llm_override.get() or {}
+    model = override.get("model") or resolve_model_alias(role)
+    base_url = override.get("base_url") or resolve_base_url(model)
+    daybreak_blue = override.get("access_program") == DAYBREAK_BLUE
+    if daybreak_blue:
+        if not is_direct_openai_base(base_url) or not override.get("api_key"):
+            raise ValueError("Daybreak Blue requires the direct OpenAI endpoint and a project API key")
+        if model not in DAYBREAK_BLUE_MODELS:
+            raise ValueError("Model is not supported with Daybreak Blue")
+        base_url = OPENAI_API_BASE
     direct_anthropic = base_url is not None and (urlsplit(base_url).hostname or "").lower().rstrip(".") == "api.anthropic.com"
     # The direct compatibility API rejects json_object, and newer Claude
     # models reject non-default temperature. Gateway routes retain their
     # provider translation/drop_params behavior.
-    params: dict[str, Any] = {"model": model, "temperature": None if direct_anthropic else temperature}
+    params: dict[str, Any] = {"model": model, "temperature": None if direct_anthropic or daybreak_blue else temperature}
     if max_tokens is not None:
         params["max_tokens"] = max_tokens
     # Thinking-tier models (e.g. Qwen3.6-35B-A3B) stream chain-of-thought into
@@ -215,7 +226,7 @@ def make_chat_model(
     # below is untouched. Gateway runs drop_params:true, so providers without the
     # knob ignore it.
     thinking = os.environ.get("AISOC_LLM_THINKING", "").strip().lower()
-    if thinking in ("0", "off", "false"):
+    if thinking in ("0", "off", "false") and not daybreak_blue:
         params.setdefault("extra_body", {}).setdefault("enable_thinking", False)
     if json_output and not direct_anthropic:
         # Via ``model_kwargs`` rather than as a top-level argument. ChatOpenAI
@@ -251,7 +262,7 @@ def make_chat_model(
         # assignment here silently dropped the knob on exactly the
         # non-OpenAI endpoints it exists for. Caller kwargs still win last.
         params["extra_body"] = {**params.get("extra_body", {}), "max_tokens": max_tokens, **(kwargs.pop("extra_body", None) or {})}
-    api_key = (override or {}).get("api_key") or resolve_api_key(model)
+    api_key = override.get("api_key") or resolve_api_key(model)
     if api_key:
         params["api_key"] = api_key
     # Keep the response headers. The gateway reports what it resolved the
@@ -262,6 +273,13 @@ def make_chat_model(
     if INCLUDE_HEADERS_PARAM in getattr(ChatOpenAI, "model_fields", {}):
         params.setdefault(INCLUDE_HEADERS_PARAM, True)
     params.update(kwargs)
+    if daybreak_blue:
+        params.update(
+            use_responses_api=True,
+            store=False,
+            reasoning={"effort": "low"},
+            extra_body={"access_programs": {"cyber": DAYBREAK_BLUE}},
+        )
     return ChatOpenAI(**params)
 
 
