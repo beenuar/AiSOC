@@ -845,6 +845,9 @@ func TestUnpromotableWarningMatchesFusionPolicy(t *testing.T) {
 	if promoteSeverityFloor != 4 {
 		t.Errorf("promoteSeverityFloor = %d; promoter.py pins _PROMOTE_SEVERITY_FLOOR = 4", promoteSeverityFloor)
 	}
+	if findingsSeverityFloor != 2 {
+		t.Errorf("findingsSeverityFloor = %d; promoter.py pins _FINDINGS_FLOOR_DEFAULT = 2", findingsSeverityFloor)
+	}
 
 	cases := []struct {
 		name      string
@@ -852,8 +855,10 @@ func TestUnpromotableWarningMatchesFusionPolicy(t *testing.T) {
 		severity  interface{}
 		wantWarns bool
 	}{
-		{"finding class always promotes", 2001, 0, false},
 		{"finding class promotes even at severity 0", 2004, 0, false},
+		{"finding class with no severity promotes", 2001, nil, false},
+		{"low finding promotes", 2001, 2, false},
+		{"informational finding is below the default Findings floor", 2001, 1, true},
 		{"category 4 with high severity promotes on severity", 4001, 4, false},
 		{"category 4 with critical severity promotes on severity", 4001, 5, false},
 		{"category 4 with medium severity cannot promote", 4001, 3, true},

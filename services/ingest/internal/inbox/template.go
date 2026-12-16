@@ -63,7 +63,7 @@ type Template struct {
 	// push routine activity and correlated findings through one webhook
 	// URL (Agentmetry posts both to one sink): the activity belongs in a
 	// non-Findings class the promoter leaves in the lake, while a finding
-	// belongs at category 2, which is always promoted. Without the split a
+	// belongs at category 2, which is promoted at Low and above. Without the split a
 	// single-class template either floods the alert queue with the
 	// sensor's normal operation or leaves its detections silent in the
 	// lake — the exact pair of failure modes the ai-runtime / ai-finding

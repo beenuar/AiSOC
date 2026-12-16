@@ -178,7 +178,7 @@ func TestEveryDeclaredConnectorHasAnOCSFDecision(t *testing.T) {
 		entry, ok := connectorOCSFClass[id]
 		if !ok {
 			t.Errorf("connector %q has no entry in connectorOCSFClass: its events take the 2001 default, "+
-				"which is always promoted, and nothing records that as a decision", id)
+				"which is promoted at Low and above, and nothing records that as a decision", id)
 			continue
 		}
 		if entry.classUID == 0 && entry.genericReason == "" {

@@ -26,8 +26,9 @@ package normalizer
 // routine telemetry reaches an analyst's queue or stays in the lake.
 //
 // Before this table, every connector without a hand-written profile landed on
-// 2001 Security Finding through `canonicalProfile` — category 2, therefore
-// always promoted. For the connectors whose fetch_alerts really does return
+// 2001 Security Finding through `canonicalProfile` — category 2, which was
+// then promoted unconditionally (today at Low and above, see
+// unpromotableWarning). For the connectors whose fetch_alerts really does return
 // vendor findings that is right. For the ones returning raw telemetry it
 // meant every permitted DNS lookup, every allowed proxy request, every
 // accepted VPC flow record and every routine Windows event became an alert

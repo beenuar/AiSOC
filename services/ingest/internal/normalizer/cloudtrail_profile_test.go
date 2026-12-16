@@ -23,7 +23,7 @@ func TestCloudTrailHasAProfile(t *testing.T) {
 	}
 	if profile.classUID != 2001 {
 		t.Errorf("classUID = %d, want 2001: the connector ships a curated allow-list, so it "+
-			"has already decided these are security-relevant, and category 2 is always promoted",
+			"has already decided these are security-relevant, and category 2 is promoted at Low and above",
 			profile.classUID)
 	}
 	if profile.product.VendorName != "AWS" {

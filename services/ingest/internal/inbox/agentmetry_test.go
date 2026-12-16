@@ -364,13 +364,13 @@ func TestGenericJsonLandsAgentmetryEventsButFlattensThem(t *testing.T) {
 	}
 
 	// 2. The deeper problem runs the other way: generic-json is class 2001
-	// for every event, and category 2 is always promoted — so each routine
+	// for every event, and category 2 is promoted at Low and above — so each routine
 	// tool call becomes an alert. One coding agent is an alert flood.
 	act := generic.Apply(agentmetryToolCall(), "tenant-1", "inbox:generic-json", "2026-10-31T21:13:18Z")
 	if got := act["class_uid"]; got != 2001 {
 		t.Fatalf("generic-json class_uid = %v; this test documents the always-promoted path", got)
 	}
 	if got := act["category_uid"]; got != 2 {
-		t.Fatalf("generic-json category_uid = %v, want 2 (always promoted)", got)
+		t.Fatalf("generic-json category_uid = %v, want 2 (promoted at Low and above)", got)
 	}
 }
