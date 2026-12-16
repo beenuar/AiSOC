@@ -613,7 +613,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   const updateStatus = async (status: CaseStatus) => {
     if (!caseRecord) return;
     const previous = caseRecord.status;
-    if (statusUpdating || !STATUS_TARGETS[previous].includes(status)) return;
+    if (statusUpdating || !(STATUS_TARGETS[previous] ?? []).includes(status)) return;
     setStatusUpdating(true);
     // A task or note can be saved while the request is in flight. Commit
     // and roll back just this status, never the pre-request case snapshot.
@@ -865,7 +865,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
               disabled={statusUpdating}
               className="rounded-md border border-slate-700/70 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-200 focus:border-emerald-500/40 focus:outline-none"
             >
-              {[caseRecord.status, ...STATUS_TARGETS[caseRecord.status]].map((s) => (
+              {[caseRecord.status, ...(STATUS_TARGETS[caseRecord.status] ?? [])].map((s) => (
                 <option key={s} value={s}>
                   {STATUS_LABEL[s]}
                 </option>
