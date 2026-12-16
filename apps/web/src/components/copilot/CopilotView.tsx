@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CopilotCitations } from './CopilotCitations';
 import {
   copilotApi,
   type CopilotConversation,
@@ -738,21 +739,7 @@ export function CopilotView() {
                         </p>
                       )}
 
-                      {m.citations && m.citations.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {m.citations.map((c, idx) => (
-                            <span
-                              key={idx}
-                              className="inline-flex items-center gap-1 rounded-full border border-slate-700/70 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-300"
-                            >
-                              <span className="text-slate-500">
-                                {c.kind ?? 'ref'}:
-                              </span>
-                              {c.label}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {m.role === 'assistant' && <CopilotCitations citations={m.citations} />}
 
                       {m.suggestions && m.suggestions.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">

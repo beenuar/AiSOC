@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import { copilotApi, type CopilotMessage } from '@/lib/api';
+import { CopilotCitations } from './CopilotCitations';
 import { presentCopilotResponse } from '@/lib/copilotReply';
 import { canUseDemoData } from '@/lib/demoFallback';
 
@@ -264,6 +265,7 @@ export function CopilotDock() {
                         )}
                       >
                         {m.content}
+                        {m.role === 'assistant' && <CopilotCitations citations={m.citations} />}
                         {m.suggestions && m.suggestions.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {m.suggestions.map((s, idx) =>
