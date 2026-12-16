@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -409,7 +409,10 @@ const STATUS_DOT: Record<CopilotStatusTone, string> = {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
+const CONVERSATIONS_KEY = 'copilot.conversations';
+
 export function CopilotView() {
+  const { mutate } = useSWRConfig();
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [input, setInput] = useState('');
@@ -430,7 +433,7 @@ export function CopilotView() {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   const conversationsState = useSWR(
-    'copilot.conversations',
+    CONVERSATIONS_KEY,
     () => copilotApi.listConversations(),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   );
@@ -475,6 +478,8 @@ export function CopilotView() {
       const reply = presentCopilotResponse(res);
       setMessages((prev) => [...prev, reply]);
       setEverSucceeded(true);
+      // The server assigns titles and orders Recent by the last turn.
+      void mutate(CONVERSATIONS_KEY);
     } catch (err) {
       // This used to substitute `buildDemoReply(trimmed)` unconditionally, so
       // a backend outage produced an invented investigation — a named host, a
