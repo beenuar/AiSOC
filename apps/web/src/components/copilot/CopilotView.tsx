@@ -516,11 +516,16 @@ export function CopilotView() {
     setFailedPrompt(null);
   };
 
-  const startNew = () => {
-    if (sendingChat.current) return;
+  const dismissHistory = () => {
+    // Invalidate the pending selection before unlocking the confirmed chat.
     historyRequest.current += 1;
     loadingHistory.current = false;
     setHistory(null);
+  };
+
+  const startNew = () => {
+    if (sendingChat.current) return;
+    dismissHistory();
     switchThread();
   };
 
@@ -654,22 +659,29 @@ export function CopilotView() {
 
         {/* Thread */}
         <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-4">
-          {history?.state === 'loading' ? (
-            <p role="status" className="text-sm text-slate-300">Loading conversation…</p>
-          ) : history?.state === 'failed' ? (
+          {history ? (
             <div className="space-y-2 text-sm text-slate-300">
-              <p role="alert">{historyFailure}</p>
+              {history.state === 'loading' ? (
+                <p role="status">Loading conversation…</p>
+              ) : (
+                <>
+                  <p role="alert">{historyFailure}</p>
+                  <button
+                    type="button"
+                    className="rounded-md border border-slate-700 px-3 py-2 hover:bg-slate-800"
+                    onClick={() => void openConversation(history.id)}
+                  >
+                    Retry loading conversation
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                className="rounded-md border border-slate-700 px-3 py-2 hover:bg-slate-800"
-                onClick={() => void openConversation(history.id)}
-              >
-                Retry loading conversation
-              </button>
-              <button
-                type="button"
-                className="ml-2 rounded-md px-3 py-2 hover:bg-slate-800"
-                onClick={() => setHistory(null)}
+                className={clsx(
+                  'rounded-md px-3 py-2 hover:bg-slate-800',
+                  history.state === 'failed' && 'ml-2',
+                )}
+                onClick={dismissHistory}
               >
                 Back to chat
               </button>
