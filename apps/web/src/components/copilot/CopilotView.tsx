@@ -171,6 +171,11 @@ function buildDemoReply(prompt: string): CopilotMessage {
 
 // ─── Markdown-ish renderer (lightweight) ─────────────────────────────────────
 
+function tableCells(line: string): string[] {
+  // Only the outer pipes are optional. Empty cells still occupy a column.
+  return line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+}
+
 function renderRichText(content: string): React.ReactNode {
   // Very small subset: **bold**, `code`, # headings, > blockquote, - lists,
   // and pipe tables. Good enough for assistant replies without pulling in
@@ -214,19 +219,11 @@ function renderRichText(content: string): React.ReactNode {
 
     // Table: header | --- | rows
     if (line.includes('|') && lines[i + 1]?.match(/^\s*\|?\s*-/)) {
-      const headerCells = line
-        .split('|')
-        .map((c) => c.trim())
-        .filter(Boolean);
+      const headerCells = tableCells(line);
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].includes('|')) {
-        rows.push(
-          lines[i]
-            .split('|')
-            .map((c) => c.trim())
-            .filter(Boolean),
-        );
+        rows.push(tableCells(lines[i]));
         i++;
       }
       blocks.push(
