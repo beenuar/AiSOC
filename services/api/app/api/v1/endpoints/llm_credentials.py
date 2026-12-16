@@ -70,7 +70,7 @@ from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.audit import emit_audit
 from app.services.llm_credential_probe import ProbeResult, probe_credential
-from app.services.llm_credential_transport import PROVIDERS_REQUIRING_ENDPOINT, models_url
+from app.services.llm_credential_transport import DAYBREAK_BLUE_MODELS, PROVIDERS_REQUIRING_ENDPOINT, is_direct_openai_base, models_url
 from app.services.llm_model_discovery import Discovery, discover_chat_models
 from app.services.llm_resolver import _env_baseline
 from app.services.llm_tenant_routing import tenant_route
@@ -219,7 +219,7 @@ def _enforce_provider_invariants(
     payload: LlmCredentialUpsert,
     *,
     existing: TenantLlmCredential | None,
-) -> None:
+) -> dict:
     """Raise 422 if the payload is internally inconsistent.
 
     Cross-field rules can't be expressed in a single ``field_validator``
@@ -246,7 +246,7 @@ def _enforce_provider_invariants(
                 detail=f"provider '{payload.provider}' requires api_key",
             )
 
-    _enforce_settings_invariants(payload, existing=existing)
+    return _enforce_settings_invariants(payload, existing=existing)
 
 
 #: What may be stored in `settings`, per family.
@@ -258,6 +258,7 @@ def _enforce_provider_invariants(
 #: encrypted and not redacted. Refusing an unknown key is how that stops
 #: being possible rather than merely discouraged.
 _ALLOWED_SETTINGS: dict[str, frozenset[str]] = {
+    "openai": frozenset({"daybreak_blue"}),
     "azure-openai": frozenset({"api_version"}),
     "google-vertex": frozenset({"project_id", "region"}),
     "aws-bedrock": frozenset({"region"}),
@@ -273,10 +274,10 @@ def _enforce_settings_invariants(
     payload: LlmCredentialUpsert,
     *,
     existing: TenantLlmCredential | None,
-) -> None:
-    """Keep `settings` to known, non-secret, per-family fields."""
+) -> dict:
+    """Resolve and validate the non-secret settings that will be stored."""
     if payload.settings is None:
-        resolved = dict(existing.settings or {}) if existing is not None else {}
+        resolved = dict(existing.settings or {}) if existing is not None and existing.provider == payload.provider else {}
     else:
         resolved = dict(payload.settings)
 
@@ -291,6 +292,10 @@ def _enforce_settings_invariants(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
     for name, value in resolved.items():
+        if name == "daybreak_blue":
+            if not isinstance(value, bool):
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="setting 'daybreak_blue' must be a boolean")
+            continue
         if not isinstance(value, str) or not value.strip():
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -308,6 +313,36 @@ def _enforce_settings_invariants(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"provider '{payload.provider}' requires settings: {', '.join(missing)}",
         )
+
+    daybreak_blue = resolved.get("daybreak_blue") is True
+    if daybreak_blue:
+        if not is_direct_openai_base(payload.base_url):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Daybreak Blue requires the direct OpenAI endpoint. Leave Base URL blank or use https://api.openai.com/v1.",
+            )
+        if payload.model not in DAYBREAK_BLUE_MODELS:
+            models = ", ".join(sorted(DAYBREAK_BLUE_MODELS))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Select a model available with Daybreak Blue: {models}.",
+            )
+
+    # Keep the saved project key only when it is staying at the direct
+    # OpenAI endpoint. A new endpoint must come with its own credential.
+    was_daybreak = existing is not None and (existing.settings or {}).get("daybreak_blue") is True
+    if (was_daybreak or daybreak_blue) and not payload.api_key and existing is not None:
+        if (
+            existing.provider != "openai"
+            or payload.provider != "openai"
+            or not is_direct_openai_base(existing.base_url)
+            or not is_direct_openai_base(payload.base_url)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Enter an API key for the new endpoint when switching to or from Daybreak Blue.",
+            )
+    return resolved
 
 
 # --------------------------------------------------------------- endpoints
@@ -366,14 +401,11 @@ async def upsert_llm_credential(
       key was changed, the previous + new providers, and whether the
       row is enabled.
     """
-    res = await db.execute(
-        select(TenantLlmCredential).where(
-            TenantLlmCredential.tenant_id == current_user.tenant_id,
-        )
-    )
+    # A change to the access program and a concurrent provider or key change
+    # must validate against the same saved credential they will update.
+    res = await db.execute(select(TenantLlmCredential).where(TenantLlmCredential.tenant_id == current_user.tenant_id).with_for_update())
     existing: TenantLlmCredential | None = res.scalar_one_or_none()
-
-    _enforce_provider_invariants(payload, existing=existing)
+    resolved_settings = _enforce_provider_invariants(payload, existing=existing)
 
     # Encrypt the new key if one was supplied. We do this *before* the
     # upsert so a vault failure short-circuits without partial writes.
@@ -399,7 +431,7 @@ async def upsert_llm_credential(
             base_url=payload.base_url,
             model=payload.model,
             api_key_vault=new_ciphertext,
-            settings=payload.settings or {},
+            settings=resolved_settings,
             enabled=payload.enabled,
             created_at=now,
             updated_at=now,
@@ -416,8 +448,7 @@ async def upsert_llm_credential(
             existing.api_key_vault = new_ciphertext
             existing.last_rotated_at = now
             rotated = True
-        if payload.settings is not None:
-            existing.settings = payload.settings
+        existing.settings = resolved_settings
         existing.enabled = payload.enabled
         existing.updated_at = now
         row = existing
@@ -443,6 +474,7 @@ async def upsert_llm_credential(
                 "previous_provider": previous_provider,
                 "rotated": rotated,
                 "enabled": payload.enabled,
+                "daybreak_blue": resolved_settings.get("daybreak_blue") is True,
                 "created": existing is None,
             },
             request=request,
@@ -613,7 +645,8 @@ async def test_llm_credential(
         env_base=env_base,
         env_model=env_model,
     )
-    if api_key is None and inherit_env_key:
+    daybreak_blue = (existing.settings or {}).get("daybreak_blue") is True
+    if api_key is None and inherit_env_key and not daybreak_blue:
         api_key = env_key
 
     result: ProbeResult = await probe_credential(
@@ -621,6 +654,7 @@ async def test_llm_credential(
         base_url=base_url,
         model=model,
         api_key=api_key,
+        daybreak_blue=daybreak_blue,
     )
     return LlmCredentialTestResult(
         outcome=result.outcome,

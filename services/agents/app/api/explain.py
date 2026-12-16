@@ -118,6 +118,7 @@ from pydantic import BaseModel, Field
 
 from app.core.rate_limit import RateLimitDecision, TokenBucketLimiter
 from app.llm.contract import LLMContractViolation, safe_chat_completions_request
+from app.llm.credential_transport import OPENAI_RESPONSES_URL, responses_text
 from app.llm.factory import completions_url_for_base
 from app.security.llm_resolver import LlmConfig, resolve_llm_config
 from app.security.tenant_scope import (
@@ -588,7 +589,7 @@ async def _llm_summary(
         return fallback
 
     try:
-        url = completions_url_for_base(llm_config.base_url)
+        url = OPENAI_RESPONSES_URL if llm_config.daybreak_blue else completions_url_for_base(llm_config.base_url)
         model = llm_config.model
 
         tech_lines = [f"- {t['id']} {t['name']} ({', '.join(t.get('tactic_names') or []) or 'unknown tactic'})" for t in mitre_techs]
@@ -636,7 +637,10 @@ async def _llm_summary(
             url=url,
             timeout=20.0,
             max_tokens=320,
+            daybreak_blue=llm_config.daybreak_blue,
         )
+        if llm_config.daybreak_blue:
+            return responses_text(body) or fallback
         return str(body["choices"][0]["message"]["content"]).strip()
 
     except LLMContractViolation as exc:

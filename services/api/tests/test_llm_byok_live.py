@@ -2,8 +2,8 @@
 
 Run with the API migration chain and both DATABASE_URL (runtime role) and
 DATABASE_MIGRATION_URL (fixture owner). No app dependency, resolver, vault or
-HTTP client is replaced. The local provider speaks chat completions over a
-real socket; no request leaves the test host. AISOC_BYOK_LIVE_REQUIRED=1 turns
+HTTP client is replaced. The local provider speaks Chat Completions and
+Responses over a real socket. AISOC_BYOK_LIVE_REQUIRED=1 turns
 missing prerequisites into failures in integration.yml.
 """
 
@@ -49,7 +49,17 @@ def provider_http(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, list[d
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
             }
-            if target.hostname == "api.openai.com":
+            if target.path == "/v1/responses":
+                status = 200
+                response = {
+                    "id": "resp_byok_fixture",
+                    "object": "response",
+                    "model": body["model"],
+                    "status": "completed",
+                    "access_programs": {"cyber": "daybreak_blue"},
+                    "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "OK"}]}],
+                }
+            elif target.hostname == "api.openai.com" or self.headers["Host"] == "api.openai.com":
                 if self.headers["Authorization"] == "Bearer forbidden-fixture-key":
                     status = 403
                     response = {"error": {"message": "Missing scope: model.request"}}
@@ -185,6 +195,7 @@ async def live_byok(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequ
                 "owner": owner,
                 "tenants": tenants,
                 "headers": [{"Authorization": "Bearer " + key} for key in keys],
+                "provider_base": base,
                 "gateway": gateway,
                 "endpoint": tenant_endpoint,
                 "requests": requests,
@@ -220,6 +231,52 @@ async def _resolve(fixture):
     async with AsyncSessionLocal() as session:
         await set_rls_context(session, fixture["tenants"][0])
         return await resolve_llm_config(session, fixture["tenants"][0])
+
+
+@pytest.mark.asyncio
+async def test_daybreak_opt_in_reuses_saved_key_and_switches_transport(live_byok, monkeypatch):
+    # Keep the actual HTTP request and guard; route the provider's address to
+    # the local listener only at the transport boundary.
+    send = httpx.AsyncHTTPTransport.handle_async_request
+    fixture_url = httpx.URL(live_byok["provider_base"])
+
+    async def send_to_provider_fixture(transport, request):
+        assert request.url.host == "api.openai.com"
+        request.url = request.url.copy_with(scheme=fixture_url.scheme, host=fixture_url.host, port=fixture_url.port)
+        return await send(transport, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", send_to_provider_fixture)
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,api.openai.com")
+    monkeypatch.setenv("AISOC_SSRF_ALLOW_HOSTS", "api.openai.com")
+
+    saved = await _save(live_byok, provider="openai", api_key="tenant-live-fixture-key", model="gpt-6-luna")
+    fields = {"provider": "openai", "model": "gpt-6-luna"}
+    enabled = await _save(live_byok, **fields, settings={"daybreak_blue": True})
+    assert enabled["settings"] == {"daybreak_blue": True}
+    assert enabled["last_rotated_at"] == saved["last_rotated_at"]
+    assert (await _resolve(live_byok)).daybreak_blue is True
+
+    client, headers = live_byok["client"], live_byok["headers"][0]
+    result = await client.post("/api/v1/llm/credentials/test", headers=headers)
+    assert result.status_code == 200 and result.json()["outcome"] == "ok", result.text
+    assert "Daybreak Blue" in result.json()["detail"]
+    request = live_byok["requests"][0]
+    assert request["path"] == "/v1/responses"
+    assert request["headers"]["authorization"] == "Bearer tenant-live-fixture-key"
+    payload = request["body"]
+    assert payload["model"] == "gpt-6-luna"
+    assert payload["access_programs"] == {"cyber": "daybreak_blue"}
+    assert payload["store"] is False
+    assert payload["input"] and "messages" not in payload
+    assert payload["max_output_tokens"] >= 16 and "max_tokens" not in payload
+    assert (await _status(live_byok, tenant=1))["base_url"] == live_byok["gateway"]
+
+    await _save(live_byok, **fields, settings={"daybreak_blue": False})
+    assert (await _resolve(live_byok)).daybreak_blue is False
+    result = await client.post("/api/v1/llm/credentials/test", headers=headers)
+    assert result.status_code == 200 and result.json()["outcome"] == "ok", result.text
+    assert [request["path"] for request in live_byok["requests"]] == ["/v1/responses", "/v1/chat/completions"]
+    assert "access_programs" not in live_byok["requests"][1]["body"]
 
 
 @pytest.mark.asyncio

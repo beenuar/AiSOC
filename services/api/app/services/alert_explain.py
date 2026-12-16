@@ -59,6 +59,7 @@ from app.db.best_effort import attempt
 from app.models.alert import Alert
 from app.models.detection_rule import DetectionRule
 from app.services.cost_dashboard import _impute_public_cost
+from app.services.llm_credential_transport import OPENAI_RESPONSES_URL, responses_text
 from app.services.llm_resolver import LlmConfig, resolve_llm_config
 from app.services.llm_safety import LLMContractViolation, safe_chat_completions_request
 from app.services.model_aliases import completions_url_for_base
@@ -693,7 +694,7 @@ async def _call_llm_for_summary(
     metadata into ``aisoc_run_costs``.
     """
     started = time.monotonic()
-    url = completions_url_for_base(llm_config.base_url)
+    url = OPENAI_RESPONSES_URL if llm_config.daybreak_blue else completions_url_for_base(llm_config.base_url)
 
     prompt_alert = {
         "title": alert.title,
@@ -777,6 +778,7 @@ async def _call_llm_for_summary(
             url=url,
             timeout=20.0,
             max_tokens=360,
+            daybreak_blue=llm_config.daybreak_blue,
         )
     except LLMContractViolation as exc:
         # Reported as its own error string rather than folded into the
@@ -800,18 +802,23 @@ async def _call_llm_for_summary(
             error=str(exc),
         )
 
-    text = ""
-    try:
-        text = (payload["choices"][0]["message"]["content"] or "").strip()
-    except (KeyError, IndexError, TypeError):
-        text = ""
-
     usage = payload.get("usage") or {}
+    if llm_config.daybreak_blue:
+        text = responses_text(payload)
+        prompt_tokens = usage.get("input_tokens")
+        completion_tokens = usage.get("output_tokens")
+    else:
+        try:
+            text = (payload["choices"][0]["message"]["content"] or "").strip()
+        except (KeyError, IndexError, TypeError):
+            text = ""
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
     return _LlmCallResult(
         text=text or None,
-        model=llm_config.model,
-        prompt_tokens=int(usage.get("prompt_tokens") or 0),
-        completion_tokens=int(usage.get("completion_tokens") or 0),
+        model=(payload.get("model") or llm_config.model) if llm_config.daybreak_blue else llm_config.model,
+        prompt_tokens=int(prompt_tokens or 0),
+        completion_tokens=int(completion_tokens or 0),
         latency_ms=(time.monotonic() - started) * 1000.0,
         error=None if text else "empty_response",
     )

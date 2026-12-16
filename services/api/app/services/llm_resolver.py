@@ -98,6 +98,7 @@ class LlmConfig:
     model_from_tenant: bool = False
     base_url_from_tenant: bool = False
     api_key_from_tenant: bool = False
+    daybreak_blue: bool = False
 
 
 def _env_baseline() -> tuple[str, str, str | None]:
@@ -215,6 +216,7 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
     tenant_contributed_model = False
     tenant_contributed_key = False
     allows_no_auth = False
+    daybreak_blue = False
 
     try:
         result = await db.execute(
@@ -248,6 +250,7 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
         )
 
     if cred is not None and cred.enabled:
+        daybreak_blue = cred.provider == "openai" and (cred.settings or {}).get("daybreak_blue") is True
         base_url, model, tenant_contributed_base_url, tenant_contributed_model, inherit_env_key = tenant_route(
             provider=cred.provider,
             base_url=cred.base_url,
@@ -255,7 +258,7 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
             env_base=env_base_url,
             env_model=env_model,
         )
-        if not inherit_env_key:
+        if daybreak_blue or not inherit_env_key:
             # A tenant-controlled destination must never receive the bundled
             # gateway master key or a different provider's environment key.
             api_key = None
@@ -320,4 +323,5 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
         model_from_tenant=tenant_contributed_model,
         base_url_from_tenant=tenant_contributed_base_url,
         api_key_from_tenant=tenant_contributed_key,
+        daybreak_blue=daybreak_blue,
     )

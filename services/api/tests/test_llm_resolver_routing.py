@@ -46,6 +46,7 @@ def credential(**fields: object) -> SimpleNamespace:
             "model": None,
             "api_key_vault": "vault-test-token",
             "enabled": True,
+            "settings": {},
             **fields,
         }
     )

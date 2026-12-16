@@ -37,7 +37,7 @@ from langchain_core.messages import AIMessage
 
 from app.core.cost_telemetry import record_llm_call
 from app.llm.cloud_auth import resolve_request_headers
-from app.llm.credential_transport import auth_headers, normalize_completion_token_limit
+from app.llm.credential_transport import OPENAI_RESPONSES_URL, auth_headers, daybreak_blue_payload, normalize_completion_token_limit
 from app.llm.response_cache import ResponseCache
 
 # Wave 1 — content-addressed response cache in the LLM hot path. Identical
@@ -188,11 +188,19 @@ async def safe_ainvoke(llm: Any, messages: Iterable[Any], *, cache_response: boo
     model = _model_name(llm)
     prompt, user_input = _cache_parts(materialised)
     # Only cache plain calls (no per-call kwargs like temperature overrides).
-    # A bound tool call includes structured tool_calls, not just content. The
-    # text cache cannot replay it, and a fresh console lookup must not become
-    # a cached prose answer with no read behind it.
+    # The text cache cannot replay tool calls or Responses status/content
+    # blocks. A cached Chat Completions answer also cannot stand in for an
+    # explicitly selected Responses access program.
     bound_tools = (getattr(llm, "kwargs", None) or {}).get("tools")
-    use_cache = cache_response and _RESPONSE_CACHE_ENABLED and bool(model) and bool(user_input) and not kwargs and not bound_tools
+    use_cache = (
+        cache_response
+        and _RESPONSE_CACHE_ENABLED
+        and bool(model)
+        and bool(user_input)
+        and not kwargs
+        and not bound_tools
+        and getattr(llm, "use_responses_api", None) is not True
+    )
     if use_cache:
         cached = _RESPONSE_CACHE.lookup(model=model, prompt=prompt, user_input=user_input)
         if cached is not None:
@@ -287,9 +295,10 @@ async def safe_chat_completions_request(
     provider: str = "openai",
     credential_settings: Mapping[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
+    daybreak_blue: bool = False,
     **extra_body: Any,
 ) -> dict[str, Any]:
-    """Validate ``messages`` against the contract, then issue a chat-completions POST.
+    """Validate ``messages`` against the contract, then issue a generation request.
 
     Use this for call sites in ``services/agents`` that talk to an
     OpenAI-compatible chat-completions endpoint over raw HTTP (e.g.
@@ -316,9 +325,13 @@ async def safe_chat_completions_request(
     except ImportError as exc:  # pragma: no cover - httpx is a hard dep
         raise RuntimeError("httpx is required for safe_chat_completions_request") from exc
 
-    body: dict[str, Any] = {"model": model, "messages": materialised}
-    body.update(extra_body)
-    normalize_completion_token_limit(url, body)
+    if daybreak_blue:
+        if provider != "openai" or url != OPENAI_RESPONSES_URL:
+            raise ValueError("Daybreak Blue requires the direct OpenAI Responses endpoint")
+        body = daybreak_blue_payload(model, materialised, **extra_body)
+    else:
+        body = {"model": model, "messages": materialised, **extra_body}
+        normalize_completion_token_limit(url, body)
 
     # Serialised here rather than handed to httpx as `json=`, because one
     # family signs these exact bytes. A signature over a body that is then

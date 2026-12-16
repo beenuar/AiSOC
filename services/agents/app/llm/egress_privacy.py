@@ -113,12 +113,20 @@ class EgressSession:
         if self.pseudonymizer is None or not self.applied:
             return result
         content = getattr(result, "content", None)
-        if not isinstance(content, str) or not content:
-            return result
-        return _with_content(result, self.pseudonymizer.rehydrate(content))
+        if isinstance(content, str) and content:
+            return _with_content(result, self.pseudonymizer.rehydrate(content))
+        if isinstance(content, list):
+            restored = [
+                {**block, "text": self.pseudonymizer.rehydrate(block["text"])}
+                if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+                else block
+                for block in content
+            ]
+            return _with_content(result, restored)
+        return result
 
 
-def _with_content(message: Any, content: str) -> Any:
+def _with_content(message: Any, content: str | list) -> Any:
     """A copy of `message` carrying `content`.
 
     Falls back to returning the original unchanged rather than raising: a
