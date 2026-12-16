@@ -27,9 +27,22 @@ SERVICE_TOKEN = "execution-switch-test-token"
 @pytest_asyncio.fixture
 async def api(monkeypatch: pytest.MonkeyPatch):
     dsn = os.environ.get("DATABASE_MIGRATION_URL") or os.environ.get("DATABASE_URL", "")
+    required = os.environ.get("MSSP_ISOLATION_REQUIRED", "").lower() not in ("", "0", "false")
     if "postgres" not in dsn:
+        if required:
+            pytest.fail("execution switch proof requires live PostgreSQL with the API migration chain")
         pytest.skip("requires live PostgreSQL with the API migration chain")
     seed_engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    # The unit job sets a placeholder DSN with no server behind it: skip there,
+    # fail where the workflow says a database must answer.
+    try:
+        async with seed_engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    except Exception as exc:
+        await seed_engine.dispose()
+        if required:
+            pytest.fail(f"execution switch database did not answer: {type(exc).__name__}: {exc}")
+        pytest.skip(f"no execution switch database: {type(exc).__name__}")
 
     from app.api.v1.deps import CurrentUser, get_current_user
     from app.api.v1.endpoints import playbook_steps
