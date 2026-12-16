@@ -552,6 +552,8 @@ export function CopilotView() {
 
   const empty = messages.length === 0;
   const demo = canUseDemoData();
+  const recent = conversations.slice(0, 8);
+  const selectedId = history?.id ?? conversationId;
   const historyFailure = history?.state === 'failed'
     ? statusOf(history.error) === 404
       ? 'This conversation is no longer available.'
@@ -566,18 +568,33 @@ export function CopilotView() {
   });
 
   return (
-    <div className="grid h-[calc(100vh-7rem)] grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]">
+    <div className="grid h-[calc(100vh-7rem)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[18rem_1fr] lg:grid-rows-1">
       {/* Sidebar */}
-      <aside className="hidden flex-col gap-3 rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 lg:flex">
+      <aside className="flex min-w-0 gap-3 rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 lg:flex-col">
         <button
           onClick={startNew}
           disabled={sending}
-          className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-emerald-950 shadow-sm transition-colors hover:bg-emerald-400"
+          className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-emerald-950 shadow-sm transition-colors hover:bg-emerald-400"
         >
           New chat
         </button>
+        <select
+          aria-label="Recent conversations"
+          className="min-w-0 flex-1 truncate rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-slate-200 lg:hidden"
+          disabled={sending || conversations.length === 0}
+          value={recent.find((c) => c.id === selectedId)?.id ?? ''}
+          onChange={(event) => void openConversation(event.target.value)}
+        >
+          <option value="" disabled>
+            {conversationsState.isLoading ? 'Loading…' : conversations.length ? 'Recent' :
+              conversationsState.error ? 'History unavailable' : 'No recent chats'}
+          </option>
+          {recent.map((c) => (
+            <option key={c.id} value={c.id}>{c.title}</option>
+          ))}
+        </select>
 
-        <div>
+        <div className="hidden lg:block">
           <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Suggested
           </h3>
@@ -596,7 +613,7 @@ export function CopilotView() {
           </ul>
         </div>
 
-        <div className="mt-2 flex-1 overflow-y-auto">
+        <div className="mt-2 hidden flex-1 overflow-y-auto lg:block">
           <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Recent
           </h3>
@@ -612,18 +629,18 @@ export function CopilotView() {
             </p>
           ) : (
             <ul className="space-y-1">
-              {conversations.slice(0, 8).map((c) => (
+              {recent.map((c) => (
                 <li key={c.id}>
                   <button
                     className={clsx(
                       'block w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-                      c.id === (history?.id ?? conversationId)
+                      c.id === selectedId
                         ? 'bg-slate-800 text-white'
                         : 'text-slate-300 hover:bg-slate-800/60',
                     )}
                     onClick={() => void openConversation(c.id)}
                     disabled={sending}
-                    aria-current={c.id === (history?.id ?? conversationId)}
+                    aria-current={c.id === selectedId}
                     title={c.title}
                   >
                     {c.title}
@@ -636,7 +653,7 @@ export function CopilotView() {
       </aside>
 
       {/* Chat panel */}
-      <section className="flex min-h-0 flex-col rounded-xl border border-slate-800/80 bg-slate-900/40">
+      <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-800/80 bg-slate-900/40">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
           <div>
@@ -826,7 +843,7 @@ export function CopilotView() {
               disabled={history !== null}
               rows={1}
               placeholder="Ask anything — try 'investigate WIN-FIN-DB01'…"
-              className="flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none"
+              className="min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none"
             />
             <button
               onClick={() => void send(input, 'composer')}
