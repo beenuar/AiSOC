@@ -11,6 +11,7 @@ import {
   type CalibrationBucket,
   type CostAggregate,
 } from "@/lib/api";
+import { DEFAULT_TIME_WINDOW, type TimeWindow } from '@/lib/timeWindow';
 import { demoFallback } from '@/lib/demoFallback';
 import { EmptyState } from '@/components/ui/EmptyState';
 
@@ -230,7 +231,7 @@ function AttackHeatmap({ cells }: { cells: AttackHeatmapCell[] }) {
   if (cells.length === 0) {
     return (
       <div className="text-gray-500 text-sm flex items-center justify-center h-32">
-        No ATT&amp;CK data in the selected period.
+        No ATT&amp;CK data available.
       </div>
     );
   }
@@ -265,14 +266,12 @@ function AttackHeatmap({ cells }: { cells: AttackHeatmapCell[] }) {
   );
 }
 
-export function SOCMetricsDashboard() {
+export function SOCMetricsDashboard({ period = DEFAULT_TIME_WINDOW }: { period?: TimeWindow }) {
   const { data, error, mutate } = useSWR<SOCMetrics>(
-    // Opaque cache key — `metricsApi.getSOC()` routes through the
-    // tenant- and auth-aware `request()` helper, which attaches
-    // `X-Tenant-Id` and `Authorization` headers and is bound to the
-    // same-origin proxy in `next.config.*` rewrites.
-    "soc-metrics",
-    () => metricsApi.getSOC(),
+    // The API retains legacy *_7d field names for period-scoped counts.
+    // MTTR and calibration still use a fixed 30-day window.
+    ["soc-metrics", period],
+    () => metricsApi.getSOC(period),
     {
       refreshInterval: 60_000,
       fallbackData: demoFallback(MOCK_SOC_METRICS),
@@ -346,7 +345,7 @@ export function SOCMetricsDashboard() {
             sampleCount={kpis?.mttd_sample_count}
             warnAbove={4}
             cautionAbove={2}
-            window="7d"
+            window={period}
           />
           <MeanHoursCard
             label="MTTR"
@@ -362,7 +361,7 @@ export function SOCMetricsDashboard() {
             sampleCount={kpis?.mttc_sample_count}
             warnAbove={24}
             cautionAbove={8}
-            window="7d"
+            window={period}
           />
           <RateCard
             label="Escalation Rate"
@@ -371,7 +370,7 @@ export function SOCMetricsDashboard() {
             denominatorLabel="gate decisions"
             warnAbove={0.5}
             cautionAbove={0.25}
-            window="7d"
+            window={period}
           />
           <RateCard
             label="False Positive Rate"
@@ -380,23 +379,23 @@ export function SOCMetricsDashboard() {
             denominatorLabel="decided verdicts"
             warnAbove={0.3}
             cautionAbove={0.15}
-            window="7d"
+            window={period}
           />
           <KpiCard
-            label="Alert Volume (7d)"
+            label={`Alert Volume (${period})`}
             value={kpis?.alert_volume_7d ?? "—"}
           />
           <KpiCard
-            label="Cases Opened (7d)"
+            label={`Cases Opened (${period})`}
             value={kpis?.cases_opened_7d ?? "—"}
           />
           <KpiCard
-            label="Cases Closed (7d)"
+            label={`Cases Closed (${period})`}
             value={kpis?.cases_closed_7d ?? "—"}
             color="text-green-400"
           />
           <KpiCard
-            label="Analyst Overrides (7d)"
+            label={`Analyst Overrides (${period})`}
             value={kpis?.analyst_overrides_7d ?? "—"}
             color="text-blue-400"
             // An override is a human disagreeing with the agent. This
@@ -417,7 +416,7 @@ export function SOCMetricsDashboard() {
       {/* Confidence Calibration Curve */}
       <div className="bg-gray-900 border border-gray-700 rounded-lg p-4">
         <h3 className="text-sm font-semibold text-gray-300 mb-1">
-          Agent Confidence Calibration (7d)
+          Agent Confidence Calibration (30d)
         </h3>
         <p className="text-xs text-gray-500 mb-4">
           Predicted confidence vs. actual true-positive rate. Diagonal alignment indicates

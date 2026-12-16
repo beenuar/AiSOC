@@ -961,7 +961,7 @@ export function DashboardView() {
             </p>
           </div>
         </div>
-        <SOCMetricsDashboard />
+        <SOCMetricsDashboard period={timeWindow} />
       </div>
     ),
   };
