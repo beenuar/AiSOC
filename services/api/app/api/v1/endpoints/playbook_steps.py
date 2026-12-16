@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import CurrentUser
 from app.api.v1.endpoints.alert_writeback import optional_user, service_token_valid
 from app.db.database import get_db
-from app.services import playbook_references
+from app.services import execution_switches, playbook_references
 from app.services import responsibility as responsibility_svc
 from app.services.playbook_step_dispatch import dispatch_step
 
@@ -120,6 +120,15 @@ async def dispatch_playbook_step(
         if not decision.allowed:
             raise HTTPException(status_code=403, detail=decision.refusal_detail)
 
+    dry_run = body.dry_run
+    if user is None and not dry_run:
+        # The playbook engine asked to execute. The deployment variable it
+        # read is a mode, not the answer: this tenant's own switch decides
+        # (app.services.execution_switches), and it can only narrow. A person
+        # pressing the button is governed by their permissions and approvals,
+        # not by the engine's switch.
+        dry_run = not await execution_switches.execution_permitted(db, tenant_id, "playbook_actions_execute")
+
     report = await dispatch_step(
         db,
         tenant_id=tenant_id,
@@ -128,7 +137,7 @@ async def dispatch_playbook_step(
         params=body.params,
         vendor_id=body.vendor_id,
         confidence=body.confidence,
-        dry_run=body.dry_run,
+        dry_run=dry_run,
         requested_by=requested_by,
         playbook_run_id=body.playbook_run_id,
         playbook_step_id=body.playbook_step_id,

@@ -70,8 +70,14 @@ def actions_execute() -> bool:
     Off by default, matching the platform's copilot posture. Governance can
     still refuse an execution this allows; it can never allow one this
     refuses.
+
+    ``per-tenant`` asks to execute and leaves the answer to the API, which
+    reads each tenant's own switch (``/api/v1/execution-switches``). ``0``
+    stays the kill switch: the step is sent as a preview and no tenant
+    setting can turn it into an execution.
     """
-    return os.getenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "0").strip().lower() in {"1", "true", "yes", "on"}
+    raw = os.getenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "0").strip().lower()
+    return raw in {"1", "true", "yes", "on", "per-tenant", "per_tenant", "tenant"}
 
 
 def _service_token() -> str:

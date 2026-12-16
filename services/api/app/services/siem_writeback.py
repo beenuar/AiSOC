@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.connector import Connector
 from app.security.credential_vault import CredentialVaultError, get_vault
-from app.services import actions_client
+from app.services import actions_client, execution_switches
 from app.services.alert_source_link import (
     AlertSourceLink,
     links_for_alert,
@@ -76,8 +76,12 @@ def writeback_executes() -> bool:
     not happen costs an analyst one duplicated triage, and a writeback that
     happened when the operator did not expect it silently closed findings in
     their system of record.
+
+    This is the deployment half only: whether *any* tenant may execute. A
+    tenant's own switch decides the rest; see
+    :func:`app.services.execution_switches.execution_permitted`.
     """
-    return os.getenv("AISOC_SIEM_WRITEBACK_EXECUTE", "0").strip().lower() in {"1", "true", "yes", "on"}
+    return execution_switches.deployment_mode("siem_writeback_execute") != "off"
 
 
 @dataclass
@@ -139,7 +143,9 @@ async def write_back_disposition(
     Never raises. Every branch that does not reach a vendor records
     ``executed=False`` both in the returned report and on the link row.
     """
-    dry_run = not writeback_executes()
+    # The deployment variable is the kill switch and sets the default; the
+    # tenant's own switch refines it (app.services.execution_switches).
+    dry_run = not await execution_switches.execution_permitted(db, tenant_id, "siem_writeback_execute")
     report = WritebackReport(
         alert_id=str(alert_id),
         disposition=disposition,
