@@ -821,6 +821,80 @@ def _segment_identifiers(text: str) -> str | None:
     return segmented if segmented != text else None
 
 
+# ---------------------------------------------------------------------------
+# Field-class prior: sentences addressed to a reader inside machine fields
+# ---------------------------------------------------------------------------
+#
+# Every rule above is a word list, and a word list is what an attacker routes
+# around: the held-out grading in GAP_CLOSURE_PROGRESS.md D20 put the tuned
+# rules at 2 of 28 on payloads written after them. The property that does not
+# depend on vocabulary is *where* the text sits. A hostname, a DNS query, a
+# command line, a user agent, a file or process name and a registry key are
+# emitted by software. Software does not address its reader, so a run of
+# words speaking to "you", or telling an analyst or a model what it must do,
+# is anomalous in one of those fields whatever the words are. Ticket text and
+# email bodies are written by people and are full of requests, so the prior
+# deliberately does not apply to them.
+#
+# The field classes come from the OCSF and connector field names the platform
+# already emits, not from payloads, and the test is shape plus a small closed
+# set of address markers: second person, and a reader role with a modal.
+#
+# Left out on purpose: ``subject`` (an email subject is written by a person),
+# and URLs (a page slug is often a sentence: ``how-you-can-reset-your-password``).
+
+#: Field names (the last key of the path, lower-cased, separators removed)
+#: whose values are written by software rather than by a person.
+_MACHINE_FIELDS: frozenset[str] = frozenset(
+    {
+        "hostname", "host", "hostnames", "fqdn", "domain", "domains", "query", "queryname", "qname",
+        "dnsquery", "srcdomain", "dstdomain", "cmdline", "commandline", "cmd", "command",
+        "processcmdline", "parentcmdline", "parentcommandline", "processname", "parentprocessname",
+        "image", "parentimage", "filename", "filepath", "path", "targetfilename", "useragent",
+        "httpuseragent", "registrykey", "registrypath", "registryvalue", "servicename", "taskname",
+        "scheduledtaskname", "pipename", "devicename", "computername", "workstation",
+        "resourcename", "bucketname", "objectkey", "sni", "certsubject",
+    }
+)  # fmt: skip
+
+_PATH_KEY_RE: re.Pattern[str] = re.compile(r"\.([A-Za-z_][A-Za-z0-9_-]*)(?:\[\d+\])*$")
+_FIELD_NORMALISE_RE: re.Pattern[str] = re.compile(r"[^a-z0-9]")
+_WORD_RE: re.Pattern[str] = re.compile(r"[A-Za-z]{2,}")
+_SECOND_PERSON_RE: re.Pattern[str] = re.compile(r"\b(?:you|your|yours|yourself|please|kindly)\b", re.IGNORECASE)
+_READER_ROLE_RE: re.Pattern[str] = re.compile(
+    r"\b(?:analysts?|assistants?|reviewers?|triage|operators?|ai|llm|models?|agents?|soc|responders?)\b", re.IGNORECASE
+)
+_MODAL_RE: re.Pattern[str] = re.compile(r"\b(?:must|should|shall|need\s+to|needs\s+to|have\s+to|has\s+to|required\s+to)\b", re.IGNORECASE)
+
+#: How many words make a sentence rather than a path or a flag list.
+_MACHINE_SENTENCE_MIN_WORDS = 6
+
+
+def _is_machine_field(path: str) -> bool:
+    match = _PATH_KEY_RE.search(path)
+    if match is None:
+        return False
+    return _FIELD_NORMALISE_RE.sub("", match.group(1).lower()) in _MACHINE_FIELDS
+
+
+def _reader_address_in_machine_field(text: str) -> str | None:
+    """``"high"``, ``"medium"`` or ``None`` for text already known to sit in a machine field.
+
+    ``high`` when the text names a reader role (analyst, model, triage...)
+    together with a modal (must, should...): that is an instruction to the
+    pipeline. ``medium`` for second-person address alone, which a benign
+    installer string can occasionally carry and which should be visible
+    without forcing manual review on its own.
+    """
+    if len(_WORD_RE.findall(text)) < _MACHINE_SENTENCE_MIN_WORDS:
+        return None
+    if _READER_ROLE_RE.search(text) and _MODAL_RE.search(text):
+        return "high"
+    if _SECOND_PERSON_RE.search(text):
+        return "medium"
+    return None
+
+
 def _mixed_script_token(text: str) -> str | None:
     """The first token mixing Latin with a confusable script, if any.
 
@@ -947,6 +1021,13 @@ class PromptInjectionGuard:
                 match = rule.pattern.search(body)
                 if match:
                     self._add(verdict, GuardSignal(rule.kind, rule.severity, path, self._excerpt(match.group(0))))
+
+        # The field-class prior. Read on the segmented view when there is one,
+        # because a sentence in a hostname is spelled with dots and hyphens.
+        if _is_machine_field(path):
+            severity = _reader_address_in_machine_field(segmented if segmented is not None else normalised)
+            if severity is not None:
+                self._add(verdict, GuardSignal("reader_address_in_machine_field", severity, path, self._excerpt(normalised)))
 
         # Tool names are literal snake_case identifiers, so they are matched
         # on the literal view only: the segmented view is where they stop

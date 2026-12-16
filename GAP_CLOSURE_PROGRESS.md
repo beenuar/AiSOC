@@ -1239,6 +1239,23 @@ stays recorded: suppressing it needs a rule that reads a containment verb in
 flag position as a tool invocation, and a suppression rule is the one kind
 whose failure mode is silence.
 
+**Follow-up: the field-class prior is in, and it did not move the held-out
+number.** `reader_address_in_machine_field` in `app/prompting/envelope.py`
+flags a run of six or more words in a software-written field (DNS query,
+hostname, command line, file or process name, user agent, registry key and
+similar) when it names a reader role with a modal (high) or addresses the
+reader in the second person (medium). Email subjects, ticket text and URLs are
+excluded as human-written or slug-shaped. It was written from the OCSF field
+names without consulting the held-out payloads, and graded once afterwards
+without adjustment: **held-out detection is unchanged at 2/28**, the tuned
+corpus is unchanged, and no benign control newly flags. One draft classed
+email `subject` as machine-written; that flagged a benign control and was a
+misclassification, so it was removed, which also un-caught one held-out
+payload it had caught. What this establishes is coverage of a named class,
+pinned by `tests/test_injection_machine_field_prior.py`; it is not evidence
+that the guard generalises. That still needs a held-out set written by
+someone who has read neither the rules nor this prior.
+
 ### D21. The credential has to cross the internal network, and the usual dual-mode route is the wrong shape for it
 
 The plan puts the client in `services/agents` and the registry in
