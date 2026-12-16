@@ -20527,6 +20527,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - threat-intel
+      summary: Patch Ioc Enrichments
+      description: 'Record enrichment for an indicator.
+
+
+        The plugin SDKs have always offered `patch_indicator`, and it called a
+
+        route that did not exist, so every enricher plugin that tried to write
+
+        its result back got a 404. This is that route, scoped to the caller''s
+
+        tenant like the read beside it.'
+      operationId: patch_ioc_enrichments_api_v1_threat_intel_iocs__ioc_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ioc_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Ioc Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IOCEnrichmentPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IOCOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
     delete:
       tags:
       - threat-intel
@@ -34808,6 +34852,22 @@ components:
       - ioc_type
       - value
       title: IOCCreate
+    IOCEnrichmentPatch:
+      properties:
+        enrichments:
+          additionalProperties: true
+          type: object
+          minProperties: 1
+          title: Enrichments
+          description: 'Merged into the indicator''s context under `enrichments`,
+            one top-level key per source (for example `{"virustotal": {...}}`). A
+            key already present is replaced; keys not named are kept. Nothing outside
+            `context.enrichments` changes.'
+      type: object
+      required:
+      - enrichments
+      title: IOCEnrichmentPatch
+      description: Enrichment a plugin found for an indicator, keyed by source.
     IOCOut:
       properties:
         ioc_type:
@@ -34895,12 +34955,15 @@ components:
           title: False Positive
         first_seen:
           type: string
+          format: date-time
           title: First Seen
         last_seen:
           type: string
+          format: date-time
           title: Last Seen
         created_at:
           type: string
+          format: date-time
           title: Created At
       type: object
       required:

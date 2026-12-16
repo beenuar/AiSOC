@@ -107,7 +107,7 @@ func (c *Client) GetCase(ctx context.Context, caseID string) (map[string]any, er
 // AddCaseNote appends a plain-text note to a case timeline.
 func (c *Client) AddCaseNote(ctx context.Context, caseID, note string) (map[string]any, error) {
 	return c.do(ctx, http.MethodPost, "/api/v1/cases/"+caseID+"/notes",
-		map[string]any{"content": note})
+		map[string]any{"body": note})
 }
 
 // UpdateCaseSeverity sets case severity. severity must be one of: low, medium, high, critical.
@@ -118,27 +118,22 @@ func (c *Client) UpdateCaseSeverity(ctx context.Context, caseID, severity string
 
 // ── Indicators API ────────────────────────────────────────────────────────
 
-// GetIndicator fetches a raw indicator record.
+// GetIndicator fetches an indicator (a threat-intel IOC) by ID.
 func (c *Client) GetIndicator(ctx context.Context, indicatorID string) (map[string]any, error) {
-	return c.do(ctx, http.MethodGet, "/api/v1/indicators/"+indicatorID, nil)
+	return c.do(ctx, http.MethodGet, "/api/v1/threat-intel/iocs/"+indicatorID, nil)
 }
 
-// PatchIndicator merges enrichment data into an existing indicator record.
+// PatchIndicator merges enrichment into an indicator, one top-level key per
+// source. A key already present is replaced and keys not named are kept.
+// Needs the threat_intel:write permission.
 func (c *Client) PatchIndicator(ctx context.Context, indicatorID string, enrichments map[string]any) (map[string]any, error) {
-	return c.do(ctx, http.MethodPatch, "/api/v1/indicators/"+indicatorID,
+	return c.do(ctx, http.MethodPatch, "/api/v1/threat-intel/iocs/"+indicatorID,
 		map[string]any{"enrichments": enrichments})
 }
 
 // ── Playbook runs API ─────────────────────────────────────────────────────
 
-// GetPlaybookRun fetches playbook run status.
+// GetPlaybookRun fetches a playbook run's status and step results.
 func (c *Client) GetPlaybookRun(ctx context.Context, runID string) (map[string]any, error) {
-	return c.do(ctx, http.MethodGet, "/api/v1/playbook-runs/"+runID, nil)
-}
-
-// CompletePlaybookStep signals that a manual or async step is complete.
-func (c *Client) CompletePlaybookStep(ctx context.Context, runID, stepID string, result map[string]any) (map[string]any, error) {
-	return c.do(ctx, http.MethodPost,
-		fmt.Sprintf("/api/v1/playbook-runs/%s/steps/%s/complete", runID, stepID),
-		result)
+	return c.do(ctx, http.MethodGet, "/api/v1/playbooks/runs/"+runID, nil)
 }

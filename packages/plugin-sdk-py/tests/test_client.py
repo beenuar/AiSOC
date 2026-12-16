@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 import httpx
 
@@ -52,24 +54,36 @@ async def test_get_case(ctx: PluginContext) -> None:
 async def test_add_case_note(ctx: PluginContext) -> None:
     transport = _make_transport(
         {
-            "POST /api/v1/cases/case-1/notes": (201, {"id": "note-1", "content": "hello"}),
+            "POST /api/v1/cases/case-1/notes": (201, {"id": "note-1", "body": "hello"}),
         }
     )
+    sent: list[dict[str, str]] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return transport.handle_request(request)
+
     async with AiSOCClient(ctx) as client:
         client._http = httpx.AsyncClient(
             base_url=ctx.api_base_url,
             headers={"Authorization": f"Bearer {ctx.api_token}"},
-            transport=transport,
+            transport=httpx.MockTransport(record),
         )
         result = await client.add_case_note("case-1", "hello")
-    assert result["content"] == "hello"
+    assert result["body"] == "hello"
+    # The API's note model is {"body": ...}; the SDK sent {"content": ...},
+    # which it refuses with a 422.
+    assert sent == [{"body": "hello"}]
 
 
 @pytest.mark.asyncio
 async def test_patch_indicator(ctx: PluginContext) -> None:
     transport = _make_transport(
         {
-            "PATCH /api/v1/indicators/ind-1": (200, {"id": "ind-1", "enrichments": {"geo": "US"}}),
+            "PATCH /api/v1/threat-intel/iocs/ind-1": (
+                200,
+                {"id": "ind-1", "enrichments": {"geo": "US"}},
+            ),
         }
     )
     async with AiSOCClient(ctx) as client:
