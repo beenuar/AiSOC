@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import {
   alertsApi,
+  ApiError,
   casesApi,
   ledgerApi,
   feedbackApi, computeRedispositionToken,
@@ -22,6 +23,7 @@ import { ContextualActions } from '@/components/copilot/ContextualActions';
 import { ExplainDrawer } from '@/components/alerts/ExplainDrawer';
 import { CreateCaseModal, alertSeverityToCaseSeverity } from '@/components/alerts/CreateCaseModal';
 import { demoFallback } from '@/lib/demoFallback';
+import { ErrorState } from '@/components/ui/ErrorState';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -794,9 +796,36 @@ function AnalystOverridePanel({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
+// Survive leaving and reopening the same alert while a request is pending.
+// This is a console-instance guard, not cross-tab or server-side locking.
+const pendingStatusOperations = new Map<string, Promise<void>>();
+
+function isAlertNotFound(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 404;
+}
+
+function isNewerTimestamp(left: string, right: string): boolean {
+  const leftMs = Date.parse(left);
+  const rightMs = Date.parse(right);
+  if (!Number.isFinite(leftMs) || !Number.isFinite(rightMs)) return false;
+  if (leftMs !== rightMs) return leftMs > rightMs;
+  // Server datetimes can have microsecond precision. Date.parse truncates
+  // that precision, so compare the fractional second when millis tie.
+  const fraction = /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/i;
+  const a = fraction.exec(left)?.[1] ?? '';
+  const b = fraction.exec(right)?.[1] ?? '';
+  const width = Math.max(a.length, b.length);
+  return a.padEnd(width, '0') > b.padEnd(width, '0');
+}
+
 export function AlertDetailView({ alertId }: { alertId: string }) {
+  // The bound SWR cache updater and in-flight status write stay with the
+  // old record if navigation swaps the alert ID while a PATCH is running.
+  return <AlertDetailContent key={alertId} alertId={alertId} />;
+}
+
+function AlertDetailContent({ alertId }: { alertId: string }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'raw'>('overview');
-  const [status, setStatus] = useState<Alert['status']>('new');
   // Side drawer for the "Explain this alert" structured walkthrough
   // (`POST /api/v1/explain`). Kept local to the detail view because it
   // only makes sense while a single alert is on screen.
@@ -806,21 +835,159 @@ export function AlertDetailView({ alertId }: { alertId: string }) {
   // the alert to an existing one before running a playbook.
   const [createCaseOpen, setCreateCaseOpen] = useState(false);
 
-  const { data: alert, isLoading, mutate } = useSWR(
-    ['alert', alertId],
-    () => alertsApi.get(alertId),
-    { fallbackData: demoFallback({ ...MOCK_ALERT, id: alertId, status }) }
-  );
+  // Keep one status operation in flight, including the read before retry.
+  const inFlight = useRef(false);
+  const mounted = useRef(false);
+  const latestRead = useRef(0);
+  const confirmedRead = useRef<{ sequence: number; data?: Alert }>({ sequence: 0 });
+  const missing = useRef<ApiError | null>(null);
+  const absenceEpoch = useRef(0);
+  const [statusPhase, setStatusPhase] = useState<'checking' | 'saving' | null>(null);
+  const [awaitingPrevious, setAwaitingPrevious] = useState(() => pendingStatusOperations.get(alertId));
+  const [failure, setFailure] = useState<{
+    target: Alert['status'];
+    phase: 'checking' | 'saving';
+    message: string;
+  } | null>(null);
+  const [statusNotFound, setStatusNotFound] = useState<ApiError | null>(null);
 
-  const handleStatusChange = async (newStatus: Alert['status']) => {
-    setStatus(newStatus);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const markMissing = (error: ApiError) => {
+    missing.current = error;
+    absenceEpoch.current++;
+    setStatusNotFound(error);
+  };
+
+  const readCurrent = async () => {
+    const read = ++latestRead.current;
     try {
-      await alertsApi.update(alertId, { status: newStatus });
-      mutate();
-    } catch {
-      // handled gracefully
+      const current = await alertsApi.get(alertId);
+      if (current.id !== alertId) throw new Error('The server returned a different alert.');
+      if (read <= confirmedRead.current.sequence) {
+        if (missing.current) throw missing.current;
+        return confirmedRead.current.data ?? current;
+      }
+      if (mounted.current) {
+        confirmedRead.current = { sequence: read, data: current };
+        if (missing.current) {
+          missing.current = null;
+          setStatusNotFound(null);
+        }
+      }
+      return current;
+    } catch (error) {
+      if (isAlertNotFound(error) && mounted.current && read > confirmedRead.current.sequence) {
+        confirmedRead.current = { sequence: read };
+        markMissing(error);
+      }
+      throw error;
     }
   };
+
+  const { data: alert, error, isLoading, mutate } = useSWR(
+    ['alert', alertId],
+    readCurrent,
+    {
+      fallbackData: demoFallback({ ...MOCK_ALERT, id: alertId }),
+      shouldRetryOnError: (failure: unknown) => !isAlertNotFound(failure),
+    },
+  );
+
+  useEffect(() => {
+    if (!awaitingPrevious) return;
+    let cancelled = false;
+    void awaitingPrevious.then(async () => {
+      if (cancelled) return;
+      // The prior mounted view did not put its result into this view's cache.
+      // Read the authoritative result before allowing another change.
+      await mutate().catch(() => undefined);
+      if (!cancelled) setAwaitingPrevious(undefined);
+    });
+    return () => { cancelled = true; };
+  }, [awaitingPrevious, mutate]);
+
+  const save = async (target: Alert['status'], confirmCurrent: boolean) => {
+    if (inFlight.current || !alert || missing.current || awaitingPrevious) return;
+    const pending = pendingStatusOperations.get(alertId);
+    if (pending) {
+      setAwaitingPrevious(pending);
+      return;
+    }
+    setFailure(null);
+    if (!confirmCurrent && target === alert.status) return;
+
+    inFlight.current = true;
+    let settle!: () => void;
+    pendingStatusOperations.set(alertId, new Promise<void>((resolve) => { settle = resolve; }));
+    // A definitive 404 invalidates this operation, even if a newer read
+    // brings the detail view back before the old PATCH completes.
+    const epoch = absenceEpoch.current;
+    const canComplete = () => mounted.current && absenceEpoch.current === epoch;
+    let phase: 'checking' | 'saving' = confirmCurrent ? 'checking' : 'saving';
+    setStatusPhase(phase);
+    try {
+      if (confirmCurrent) {
+        // A failed response doesn't prove the PATCH didn't commit. Repeating
+        // it could rewrite resolution time and the audit record.
+        const current = await readCurrent();
+        if (!canComplete()) return;
+        await mutate(current, { revalidate: false });
+        if (!canComplete() || current.status === target) return;
+        phase = 'saving';
+        setStatusPhase(phase);
+      }
+
+      const saved = await alertsApi.update(alertId, { status: target });
+      if (!canComplete()) return;
+      if (saved.id !== alertId) throw new Error('The server returned a different alert.');
+      // PATCH returns the smaller AlertResponse. Keep the detail-only
+      // evidence in the current cache, including any newer GET's fields.
+      await mutate((current) => {
+        if (!current || current.id !== alertId || isNewerTimestamp(current.updatedAt, saved.updatedAt)) {
+          return current;
+        }
+        const latest = confirmedRead.current.data;
+        if (latest && isNewerTimestamp(latest.updatedAt, saved.updatedAt)) return latest;
+        return { ...current, status: saved.status, updatedAt: saved.updatedAt };
+      }, { revalidate: false });
+    } catch (error) {
+      if (!canComplete()) return;
+      if (phase === 'saving' && isAlertNotFound(error)) {
+        // A GET that began before this 404 cannot prove the alert exists now.
+        confirmedRead.current = { sequence: latestRead.current };
+        markMissing(error);
+      } else {
+        setFailure({
+          target,
+          phase,
+          message: error instanceof Error ? error.message : 'Please try again.',
+        });
+      }
+    } finally {
+      pendingStatusOperations.delete(alertId);
+      settle();
+      inFlight.current = false;
+      if (mounted.current) setStatusPhase(null);
+    }
+  };
+
+  const unavailable = statusNotFound ?? error;
+  if (unavailable) {
+    const missing = isAlertNotFound(unavailable);
+    return (
+      <ErrorState
+        title={missing ? 'Alert not found' : 'Couldn’t load the alert'}
+        description={missing ? 'This alert is no longer available.' : 'Retry to load this alert again.'}
+        error={unavailable}
+        onRetry={missing ? undefined : () => void mutate()}
+        action={<Link href="/alerts" className="text-sm text-blue-400 underline">Back to alerts</Link>}
+      />
+    );
+  }
 
   if (isLoading || !alert) {
     return (
@@ -869,15 +1036,38 @@ export function AlertDetailView({ alertId }: { alertId: string }) {
           <p className="text-sm text-gray-500 mt-1" suppressHydrationWarning>{alert.source} · {format(new Date(alert.createdAt), 'MMM d, yyyy HH:mm:ss')}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <select
-            value={alert.status}
-            onChange={(e) => handleStatusChange(e.target.value as Alert['status'])}
-            className="bg-gray-800 border border-gray-700 text-sm text-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-blue-500"
-          >
-            {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-              <option key={key} value={key}>{cfg.label}</option>
-            ))}
-          </select>
+          <div>
+            <select
+              aria-label="Alert status"
+              value={alert.status}
+              disabled={statusPhase !== null || awaitingPrevious !== undefined}
+              onChange={(event) => void save(event.target.value as Alert['status'], failure !== null)}
+              className="bg-gray-800 border border-gray-700 text-sm text-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+            >
+              {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+                <option key={key} value={key}>{cfg.label}</option>
+              ))}
+            </select>
+            {(statusPhase || awaitingPrevious) && (
+              <p role="status" className="mt-1 text-xs text-gray-400">
+                {awaitingPrevious || statusPhase === 'checking' ? 'Checking current status…' : 'Saving status…'}
+              </p>
+            )}
+            {failure && (
+              <div role="alert" className="mt-1 max-w-xs text-xs text-red-300 break-words">
+                <p>
+                  {failure.phase === 'checking' ? 'Could not verify the current status' : 'Could not save alert status'}: {failure.message}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void save(failure.target, true)}
+                  className="mt-1 underline underline-offset-2"
+                >
+                  Retry status update
+                </button>
+              </div>
+            )}
+          </div>
           {/*
             Primary L1/L2 affordance: open the structured "What happened
             and what should I do?" drawer. Placed in the header so it's
