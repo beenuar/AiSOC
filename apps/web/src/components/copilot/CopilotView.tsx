@@ -424,6 +424,8 @@ export function CopilotView() {
   const [history, setHistory] = useState<
     { id: string; state: 'loading' } | { id: string; state: 'failed'; error: unknown } | null
   >(null);
+  // Keep drafts in this view only. The unsaved New chat has no id yet.
+  const drafts = useRef(new Map<string | undefined, string>());
   const historyRequest = useRef(0);
   const loadingHistory = useRef(false);
   const sendingChat = useRef(false);
@@ -504,10 +506,12 @@ export function CopilotView() {
     }
   };
 
-  const clearThread = () => {
-    setMessages([]);
-    setInput('');
-    setConversationId(undefined);
+  const switchThread = (id?: string, turns: CopilotMessage[] = []) => {
+    if (input) drafts.current.set(conversationId, input);
+    setInput(drafts.current.get(id) ?? '');
+    drafts.current.delete(id);
+    setMessages(turns);
+    setConversationId(id);
     setError(null);
     setFailedPrompt(null);
   };
@@ -517,7 +521,7 @@ export function CopilotView() {
     historyRequest.current += 1;
     loadingHistory.current = false;
     setHistory(null);
-    clearThread();
+    switchThread();
   };
 
   const openConversation = async (id: string) => {
@@ -537,9 +541,7 @@ export function CopilotView() {
             : message.createdAt,
         }),
       );
-      clearThread();
-      setMessages(restored);
-      setConversationId(id);
+      switchThread(id, restored);
       setHistory(null);
     } catch (error) {
       if (historyRequest.current === request) setHistory({ id, state: 'failed', error });
@@ -584,7 +586,8 @@ export function CopilotView() {
               <li key={p.label}>
                 <button
                   onClick={() => void send(p.prompt)}
-                  className="group flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-sm text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-white"
+                  disabled={sending || history !== null}
+                  className="group flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-sm text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="leading-tight">{p.label}</span>
                 </button>

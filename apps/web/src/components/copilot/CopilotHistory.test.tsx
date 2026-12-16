@@ -88,4 +88,37 @@ describe('Copilot recent conversations', () => {
     expect(screen.queryByText('Obsolete morning answer')).toBeNull();
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(false);
   });
+
+  it('restores an unsent draft only in the conversation where it was written', async () => {
+    api.getConversation.mockImplementation(async (id: string) => detail(id, 'Reply ' + id));
+    render(<CopilotView />);
+    const input = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'New draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Morning triage' }));
+    await screen.findByText('Reply a');
+    expect(input.value).toBe('');
+    fireEvent.change(input, { target: { value: 'Morning draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Evening triage' }));
+    await screen.findByText('Reply b');
+    expect(input.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Morning triage' }));
+    await screen.findByText('Reply a');
+    expect(input.value).toBe('Morning draft');
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(input.value).toBe('New draft');
+    expect(api.chat).not.toHaveBeenCalled();
+  });
+
+  it('marks suggested prompts as unavailable while a transcript is loading or failed', async () => {
+    let reject!: (reason: Error) => void;
+    api.getConversation.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    render(<CopilotView />);
+    const suggest = screen.getByRole('button', { name: 'Top critical alerts' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Morning triage' }));
+    expect(suggest.disabled).toBe(true);
+    await act(async () => reject(new Error('HTTP 503')));
+    expect(suggest.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(suggest.disabled).toBe(false);
+  });
 });
