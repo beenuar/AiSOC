@@ -73,7 +73,10 @@ ARTEFACTS: dict[str, int] = {
     # and Sigma's `|re` stopped being refused outright.
     # 1777 -> 1830 when it learned to traverse a dotted field path. A literal
     # key of that name still wins, so no rule that already shipped changed.
-    "detection_ruleset_imported.json": 1830,
+    # 1830 -> 2171 when negated equality, prefix and suffix filters gained an
+    # exact complement (`not_pattern_match_any`): 341 of the 496 rules refused
+    # for unfaithful negation now compile and fire on their own proof event.
+    "detection_ruleset_imported.json": 2171,
     # 76 -> 79 with the three authored AI-session rules.
     # 79 -> 90 with eleven authored Sigma correlations: multi-stage chains
     # across the four log sources `EMITTERS` covers (windows, cloudtrail,
@@ -124,7 +127,10 @@ PYTHON_RESIDENT_WINDOWED = 3
 # no rule left the corpus and no previously-shipping rule's compiled form
 # changed, because `_resolve` prefers a literal key over traversing.
 # 3119 -> 3120 with `llm-chat-content-secret-or-pii` (wave-2 D5).
-FUSION_LOADED_TOTAL = 3120
+# 3120 -> 3461 with the 341 imported Sigma rules the exact-complement
+# negation operator made expressible (see the imported artefact's note above);
+# each one fired on its own proof event before shipping.
+FUSION_LOADED_TOTAL = 3461
 
 TENANT = uuid.UUID("aaaaaaaa-0000-0000-0000-00000000a173")
 ACTOR = uuid.UUID("bbbbbbbb-0000-0000-0000-00000000b173")

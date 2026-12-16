@@ -207,6 +207,20 @@ names = ["Intezer", "Wazuh"]
 reason = "Imported detection content. These are upstream threat-research citations and rule logic about the named product, carried verbatim for provenance."
 
 [[allow]]
+# The compiled rulesets are generated from detections/** by the Sigma
+# compiler, so a rule title that legitimately names the product it protects
+# (an upstream SigmaHQ rule detecting DLL sideloading against that agent)
+# reappears here on every compile. Excusing the compiler's input but not its
+# output would red the build on each regeneration — the docs/openapi.yaml
+# entry above records the same shape.
+paths = [
+  "services/fusion/app/data/detection_ruleset_imported.json",
+  "services/api/app/data/detections/detection_ruleset_imported.json",
+]
+names = ["Wazuh"]
+reason = "Generated from detections/**, which is already excused above. The compiled artefact carries the upstream rule's own title and provenance verbatim, not a comparison."
+
+[[allow]]
 paths = ["CHANGELOG.md", "RELEASES.md", "ROADMAP.md", "AGENTS.md"]
 names = ["Torq", "Tines", "Wazuh"]
 reason = "Release history and roadmap entries recording which connectors shipped in which version."

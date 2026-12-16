@@ -58,6 +58,7 @@ _CARRYABLE: dict[str, dict[str, str | None]] = {
 _REFUSED_SUFFIXES: tuple[tuple[str, str], ...] = tuple(
     sorted(
         {
+            "_not_pattern_match_any": "a negated regex alternation does not read back as itself through the inbound field parser",
             "_pattern_match_any": "regex alternation does not read back as itself through the inbound field parser",
             "_not_startswith_any": "negated wildcard lists read back as literals",
             "_not_endswith_any": "negated wildcard lists read back as literals",
