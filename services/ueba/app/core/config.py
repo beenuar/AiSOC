@@ -52,10 +52,6 @@ class Settings(BaseSettings):
         default=30,
         validation_alias=AliasChoices("MIN_BASELINE_SAMPLES", "UEBA_MIN_BASELINE_SAMPLES"),
     )
-    scoring_batch_size: int = Field(
-        default=100,
-        validation_alias=AliasChoices("SCORING_BATCH_SIZE", "UEBA_SCORING_BATCH_SIZE"),
-    )
 
     service_name: str = Field(
         default="aisoc-ueba",

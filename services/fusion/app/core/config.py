@@ -177,9 +177,7 @@ class Settings(BaseSettings):
     )
 
     # Fusion settings
-    dedup_similarity_threshold: float = Field(default=0.85, alias="DEDUP_SIMILARITY_THRESHOLD")
     max_alerts_per_incident: int = Field(default=500, alias="MAX_ALERTS_PER_INCIDENT")
-    incident_auto_close_hours: int = Field(default=72, alias="INCIDENT_AUTO_CLOSE_HOURS")
 
     # Risk-Based Alerting (RBA) — accumulates signals onto entities (user / host /
     # ip / domain) before promotion. Targets the published 2026 KPI bar of

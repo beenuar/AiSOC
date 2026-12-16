@@ -92,3 +92,15 @@ class CisaKevClient:
             "tags": ["kev", "cisa", "exploited"],
             "tlp": "white",
         }
+
+
+def kev_client_from_settings(url: str) -> CisaKevClient:
+    """The client for the configured catalogue URL.
+
+    The public GitHub mirror is a fallback only for the public default. An
+    operator who points CISA_KEV_URL at an internal mirror (an air-gapped
+    deployment, a proxy that allowlists one host) gets that mirror alone; a
+    fallback to a public host would quietly route around the choice.
+    """
+    configured = (url or "").strip() or _KEV_URL
+    return CisaKevClient(url=configured, fallback_url=_KEV_FALLBACK_URL if configured == _KEV_URL else None)

@@ -69,3 +69,25 @@ def test_env_overrides_take_effect(monkeypatch: pytest.MonkeyPatch):
     assert settings.AISOC_ACTIONS_SERVICE_TOKEN == "aisoc_actions_key"
     assert settings.AISOC_DEFAULT_TENANT_ID == "11111111-2222-3333-4444-555555555555"
     assert settings.AISOC_SLACK_BOT_PORT == 9090
+
+
+def test_the_process_listens_on_the_configured_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`python -m app` hands AISOC_SLACK_BOT_PORT to uvicorn.
+
+    The image's command used to fix the port at 8089, so this setting, which
+    the README and the compose file set, changed nothing.
+    """
+    import app.__main__ as entry
+    from app.core import config as config_module
+
+    calls: list[dict] = []
+    monkeypatch.setenv("AISOC_SLACK_BOT_PORT", "9191")
+    if hasattr(config_module.get_settings, "cache_clear"):
+        config_module.get_settings.cache_clear()
+    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kwargs: calls.append({"app": app, **kwargs}))
+
+    entry.main()
+
+    assert calls == [{"app": "app.main:app", "host": "0.0.0.0", "port": 9191}]  # noqa: S104
+    if hasattr(config_module.get_settings, "cache_clear"):
+        config_module.get_settings.cache_clear()

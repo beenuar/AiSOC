@@ -61,4 +61,6 @@ COPY app/ ./app/
 
 EXPOSE 8089
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8089"]
+# `python -m app` listens on AISOC_SLACK_BOT_PORT (default 8089, matching
+# EXPOSE above); the port used to be fixed here, so that setting did nothing.
+CMD ["python", "-m", "app"]

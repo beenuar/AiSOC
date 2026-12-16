@@ -225,7 +225,6 @@ class Settings(BaseSettings):
     )
 
     # App
-    APP_NAME: str = "AiSOC API"
     # Resolved, never defaulted: the build arg the image was stamped with,
     # then the repo-root VERSION file, then the string "unknown". See
     # app/core/version.py for why "unknown" rather than a numeric fallback.
@@ -233,7 +232,6 @@ class Settings(BaseSettings):
     ENV: str = "development"
     ENVIRONMENT: str = "development"  # alias for ENV
     DEBUG: bool = False
-    API_PREFIX: str = "/api/v1"
 
     # Security
     SECRET_KEY: str = "change-me-in-production-at-least-32-chars"
@@ -648,7 +646,6 @@ class Settings(BaseSettings):
 
     # Redis
     REDIS_URL: RedisDsn = "redis://localhost:6379/0"  # type: ignore[assignment]
-    REDIS_POOL_SIZE: int = 20
 
     # ClickHouse
     CLICKHOUSE_HOST: str = "localhost"
@@ -663,8 +660,6 @@ class Settings(BaseSettings):
     # kept as a backward-compatible alias for older deployments.
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:9092"
     KAFKA_BROKERS: str = "localhost:9092"
-    KAFKA_TOPIC_EVENTS: str = "aisoc.normalized_events"
-    KAFKA_TOPIC_ALERTS: str = "aisoc.alerts"
 
     # OpenSearch. This service constructs no OpenSearch client; the value is
     # read only by esql_runner's SSRF allow-list, as the host an operator is
@@ -705,12 +700,7 @@ class Settings(BaseSettings):
     ]
 
     # Observability
-    OTEL_ENDPOINT: str = ""
     LOG_LEVEL: str = "INFO"
-
-    # Multi-tenancy
-    MAX_TENANTS: int = 1000
-    DEFAULT_TENANT_PLAN: str = "starter"
 
     # Deployment-wide per-tenant ceilings, e.g.
     # `{"connectors": 25, "seats": 50}`. Empty by default: AiSOC ships
@@ -726,9 +716,6 @@ class Settings(BaseSettings):
 
     # Plugin system
     AISOC_PLUGINS_DIR: str = "/opt/aisoc/plugins"
-
-    # Feature flags (Tier 3.5)
-    AISOC_VULN_BOOST: bool = True
 
     # Plugin signature trust gate.
     #   strict   – signed-and-verified manifests are required; unsigned or
@@ -831,8 +818,11 @@ class Settings(BaseSettings):
     AISOC_DEMO_BANNER: str = "Demo data resets daily at 00:00 UTC. All write actions are disabled."
 
     # Optional services (toggle off for the lean Fly.io demo).
-    # When true the corresponding subsystem skips connection setup at boot
-    # and the API returns 503 for endpoints that require it.
+    # When true the corresponding subsystem skips connection setup at boot.
+    # KAFKA: the retro-hunt consumer, the API's only Kafka client, refuses to
+    # start (app/workers/retro_hunt_consumer.py). NEO4J: the graph driver is
+    # never dialled (app/db/neo4j.py). CLICKHOUSE and QDRANT: see their
+    # readers in metrics.py and tenant_deletion.py.
     AISOC_DISABLE_KAFKA: bool = False
     AISOC_DISABLE_CLICKHOUSE: bool = False
     AISOC_DISABLE_NEO4J: bool = False
@@ -844,39 +834,21 @@ class Settings(BaseSettings):
 
     # ------------------------------------------------------------------
     # v6 capability flags (AiSOC v6 capability roadmap).
-    # Every capability ships behind a flag so operators can stage rollout.
-    # All default to True in development; production deployments can pin
-    # individual flags via env vars (e.g. ``AISOC_FEATURE_RBA=false``).
+    # Only flags something reads live here. Thirteen more were declared,
+    # documented as staging a rollout, and gated nothing (the RBA and drift
+    # flags among them): setting one to
+    # false changed no behaviour, which is worse than having no switch.
+    # `scripts/check_settings_read.py` keeps a declared, unread setting from
+    # coming back.
     # ------------------------------------------------------------------
     # Wave 1 — close 2026 table-stakes
-    AISOC_FEATURE_RBA: bool = True  # Risk-Based Alerting + entity rollup
-    AISOC_FEATURE_CONFIDENCE: bool = True  # Detection confidence + explainability
-    AISOC_FEATURE_CHATOPS_VERIFY: bool = True  # Slack/Teams interactive user verification
-    AISOC_FEATURE_DETECTION_DRIFT: bool = True  # Weekly purple-team drift sweep
     AISOC_FEATURE_KPI_BAR: bool = True  # 2026 KPI bar in SLA dashboard
 
     # Wave 2 — eval-graded differentiation
     AISOC_FEATURE_DAC: bool = True  # Detection-as-code lifecycle
-    AISOC_FEATURE_HUNT_AS_CODE: bool = True  # YAML hunt corpus + scheduler
-    AISOC_FEATURE_BENCHMARK_PUBLIC: bool = True  # Public scoreboard
-    AISOC_FEATURE_AIVAI_EVAL: bool = True  # AI-vs-AI adversary suite
 
     # Wave 3 — operational maturity
     AISOC_FEATURE_FED_SEARCH: bool = True  # Federated SIEM search
-    AISOC_FEATURE_MSSP: bool = True  # Parent-tenant console
-    AISOC_FEATURE_ASSET_INVENTORY: bool = True  # Asset table + KEV/EPSS
-    AISOC_FEATURE_INSIDER_THREAT: bool = True  # Insider-threat module
-    AISOC_FEATURE_REMEDIATION_TIERS: bool = True  # L0–L4 maturity tiers
-
-    # Wave 4 — strategic moat
-    AISOC_FEATURE_INTERNAL_TI: bool = True  # Closed-case IOC extraction
-    AISOC_FEATURE_CSPM: bool = True  # Cloud security posture
-    AISOC_FEATURE_IDENTITY_GRAPH: bool = True  # Identity-first correlation graph
-    AISOC_FEATURE_BOARD_REPORTS: bool = True  # Auto-generated monthly board reports
-
-    # Drift sweep cadence (hours). Used by services/purple-team scheduler when
-    # AISOC_FEATURE_DETECTION_DRIFT is True. Defaults to 168h (weekly).
-    AISOC_DRIFT_SWEEP_INTERVAL_HOURS: int = 168
 
     # ------------------------------------------------------------------
     # v1.5 SOC Console parity — funnel + pipeline health (PR-3).
