@@ -13,7 +13,7 @@ import { useSearchParams } from 'next/navigation';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { motion } from 'framer-motion';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { BulkTriageBar } from './BulkTriageBar';
+import { BulkTriageBar, type BulkPendingState } from './BulkTriageBar';
 import { alertsApi, type Alert, type AlertFacets, type AlertFilters, type ConfidenceLabel } from '@/lib/api';
 import { clsx } from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
@@ -508,6 +508,8 @@ export function AlertsView({
     return readAlertDrilldown(new URLSearchParams(searchKey));
   }, [searchKey]);
   const [creatingAlert, setCreatingAlert] = useState(false);
+  // A pending write outlives both the selected rows and a tab switch.
+  const bulkPending = useState(false);
   const { mutate } = useSWRConfig();
   const [localFilters, setFilters] = useState<AlertFilters>({
     page: 1,
@@ -694,6 +696,7 @@ export function AlertsView({
         <EntityRiskQueue onViewAlerts={() => setViewChoice({ searchKey, mode: 'alerts' })} />
       ) : (
         <AlertsTable
+          bulkPending={bulkPending}
           alerts={alerts}
           total={total}
           facets={facets}
@@ -711,6 +714,7 @@ export function AlertsView({
 // ─── Legacy alert-centric grid (extracted for the view-mode toggle) ──────────
 
 function AlertsTable({
+  bulkPending,
   alerts,
   total,
   facets,
@@ -720,6 +724,7 @@ function AlertsTable({
   error,
   onFilterChange,
 }: {
+  bulkPending: BulkPendingState;
   alerts: Alert[];
   total: number;
   facets?: AlertFacets;
@@ -733,10 +738,19 @@ function AlertsTable({
   // because the rail is only rendered inside the "alerts" view mode.
   // Switching to the entities tab unmounts this state cleanly, which is
   // what we want — the rail is alert-scoped, not entity-scoped.
-  const filterScope = JSON.stringify([filters.connectorType, filters.entityType, filters.entityValue]);
+  // Scope the selection to the current filters and page. Ignore changes to
+  // property order when restoring the same flat filter object from history.
+  const filterScope = useMemo(() => JSON.stringify(filters, Object.keys(filters).sort()), [filters]);
+  // SWR can retain a page on a failed refresh. Never select rows the grid
+  // has replaced with a loading or error state.
+  const visibleAlerts = isLoading || error ? [] : alerts;
+  const visibleIds = new Set(visibleAlerts.map((alert) => alert.id));
   const [selected, setSelected] = useState<{ scope: string; id: string | null }>({ scope: filterScope, id: null });
-  if (selected.scope !== filterScope) setSelected({ scope: filterScope, id: null });
-  const selectedAlertId = selected.scope === filterScope ? selected.id : null;
+  const selectedAlertId = selected.scope === filterScope && selected.id !== null && visibleIds.has(selected.id)
+    ? selected.id : null;
+  if (selected.scope !== filterScope || selected.id !== selectedAlertId) {
+    setSelected({ scope: filterScope, id: selectedAlertId });
+  }
   const setSelectedAlertId = (id: string | null) => setSelected({ scope: filterScope, id });
   // Depth 9.3 — bulk selection, separate from the rail's single selection.
   // A Set rather than an array so toggling is O(1) and the "select all on
@@ -744,8 +758,12 @@ function AlertsTable({
   const [checked, setChecked] = useState<{ scope: string; ids: Set<string> }>({ scope: filterScope, ids: new Set() });
   // Clear the stored selection as well as hiding it, so removing the filter
   // cannot revive actions on alerts selected under the previous filter.
-  if (checked.scope !== filterScope) setChecked({ scope: filterScope, ids: new Set() });
-  const checkedIds = checked.scope === filterScope ? checked.ids : new Set<string>();
+  const checkedIds = checked.scope === filterScope
+    ? new Set([...checked.ids].filter((id) => visibleIds.has(id)))
+    : new Set<string>();
+  if (checked.scope !== filterScope || checkedIds.size !== checked.ids.size) {
+    setChecked({ scope: filterScope, ids: checkedIds });
+  }
   const setCheckedIds = (ids: Set<string>) => setChecked({ scope: filterScope, ids });
   // Preserve the highlight after a default writes its own URL. Until it has
   // actually loaded, applied filters or an entity draft must take precedence.
@@ -817,8 +835,13 @@ function AlertsTable({
       />
 
       <BulkTriageBar
+        // The draft change, preflight and result belong to this batch only.
+        key={JSON.stringify([...checkedIds])}
+        pendingState={bulkPending}
         selectedIds={[...checkedIds]}
-        onClearSelection={() => setCheckedIds(new Set())}
+        // A late reply from a previous batch must not clear the new one.
+        onClearSelection={() => setChecked((current) => current === checked
+          ? { scope: filterScope, ids: new Set() } : current)}
         // Revalidate rather than patching rows locally: the server decided
         // what changed and an optimistic update would show a state it may
         // not have written.
@@ -835,7 +858,7 @@ function AlertsTable({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-7 space-y-4">
           <AlertsTableGrid
-            alerts={alerts}
+            alerts={visibleAlerts}
             isLoading={isLoading}
             error={error}
             filters={filters}
