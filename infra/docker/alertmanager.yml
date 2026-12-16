@@ -1,9 +1,9 @@
 # Phase 2.4 — Alertmanager configuration for the AiSOC dev stack.
 #
-# The dev compose stack ships with a stub receiver that writes
-# notifications to a local webhook endpoint (a tiny FastAPI handler
-# in `services/api` would catch these in a future iteration; for
-# now they bounce to stdout via Alertmanager's own logs). Operators
+# The compose stack delivers every notification to the API's
+# `/internal/alerts/sink`, which logs each alert as one structured line
+# (`alertmanager.notification`) and counts it on the API's /metrics as
+# `aisoc_alertmanager_notifications_received_total`. Operators
 # replacing this in production swap the receiver block for their
 # real channel (PagerDuty, Slack, Opsgenie, email, Teams) — every
 # environment variable below has a sensible default that keeps the
@@ -48,7 +48,10 @@ receivers:
   # rendering a templated config at deploy time (e.g. with
   # `envsubst` in the entrypoint or a Helm template). The dev
   # URLs below point at the API's internal alert sink, which
-  # logs every payload for inspection.
+  # logs every payload for inspection. The sink takes the same
+  # METRICS_TOKEN as /metrics; the compose entrypoint writes it to
+  # /alertmanager/metrics_token (an empty file in development, where
+  # the sink accepts an empty bearer).
 
   - name: default
     # In dev, we just want Alertmanager to log the alert. The
@@ -57,6 +60,9 @@ receivers:
     webhook_configs:
       - url: http://api:8000/internal/alerts/sink
         send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /alertmanager/metrics_token
 
   - name: critical-page
     # Production operators replace this with PagerDuty / Opsgenie.
@@ -66,12 +72,18 @@ receivers:
     webhook_configs:
       - url: http://api:8000/internal/alerts/sink?severity=critical
         send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /alertmanager/metrics_token
 
   - name: warning-ticket
     # Production operators wire this to Jira / ServiceNow.
     webhook_configs:
       - url: http://api:8000/internal/alerts/sink?severity=warning
         send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /alertmanager/metrics_token
 
 # Inhibit a warning if a critical from the same group is already
 # firing — keeps the on-call from seeing two pages for the same
