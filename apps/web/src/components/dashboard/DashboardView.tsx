@@ -679,9 +679,15 @@ export function DashboardView() {
     (timeWindow) === '7d' || (timeWindow) === '30d'
       ? 'MMM d'
       : 'HH:mm';
-  const trendData = (metrics?.alertsTrend ?? []).map((d) => ({
-    time: format(new Date(d.timestamp), trendTimeFmt),
-    count: d.count,
+  // The API returns one row per timestamp and severity, but both charts
+  // show the total per bucket. Group by timestamp before formatting labels.
+  const trendByBucket = new Map<string, number>();
+  for (const { timestamp, count } of metrics?.alertsTrend ?? []) {
+    trendByBucket.set(timestamp, (trendByBucket.get(timestamp) ?? 0) + count);
+  }
+  const trendData = Array.from(trendByBucket, ([timestamp, count]) => ({
+    time: format(new Date(timestamp), trendTimeFmt),
+    count,
   }));
 
   const SEVERITY_CHART_DATA = metrics
