@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { copilotApi, type CopilotMessage } from '@/lib/api';
 import { presentCopilotResponse } from '@/lib/copilotReply';
 import { canUseDemoData } from '@/lib/demoFallback';
+import { shouldSubmitCopilot } from './copilotComposer';
 
 const QUICK_PROMPTS = [
   'Summarize critical alerts in the last 24h.',
@@ -108,7 +109,7 @@ export function CopilotDock() {
 
   if (onCopilotPage) return null;
 
-  const send = async (prompt: string) => {
+  const send = async (prompt: string, source: 'composer' | 'suggestion' = 'suggestion') => {
     const trimmed = prompt.trim();
     if (!trimmed || sending) return;
 
@@ -119,7 +120,7 @@ export function CopilotDock() {
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMsg]);
-    setInput('');
+    if (source === 'composer') setInput('');
     setSending(true);
 
     try {
@@ -279,7 +280,8 @@ export function CopilotDock() {
                                 <button
                                   key={idx}
                                   onClick={() => void send(s)}
-                                  className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-200 transition-colors hover:bg-emerald-500/20"
+                                  disabled={sending}
+                                  className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-200 transition-colors enabled:hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                   {s}
                                 </button>
@@ -321,9 +323,9 @@ export function CopilotDock() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (shouldSubmitCopilot(e.nativeEvent)) {
                       e.preventDefault();
-                      void send(input);
+                      void send(input, 'composer');
                     }
                   }}
                   rows={1}
@@ -331,7 +333,7 @@ export function CopilotDock() {
                   className="flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-100 placeholder-slate-500 outline-none"
                 />
                 <button
-                  onClick={() => void send(input)}
+                  onClick={() => void send(input, 'composer')}
                   disabled={!input.trim() || sending}
                   className={clsx(
                     'flex-none rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
