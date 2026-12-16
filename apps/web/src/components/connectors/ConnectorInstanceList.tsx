@@ -123,11 +123,12 @@ function abbreviateType(type: string | undefined): string {
 
 // ─── Card ────────────────────────────────────────────────────────────────────
 
+export type ConnectorTestState = boolean | 'pending';
+
 interface ConnectorCardProps {
   connector: Connector;
-  testing: boolean;
-  /** `true` = last test passed, `false` = failed, `undefined` = idle. */
-  testResult: boolean | undefined;
+  /** The most recent verdict for these settings, or a pending test. */
+  testResult: ConnectorTestState | undefined;
   onTest: (id: string) => void;
   onConfigure?: (connector: Connector) => void;
   onDelete?: (connector: Connector) => void;
@@ -135,12 +136,12 @@ interface ConnectorCardProps {
 
 function ConnectorCard({
   connector,
-  testing,
   testResult,
   onTest,
   onConfigure,
   onDelete,
 }: ConnectorCardProps) {
+  const testing = testResult === 'pending';
   const statusCfg = STATUS_CONFIG[connector.status] ?? STATUS_CONFIG.configuring;
   const alertCount = connector.alertCount ?? connector.alertsIngested ?? 0;
   const eventsDropped = connector.eventsDropped ?? 0;
@@ -345,7 +346,7 @@ function ConnectorCard({
         )}
       </div>
 
-      {testResult !== undefined && (
+      {typeof testResult === 'boolean' && (
         <p
           className={clsx(
             'mt-3 text-xs',
@@ -371,8 +372,7 @@ export interface ConnectorInstanceListProps {
    * tenant's working estate during any API outage.
    */
   failed?: boolean;
-  testingId?: string | null;
-  testResults?: Record<string, boolean | undefined>;
+  testResults?: Record<string, ConnectorTestState>;
   onTest: (id: string) => void;
   onAdd: () => void;
   onConfigure?: (connector: Connector) => void;
@@ -383,7 +383,6 @@ export function ConnectorInstanceList({
   connectors,
   isLoading,
   failed,
-  testingId,
   testResults,
   onTest,
   onAdd,
@@ -452,7 +451,6 @@ export function ConnectorInstanceList({
         <ConnectorCard
           key={connector.id}
           connector={connector}
-          testing={testingId === connector.id}
           testResult={testResults?.[connector.id]}
           onTest={onTest}
           onConfigure={onConfigure}
