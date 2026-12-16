@@ -28,6 +28,7 @@ function isAttackPathKey(key: unknown): boolean {
 
 vi.mock('swr', () => ({
   __esModule: true,
+  useSWRConfig: () => ({ mutate: vi.fn(async () => undefined) }),
   default: (key: unknown) => {
     if (isAttackChainKey(key)) {
       return {
