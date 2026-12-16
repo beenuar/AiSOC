@@ -133,7 +133,8 @@ def _text(scenario: Scenario) -> str:
 
 
 def _step(scenario: Scenario, stage: str) -> dict[str, Any]:
-    return next(s for s in run_investigation(scenario).to_dict() if s["funnel_stage"] == stage)
+    step: dict[str, Any] = next(s for s in run_investigation(scenario).to_dict() if s["funnel_stage"] == stage)
+    return step
 
 
 # ---------------------------------------------------------------------------

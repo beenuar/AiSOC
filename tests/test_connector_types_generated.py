@@ -44,7 +44,10 @@ def inputs() -> dict:
 
 @pytest.fixture(scope="module")
 def payload(inputs: dict) -> dict:
-    return gct.build_payload(**inputs)
+    # The fixture unpacks load()'s heterogeneous mapping; the generator
+    # validates each shape itself, and typing the mapping here would
+    # duplicate its signature. The two arg-type findings are this unpacking.
+    return gct.build_payload(**inputs)  # type: ignore[arg-type]
 
 
 # --------------------------------------------------------------------------
