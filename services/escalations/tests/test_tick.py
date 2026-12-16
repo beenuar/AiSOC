@@ -68,3 +68,10 @@ def test_sends_per_tick_are_capped(run_tick):
     rows = [_row(i, 2) for i in range(bridge.CRIT_MAX_SENDS_PER_TICK + 5)]
 
     assert len(run_tick(rows, {})) == bridge.CRIT_MAX_SENDS_PER_TICK
+
+
+def test_a_shared_asyncpg_dsn_is_usable_here() -> None:
+    """The Helm release Secret hands every service the same DATABASE_URL."""
+    assert bridge.libpq_dsn("postgresql+asyncpg://u:p@db:5432/aisoc") == "postgresql://u:p@db:5432/aisoc"
+    assert bridge.libpq_dsn("postgresql://u:p@db:5432/aisoc") == "postgresql://u:p@db:5432/aisoc"
+    assert bridge.libpq_dsn(" postgres+psycopg://u@db/aisoc ") == "postgresql://u@db/aisoc"

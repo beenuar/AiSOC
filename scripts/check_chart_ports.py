@@ -60,7 +60,7 @@ _EXPOSE_RE = re.compile(r"^EXPOSE\s+(\d+)", re.M)
 
 
 def _chart_ports(values: Path) -> dict[str, int]:
-    """``services.<name>.containerPort`` pairs, by indentation walk.
+    """``services.<name>.containerPort`` pairs (and ``optionalServices``), by indentation walk.
 
     A YAML loader would also work; the walk keeps this runnable on the bare
     interpreter CI images carry, and the format under ``services:`` is
@@ -70,7 +70,9 @@ def _chart_ports(values: Path) -> dict[str, int]:
     in_services = False
     current: str | None = None
     for line in values.read_text(encoding="utf-8").splitlines():
-        if line.rstrip() == "services:":
+        # `optionalServices` holds the profile-gated components, templated
+        # separately but with the same `containerPort` contract.
+        if line.rstrip() in ("services:", "optionalServices:"):
             in_services = True
             continue
         # Only a non-comment key at column 0 ends the block: values.yaml

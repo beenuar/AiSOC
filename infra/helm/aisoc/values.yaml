@@ -448,6 +448,76 @@ honeytokens:
       cpu: 500m
       memory: 1Gi
 
+# Services Compose runs under an opt-in profile. Each is off by default; see
+# templates/optional-services.yaml. `env` values are passed as given;
+# `secretEnv` maps a variable to a key of a Secret (the release's own
+# `<release>-secrets` when `name` is omitted); `inReleaseUrls` are filled in
+# from this release's Services unless `env` sets them.
+optionalServices:
+  # Slack approvals and case commands. Needs SLACK_BOT_TOKEN,
+  # SLACK_SIGNING_SECRET, AISOC_API_SERVICE_TOKEN, AISOC_ACTIONS_SERVICE_TOKEN
+  # and AISOC_INTERNAL_TOKEN, through `secretEnv` or the release Secret.
+  slack-bot:
+    enabled: false
+    replicaCount: 1
+    image:
+      repository: ghcr.io/beenuar/aisoc-slack-bot
+      tag: ""
+      pullPolicy: IfNotPresent
+    containerPort: 8089
+    inReleaseUrls: [AISOC_API_BASE_URL, AISOC_ACTIONS_BASE_URL]
+    env:
+      AISOC_SLACK_BOT_PORT: "8089"
+    secretEnv: {}
+  # Teams approvals. Needs AISOC_TEAMS_CALLBACK_SECRET,
+  # TEAMS_APPROVALS_WEBHOOK_URL and the two service tokens.
+  teams-bot:
+    enabled: false
+    replicaCount: 1
+    image:
+      repository: ghcr.io/beenuar/aisoc-teams-bot
+      tag: ""
+      pullPolicy: IfNotPresent
+    containerPort: 8090
+    inReleaseUrls: [AISOC_API_BASE_URL, AISOC_ACTIONS_BASE_URL]
+    env: {}
+    secretEnv: {}
+  # The ack-clock pager for unacknowledged critical cases. Needs DATABASE_URL
+  # (the runtime role) and AISOC_ESCALATION_TEAMS_URL. Exactly one replica:
+  # its dedup and nag state is a file, so a second replica pages twice; the
+  # state lives on a volume so a restart does not re-page every open case.
+  escalations:
+    enabled: false
+    replicaCount: 1
+    singleton: true
+    runAsUser: 65534
+    image:
+      repository: ghcr.io/beenuar/aisoc-escalations
+      tag: ""
+      pullPolicy: IfNotPresent
+    env:
+      ESC_STATE_FILE: /data/escalation-state.json
+    secretEnv: {}
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 1Gi
+      storageClass: ""
+  # The osquery TLS enrollment and config server. Needs DATABASE_URL,
+  # DATABASE_MIGRATION_URL (it applies its own migrations at start),
+  # AISOC_OSQUERY_TLS_ENROLL_SECRET, SECRET_KEY and AISOC_SERVICE_TOKEN.
+  osquery-tls:
+    enabled: false
+    replicaCount: 1
+    image:
+      repository: ghcr.io/beenuar/aisoc-osquery-tls
+      tag: ""
+      pullPolicy: IfNotPresent
+    containerPort: 9001
+    inReleaseUrls: [AISOC_INGEST_BASE_URL]
+    env: {}
+    secretEnv: {}
+
 # Depth 9.1 (parity 6.6): AiSOC's own MCP server over streamable HTTP.
 #
 # Off by default, and `image.repository` is deliberately empty rather than
@@ -552,11 +622,20 @@ kafka:
     # broker defaults were at boot.
     createTopics:
       enabled: true
+      # Every topic a service publishes to by default. One missing here is
+      # auto-created by its first publish, and that publish fails, which on
+      # these is a graph update the console never draws, an intel record
+      # retro-hunt never sees, or a dead letter lost on the way to the DLQ.
       names:
         - aisoc.raw_events
         - aisoc.alerts.fused
         - aisoc.alerts.raw
         - ueba.anomalies
+        - security.graph_updates
+        - aisoc.threat_intel
+        - aisoc.vulnerability_matches
+        - aisoc.alerts.dlq
+        - aisoc.alerts.fused.dlq
   # An init container on every service that declares `waitForKafka: true`,
   # holding it back until a broker answers. A consumer whose bootstrap fails
   # does not retry: the worker task ends, the pod keeps answering /health with

@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # Kubernetes Deployment
 
-The supported way to run AiSOC on Kubernetes is the Helm chart shipped at [`infra/helm/aisoc/`](https://github.com/beenuar/AiSOC/tree/main/infra/helm/aisoc) in the repo. It deploys every service (api, agents, realtime, mcp, ingest, enrichment, web) plus optional bundled Postgres, Redis, NATS, and OpenSearch via subcharts.
+The supported way to run AiSOC on Kubernetes is the Helm chart shipped at [`infra/helm/aisoc/`](https://github.com/beenuar/AiSOC/tree/main/infra/helm/aisoc) in the repo. It deploys the CORE services (api, ingest, enrichment, alert-fusion, agents, actions, connectors, threatintel, realtime, web) and the LLM gateway, with Kafka as a StatefulSet and optional bundled Postgres and Redis via subcharts. UEBA, honeytokens, purple team and the MCP server are optional components, and so are the Slack bot, the Teams bot, the escalation bridge and the osquery TLS server under `optionalServices`; all of these are off by default.
 
 ## Helm chart (in-repo)
 
@@ -221,8 +221,20 @@ cosign verify \
 ## Scaling
 
 The chart deploys `api`, `ingest`, `enrichment`, `alert-fusion`, `agents`,
-`web` and `realtime`; `ueba`, `honeytokens` and `purpleTeam` are off by
-default. There is no `mcp` deployment — the MCP server runs inside the API.
+`actions`, `connectors`, `threatintel`, `web` and `realtime`. `ueba`,
+`honeytokens`, `purpleTeam` and `mcp` are off by default, as are the four
+`optionalServices`:
+
+| Component | Enable with | Needs |
+| --- | --- | --- |
+| Slack bot | `--set optionalServices.slack-bot.enabled=true` | `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, the API and actions service tokens, `AISOC_INTERNAL_TOKEN` |
+| Teams bot | `--set optionalServices.teams-bot.enabled=true` | `AISOC_TEAMS_CALLBACK_SECRET`, `TEAMS_APPROVALS_WEBHOOK_URL`, the two service tokens |
+| Escalation bridge | `--set optionalServices.escalations.enabled=true` | `DATABASE_URL` (runtime role), `AISOC_ESCALATION_TEAMS_URL`. One replica, state on a 1 Gi volume, so a restart does not page every open case again |
+| osquery TLS server | `--set optionalServices.osquery-tls.enabled=true` | `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `AISOC_OSQUERY_TLS_ENROLL_SECRET`, `SECRET_KEY`, `AISOC_SERVICE_TOKEN` |
+
+Each reads its secrets from the release's `<release>-secrets` Secret, or per
+variable through `optionalServices.<name>.secretEnv`. The addresses of the
+API, actions and ingest are filled in from the release's own Services.
 
 ```bash
 kubectl scale deployment aisoc-agents --replicas=3 -n aisoc

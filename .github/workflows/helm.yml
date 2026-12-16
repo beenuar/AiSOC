@@ -83,7 +83,17 @@ jobs:
             --set 'networkPolicy.allowedEgressCIDRs={10.0.0.0/8}' \
             --set hpa.enabled=true \
             --set ingress.enabled=true \
+            --set optionalServices.slack-bot.enabled=true \
+            --set optionalServices.teams-bot.enabled=true \
+            --set optionalServices.escalations.enabled=true \
+            --set optionalServices.osquery-tls.enabled=true \
             > /tmp/full.yaml
+          # The profile-gated services render only when enabled, so this is
+          # the one render that exercises their template at all.
+          for component in slack-bot teams-bot escalations osquery-tls; do
+            grep -q "app.kubernetes.io/component: $component" /tmp/full.yaml \
+              || { echo "::error::optionalServices.$component rendered nothing"; exit 1; }
+          done
 
       - name: Validate the rendered objects against the Kubernetes schema
         run: |
