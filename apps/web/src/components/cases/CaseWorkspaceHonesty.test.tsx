@@ -172,6 +172,11 @@ beforeEach(() => {
   swrData.clear();
   swrErrors.clear();
   swrMutate.mockClear();
+  // Bound SWR mutations may take a value or an updater over the latest case.
+  swrMutate.mockImplementation((update) => {
+    if (update === undefined) return;
+    swrData.set(SWR_KEY, typeof update === 'function' ? update(swrData.get(SWR_KEY)) : update);
+  });
   for (const fn of Object.values(casesApi)) fn.mockReset();
   // Methods whose callers chain (.then/.catch) need a resolved default;
   // mockReset() alone would make them return undefined and explode.
@@ -270,7 +275,7 @@ describe('a failed investigation is not reported as a completed one', () => {
 
 describe('a rejected status write does not stick in the UI', () => {
   it('rolls the optimistic mutation back when the API refuses it', async () => {
-    swrData.set(SWR_KEY, realCase({ status: 'new' }));
+    swrData.set(SWR_KEY, realCase({ status: 'investigating' }));
     casesApi.update.mockRejectedValue(new Error('403 Forbidden'));
 
     renderWorkspace();
@@ -282,15 +287,15 @@ describe('a rejected status write does not stick in the UI', () => {
 
     // The last mutate call has to restore the status the server still holds.
     // Before the fix the only mutate was the optimistic one, so the workspace
-    // sat on `resolved` for a case the database still had as `open`.
+    // sat on `resolved` for a case the database still had as `investigating`.
     await waitFor(() => {
-      const restored = swrMutate.mock.calls.at(-1)?.[0] as Case | undefined;
-      expect(restored?.status, 'the rejected write must be rolled back').toBe('new');
+      const restored = swrData.get(SWR_KEY) as Case | undefined;
+      expect(restored?.status, 'the rejected write must be rolled back').toBe('investigating');
     });
   });
 
   it('keeps the write when the API accepts it', async () => {
-    swrData.set(SWR_KEY, realCase({ status: 'new' }));
+    swrData.set(SWR_KEY, realCase({ status: 'investigating' }));
     casesApi.update.mockResolvedValue(realCase({ status: 'resolved' }));
 
     renderWorkspace();
@@ -299,7 +304,59 @@ describe('a rejected status write does not stick in the UI', () => {
     await waitFor(() => {
       expect(casesApi.update).toHaveBeenCalled();
     });
-    const last = swrMutate.mock.calls.at(-1)?.[0] as Case | undefined;
+    const last = swrData.get(SWR_KEY) as Case | undefined;
     expect(last?.status).toBe('resolved');
+  });
+});
+
+describe('case status choices match the write contract', () => {
+  it.each([
+    ['new', ['triaged']],
+    ['triaged', ['investigating']],
+    ['investigating', ['contained', 'resolved']],
+    ['contained', ['resolved']],
+    ['resolved', ['closed']],
+    ['closed', ['new', 'triaged', 'investigating']],
+  ] as const)('offers only valid transitions from %s', (status, targets) => {
+    swrData.set(SWR_KEY, realCase({ status }));
+    renderWorkspace();
+    const select = screen.getByRole('combobox', { name: 'Change case status' }) as HTMLSelectElement;
+    expect(select.value).toBe(status);
+    expect(Array.from(select.options)
+      .filter((o) => !o.disabled && !o.selected)
+      .map((o) => o.value)).toEqual(targets);
+  });
+
+  it.each(['new', 'triaged', 'investigating'] as const)('reopens a closed case to exactly %s', async (status) => {
+    swrData.set(SWR_KEY, realCase({ status: 'closed' }));
+    casesApi.reopen.mockResolvedValue(realCase({ status }));
+    renderWorkspace();
+    await userEvent.selectOptions(screen.getByRole('combobox'), status);
+    expect(casesApi.reopen).toHaveBeenCalledWith(CASE_ID, expect.objectContaining({ status }));
+    expect(casesApi.update).not.toHaveBeenCalled();
+    expect((swrData.get(SWR_KEY) as Case).status).toBe(status);
+  });
+});
+
+describe('a delayed status response cannot undo a newer note', () => {
+  it.each([true, false])('retains a posted comment after status success=%s', async (accepted) => {
+    swrData.set(SWR_KEY, realCase({ status: 'new' }));
+    let finish!: () => void;
+    casesApi.update.mockReturnValue(new Promise<Case>((resolve, reject) => {
+      finish = () => accepted
+        ? resolve(realCase({ status: 'triaged' }))
+        : reject(new Error('Status denied'));
+    }));
+    casesApi.addComment.mockResolvedValue({});
+    renderWorkspace();
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'triaged');
+    await userEvent.type(screen.getByPlaceholderText(/Drop your findings/), 'Handed over');
+    await userEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect(casesApi.addComment).toHaveBeenCalledWith(CASE_ID, 'Handed over');
+    finish();
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
+    const saved = swrData.get(SWR_KEY) as Case;
+    expect(saved.status).toBe(accepted ? 'triaged' : 'new');
+    expect(saved.timeline?.[0]?.description).toBe('Handed over');
   });
 });
