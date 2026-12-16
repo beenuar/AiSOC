@@ -15559,6 +15559,47 @@ paths:
                 title: Response List Child Tenants Api V1 Mssp Children Get
       security:
       - HTTPBearer: []
+  /api/v1/mssp/children/{child_id}/session:
+    post:
+      tags:
+      - mssp
+      summary: Start Delegated Session
+      description: 'Act inside one child tenant under an active delegation.
+
+
+        The console''s tenant switcher calls this. It returns a token pair whose
+
+        tenant is the child and whose role is the delegation''s, re-checked on
+
+        every request and on refresh, so revoking the delegation ends the
+
+        session at once. A person at a console only: a key or a service cannot
+
+        start one, and a delegated session cannot start another.'
+      operationId: start_delegated_session_api_v1_mssp_children__child_id__session_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: child_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Child Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedSessionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/mssp/children/{child_id}/onboard:
     post:
       tags:
@@ -31656,6 +31697,48 @@ components:
       required:
       - decision
       title: DecisionRequest
+    DelegatedSessionOut:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        tenant_id:
+          type: string
+          format: uuid
+          title: Tenant Id
+        tenant_name:
+          type: string
+          title: Tenant Name
+        role:
+          type: string
+          title: Role
+        delegation_id:
+          type: string
+          format: uuid
+          title: Delegation Id
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - tenant_id
+      - tenant_name
+      - role
+      - delegation_id
+      - expires_at
+      title: DelegatedSessionOut
     DelegationCreate:
       properties:
         child_tenant_id:

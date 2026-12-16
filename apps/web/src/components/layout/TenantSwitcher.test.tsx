@@ -8,8 +8,8 @@ const currentUserMock = vi.fn();
 const isAuthenticatedMock = vi.fn();
 const tenantsMeMock = vi.fn();
 const msspChildrenMock = vi.fn();
-const getActiveTenantIdMock = vi.fn(() => '');
-const setActiveTenantIdMock = vi.fn();
+const delegatedTenantMock = vi.fn(() => null as unknown);
+const switchTenantMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   authApi: {
@@ -22,8 +22,8 @@ vi.mock('@/lib/api', () => ({
   msspApi: {
     listChildren: () => msspChildrenMock(),
   },
-  getActiveTenantId: () => getActiveTenantIdMock(),
-  setActiveTenantId: (id: string | null) => setActiveTenantIdMock(id),
+  delegatedTenant: () => delegatedTenantMock(),
+  switchTenant: (...args: unknown[]) => switchTenantMock(...args),
 }));
 
 beforeEach(() => {
@@ -31,9 +31,10 @@ beforeEach(() => {
   isAuthenticatedMock.mockReset();
   tenantsMeMock.mockReset();
   msspChildrenMock.mockReset();
-  getActiveTenantIdMock.mockReset();
-  getActiveTenantIdMock.mockReturnValue('');
-  setActiveTenantIdMock.mockReset();
+  delegatedTenantMock.mockReset();
+  delegatedTenantMock.mockReturnValue(null);
+  switchTenantMock.mockReset();
+  switchTenantMock.mockResolvedValue(undefined);
 });
 
 function renderSwitcher() {
@@ -149,8 +150,8 @@ describe('TenantSwitcher', () => {
     const customer = await screen.findByRole('option', { name: /Customer A/i });
     await userEvent.click(customer);
 
-    expect(setActiveTenantIdMock).toHaveBeenCalledWith('c1');
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(switchTenantMock).toHaveBeenCalledWith('c1', expect.objectContaining({ id: 'parent-t' }), expect.any(Array));
+    await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
   });
 
   it('disables the active tenant in the dropdown', async () => {

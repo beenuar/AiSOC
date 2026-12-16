@@ -135,6 +135,147 @@ export function setActiveTenantId(tenantId: string | null): void {
   }
 }
 
+// ─── Delegated MSSP sessions ────────────────────────────────────────────────
+//
+// Switching tenant used to set `ACTIVE_TENANT_KEY` and change the
+// `X-Tenant-Id` header, which the API never reads: the top bar showed the
+// customer while every read and action ran in the parent tenant. A switch
+// now asks the API for a delegated session (`POST /mssp/children/{id}/session`),
+// which the API grants only under an active `mssp_delegations` row, and swaps
+// the credential. The person's own credentials wait under HOME_SESSION_KEY
+// and come back when they switch home, so leaving never needs a new sign-in.
+
+export const HOME_SESSION_KEY = "aisoc.responder.homeSession";
+export const DELEGATED_TENANT_KEY = "aisoc.responder.delegatedTenant";
+
+export interface SwitchableTenant {
+  id: string;
+  name: string;
+  role: "standalone" | "parent" | "child";
+}
+
+export interface DelegatedTenant {
+  tenant_id: string;
+  tenant_name: string;
+  role: string;
+  delegation_id: string;
+  expires_at: string | null;
+  /** The person's own tenant, and the portfolio they can switch across. */
+  home: SwitchableTenant;
+  portfolio: SwitchableTenant[];
+}
+
+interface DelegatedSessionResponse {
+  access_token: string;
+  refresh_token: string;
+  tenant_id: string;
+  tenant_name: string;
+  role: string;
+  delegation_id: string;
+  expires_at: string | null;
+}
+
+interface StoredHomeSession {
+  access: string | null;
+  refresh: string | null;
+  user: string | null;
+}
+
+/** The child tenant this console is acting in, or `null` at home. */
+export function delegatedTenant(): DelegatedTenant | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(DELEGATED_TENANT_KEY);
+    if (!raw || !window.localStorage.getItem(HOME_SESSION_KEY)) return null;
+    return JSON.parse(raw) as DelegatedTenant;
+  } catch {
+    return null;
+  }
+}
+
+function homeSession(): StoredHomeSession | null {
+  try {
+    const raw = window.localStorage.getItem(HOME_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as StoredHomeSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function restoreHome(): void {
+  const home = homeSession();
+  sessionGeneration += 1;
+  if (home) {
+    for (const [key, value] of [
+      [AUTH_TOKEN_KEY, home.access],
+      [AUTH_REFRESH_KEY, home.refresh],
+      [AUTH_USER_KEY, home.user],
+    ] as const) {
+      if (value) window.localStorage.setItem(key, value);
+      else window.localStorage.removeItem(key);
+    }
+  }
+  window.localStorage.removeItem(HOME_SESSION_KEY);
+  window.localStorage.removeItem(DELEGATED_TENANT_KEY);
+  window.localStorage.removeItem(ACTIVE_TENANT_KEY);
+}
+
+/** Forget a delegated session and its saved home credentials (sign-out). */
+export function clearDelegatedSession(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(HOME_SESSION_KEY);
+    window.localStorage.removeItem(DELEGATED_TENANT_KEY);
+    window.localStorage.removeItem(ACTIVE_TENANT_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Act in `target`: home, or a child the API grants a delegated session for.
+ *
+ * Throws `ApiError` (404 when no active delegation covers the child) and
+ * leaves the current session exactly as it was.
+ */
+export async function switchTenant(target: string, home: SwitchableTenant, portfolio: SwitchableTenant[]): Promise<void> {
+  if (typeof window === "undefined") return;
+  const current = delegatedTenant();
+  if (target === home.id) {
+    if (current) restoreHome();
+    return;
+  }
+  // A delegated session cannot start another, so ask with the home credential.
+  const homeCreds = current ? homeSession() : null;
+  const bearer = homeCreds?.access ?? window.localStorage.getItem(AUTH_TOKEN_KEY);
+  const session = await request<DelegatedSessionResponse>(`/api/v1/mssp/children/${encodeURIComponent(target)}/session`, {
+    method: "POST",
+    headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
+    skipAuthRefresh: true,
+  });
+  const saved: StoredHomeSession = homeCreds ?? {
+    access: window.localStorage.getItem(AUTH_TOKEN_KEY),
+    refresh: window.localStorage.getItem(AUTH_REFRESH_KEY),
+    user: window.localStorage.getItem(AUTH_USER_KEY),
+  };
+  const info: DelegatedTenant = {
+    tenant_id: session.tenant_id,
+    tenant_name: session.tenant_name,
+    role: session.role,
+    delegation_id: session.delegation_id,
+    expires_at: session.expires_at,
+    home,
+    portfolio,
+  };
+  sessionGeneration += 1;
+  window.localStorage.setItem(HOME_SESSION_KEY, JSON.stringify(saved));
+  window.localStorage.setItem(DELEGATED_TENANT_KEY, JSON.stringify(info));
+  window.localStorage.setItem(AUTH_TOKEN_KEY, session.access_token);
+  window.localStorage.setItem(AUTH_REFRESH_KEY, session.refresh_token);
+  // Cache keys and the tenant header follow the credential.
+  window.localStorage.setItem(ACTIVE_TENANT_KEY, session.tenant_id);
+}
+
 interface FetchOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   baseUrl?: string;
@@ -369,6 +510,18 @@ async function refreshSession(session: StoredSession, path: string): Promise<voi
 function handleUnauthorized(path: string): void {
   if (typeof window === "undefined") return;
   if (AUTH_EXEMPT_PATHS.some((exempt) => path.startsWith(exempt))) return;
+  // A delegated session that ended (revoked, expired, or the tenant left the
+  // portfolio) returns the person to their own tenant, not to sign-in: their
+  // own credentials are still good.
+  try {
+    if (delegatedTenant()) {
+      restoreHome();
+      window.location.reload();
+      return;
+    }
+  } catch {
+    /* fall through to the ordinary sign-out */
+  }
   // Already on the sign-in page: clearing is right, navigating would loop.
   const onLogin = window.location.pathname.startsWith("/login");
   sessionGeneration += 1;
@@ -724,11 +877,14 @@ export const authApi = {
     // API must never trap the operator in a signed-in console.
     let bearer: string | null = null;
     try {
-      bearer = window.localStorage.getItem(AUTH_TOKEN_KEY);
+      // Signing out ends the person's own sessions, so it rides their own
+      // credential: a delegated one is refused by the logout route.
+      bearer = homeSession()?.access ?? window.localStorage.getItem(AUTH_TOKEN_KEY);
     } catch {
       /* ignore */
     }
     sessionGeneration += 1;
+    clearDelegatedSession();
     try {
       window.localStorage.removeItem(AUTH_TOKEN_KEY);
       window.localStorage.removeItem(AUTH_REFRESH_KEY);

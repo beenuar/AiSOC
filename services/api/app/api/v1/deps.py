@@ -60,6 +60,7 @@ from app.db.database import get_db
 from app.models.tenant import ApiKey, Tenant, User
 from app.security import abac
 from app.security.abac import PrivilegeGrant
+from app.services import mssp_session
 from app.services import workload_identity as workload_identity_service
 from app.services.workload_identity import authenticate_workload, is_workload_secret
 
@@ -118,6 +119,8 @@ class CurrentUser:
         conditions: tuple[dict[str, Any], ...] = (),
         attributes: dict[str, Any] | None = None,
         workload_service: str | None = None,
+        delegation_id: uuid.UUID | None = None,
+        home_tenant_id: uuid.UUID | None = None,
     ) -> None:
         self.user_id = user_id
         self.tenant_id = tenant_id
@@ -162,6 +165,12 @@ class CurrentUser:
         # audit row names `agents` rather than "a service". `None` for
         # every human and API-key principal.
         self.workload_service = workload_service
+        # Set only for an MSSP parent's user acting in a child tenant under an
+        # `mssp_delegations` row: ``tenant_id`` is then the child, and these
+        # say which delegation and which tenant the person belongs to, so an
+        # audit row in the child can name both.
+        self.delegation_id = delegation_id
+        self.home_tenant_id = home_tenant_id
 
     def __repr__(self) -> str:
         # Without this a stray `str(user)` persists `<...CurrentUser object at
@@ -341,6 +350,8 @@ class CurrentUser:
             return "api_key"
         if self.role == "api_service":
             return "service_token"
+        if self.delegation_id is not None:
+            return "delegated_session"
         return "session"
 
     async def _ensure_resolved(self, db: AsyncSession) -> None:
@@ -815,6 +826,47 @@ async def resolve_jwt_principal(token: str, db: AsyncSession) -> CurrentUser:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session revoked",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # A delegated MSSP session acts in a child tenant, with the delegation's
+    # role. The delegation is re-checked on every request, so revoking or
+    # expiring it ends the session now rather than when the token runs out.
+    try:
+        delegated = mssp_session.delegation_of(payload)
+        delegation = (
+            await mssp_session.active_delegation(db, user=user, child_tenant_id=delegated[1], delegation_id=delegated[0])
+            if delegated is not None
+            else None
+        )
+    except mssp_session.DelegationRefused as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Delegated session ended: {exc}",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    if delegation is not None:
+        child_tenant_id = delegation.child_tenant_id
+        granted_role = delegation.granted_role
+        child_resolved: frozenset[str] | None = None
+        try:
+            child_resolved = await resolve_permissions(db, tenant_id=child_tenant_id, user_id=user.id, static_role=granted_role)
+        except Exception as exc:  # noqa: BLE001 — same fallback as the home path below
+            logger.error(
+                "permission resolution failed for delegated user %s; using the static map: %s",
+                str(user.id).replace("\r", "").replace("\n", " ")[:64],
+                str(exc).replace("\r", "").replace("\n", " ")[:200],
+            )
+        return CurrentUser(
+            user_id=user.id,
+            tenant_id=child_tenant_id,
+            role=granted_role,
+            email=user.email,
+            resolved_permissions=child_resolved,
+            # Home-tenant elevation does not travel into a customer's tenant.
+            elevation=(),
+            conditions=await resolve_conditions(db, tenant_id=child_tenant_id),
+            delegation_id=delegation.id,
+            home_tenant_id=user.tenant_id,
         )
 
     # Resolved once, here, where a session already exists. Doing it in the

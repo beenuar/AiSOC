@@ -23,6 +23,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.tenant import User
+from app.services import mssp_session
 from app.services.login_throttle import client_ip, get_login_throttle
 
 logger = logging.getLogger(__name__)
@@ -268,6 +269,19 @@ async def refresh_token(request: RefreshRequest, db: DBSession) -> TokenResponse
     # session from a token issued before the revocation.
     if token_is_revoked(payload.get("iat"), user.sessions_revoked_at):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session revoked")
+
+    # A delegated MSSP session refreshes into another delegated session, after
+    # the delegation is checked again. Minting an ordinary pair here would
+    # move the console back into the parent tenant while it still showed the
+    # child's name.
+    try:
+        delegated = mssp_session.delegation_of(payload)
+        if delegated is not None:
+            delegation = await mssp_session.active_delegation(db, user=user, child_tenant_id=delegated[1], delegation_id=delegated[0])
+            claims = mssp_session.delegated_claims(user, delegation)
+            return TokenResponse(access_token=create_access_token(claims), refresh_token=create_refresh_token(claims))
+    except mssp_session.DelegationRefused as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Delegated session ended: {exc}") from exc
 
     token_data = {
         "sub": str(user.id),

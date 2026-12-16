@@ -400,6 +400,16 @@ Without a matching invite the endpoint answers `403` and nothing is written. The
 The guard on these routes was a function named `_ensure_mssp_parent` whose body was `pass`, and onboarding's only check was a `409` when the target already had a parent. Every standalone tenant on a deployment was therefore adoptable by any authenticated user, after which that user could disable named detection rules inside it. See the `[Unreleased]` section of the changelog.
 :::
 
+### Acting inside a child tenant
+
+The console's tenant switcher starts a **delegated session**. The tenant a request acts in always comes from the credential, never from a header: an `X-Tenant-Id` sent by a browser is ignored.
+
+1. An administrator of the parent grants a delegation: `POST /api/v1/mssp/delegations` with the child, a role, and optionally an expiry. The role must be one the granting administrator holds.
+2. A user of the parent switches to the child. The console calls `POST /api/v1/mssp/children/{child_id}/session`, which answers only for a person at a console (not an API key, a service, or another delegated session) and only while an unrevoked, unexpired delegation exists to a tenant that is still the caller's child. The user's own role must cover the delegation's role, so a delegation never lifts anyone above what they hold at home.
+3. The token pair it returns acts in the child with the delegation's role. Every request and every refresh re-checks the delegation, so revoking it (`DELETE /api/v1/mssp/delegations/{id}`) ends the session on the next request; the console then returns the user to their own tenant.
+
+Starting a session writes `mssp.delegated_session.start` to the audit log of both tenants, naming the person, their home tenant and the role. Tenant attribute conditions can tell these sessions apart: their `auth_method` is `delegated_session`.
+
 ## Audit logging
 
 Every state-changing API action is appended to an immutable audit log. The schema lives in [`004_audit_log.sql`](https://github.com/beenuar/AiSOC/blob/main/services/api/migrations/004_audit_log.sql) (chain columns added in [`043_audit_log_hash_chain.sql`](https://github.com/beenuar/AiSOC/blob/main/services/api/migrations/043_audit_log_hash_chain.sql)), the model in `services/api/app/models/audit.py`, and the helper that emits events in [`services/api/app/services/audit.py`](https://github.com/beenuar/AiSOC/blob/main/services/api/app/services/audit.py).
