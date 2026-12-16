@@ -477,7 +477,8 @@ export function CasesView() {
           />
         )
       ) : (
-        <div className="grid grid-cols-1 gap-3">
+        // Leave enough scroll room to clear the fixed Copilot launcher.
+        <div className="grid grid-cols-1 gap-3 pb-12">
           {cases.map((c) => (
             <CaseCard key={c.id} c={c} />
           ))}
