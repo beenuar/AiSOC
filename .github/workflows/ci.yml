@@ -696,6 +696,15 @@ jobs:
         run: python3 scripts/generate_attack_tactic_map.py --self-test
       - name: Every shipped rule technique resolves to a tactic
         run: python3 scripts/generate_attack_tactic_map.py --check
+      # docker-compose.yml has no env_file, so a documented setting reaches a
+      # container only when its service names it. The SIEM writeback and
+      # playbook execute switches were documented and reached nothing.
+      - name: Documented env plumbing — self-test
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/check_documented_env_plumbed.py --self-test
+      - name: Every documented service variable reaches its container
+        run: python3 scripts/check_documented_env_plumbed.py
       # `aisoc-sandbox` is a zero-dependency wheel installed from PyPI with
       # no checkout, so it cannot read the artefact above at runtime. Its
       # copy of the figure is generated at commit time instead, and this is

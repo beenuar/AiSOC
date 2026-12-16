@@ -361,6 +361,8 @@ Source: [`services/agents/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `AISOC_SIEM_WRITEBACK_TIMEOUT_S` | `20` | Timeout for the writeback call. A timeout is a skipped writeback, never a failed triage. |
 | `AISOC_RETRIAGE_ENABLED` | `1` | When a story escalates (three or more kill-chain stages), re-triage up to 5 of its still-open members with the story as evidence. Each re-triage is its own ledger run carrying the verdict diff; at most 3 per alert. `0` turns it off. |
 | `AISOC_TRIAGE_SPECIALIST_ENABLED` | `1` | When an LLM verdict is unsure (needs review, or confidence below 0.7) and the alert names a domain, consult that one specialist (phishing, identity, cloud or insider). Never auto-closes. `0` turns it off. |
+| `AISOC_PLAYBOOK_ACTIONS_ENABLED` | `1` | Master switch for playbook response steps. `0` makes every response step fail closed with the reason, rather than preview. |
+| `AISOC_PLAYBOOK_ACTIONS_EXECUTE` | `0` (**off**) | **Whether a playbook step may touch a vendor.** Off means each response step is dispatched as a dry run and recorded as one. Governance can still refuse an execution this allows. Needs `AISOC_AGENTS_SERVICE_TOKEN`. |
 
 ### Tenant BYOK in Settings → Deployment & AI
 
