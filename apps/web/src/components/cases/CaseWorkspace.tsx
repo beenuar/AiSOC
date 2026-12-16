@@ -17,10 +17,10 @@
  * a fabricated incident on screen under the id the analyst had opened.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { clsx } from "clsx";
 import { format, formatDistanceToNow } from "date-fns";
 import toast from "react-hot-toast";
@@ -31,6 +31,7 @@ import {
   type IncidentTimeline,
   type Case,
   type CaseAttackPath,
+  ApiError,
   casesApi,
   type CaseSeverity,
   type CaseStatus,
@@ -258,12 +259,20 @@ function TimelineItem({ event }: { event: CaseTimelineEvent }) {
   );
 }
 
+const TASK_UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const PENDING_TASK_PREFIX = "task-tmp-";
+
+function isDefinitiveTaskRejection(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
+}
+
 interface TaskRowProps {
   task: CaseTask;
+  statusDisabled: boolean;
   onChangeStatus: (status: CaseTask["status"]) => void;
 }
 
-function TaskRow({ task, onChangeStatus }: TaskRowProps) {
+function TaskRow({ task, statusDisabled, onChangeStatus }: TaskRowProps) {
   const next: CaseTask["status"] =
     task.status === "todo" ? "in_progress" : task.status === "in_progress" ? "done" : "todo";
 
@@ -271,8 +280,9 @@ function TaskRow({ task, onChangeStatus }: TaskRowProps) {
     <li className="flex items-start gap-2 rounded-lg border border-slate-800/60 bg-slate-900/40 px-3 py-2">
       <button
         onClick={() => onChangeStatus(next)}
+        disabled={statusDisabled}
         className={clsx(
-          "mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded border text-[11px] transition-colors",
+          "mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded border text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
           task.status === "done"
             ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
             : task.status === "in_progress"
@@ -315,6 +325,7 @@ function TaskRow({ task, onChangeStatus }: TaskRowProps) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export function CaseWorkspace({ caseId }: { caseId: string }) {
+  const { mutate: mutateCaseCache } = useSWRConfig();
   const [activeTab, setActiveTab] = useUrlTab(VALID_TABS, "overview");
   const { data, error, isLoading, mutate } = useSWR<Case>(
     ["case", caseId],
@@ -333,6 +344,26 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
     if (useFallback) return buildDemoCase(caseId);
     return undefined;
   }, [data, useFallback, caseId]);
+
+  // Case detail omits tasks on the wire. Give the task list its own cache
+  // and render it only for the case and workspace view that requested it.
+  const useDemoTasks = !data && useFallback;
+  const taskScope = caseRecord?.id ?? caseId;
+  const taskCacheKey = [useDemoTasks ? "case-tasks-demo" : "case-tasks", taskScope] as const;
+  const { data: caseTasks, error: tasksError, mutate: retryCaseTasks } = useSWR(
+    caseRecord && activeTab === "overview" ? taskCacheKey : null,
+    ([scope, id]) => scope === "case-tasks-demo"
+      ? Promise.resolve(caseRecord?.tasks ?? [])
+      : casesApi.listTasks(id),
+    {
+      fallbackData: useDemoTasks ? caseRecord?.tasks : undefined,
+      revalidateIfStale: !useDemoTasks,
+      revalidateOnReconnect: !useDemoTasks,
+      revalidateOnFocus: false,
+      shouldRetryOnError: false,
+    }
+  );
+  const tasksUnavailable = !caseTasks || !!tasksError;
 
   // ─── Investigation state ───────────────────────────────────────────────────
   const [fetchedTimeline, setFetchedTimeline] = useState<CaseTimelineEvent[]>([]);
@@ -577,7 +608,41 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   // ─── Local mutations (optimistic) ──────────────────────────────────────────
 
   const [newComment, setNewComment] = useState("");
-  const [newTask, setNewTask] = useState("");
+  const [taskDrafts, setTaskDrafts] = useState(() => new Map<string, string>());
+  const newTask = taskDrafts.get(taskScope) ?? "";
+  const taskInstance = useId();
+  const taskSequence = useRef(0);
+  const taskWrites = useRef(new Set<string>());
+  const [pendingTasks, setPendingTasks] = useState<ReadonlySet<string>>(() => new Set());
+  const taskWriteKey = (taskId: string) => JSON.stringify([taskScope, taskId]);
+  const createTaskKey = taskWriteKey("");
+  const taskCreatePending = pendingTasks.has(createTaskKey);
+
+  const setTaskDraft = (value: string) => {
+    setTaskDrafts((current) => new Map(current).set(taskScope, value));
+  };
+
+  const beginTaskWrite = (key: string) => {
+    if (taskWrites.current.has(key)) return false;
+    taskWrites.current.add(key);
+    setPendingTasks(new Set(taskWrites.current));
+    return true;
+  };
+
+  const endTaskWrite = (key: string) => {
+    taskWrites.current.delete(key);
+    setPendingTasks(new Set(taskWrites.current));
+  };
+
+  // Capture the task-list key at the time of a write. A bound mutate from
+  // a mounted workspace can point at a different case after navigation.
+  const updateCaseTasks = (apply: (tasks: CaseTask[]) => CaseTask[]) => {
+    void mutateCaseCache<CaseTask[]>(
+      taskCacheKey,
+      (current) => apply(current ?? caseTasks ?? []),
+      { revalidate: false }
+    );
+  };
   const [statusUpdating, setStatusUpdating] = useState(false);
   // WS-D2 — track summary-download state so the button can show "Generating…"
   // and we can surface failures via toast without burying them in the console.
@@ -677,33 +742,49 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
 
   const addTask = async () => {
     const trimmed = newTask.trim();
-    if (!caseRecord || !trimmed) return;
-    const previousTasks = caseRecord.tasks ?? [];
+    if (!caseRecord || tasksUnavailable || !trimmed || !beginTaskWrite(createTaskKey)) return;
+    const draft = newTask;
     const optimistic: CaseTask = {
-      id: `task-tmp-${Date.now()}`,
+      id: `${useDemoTasks ? "task-demo-" : PENDING_TASK_PREFIX}${taskInstance}-${++taskSequence.current}`,
       title: trimmed,
       status: "todo",
       createdAt: new Date().toISOString(),
     };
-    void mutate(
-      { ...caseRecord, tasks: [...previousTasks, optimistic] },
-      { revalidate: false }
-    );
-    setNewTask("");
+    updateCaseTasks((tasks) => [...tasks, optimistic]);
+    const clearSubmittedDraft = () => {
+      setTaskDrafts((current) => {
+        if (current.get(taskScope) !== draft) return current;
+        const next = new Map(current);
+        next.delete(taskScope);
+        return next;
+      });
+    };
+
     try {
-      await casesApi.addTask(caseRecord.id, optimistic);
-      toast.success("Task added");
-    } catch (e: unknown) {
-      if (canUseDemoData()) {
+      if (useDemoTasks) {
+        clearSubmittedDraft();
         toast("Saved locally (writes disabled in demo)");
         return;
       }
-      // Same rollback contract as addComment: a failed write must not keep
-      // rendering as a saved task on a real deployment (#1932).
-      void mutate({ ...caseRecord, tasks: previousTasks }, { revalidate: false });
-      setNewTask(trimmed);
-      const message = e instanceof Error ? e.message : "the case service rejected the write";
-      toast.error(`Task not saved — ${message}`);
+      const saved = await casesApi.addTask(caseRecord.id, { title: trimmed, status: "todo" });
+      if (!TASK_UUID.test(saved.id)) throw new Error("the case service did not return a task ID");
+      updateCaseTasks((tasks) => {
+        if (tasks.some((task) => task.id === saved.id)) return tasks.filter((task) => task.id !== optimistic.id);
+        if (!tasks.some((task) => task.id === optimistic.id)) return [...tasks, saved];
+        return tasks.map((task) => task.id === optimistic.id ? saved : task);
+      });
+      clearSubmittedDraft();
+      toast.success("Task added");
+    } catch (e: unknown) {
+      updateCaseTasks((tasks) => tasks.filter((task) => task.id !== optimistic.id));
+      if (isDefinitiveTaskRejection(e)) {
+        toast.error(`Task not saved — ${e.message}`);
+      } else {
+        toast.error("Could not confirm the task was saved. Check the task list before retrying.");
+        await mutateCaseCache(taskCacheKey);
+      }
+    } finally {
+      endTaskWrite(createTaskKey);
     }
   };
 
@@ -736,13 +817,41 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   };
 
   const updateTaskStatus = async (taskId: string, status: CaseTask["status"]) => {
-    if (!caseRecord) return;
-    const tasks = (caseRecord.tasks ?? []).map((t) => (t.id === taskId ? { ...t, status } : t));
-    void mutate({ ...caseRecord, tasks }, { revalidate: false });
+    const task = caseTasks?.find((item) => item.id === taskId);
+    if (!caseRecord || tasksUnavailable || !task || taskId.startsWith(PENDING_TASK_PREFIX)) return;
+    const pending = { ...task, status };
+    if (useDemoTasks) {
+      updateCaseTasks((tasks) => tasks.map((item) => item.id === taskId ? pending : item));
+      return;
+    }
+    if (!TASK_UUID.test(taskId)) return;
+    const key = taskWriteKey(taskId);
+    if (!beginTaskWrite(key)) return;
+
+    updateCaseTasks((tasks) => tasks.map((item) => item.id === taskId ? pending : item));
     try {
-      await casesApi.updateTask(caseRecord.id, taskId, { status });
-    } catch {
-      // already optimistically applied; nothing to do
+      const saved = await casesApi.updateTask(caseRecord.id, taskId, { status });
+      if (saved.id !== taskId) throw new Error("the case service did not confirm the task");
+      // A refresh may have replaced the optimistic row with the old server
+      // status before the PATCH response. Apply the acknowledgment to that
+      // stale row too, while keeping unrelated fields or a distinct new status.
+      updateCaseTasks((tasks) => tasks.map((item) =>
+        item.id === taskId && (item === pending || item.status === task.status)
+          ? { ...item, status: saved.status }
+          : item
+      ));
+    } catch (e: unknown) {
+      // Restore only the still-pending version so other edits or a
+      // more recent refresh survive.
+      updateCaseTasks((tasks) => tasks.map((item) => item === pending ? task : item));
+      if (isDefinitiveTaskRejection(e)) {
+        toast.error(`Task status not saved — ${e.message}`);
+      } else {
+        toast.error("Could not confirm the task status. Check the task before retrying.");
+        await mutateCaseCache(taskCacheKey);
+      }
+    } finally {
+      endTaskWrite(key);
     }
   };
 
@@ -783,7 +892,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
     ...new Map([...fetchedTimeline, ...(caseRecord.timeline ?? [])].map((e) => [e.id, e])).values(),
   ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-  const tasks = caseRecord.tasks ?? [];
+  const tasks = caseTasks ?? [];
   const tasksDone = tasks.filter((t) => t.status === "done").length;
   const tasksProgress = tasks.length === 0 ? 0 : Math.round((tasksDone / tasks.length) * 100);
 
@@ -1124,7 +1233,21 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
               </Panel>
 
               <Panel title="Tasks">
-                <div className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
+                {tasksError ? (
+                  <div role="alert" className="mb-2 space-y-2 text-xs text-amber-300">
+                    <p>{caseTasks ? "Couldn't refresh tasks. Showing the last loaded tasks." : "Couldn't load tasks."}</p>
+                    <button
+                      type="button"
+                      className="rounded border border-slate-700/70 px-2 py-1 text-slate-300 hover:text-white"
+                      onClick={() => void retryCaseTasks()}
+                    >
+                      Retry tasks
+                    </button>
+                  </div>
+                ) : !caseTasks ? (
+                  <p role="status" className="mb-2 text-xs text-slate-400">Loading tasks…</p>
+                ) : null}
+                {!tasksUnavailable && <div className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
                     <div
                       className="h-full rounded-full bg-emerald-500 transition-all"
@@ -1134,15 +1257,16 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
                   <span>
                     {tasksDone}/{tasks.length}
                   </span>
-                </div>
+                </div>}
                 {tasks.length === 0 ? (
-                  <EmptyState title="No tasks yet" description="Add the first one below." />
+                  !tasksUnavailable && <EmptyState title="No tasks yet" description="Add the first one below." />
                 ) : (
                   <ul className="space-y-1.5">
                     {tasks.map((t) => (
                       <TaskRow
                         key={t.id}
                         task={t}
+                        statusDisabled={tasksUnavailable || pendingTasks.has(taskWriteKey(t.id)) || t.id.startsWith(PENDING_TASK_PREFIX) || (!TASK_UUID.test(t.id) && !useDemoTasks)}
                         onChangeStatus={(s) => void updateTaskStatus(t.id, s)}
                       />
                     ))}
@@ -1151,7 +1275,8 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
                 <div className="mt-2 flex items-center gap-2">
                   <input
                     value={newTask}
-                    onChange={(e) => setNewTask(e.target.value)}
+                    disabled={tasksUnavailable || taskCreatePending}
+                    onChange={(e) => setTaskDraft(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void addTask();
                     }}
@@ -1161,7 +1286,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
                   <button
                     onClick={() => void addTask()}
                     className="rounded-md bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-                    disabled={!newTask.trim()}
+                    disabled={tasksUnavailable || taskCreatePending || !newTask.trim()}
                   >
                     Add
                   </button>
