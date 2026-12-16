@@ -26,6 +26,13 @@ async def init_neo4j() -> None:
     global _driver
     if _driver is not None:
         return
+    if settings.AISOC_DISABLE_NEO4J:
+        # Documented, and set by the lean hosted demos, and read by nothing:
+        # boot still spent its retry budget (1+2+4+8 seconds) dialling a
+        # graph that was never deployed. Graph routes now fail fast with the
+        # driver-not-initialised error instead.
+        logger.info("Neo4j disabled by AISOC_DISABLE_NEO4J; graph features are off")
+        return
 
     _driver = AsyncGraphDatabase.driver(
         settings.NEO4J_URI,

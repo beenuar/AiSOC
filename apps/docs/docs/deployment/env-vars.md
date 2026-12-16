@@ -21,12 +21,10 @@ The API uses bare environment variable names (no prefix). Booleans accept `true`
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AISOC_API_BACKGROUND_WORKERS` | `1` | `0` makes this replica serve HTTP only: none of the API's 17 background workers (retention, hunts, sweeps, schedulers, webhook delivery, war-room sync and the rest) start. Run web replicas with `0` and one or more replicas of the same image with `1`, so sweeps stop competing with request latency. Scheduled sweeps already take a lock, so several worker replicas are safe. |
-| `APP_NAME` | `AiSOC API` | Display name in OpenAPI docs |
 | `APP_VERSION` | _resolved, see below_ | The running release. Reported by `GET /health`, by `GET /api/v1/system/version`, and as `info.version` in the OpenAPI document — one fact, three surfaces. The API serves `/health`, not `/healthz` |
 | `VERSION` | — | **Not read.** `Settings.VERSION` is a read-only alias for `APP_VERSION`, not a field, so a bare `VERSION` variable in the environment is ignored. It is deliberately unbindable: `VERSION` is a name the release workflow already exports for its own purposes, and nothing but the build arg and the tree should be able to move the version a process reports |
 | `ENV` / `ENVIRONMENT` | `development` | One of `development`, `staging`, `production` |
 | `DEBUG` | `false` | Enables verbose error responses — never enable in production |
-| `API_PREFIX` | `/api/v1` | Mount point for the versioned API |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 #### How the version resolves
@@ -280,10 +278,7 @@ its migrations do not create.
 | `DATABASE_POOL_SIZE` | `20` | SQLAlchemy pool size |
 | `DATABASE_MAX_OVERFLOW` | `10` | SQLAlchemy max overflow |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis DSN |
-| `REDIS_POOL_SIZE` | `20` | Redis connection pool size |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Comma-separated broker list (canonical name; `KAFKA_BROKERS` is honored as a back-compat alias) |
-| `KAFKA_TOPIC_EVENTS` | `aisoc.normalized_events` | Topic for normalized events |
-| `KAFKA_TOPIC_ALERTS` | `aisoc.alerts` | Topic for emitted alerts |
 
 ### Search and graph
 
@@ -306,16 +301,13 @@ its migrations do not create.
 | `REALTIME_INTERNAL_TOKEN` | — | Shared secret with the realtime service for internal RPC |
 | `AISOC_CORS_ORIGINS` | _(uses service default)_ | Canonical, repo-wide, comma-separated CORS allow-list. Applies to every API, agent, ingest, enrichment, realtime, UEBA, honeytoken, purple-team, and connectors process. See [CORS configuration](#cors-configuration) below for the full rules. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:3001` | Legacy alias kept for backwards compatibility. `AISOC_CORS_ORIGINS` takes precedence when both are set. |
-| `OTEL_ENDPOINT` | — | OTLP collector endpoint |
-| `MAX_TENANTS` | `1000` | Hard cap for multi-tenant deployments |
-| `DEFAULT_TENANT_PLAN` | `starter` | Default plan for newly provisioned tenants |
 | `AISOC_PLUGINS_DIR` | `/opt/aisoc/plugins` | Filesystem path the plugin loader scans |
 | `PLUGIN_TRUST_MODE` | `warn` | `disabled` skips signature checks, `warn` records `signature_status` but loads anyway, `strict` rejects unsigned/invalid plugins (including OCI installs). See [Operations → Security → OCI install hardening](../operations/security#oci-install-hardening-h-3). |
 | `PLUGIN_TRUSTED_KEYS_DIR` | `/etc/aisoc/plugin-keys` | Directory of Ed25519 public keys (`*.pem`/`*.pub`) that are allowed to sign plugins. |
 | `AISOC_DEMO_MODE` | `false` | When `true`, mutating requests outside the demo tenant return 403 |
 | `AISOC_DEMO_TENANT` | `demo` | Tenant slug allowed to write in demo mode |
 | `AISOC_DEMO_BANNER` | `Demo data resets daily at 00:00 UTC. All write actions are disabled.` | Banner text rendered by the web app |
-| `AISOC_DISABLE_KAFKA` / `AISOC_DISABLE_CLICKHOUSE` / `AISOC_DISABLE_NEO4J` / `AISOC_DISABLE_QDRANT` | `false` | Skip the corresponding subsystem at boot — endpoints that need it return 503. There is no OpenSearch equivalent: the API service holds no OpenSearch client. OpenSearch belongs to `services/threatintel`, configured with `OPENSEARCH_HOST` / `OPENSEARCH_PORT`. |
+| `AISOC_DISABLE_KAFKA` / `AISOC_DISABLE_CLICKHOUSE` / `AISOC_DISABLE_NEO4J` / `AISOC_DISABLE_QDRANT` | `false` | Skip the corresponding subsystem. `KAFKA`: the retro-hunt consumer, the API's only Kafka client, refuses to start. `NEO4J`: the graph driver is never dialled at boot, and graph routes fail fast. `CLICKHOUSE`: the lake-backed metrics answer without querying. `QDRANT`: tenant deletion skips the vector store. There is no OpenSearch equivalent: the API service holds no OpenSearch client. OpenSearch belongs to `services/threatintel`, configured with `OPENSEARCH_HOST` / `OPENSEARCH_PORT`. |
 
 ---
 
@@ -543,7 +535,6 @@ The table below shows the canonical (unprefixed) name first and the legacy alias
 | `BASELINE_WINDOW_DAYS` | `UEBA_BASELINE_WINDOW_DAYS` | `30` | History window used to compute behavioural baselines |
 | `ANOMALY_THRESHOLD` | `UEBA_ANOMALY_THRESHOLD` | `3.0` | Z-score threshold for flagging an event as anomalous |
 | `PEER_GROUP_MIN_SIZE` | `UEBA_PEER_GROUP_MIN_SIZE` | `3` | Minimum peers required for peer-group analysis |
-| `SCORING_BATCH_SIZE` | `UEBA_SCORING_BATCH_SIZE` | `100` | Events processed per scoring batch |
 | `OTEL_ENDPOINT` | `UEBA_OTEL_ENDPOINT` | `http://localhost:4317` | OTLP gRPC endpoint |
 | `SERVICE_NAME` | `UEBA_SERVICE_NAME` | `aisoc-ueba` | OTel service name |
 | `HOST` | `UEBA_HOST` | `0.0.0.0` | HTTP listener interface |
@@ -583,7 +574,6 @@ All variables use the `PURPLE_TEAM_` prefix.
 | `PURPLE_TEAM_DATABASE_URL` | `postgresql+asyncpg://aisoc:aisoc@localhost:5432/aisoc` | Postgres DSN for emulation runs and findings |
 | `PURPLE_TEAM_CALDERA_URL` | `http://localhost:8888` | Caldera server URL |
 | `PURPLE_TEAM_CALDERA_API_KEY` | `ADMIN123` | **Rotate before going live.** Caldera REST API key |
-| `PURPLE_TEAM_ART_REPO_PATH` | `/opt/atomic-red-team` | Filesystem path to the Atomic Red Team checkout |
 | `PURPLE_TEAM_ART_ATOMICS_PATH` | `/opt/atomic-red-team/atomics` | Path to the `atomics/` directory inside ART |
 | `PURPLE_TEAM_OTEL_ENDPOINT` | `http://localhost:4317` | OTLP collector endpoint |
 | `PURPLE_TEAM_SERVICE_NAME` | `aisoc-purple-team` | OTel service name |

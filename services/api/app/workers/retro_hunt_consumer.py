@@ -337,6 +337,11 @@ async def _build_consumer() -> Any:
             "aiokafka is not installed, so the retro-hunt consumer cannot run. Install it or set AISOC_RETRO_HUNT_ENABLED=false."
         ) from exc
 
+    if settings.AISOC_DISABLE_KAFKA:
+        raise PermanentConsumerFault(
+            "AISOC_DISABLE_KAFKA is set, so this deployment has no broker to consume from. Unset it, or set AISOC_RETRO_HUNT_ENABLED=false."
+        )
+
     brokers = (settings.KAFKA_BOOTSTRAP_SERVERS or "").strip()
     if not brokers:
         raise PermanentConsumerFault(

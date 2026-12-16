@@ -41,8 +41,8 @@ class Settings(BaseSettings):
     caldera_url: str = "http://localhost:8888"
     caldera_api_key: str = ""
 
-    # Atomic Red Team
-    art_repo_path: str = "/opt/atomic-red-team"
+    # Atomic Red Team. Only the atomics directory is read; a separate repo
+    # path used to be declared beside it and read by nothing.
     art_atomics_path: str = "/opt/atomic-red-team/atomics"
 
     # There used to be an ``attack_stix_url`` here, defaulting to the MITRE CTI

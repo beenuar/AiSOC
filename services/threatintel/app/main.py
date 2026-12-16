@@ -30,7 +30,7 @@ from app.actors.attribution import ThreatActorAttributionEngine
 from app.airgap import airgap_status, is_host_allowed_for_airgap
 from app.api.actor_attribution import router as actor_attribution_router
 from app.api.indicators import router as indicators_router
-from app.clients.cisa_kev import CisaKevClient
+from app.clients.cisa_kev import kev_client_from_settings
 from app.clients.misp import MispClient
 from app.clients.netapi import NetApiClient
 from app.clients.opencti import OpenCtiClient
@@ -94,10 +94,8 @@ def _airgap_check_feed_url(feed_name: str, url: str | None) -> bool:
         return True
 
     if not url:
-        # Feeds without a configured URL (e.g. CISA KEV uses a hardcoded
-        # public URL inside the client) are evaluated by their default URL
-        # at the call site below; the bare check here only short-circuits
-        # operator-supplied URLs.
+        # A feed with no URL configured has nothing to poll and nothing to
+        # check; the call sites pass the URL the client will actually use.
         return True
 
     from urllib.parse import urlparse
@@ -198,6 +196,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         MispClient(
             url=settings.MISP_URL,
             api_key=settings.MISP_API_KEY,
+            verify_ssl=settings.MISP_VERIFY_SSL,
         )
         if settings.MISP_URL
         else None
@@ -206,6 +205,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     otx_client = (
         OtxClient(
             api_key=settings.OTX_API_KEY,
+            base_url=settings.OTX_BASE_URL,
         )
         if settings.OTX_API_KEY
         else None
@@ -221,7 +221,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         else None
     )
 
-    kev_client = CisaKevClient()
+    kev_client = kev_client_from_settings(settings.CISA_KEV_URL)
 
     netapi_client = (
         NetApiClient(
@@ -285,10 +285,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             interval_seconds=settings.OPENCTI_POLL_INTERVAL,
         )
 
-    # CISA KEV (always enabled — no key required) — public CISA URL, so
-    # an air-gapped deployment must mirror the JSON internally and
-    # override via an internal allowlist entry, otherwise we skip.
-    if _airgap_check_feed_url("cisa-kev", "https://www.cisa.gov"):
+    # CISA KEV (always enabled — no key required). An air-gapped deployment
+    # mirrors the JSON internally and sets CISA_KEV_URL to the mirror, which
+    # is the URL checked here; the public default is skipped under air-gap.
+    if _airgap_check_feed_url("cisa-kev", settings.CISA_KEV_URL):
         scheduler.register(
             feed_name="cisa-kev",
             handler=partial(handle_cisa_kev_feed, client=kev_client, pipeline=pipeline),

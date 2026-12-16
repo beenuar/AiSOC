@@ -52,15 +52,9 @@ class Settings(BaseSettings):
     # request after enroll.  The client cert CN must match host_identifier.
     require_client_cert: bool = False
 
-    # --- Service identity -----------------------------------------------
-    # Public hostname operators point agents' ``--tls_hostname`` at. Set this
-    # per deployment. Declared but not yet read anywhere in this service —
-    # flag-file rendering still has to be wired up.
-    public_hostname: str = "localhost"
-
-    # --- Pack stubs (overridden fully in PR5) ---------------------------
-    # Default query interval for the baseline schedule shipped to every node.
-    default_interval_seconds: int = 300
+    # ``public_hostname`` and ``default_interval_seconds`` used to sit here,
+    # declared and read by nothing (flag-file rendering and the baseline
+    # schedule were never wired to them), so setting either changed nothing.
 
     # --- Log level ------------------------------------------------------
     log_level: str = "INFO"

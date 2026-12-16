@@ -37,9 +37,9 @@ MISP_API_KEY=<your MISP user's API key>
 MISP_VERIFY_SSL=true
 MISP_PUSH_AUTO=false           # mirror every indicator/bundle by default
 MISP_PUSH_DEFAULT_DISTRIBUTION=0   # 0=org, 1=community, 2=connected, 3=all, 4=sharing-group
-MISP_PUSH_DEFAULT_THREAT_LEVEL=2   # 1=high, 2=medium, 3=low, 4=undefined
-MISP_PUSH_DEFAULT_ANALYSIS=1       # 0=initial, 1=ongoing, 2=completed
-MISP_PUSH_TIMEOUT_SECONDS=15
+MISP_PUSH_DEFAULT_THREAT_LEVEL=4   # 1=high, 2=medium, 3=low, 4=undefined
+MISP_PUSH_DEFAULT_ANALYSIS=0       # 0=initial, 1=ongoing, 2=completed
+MISP_PUSH_TIMEOUT_SECONDS=30
 ```
 
 `MISP_PUSH_AUTO=true` flips the default for every `POST /indicators`
@@ -141,13 +141,17 @@ curl -X POST "$AISOC_URL/api/v1/threatintel/stix/misp/dry-run" \
   "event": {
     "Event": {
       "info": "C2 IP",
-      "distribution": "0",
-      "threat_level_id": "2",
-      "analysis": "1",
+      "distribution": 0,
+      "threat_level_id": 1,
+      "analysis": 0,
       "Attribute": [
-        {"type": "ip-dst", "category": "Network activity", "value": "198.51.100.47", "to_ids": true}
+        {
+          "type": "ip-dst", "category": "Network activity", "value": "198.51.100.47", "to_ids": true,
+          "distribution": 0, "comment": "C2 IP",
+          "Tag": [{"name": "aisoc:c2"}, {"name": "aisoc:apt-42"}]
+        }
       ],
-      "Tag": [{"name": "tlp:amber"}, {"name": "aisoc:label=c2"}, {"name": "aisoc:label=apt-42"}]
+      "Tag": [{"name": "aisoc:source=stix"}, {"name": "aisoc:indicator="}]
     }
   },
   "attribute_count": 1,
