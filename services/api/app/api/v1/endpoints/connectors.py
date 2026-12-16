@@ -38,6 +38,7 @@ import logging
 import re
 import socket
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +71,8 @@ def _safe_connector_type(value: str) -> str:
 import httpx  # noqa: E402
 from fastapi import APIRouter, Depends, HTTPException, status  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
-from sqlalchemy import select, update  # noqa: E402
+from sqlalchemy import Text, bindparam, case, func, literal_column, select, update  # noqa: E402
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB  # noqa: E402
 
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url  # noqa: E402
 from app.api.v1.deps import AuthUser, DBSession, require_permission  # noqa: E402
@@ -1095,8 +1097,38 @@ async def delete_connector(
 
 # ----------------------------------------------------------- existing-instance test
 
+# Written during ordinary background ingestion, not saved connection settings.
+# Strip these same keys from both the probe payload and the comparison. Other
+# operator settings deliberately count as changes, even if a connector ignores
+# them; background cursors need not make a healthy connection test fail.
+_SAVED_TEST_CURSOR_KEYS = ("checkpoint", "phishing_report_watermark")
 
-@router.post("/{connector_id}/test", status_code=status.HTTP_200_OK)
+
+def _normalize_test_config(column: Any) -> Any:
+    # Both SQL NULL and JSON null were sent to the probe as {}.
+    return func.coalesce(
+        func.nullif(column, literal_column("'null'::jsonb", JSONB)),
+        literal_column("'{}'::jsonb", JSONB),
+    )
+
+
+def _without_test_cursors(column: Any) -> Any:
+    config = _normalize_test_config(column)
+    return case(
+        (
+            func.jsonb_typeof(config) == "object",
+            config.op("-")(bindparam("test_cursor_keys", list(_SAVED_TEST_CURSOR_KEYS), type_=ARRAY(Text))),
+        ),
+        # Do not subtract keys from a legacy scalar or malformed array.
+        else_=config,
+    )
+
+
+@router.post(
+    "/{connector_id}/test",
+    status_code=status.HTTP_200_OK,
+    responses={409: {"description": "The connector's settings changed or it was removed during the test."}},
+)
 async def test_existing_connector(
     connector_id: uuid.UUID,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
@@ -1111,7 +1143,7 @@ async def test_existing_connector(
     3. Forward to the connectors microservice with both the decrypted
        credentials and the non-secret ``connector_config``.
     4. Update the row's ``health_status`` / ``last_health_check`` based on
-       the verdict so the dashboard reflects reality.
+       the verdict, only if the saved settings still match the probe.
     """
     result = await db.execute(
         select(Connector).where(
@@ -1123,8 +1155,16 @@ async def test_existing_connector(
     if connector is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
 
+    connector_type = connector.connector_type
+    saved_auth = deepcopy(connector.auth_config)
+    saved_config = deepcopy(connector.connector_config)
+    probe_config = deepcopy(saved_config or {})
+    if isinstance(probe_config, dict):
+        for key in _SAVED_TEST_CURSOR_KEYS:
+            probe_config.pop(key, None)
+
     try:
-        decrypted_auth = get_vault().decrypt_dict(connector.auth_config or {})
+        decrypted_auth = get_vault().decrypt_dict(deepcopy(saved_auth or {}))
     except CredentialVaultError as exc:
         # A vault failure on *decryption* almost always means the stored
         # ciphertext was written under a key that's no longer in the keyring
@@ -1136,21 +1176,39 @@ async def test_existing_connector(
         ) from exc
 
     verdict = await _proxy_test_connection(
-        connector.connector_type,
+        connector_type,
         decrypted_auth,
-        connector.connector_config or {},
+        probe_config,
         current_user.tenant_id,
     )
 
+    # Do not hold a row lock while the connector service is working or
+    # recheck in a separate SELECT. The UPDATE must compare against the
+    # same inputs as the probe, and apply to this tenant and ID atomically.
     health_status = "healthy" if verdict.get("success") else "unhealthy"
-    await db.execute(
+    saved = await db.execute(
         update(Connector)
-        .where(Connector.id == connector_id, Connector.tenant_id == current_user.tenant_id)
+        .where(
+            Connector.id == connector_id,
+            Connector.tenant_id == current_user.tenant_id,
+            Connector.connector_type == connector_type,
+            _normalize_test_config(Connector.auth_config)
+            == _normalize_test_config(bindparam("tested_auth_config", saved_auth, type_=JSONB)),
+            _without_test_cursors(Connector.connector_config)
+            == _without_test_cursors(bindparam("tested_connector_config", saved_config, type_=JSONB)),
+        )
         .values(
             last_health_check=datetime.now(UTC),
             health_status=health_status,
         )
+        .returning(Connector.id)
+        .execution_options(synchronize_session=False)
     )
+    if saved.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The connector changed or was removed during the test. Refresh and test the current settings.",
+        )
     await db.commit()
     return verdict
 
