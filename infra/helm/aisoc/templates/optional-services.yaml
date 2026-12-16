@@ -1,0 +1,183 @@
+{{- /*
+  The services Compose runs under an opt-in profile, and which this chart had
+  no template for: the Slack and Teams ChatOps bots (`chatops`), the
+  ack-clock escalation bridge (`escalations`) and the osquery TLS server
+  (`osquery`). Their images are published with every release, and the
+  deployment guide said the chart deploys every service, so a Kubernetes
+  operator who wanted approvals in Slack, or a pager for unacknowledged
+  critical cases, had nothing to enable.
+
+  Each is off by default and enabled under `optionalServices.<name>`. The
+  in-release addresses each one needs (the API, actions, ingest) are filled
+  in from this release's own Services unless `env` names them, the way the
+  web console's are. Secrets come from the chart's `<release>-secrets`
+  Secret through `envFrom`, like every other component, or per variable
+  through `secretEnv`.
+*/}}
+{{- $fullname := include "aisoc.fullname" . }}
+{{- range $name, $svc := .Values.optionalServices }}
+{{- if $svc.enabled }}
+{{- $env := $svc.env | default dict }}
+{{- $apiUrl := printf "http://%s-api:%v" $fullname ($.Values.services.api.service.port | default 80) }}
+{{- $actionsUrl := printf "http://%s-actions:%v" $fullname ($.Values.services.actions.service.port | default 80) }}
+{{- $ingestUrl := printf "http://%s-ingest:%v" $fullname ($.Values.services.ingest.service.port | default 80) }}
+{{- $inRelease := dict "AISOC_API_BASE_URL" $apiUrl "AISOC_ACTIONS_BASE_URL" $actionsUrl "AISOC_INGEST_BASE_URL" $ingestUrl }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "aisoc.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $svc.replicaCount | default 1 }}
+  {{- if $svc.singleton }}
+  {{- /*
+    One writer only: the escalation bridge keeps its dedup and nag state in
+    a file, so two replicas would each page for the same case.
+  */}}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "aisoc.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "aisoc.selectorLabels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+    spec:
+      serviceAccountName: {{ include "aisoc.serviceAccountName" $ }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $svc.runAsUser | default 1000 }}
+        fsGroup: {{ $svc.runAsUser | default 1000 }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $svc.image.repository }}:{{ $svc.image.tag | default $.Chart.AppVersion }}"
+          imagePullPolicy: {{ $svc.image.pullPolicy | default "IfNotPresent" }}
+          {{- if $svc.containerPort }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.containerPort }}
+              protocol: TCP
+          {{- end }}
+          env:
+            {{- range $key := $svc.inReleaseUrls | default list }}
+            {{- if not (hasKey $env $key) }}
+            - name: {{ $key }}
+              value: {{ get $inRelease $key | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range $key, $value := $env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $key, $ref := $svc.secretEnv | default dict }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $ref.name | default (printf "%s-secrets" $fullname) }}
+                  key: {{ $ref.key }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ $fullname }}-secrets
+                optional: true
+            - configMapRef:
+                name: {{ $fullname }}-config
+                optional: true
+          {{- if $svc.containerPort }}
+          livenessProbe:
+            httpGet:
+              path: {{ $svc.livenessPath | default "/livez" }}
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: {{ $svc.readinessPath | default "/readyz" }}
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- end }}
+          resources:
+            {{- toYaml ($svc.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "512Mi"))) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $svc.persistence }}
+            - name: state
+              mountPath: {{ $svc.persistence.mountPath }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if $svc.persistence }}
+        - name: state
+          {{- if $svc.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $fullname }}-{{ $name }}-state
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if $svc.containerPort }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "aisoc.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $svc.containerPort }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "aisoc.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+{{- end }}
+{{- if and $svc.persistence $svc.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullname }}-{{ $name }}-state
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "aisoc.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with $svc.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $svc.persistence.size | default "1Gi" }}
+{{- end }}
+{{- end }}
+{{- end }}

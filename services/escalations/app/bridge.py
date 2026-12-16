@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -45,8 +46,20 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import dict_row
 
+
 # --- configuration (env) ------------------------------------------------------
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+def libpq_dsn(value: str) -> str:
+    """The DSN with any SQLAlchemy driver suffix removed.
+
+    Every other service reads `DATABASE_URL` as `postgresql+asyncpg://...`,
+    and a deployment that shares one secret across them (the Helm chart's
+    release Secret does) hands this one the same value. psycopg rejects the
+    `+asyncpg` scheme outright, so the bridge would never connect.
+    """
+    return re.sub(r"^postgres(?:ql)?\+[a-z0-9_]+://", "postgresql://", value.strip())
+
+
+DATABASE_URL = libpq_dsn(os.environ.get("DATABASE_URL", ""))
 TEAMS_URL = os.environ.get("AISOC_ESCALATION_TEAMS_URL", "")
 # Deployment-neutral default: the console's own default address. A specific
 # deployment's hostname here is how one install's URL ends up inside
