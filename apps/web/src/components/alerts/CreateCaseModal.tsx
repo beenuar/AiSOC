@@ -51,12 +51,28 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
   const [submitting, setSubmitting] = useState(false);
 
   // Only load the existing-case list once the analyst switches to that tab.
-  const { data: openCases, isLoading: casesLoading } = useSWR(
+  const { data: openCases, isLoading: casesLoading, isValidating, error: casesError, mutate: retryCases } = useSWR(
     open && mode === 'existing' ? ['cases-open', 'open'] : null,
     () => casesApi.list({ status: 'open' }),
+    {
+      onSuccess: ({ cases }) => {
+        setSelectedCaseId((id) => cases.some((item) => item.id === id) ? id : '');
+      },
+    },
   );
 
   if (!open) return null;
+
+  // A native select falls back to its placeholder if the selected option
+  // disappears on revalidation. Submit the visible case, not the stale ID.
+  const visibleCases = casesError ? [] : (openCases?.cases ?? []).filter((item) => Boolean(item.id.trim()));
+  const selectedCase = visibleCases.find((item) => item.id === selectedCaseId);
+  const canAttach = Boolean(selectedCase) && !casesLoading && !isValidating;
+
+  const closeModal = () => {
+    setSelectedCaseId('');
+    onClose();
+  };
 
   const goToCase = (createdCase: Case) => {
     toast.success(
@@ -64,7 +80,7 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
         ? `Created ${createdCase.caseNumber ?? 'case'} from alert`
         : `Alert added to ${createdCase.caseNumber ?? 'case'}`,
     );
-    onClose();
+    closeModal();
     router.push(`/cases/${createdCase.id}`);
   };
 
@@ -98,13 +114,13 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
     }
 
     // mode === 'existing'
-    if (!selectedCaseId) {
+    if (!canAttach || !selectedCase) {
       toast.error('Pick a case to add this alert to.');
       return;
     }
     setSubmitting(true);
     try {
-      const updated = await casesApi.linkAlerts(selectedCaseId, [alert.id]);
+      const updated = await casesApi.linkAlerts(selectedCase.id, [alert.id]);
       goToCase(updated);
     } catch {
       toast.error('Could not link the alert. Please try again.');
@@ -119,7 +135,7 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
       role="dialog"
       aria-modal="true"
       aria-label="Create or update case from alert"
-      onClick={onClose}
+      onClick={closeModal}
     >
       <div
         className="w-full max-w-lg rounded-xl border border-gray-800 bg-gray-900 shadow-2xl"
@@ -131,7 +147,7 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeModal}
             className="text-gray-400 hover:text-white"
             aria-label="Close"
           >
@@ -220,23 +236,37 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
               </label>
               <select
                 id="case-existing"
-                value={selectedCaseId}
+                value={selectedCase?.id ?? ''}
                 onChange={(e) => setSelectedCaseId(e.target.value)}
-                disabled={casesLoading}
+                disabled={casesLoading || Boolean(casesError) || submitting}
                 className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none disabled:opacity-60"
               >
                 <option value="">
                   {casesLoading ? 'Loading cases…' : 'Select a case…'}
                 </option>
-                {openCases?.cases.map((c) => (
+                {visibleCases.map((c) => (
                   <option key={c.id} value={c.id}>
                     {(c.caseNumber ? `${c.caseNumber} · ` : '') + c.title}
                   </option>
                 ))}
               </select>
-              {!casesLoading && openCases && openCases.cases.length === 0 && (
+              {casesError ? (
+                <div className="mt-2 flex items-center gap-2 text-xs" role="alert">
+                  <span>Could not load open cases.</span>
+                  <button
+                    type="button"
+                    onClick={() => void retryCases().catch(() => {})}
+                    disabled={isValidating}
+                    className="text-blue-400 underline disabled:opacity-60"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !casesLoading && openCases && visibleCases.length === 0 && (
                 <p className="mt-2 text-xs text-gray-500">
-                  No open cases yet — create a new one instead.
+                  {openCases.cases.length === 0
+                    ? 'No open cases yet — create a new one instead.'
+                    : 'No selectable open cases were returned.'}
                 </p>
               )}
             </div>
@@ -246,7 +276,7 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
         <div className="flex items-center justify-end gap-2 border-t border-gray-800 px-5 py-4">
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeModal}
             className="rounded-lg px-4 py-2 text-sm font-medium text-gray-300 hover:text-white"
           >
             {t('common.cancel')}
@@ -254,7 +284,7 @@ export function CreateCaseModal({ open, onClose, alert }: CreateCaseModalProps) 
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || (mode === 'existing' && !canAttach)}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting

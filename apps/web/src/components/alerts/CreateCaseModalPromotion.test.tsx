@@ -14,6 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
 
 const push = vi.hoisted(() => vi.fn());
 
@@ -143,14 +144,21 @@ describe('attaching the alert to an existing case', () => {
     expect(createCase).not.toHaveBeenCalled();
   });
 
-  it('refuses to submit when no case has been picked', async () => {
-    render(<CreateCaseModal open onClose={vi.fn()} alert={alertWith('high')} />);
+  it('keeps attach disabled until a visible case is picked', async () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <CreateCaseModal open onClose={vi.fn()} alert={alertWith('high')} />
+      </SWRConfig>,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: /add to existing case/i }));
-    await userEvent.click(screen.getByRole('button', { name: /add to case/i }));
+    await screen.findByRole('option', { name: /CASE-9/ });
+    const attach = screen.getByRole('button', { name: /add to case/i });
+    expect(attach).toBeDisabled();
+    await userEvent.click(attach);
 
     expect(linkAlerts).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
   });
 });
 
