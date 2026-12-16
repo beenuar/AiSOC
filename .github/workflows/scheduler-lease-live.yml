@@ -97,7 +97,7 @@ jobs:
         env:
           ISOLATION_LEASE_DSN: ${{ env.LEASE_DSN }}
           PYTHONPATH: .
-        run: python -m pytest ../../tests/isolation/test_scheduler_lease_live.py -v --tb=short
+        run: python -m pytest ../../tests/isolation/test_scheduler_lease_live.py ../../tests/isolation/test_scheduler_shards_live.py -v --tb=short
 
       - name: The suite actually ran
         working-directory: services/connectors
@@ -106,7 +106,7 @@ jobs:
           PYTHONPATH: .
         run: |
           set -euo pipefail
-          python -m pytest ../../tests/isolation/test_scheduler_lease_live.py -q 2>&1 | tee /tmp/lease-run.txt
+          python -m pytest ../../tests/isolation/test_scheduler_lease_live.py ../../tests/isolation/test_scheduler_shards_live.py -q 2>&1 | tee /tmp/lease-run.txt
           if grep -qE '[0-9]+ skipped' /tmp/lease-run.txt; then
             echo "FAIL: a case skipped in the job whose whole purpose is to run it live."
             exit 1

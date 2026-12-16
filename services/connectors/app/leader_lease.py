@@ -42,7 +42,9 @@ assume the two clocks agree.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
+import math
 import os
 import socket
 from dataclasses import dataclass
@@ -314,3 +316,172 @@ def lease_is_longer_than_two_renewals(lease: float) -> bool:
     to have a documented retry capped at a sixth of its own window.
     """
     return lease > 2 * renew_interval(lease) + timedelta(seconds=0).total_seconds()
+
+
+# ---------------------------------------------------------------------------
+# Sharded scheduling
+# ---------------------------------------------------------------------------
+#
+# One lease means one replica polls every connector for every tenant while the
+# others wait, which caps a multi-tenant deployment at one process however
+# many replicas run. Sharding keeps the one property the single lease exists
+# for — no connector is ever polled by two replicas — and spreads the work:
+#
+# * Each connector belongs to exactly one shard, by a stable hash of its id.
+# * Each shard is its own lease row, taken with the same conditional UPDATE
+#   as the single lease, so two replicas can never hold one shard.
+# * Each replica also keeps a membership row, and holds at most its fair share
+#   (shards divided by live members, rounded up). A replica over its share
+#   releases the excess; one under it takes expired shards. A new replica is
+#   therefore given work as the others shed it, and a dead replica's shards
+#   are taken over once its leases expire.
+#
+# AISOC_SCHEDULER_SHARDS=1, the default, is exactly the single lease above:
+# same scope name, same rows, no membership table traffic.
+
+_SHARDS_ENV = "AISOC_SCHEDULER_SHARDS"
+MAX_SHARDS = 256
+_MEMBER_INFIX = "/member/"
+_SHARD_INFIX = "/shard-"
+
+
+def shard_count() -> int:
+    raw = os.environ.get(_SHARDS_ENV, "").strip()
+    if not raw:
+        return 1
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.error("scheduler.shards.bad_value value=%r using=1", raw)
+        return 1
+    if value < 1 or value > MAX_SHARDS:
+        logger.error("scheduler.shards.out_of_range value=%s using=1", value)
+        return 1
+    return value
+
+
+def shard_of(connector_id: object, shards: int) -> int:
+    """The shard a connector belongs to. Stable across processes and restarts.
+
+    SHA-256 rather than ``hash()``, which is salted per process: two replicas
+    disagreeing about which shard a connector is in would both poll it.
+    """
+    if shards <= 1:
+        return 0
+    digest = hashlib.sha256(str(connector_id).encode()).digest()
+    return int.from_bytes(digest[:8], "big") % shards
+
+
+def shard_scope(index: int, shards: int, *, prefix: str = CONNECTOR_SCHEDULER_SCOPE) -> str:
+    return prefix if shards <= 1 else f"{prefix}{_SHARD_INFIX}{index}"
+
+
+_LIVE_MEMBERS_SQL = text(
+    """
+    SELECT count(*) FROM scheduler_leases
+     WHERE starts_with(scope, :prefix) AND expires_at > now()
+    """
+)
+
+
+class ShardedLeases:
+    """Hold a fair share of ``shards`` leases, and only ever a shard nobody else holds."""
+
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        *,
+        shards: int,
+        prefix: str = CONNECTOR_SCHEDULER_SCOPE,
+        holder: str | None = None,
+        lease: float | None = None,
+    ) -> None:
+        if shards < 1:
+            raise ValueError("shards must be at least 1")
+        self._engine = engine
+        self._shards = shards
+        self._prefix = prefix
+        self._holder = holder or holder_identity()
+        self._lease_s = lease if lease is not None else lease_seconds()
+        self._member = LeaderLease(engine, scope=f"{prefix}{_MEMBER_INFIX}{self._holder}", holder=self._holder, lease=self._lease_s)
+        self._leases = [
+            LeaderLease(engine, scope=shard_scope(i, shards, prefix=prefix), holder=self._holder, lease=self._lease_s)
+            for i in range(shards)
+        ]
+        # Where this replica starts looking for a free shard, so replicas
+        # starting together do not all reach for shard 0 first.
+        self._start = int.from_bytes(hashlib.sha256(self._holder.encode()).digest()[:4], "big") % shards
+        # Shards being given up: still held and renewed, no longer polled.
+        # They are released on the next tick, after the scheduler has dropped
+        # their jobs, so the next holder cannot start while this one polls.
+        self._draining: set[int] = set()
+
+    @property
+    def shards(self) -> int:
+        return self._shards
+
+    @property
+    def holder(self) -> str:
+        return self._holder
+
+    @property
+    def renew_after(self) -> float:
+        return renew_interval(self._lease_s)
+
+    @property
+    def held(self) -> frozenset[int]:
+        """Shards this replica polls: held, and not being given up."""
+        return frozenset(i for i, lease in enumerate(self._leases) if lease.held and i not in self._draining)
+
+    def owns(self, connector_id: object) -> bool:
+        return shard_of(connector_id, self._shards) in self.held
+
+    async def live_members(self) -> int:
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(_LIVE_MEMBERS_SQL, {"prefix": f"{self._prefix}{_MEMBER_INFIX}"})).first()
+        return int(row[0]) if row is not None else 0
+
+    async def fair_share(self) -> int:
+        return math.ceil(self._shards / max(1, await self.live_members()))
+
+    async def maintain(self) -> bool:
+        """Renew, shed or take shards. Returns whether the held set changed."""
+        before = self.held
+        # Membership first, so this replica is counted in its own share.
+        # A restart under the same name finds its own unexpired row, which
+        # acquire refuses and renew accepts.
+        if not (self._member.held and await self._member.renew()) and not await self._member.acquire():
+            await self._member.renew()
+        # Release what was set aside last tick; the scheduler has dropped
+        # those jobs since.
+        for index in sorted(self._draining):
+            await self._leases[index].release()
+        self._draining.clear()
+        for lease in self._leases:
+            if lease.held:
+                await lease.renew()
+        fair = await self.fair_share()
+        held = sorted(self.held, reverse=True)
+        self._draining.update(held[: max(0, len(held) - fair)])
+        for step in range(self._shards):
+            if len(self.held) >= fair:
+                break
+            lease = self._leases[(self._start + step) % self._shards]
+            if not lease.held:
+                await lease.acquire()
+        after = self.held
+        if after != before:
+            logger.info(
+                "scheduler.shards.changed holder=%s held=%s fair_share=%s shards=%s",
+                self._holder,
+                sorted(after),
+                fair,
+                self._shards,
+            )
+        return after != before
+
+    async def release_all(self) -> None:
+        for lease in self._leases:
+            if lease.held:
+                await lease.release()
+        await self._member.release()

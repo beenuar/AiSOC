@@ -73,7 +73,7 @@ from app.db.connector_repo import (
 )
 from app.db.engine import get_engine
 from app.ingest_client import IngestClient, IngestClientError
-from app.leader_lease import LeaderLease, election_enabled
+from app.leader_lease import LeaderLease, ShardedLeases, election_enabled, shard_count
 from app.pipeline import (
     apply_filter_rules,
     compute_dynamic_fingerprint,
@@ -179,6 +179,9 @@ class ConnectorScheduler:
         # None when leader election is off, which is the default and
         # means this replica always schedules.
         self._lease: LeaderLease | None = None
+        # Set instead of ``_lease`` when AISOC_SCHEDULER_SHARDS > 1: this
+        # replica polls only the connectors in the shards it holds.
+        self._shards: ShardedLeases | None = None
         # Cache of {connector_id_str: last_seen_config_signature} so reloads
         # can detect when an instance's poll interval / config changed and
         # need its job rescheduled, vs leaving an unchanged job alone.
@@ -225,7 +228,16 @@ class ConnectorScheduler:
         # throttled connector looks identical to one whose credentials
         # expired. Off by default: a single-replica deployment gains
         # nothing from an election and gains a new way to fail to start.
-        if election_enabled():
+        if election_enabled() and shard_count() > 1:
+            self._shards = ShardedLeases(self._engine, shards=shard_count())
+            await self._shards.maintain()
+            logger.info(
+                "connector.scheduler.sharded holder=%s shards=%s held=%s",
+                self._shards.holder,
+                self._shards.shards,
+                sorted(self._shards.held),
+            )
+        elif election_enabled():
             self._lease = LeaderLease(self._engine)
             if not await self._lease.acquire():
                 state = await self._lease.state()
@@ -246,7 +258,17 @@ class ConnectorScheduler:
         # cursors are what close the gap.
         self._scheduler.add_listener(self._on_scheduler_event, EVENT_JOB_MAX_INSTANCES | EVENT_JOB_MISSED)
 
-        if self._lease is not None:
+        if self._shards is not None:
+            self._scheduler.add_job(
+                self._maintain_shards,
+                "interval",
+                seconds=self._shards.renew_after,
+                id="_leader_lease",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+        elif self._lease is not None:
             # Renewal runs whether or not this replica is the leader: a
             # follower has to keep trying to acquire, or a dead leader is
             # never replaced. The same job does both, because "renew if I
@@ -339,6 +361,15 @@ class ConnectorScheduler:
         if removed:
             logger.info("connector.scheduler.follower_dropped_jobs count=%s", removed)
 
+    async def _maintain_shards(self) -> None:
+        """Renew, shed or take shards; reshape the job set when the held set changes."""
+        if self._shards is not None and await self._shards.maintain():
+            await self.reload_jobs()
+
+    def _owns(self, connector_id: object) -> bool:
+        """Whether this replica polls ``connector_id``. Always true unsharded."""
+        return self._shards is None or self._shards.owns(connector_id)
+
     def _is_leader(self) -> bool:
         """Whether this replica should be scheduling polls.
 
@@ -346,6 +377,8 @@ class ConnectorScheduler:
         that has not asked for an election must not stop polling because
         a lease table it never populated says nobody leads.
         """
+        if self._shards is not None:
+            return bool(self._shards.held)
         return self._lease is None or self._lease.held
 
     async def _maintain_lease(self) -> None:
@@ -419,6 +452,11 @@ class ConnectorScheduler:
             # try again at the next reload tick.
             logger.exception("connector.scheduler.reload_failed")
             return
+
+        # Sharded: only the connectors in shards this replica holds. The rest
+        # fall out of ``seen`` and their jobs are removed below, which is what
+        # stops a shed shard being polled by both its old and new holder.
+        instances = [inst for inst in instances if self._owns(inst.id)]
 
         seen: set[str] = set()
         for inst in instances:
