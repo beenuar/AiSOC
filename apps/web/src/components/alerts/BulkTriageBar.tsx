@@ -34,7 +34,11 @@ import { ApiError, caseDepthApi, type BulkTriageChange } from '@/lib/api';
 const STATUSES = ['new', 'open', 'in_progress', 'resolved', 'dismissed'] as const;
 const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical'] as const;
 
+export type BulkPendingState = [boolean, (pending: boolean) => void];
+
 export interface BulkTriageBarProps {
+  /** The queue keeps this lock across form resets and tab switches. */
+  pendingState?: BulkPendingState;
   selectedIds: string[];
   onClearSelection: () => void;
   /** Called after a successful write so the caller can revalidate its list. */
@@ -43,12 +47,13 @@ export interface BulkTriageBarProps {
 
 type Outcome =
   | { kind: 'idle' }
-  | { kind: 'working' }
   | { kind: 'applied'; updated: number; summary: string }
   | { kind: 'preflight'; matched: number; message: string }
   | { kind: 'failed'; message: string };
 
-export function BulkTriageBar({ selectedIds, onClearSelection, onApplied }: BulkTriageBarProps) {
+export function BulkTriageBar({ selectedIds, onClearSelection, onApplied, pendingState }: BulkTriageBarProps) {
+  const localPending = useState(false);
+  const [working, setWorking] = pendingState ?? localPending;
   const [status, setStatus] = useState<string>('');
   const [severity, setSeverity] = useState<string>('');
   const [unassign, setUnassign] = useState(false);
@@ -58,12 +63,14 @@ export function BulkTriageBar({ selectedIds, onClearSelection, onApplied }: Bulk
 
   const apply = useCallback(
     async (maxCount: number) => {
+      if (working) return;
       const change: BulkTriageChange = {};
       if (status) change.set_status = status;
       if (severity) change.set_severity = severity;
       if (unassign) change.unassign = true;
 
-      setOutcome({ kind: 'working' });
+      setWorking(true);
+      setOutcome({ kind: 'idle' });
       try {
         const result = await caseDepthApi.bulkTriage(selectedIds, change, maxCount, 'bulk triage from the console');
         const parts = Object.entries(result.changes).map(([k, v]) => `${k}=${String(v)}`);
@@ -88,9 +95,11 @@ export function BulkTriageBar({ selectedIds, onClearSelection, onApplied }: Bulk
           kind: 'failed',
           message: err instanceof Error ? err.message : 'The bulk triage request failed.',
         });
+      } finally {
+        setWorking(false);
       }
     },
-    [onApplied, onClearSelection, selectedIds, severity, status, unassign],
+    [onApplied, onClearSelection, selectedIds, severity, status, unassign, working, setWorking],
   );
 
   if (selectedIds.length === 0) return null;
@@ -153,16 +162,16 @@ export function BulkTriageBar({ selectedIds, onClearSelection, onApplied }: Bulk
 
         <button
           type="button"
-          disabled={nothingChosen || outcome.kind === 'working'}
+          disabled={nothingChosen || working}
           onClick={() => void apply(selectedIds.length)}
           className={clsx(
             'text-xs px-3 py-1.5 rounded-md border transition-colors',
-            nothingChosen || outcome.kind === 'working'
+            nothingChosen || working
               ? 'border-gray-700 bg-gray-800 text-gray-500 cursor-not-allowed'
               : 'border-blue-500/40 bg-blue-500/20 text-blue-200 hover:bg-blue-500/30',
           )}
         >
-          {outcome.kind === 'working' ? 'Applying…' : 'Apply'}
+          {working ? 'Applying…' : 'Apply'}
         </button>
 
         <button
