@@ -71,6 +71,7 @@ class _Session:
         }
         cursor = self.conn.execute(str(compiled), params)
         row = cursor.fetchone()
+        value: SimpleNamespace | Any | None
         if stmt.is_select and row:
             data = dict(row)
             for key in ("auth_config", "connector_config"):
