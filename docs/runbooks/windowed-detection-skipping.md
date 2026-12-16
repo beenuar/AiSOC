@@ -5,7 +5,7 @@
 
 ## What the alert means
 
-`aisoc_fusion_consumer_windowed_rule_errors` rose in the last 10 minutes.
+`aisoc_fusion_consumer_windowed_rule_errors_total` rose in the last 10 minutes.
 Fusion evaluates threshold rules (brute force, password spray, scans) and
 sequence rules against state held in Redis. When a Redis call raises, the
 rule is skipped for that event so the rest of the pipeline keeps moving,

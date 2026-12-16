@@ -27,7 +27,7 @@ Common root causes, in order of likelihood:
 ```bash
 # 1. Top contributing handlers.
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=topk(5,histogram_quantile(0.95,sum%20by%20(handler,le)(rate(http_request_duration_seconds_bucket{job=~"<job>"}[5m]))))'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=topk(5,histogram_quantile(0.95,sum%20by%20(endpoint,le)(rate(aisoc_http_request_duration_seconds_bucket{job=~"<job>"}[5m]))))'
 
 # 2. Database slow-query log (the API + agents service both use
 #    the same Postgres).
@@ -43,7 +43,7 @@ docker compose exec redis redis-cli INFO clients | head -10
 
 # 4. Are we Kafka-blocked?
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=kafka_consumer_lag_records'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=aisoc_fusion_consumer_lag'
 ```
 
 ## Mitigation

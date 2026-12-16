@@ -12,6 +12,44 @@
 groups:
 - name: aisoc-slo
   rules:
+  - alert: SloActionsErrorBudgetFastBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-actions",status=~"5.."}[1h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-actions"}[1h])), 0.001)
+        > 0.014400
+    for: 5m
+    labels:
+      severity: page
+      service: actions
+      slo: availability
+    annotations:
+      summary: actions is burning its error budget fast
+      description: At this rate actions consumes 2% of its 30-day error budget every 1h. Target is 99.900% availability (docs/operations/slos.yaml).
+  - alert: SloActionsErrorBudgetSlowBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-actions",status=~"5.."}[6h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-actions"}[6h])), 0.001)
+        > 0.012000
+    for: 30m
+    labels:
+      severity: ticket
+      service: actions
+      slo: availability
+    annotations:
+      summary: actions is steadily burning its error budget
+      description: "Not an outage, which is why this is a ticket rather than a page \u2014 but at this rate actions exhausts its 30-day budget without any single incident to point at."
+  - alert: SloActionsLatencyBudgetMissed
+    expr: |-
+      histogram_quantile(0.95, sum by (le) (rate(aisoc_http_request_duration_seconds_bucket{job="aisoc-actions"}[30m])))
+        > 3.000
+    for: 15m
+    labels:
+      severity: ticket
+      service: actions
+      slo: latency
+    annotations:
+      summary: actions p95 latency is over its objective
+      description: p95 above 3000 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
   - alert: SloAgentsErrorBudgetFastBurn
     expr: |-
       sum(rate(aisoc_http_requests_total{job="aisoc-agents",status=~"5.."}[1h]))
@@ -88,6 +126,82 @@ groups:
     annotations:
       summary: api p95 latency is over its objective
       description: p95 above 300 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
+  - alert: SloConnectorsErrorBudgetFastBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-connectors",status=~"5.."}[1h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-connectors"}[1h])), 0.001)
+        > 0.144000
+    for: 5m
+    labels:
+      severity: page
+      service: connectors
+      slo: availability
+    annotations:
+      summary: connectors is burning its error budget fast
+      description: At this rate connectors consumes 2% of its 30-day error budget every 1h. Target is 99.000% availability (docs/operations/slos.yaml).
+  - alert: SloConnectorsErrorBudgetSlowBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-connectors",status=~"5.."}[6h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-connectors"}[6h])), 0.001)
+        > 0.120000
+    for: 30m
+    labels:
+      severity: ticket
+      service: connectors
+      slo: availability
+    annotations:
+      summary: connectors is steadily burning its error budget
+      description: "Not an outage, which is why this is a ticket rather than a page \u2014 but at this rate connectors exhausts its 30-day budget without any single incident to point at."
+  - alert: SloConnectorsLatencyBudgetMissed
+    expr: |-
+      histogram_quantile(0.95, sum by (le) (rate(aisoc_http_request_duration_seconds_bucket{job="aisoc-connectors"}[30m])))
+        > 5.000
+    for: 15m
+    labels:
+      severity: ticket
+      service: connectors
+      slo: latency
+    annotations:
+      summary: connectors p95 latency is over its objective
+      description: p95 above 5000 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
+  - alert: SloEnrichmentErrorBudgetFastBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-enrichment",status=~"5.."}[1h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-enrichment"}[1h])), 0.001)
+        > 0.144000
+    for: 5m
+    labels:
+      severity: page
+      service: enrichment
+      slo: availability
+    annotations:
+      summary: enrichment is burning its error budget fast
+      description: At this rate enrichment consumes 2% of its 30-day error budget every 1h. Target is 99.000% availability (docs/operations/slos.yaml).
+  - alert: SloEnrichmentErrorBudgetSlowBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-enrichment",status=~"5.."}[6h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-enrichment"}[6h])), 0.001)
+        > 0.120000
+    for: 30m
+    labels:
+      severity: ticket
+      service: enrichment
+      slo: availability
+    annotations:
+      summary: enrichment is steadily burning its error budget
+      description: "Not an outage, which is why this is a ticket rather than a page \u2014 but at this rate enrichment exhausts its 30-day budget without any single incident to point at."
+  - alert: SloEnrichmentLatencyBudgetMissed
+    expr: |-
+      histogram_quantile(0.95, sum by (le) (rate(aisoc_http_request_duration_seconds_bucket{job="aisoc-enrichment"}[30m])))
+        > 2.000
+    for: 15m
+    labels:
+      severity: ticket
+      service: enrichment
+      slo: latency
+    annotations:
+      summary: enrichment p95 latency is over its objective
+      description: p95 above 2000 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
   - alert: SloFusionErrorBudgetFastBurn
     expr: |-
       sum(rate(aisoc_http_requests_total{job="aisoc-fusion",status=~"5.."}[1h]))
@@ -164,6 +278,44 @@ groups:
     annotations:
       summary: ingest p95 latency is over its objective
       description: p95 above 200 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
+  - alert: SloRealtimeErrorBudgetFastBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-realtime",status=~"5.."}[1h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-realtime"}[1h])), 0.001)
+        > 0.014400
+    for: 5m
+    labels:
+      severity: page
+      service: realtime
+      slo: availability
+    annotations:
+      summary: realtime is burning its error budget fast
+      description: At this rate realtime consumes 2% of its 30-day error budget every 1h. Target is 99.900% availability (docs/operations/slos.yaml).
+  - alert: SloRealtimeErrorBudgetSlowBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-realtime",status=~"5.."}[6h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-realtime"}[6h])), 0.001)
+        > 0.012000
+    for: 30m
+    labels:
+      severity: ticket
+      service: realtime
+      slo: availability
+    annotations:
+      summary: realtime is steadily burning its error budget
+      description: "Not an outage, which is why this is a ticket rather than a page \u2014 but at this rate realtime exhausts its 30-day budget without any single incident to point at."
+  - alert: SloRealtimeLatencyBudgetMissed
+    expr: |-
+      histogram_quantile(0.95, sum by (le) (rate(aisoc_http_request_duration_seconds_bucket{job="aisoc-realtime"}[30m])))
+        > 0.250
+    for: 15m
+    labels:
+      severity: ticket
+      service: realtime
+      slo: latency
+    annotations:
+      summary: realtime p95 latency is over its objective
+      description: p95 above 250 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
   - alert: SloThreatintelErrorBudgetFastBurn
     expr: |-
       sum(rate(aisoc_http_requests_total{job="aisoc-threatintel",status=~"5.."}[1h]))
@@ -201,4 +353,42 @@ groups:
       slo: latency
     annotations:
       summary: threatintel p95 latency is over its objective
+      description: p95 above 1000 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.
+  - alert: SloUebaErrorBudgetFastBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-ueba",status=~"5.."}[1h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-ueba"}[1h])), 0.001)
+        > 0.144000
+    for: 5m
+    labels:
+      severity: page
+      service: ueba
+      slo: availability
+    annotations:
+      summary: ueba is burning its error budget fast
+      description: At this rate ueba consumes 2% of its 30-day error budget every 1h. Target is 99.000% availability (docs/operations/slos.yaml).
+  - alert: SloUebaErrorBudgetSlowBurn
+    expr: |-
+      sum(rate(aisoc_http_requests_total{job="aisoc-ueba",status=~"5.."}[6h]))
+        / clamp_min(sum(rate(aisoc_http_requests_total{job="aisoc-ueba"}[6h])), 0.001)
+        > 0.120000
+    for: 30m
+    labels:
+      severity: ticket
+      service: ueba
+      slo: availability
+    annotations:
+      summary: ueba is steadily burning its error budget
+      description: "Not an outage, which is why this is a ticket rather than a page \u2014 but at this rate ueba exhausts its 30-day budget without any single incident to point at."
+  - alert: SloUebaLatencyBudgetMissed
+    expr: |-
+      histogram_quantile(0.95, sum by (le) (rate(aisoc_http_request_duration_seconds_bucket{job="aisoc-ueba"}[30m])))
+        > 1.000
+    for: 15m
+    labels:
+      severity: ticket
+      service: ueba
+      slo: latency
+    annotations:
+      summary: ueba p95 latency is over its objective
       description: p95 above 1000 ms, the target in docs/operations/slos.yaml. Measured over 30 minutes so a single slow request does not page.

@@ -1292,6 +1292,13 @@ jobs:
         run: |
           python -m pip install --quiet pyyaml
           python scripts/generate_slo_alerts.py --check
+      # An alert over a series nothing emits evaluates to an empty vector and
+      # never fires, while reading as coverage. Eight rules and the SLO alerts
+      # for four services were in that state at once (#53).
+      - name: Every alert rule queries a metric a scraped service emits
+        run: |
+          python3 scripts/check_alert_rule_metrics.py --self-test
+          python3 scripts/check_alert_rule_metrics.py --check
       - name: Grafana dashboards query metrics that exist
         run: python scripts/check_grafana_dashboards.py
       # Five documents publish how many services each compose profile starts

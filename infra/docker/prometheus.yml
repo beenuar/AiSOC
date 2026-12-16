@@ -129,12 +129,10 @@ scrape_configs:
       - targets: ['alertmanager:9093']
     metrics_path: /metrics
 
-  # NOTE: agents, actions, enrichment, ueba, honeytokens,
-  # purple-team, connectors, osquery-tls, realtime, slack-bot, and
-  # teams-bot do NOT currently expose /metrics. They MUST be wired
-  # up before they appear in this file (and the audit script will
-  # remind any future contributor who adds the route to also add
-  # the scrape target here).
+  # NOTE: honeytokens, purple-team, osquery-tls, slack-bot and teams-bot
+  # do NOT currently expose /metrics. They MUST be wired up before they
+  # appear in this file (and the audit script will remind any future
+  # contributor who adds the route to also add the scrape target here).
   # The auto-triage worker. Its counters were already being kept and were
   # readable only from a shutdown log line — dead_lettered rising means
   # alerts are dropped rather than triaged, and deterministic climbing while
@@ -146,3 +144,63 @@ scrape_configs:
       credentials_file: /prometheus/metrics_token
     static_configs:
       - targets: ["agents:8084"]
+
+  # Actions service: executor attempts and failures, which
+  # AisocActionExecutorFailureRateHigh divides, plus request metrics.
+  - job_name: 'aisoc-actions'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    static_configs:
+      - targets: ['actions:8085']
+    metrics_path: /metrics
+
+  # Connector scheduler and API (container port 8003).
+  - job_name: 'aisoc-connectors'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    static_configs:
+      - targets: ['connectors:8003']
+    metrics_path: /metrics
+
+  # Realtime WebSocket fan-out: connected browsers, messages sent, and
+  # whether each Kafka subscription is attached.
+  - job_name: 'aisoc-realtime'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    static_configs:
+      - targets: ['realtime:4000']
+    metrics_path: /metrics
+
+  # Services outside the CORE profile are discovered by DNS rather than
+  # listed statically. A static target for a container that is not running
+  # reports up == 0 and pages AisocServiceDown on every stack that simply
+  # did not enable the profile; a DNS name that does not resolve yields no
+  # target at all, and the job appears once the container starts.
+  - job_name: 'aisoc-ueba'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    dns_sd_configs:
+      - names: ['ueba']
+        type: A
+        port: 8004
+    metrics_path: /metrics
+
+  - job_name: 'aisoc-enrichment'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    dns_sd_configs:
+      - names: ['enrichment']
+        type: A
+        port: 8082
+    metrics_path: /metrics
+
+  # Escalation bridge (opt-in `escalations` profile): tick and webhook send
+  # counters on ESC_METRICS_PORT.
+  - job_name: 'aisoc-escalations'
+    authorization:
+      credentials_file: /prometheus/metrics_token
+    dns_sd_configs:
+      - names: ['escalations']
+        type: A
+        port: 9102
+    metrics_path: /metrics

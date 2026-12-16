@@ -30,6 +30,7 @@ from app.api.router import router as legacy_router
 from app.api.shadow_reconcile_router import router as shadow_reconcile_router
 from app.live_actions import register_builtin_executors
 from app.security import vaid_verifier
+from app.service_metrics import instrument as instrument_metrics
 
 logger = structlog.get_logger(__name__)
 
@@ -68,6 +69,8 @@ async def _database_ready() -> bool:
 
 register_dependency(app, "database", _database_ready)
 
+# /metrics and request metrics, scraped by the bundled Prometheus.
+instrument_metrics(app)
 app.include_router(legacy_router, prefix="/api/v1")
 app.include_router(live_actions_router, prefix="/api/v1")
 # Gap-closure Phase 1.4: the read half of the SIEM relationship. Phase 1.1 put

@@ -43,6 +43,15 @@ The webhook target is any JSON POST endpoint that renders an Adaptive Card
 channel" flow; note that that action requires the bare Adaptive Card object,
 not a `message`/`attachments` envelope.
 
+## Metrics
+
+The bridge serves `/metrics` on `ESC_METRICS_PORT` (default 9102): ticks by
+result, webhook posts by kind and result, and when a tick last succeeded.
+`AisocEscalationBridgeFailing` pages when every tick or every post has failed
+for an hour; see `docs/runbooks/escalation-bridge-failing.md`. The scrape
+needs `METRICS_TOKEN` outside a development environment, like every other
+service's.
+
 ## Tests
 
     python -m pytest tests/ -q

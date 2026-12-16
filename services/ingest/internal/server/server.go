@@ -142,6 +142,8 @@ func New(cfg *config.Config, h *handler.Handler, inboxHandler *inbox.Handler, gr
 	r.Use(func(next http.Handler) http.Handler {
 		return otelhttp.NewHandler(next, "ingest")
 	})
+	// Outside the recoverer so a panic is counted as the 500 it becomes.
+	r.Use(httpMetrics)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
 	// Allow-list is resolved from AISOC_CORS_ORIGINS (canonical) / CORS_ORIGINS
