@@ -188,6 +188,19 @@ const STATUS_LABEL: Record<CaseStatus, string> = {
   closed: "Closed",
 };
 
+// Mirrors case_status.TRANSITIONS and ReopenCaseRequest. Only a closed
+// case can reopen, and the API cannot reopen it straight to containment
+// or resolution. Never silently translate one of those choices.
+const REOPEN_TARGETS = ["new", "triaged", "investigating"] as const;
+const STATUS_TARGETS: Record<CaseStatus, readonly CaseStatus[]> = {
+  new: ["triaged"],
+  triaged: ["investigating"],
+  investigating: ["contained", "resolved"],
+  contained: ["resolved"],
+  resolved: ["closed"],
+  closed: REOPEN_TARGETS,
+};
+
 const STATUS_DOT: Record<CaseStatus, string> = {
   new: "bg-slate-400",
   triaged: "bg-sky-400",
@@ -600,37 +613,32 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
   const updateStatus = async (status: CaseStatus) => {
     if (!caseRecord) return;
     const previous = caseRecord.status;
+    if (statusUpdating || !STATUS_TARGETS[previous].includes(status)) return;
     setStatusUpdating(true);
-    void mutate({ ...caseRecord, status }, { revalidate: false });
+    // A task or note can be saved while the request is in flight. Commit
+    // and roll back just this status, never the pre-request case snapshot.
+    const setCachedStatus = (next: CaseStatus) =>
+      mutate((current) => current && { ...current, status: next }, { revalidate: false });
+    void setCachedStatus(status);
     try {
-      // Backwards moves are refused by the forward-only PATCH ladder (422);
-      // route them through the explicit reopen endpoint instead.
-      const LADDER = [
-        "new",
-        "triaged",
-        "investigating",
-        "contained",
-        "resolved",
-        "closed",
-      ] as const;
-      if (
-        LADDER.indexOf(status as (typeof LADDER)[number]) <
-        LADDER.indexOf(previous as (typeof LADDER)[number])
-      ) {
-        await casesApi.reopen(caseRecord.id, {
-          reason: `Reopened to ${STATUS_LABEL[status]} from analyst console`,
-          status: status === "new" || status === "triaged" ? status : "investigating",
-        });
-        toast.success(`Case reopened — ${STATUS_LABEL[status]}`);
-      } else {
-        await casesApi.update(caseRecord.id, { status });
-        toast.success(`Status set to ${STATUS_LABEL[status]}`);
-      }
+      const reopenTo = previous === "closed" && REOPEN_TARGETS.find((s) => s === status);
+      const saved = reopenTo
+        ? await casesApi.reopen(caseRecord.id, {
+            reason: `Reopened to ${STATUS_LABEL[reopenTo]} from analyst console`,
+            status: reopenTo,
+          })
+        : await casesApi.update(caseRecord.id, { status });
+      if (saved.status !== status) void setCachedStatus(saved.status);
+      toast.success(
+        reopenTo
+          ? `Case reopened — ${STATUS_LABEL[saved.status]}`
+          : `Status set to ${STATUS_LABEL[saved.status]}`
+      );
     } catch (e: unknown) {
       // The optimistic mutation has to come back off. Leaving it applied
       // showed a status the database does not have, on the one screen an
       // analyst uses to decide whether an incident is still open.
-      void mutate({ ...caseRecord, status: previous }, { revalidate: false });
+      void setCachedStatus(previous);
       const message = e instanceof Error ? e.message : "the case service rejected the write";
       toast.error(`Status unchanged — ${message}`);
     } finally {
@@ -857,21 +865,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
               disabled={statusUpdating}
               className="rounded-md border border-slate-700/70 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-200 focus:border-emerald-500/40 focus:outline-none"
             >
-              {/*
-                  The three it used to offer -- open, in_progress, pending --
-                  are refused by the API, so every status change from this
-                  control failed validation.
-                */}
-              {(
-                [
-                  "new",
-                  "triaged",
-                  "investigating",
-                  "contained",
-                  "resolved",
-                  "closed",
-                ] as CaseStatus[]
-              ).map((s) => (
+              {[caseRecord.status, ...STATUS_TARGETS[caseRecord.status]].map((s) => (
                 <option key={s} value={s}>
                   {STATUS_LABEL[s]}
                 </option>
