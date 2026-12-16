@@ -72,6 +72,12 @@ async def db():
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session:
+        # Bound to the tenant for the whole connection, as the endpoints'
+        # TenantDBSession binds it per request. The campaign tables check
+        # `tenant_id = current_tenant_id()`, so under the runtime role an
+        # unbound session cannot write them at all; this suite used to pass
+        # only against a role that bypasses RLS.
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, false)").bindparams(t=str(TENANT)))
         await _seed_tenant(session)
         await _reset(session)
         try:
