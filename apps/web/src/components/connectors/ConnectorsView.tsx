@@ -18,19 +18,20 @@
  * unknown, which is the only true statement available when the request failed.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
 import toast from 'react-hot-toast';
 import { clsx } from 'clsx';
 
 import {
+  ApiError,
   connectorsApi,
   type Connector,
   type ConnectorHealthSummary,
 } from '@/lib/api';
 import { AddConnectorModal } from './AddConnectorModal';
 import { EditConnectorModal } from './EditConnectorModal';
-import { ConnectorInstanceList } from './ConnectorInstanceList';
+import { ConnectorInstanceList, type ConnectorTestState } from './ConnectorInstanceList';
 import { InboxTokensPanel } from './InboxTokensPanel';
 import { demoFallback } from '@/lib/demoFallback';
 import { FailureBanner } from '@/components/ui/FailureBanner';
@@ -76,8 +77,8 @@ const DEMO_CONNECTORS: Connector[] = [
 export function ConnectorsView() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Connector | null>(null);
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, boolean | undefined>>({});
+  const pendingTests = useRef(new Map<string, { stale: boolean }>());
+  const [testResults, setTestResults] = useState<Record<string, ConnectorTestState>>({});
 
   const { data, error, isLoading, mutate } = useSWR(
     'connectors',
@@ -147,11 +148,35 @@ export function ConnectorsView() {
 
   // ─── Actions ──────────────────────────────────────────────────────────────
 
+  const clearTestResult = (id: string) => {
+    setTestResults((previous) => {
+      if (!(id in previous)) return previous;
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const invalidateTest = (id: string) => {
+    // Editing or deleting a card invalidates its earlier verdict.
+    const request = pendingTests.current.get(id);
+    if (request) {
+      // Keep the per-card lock until the old request settles. A new test
+      // must not race the old server-side health update.
+      request.stale = true;
+      return;
+    }
+    clearTestResult(id);
+  };
+
   const handleTest = async (id: string) => {
-    setTestingId(id);
-    setTestResults((prev) => ({ ...prev, [id]: undefined }));
+    if (pendingTests.current.has(id)) return;
+    const request = { stale: false };
+    pendingTests.current.set(id, request);
+    setTestResults((prev) => ({ ...prev, [id]: 'pending' }));
     try {
       const result = await connectorsApi.test(id);
+      if (request.stale) return;
       setTestResults((prev) => ({ ...prev, [id]: result.success }));
       if (result.success) {
         toast.success(result.message ?? 'Connection test passed');
@@ -159,11 +184,19 @@ export function ConnectorsView() {
         toast.error(result.error ?? result.message ?? 'Connection test failed');
       }
     } catch (err) {
+      if (request.stale) return;
+      if (err instanceof ApiError && err.status === 409) {
+        clearTestResult(id);
+        toast('Connector changed or was removed. Run Test again after the list refreshes.');
+        void mutate();
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Test request failed';
       setTestResults((prev) => ({ ...prev, [id]: false }));
       toast.error(msg);
     } finally {
-      setTestingId(null);
+      pendingTests.current.delete(id);
+      if (request.stale) clearTestResult(id);
     }
   };
 
@@ -178,8 +211,15 @@ export function ConnectorsView() {
 
     try {
       await connectorsApi.delete(connector.id);
+      invalidateTest(connector.id);
       toast.success(`Removed ${connector.name}`);
-      mutate();
+      void mutate((current) => {
+        if (!current?.connectors.some((item) => item.id === connector.id)) return current;
+        return {
+          connectors: current.connectors.filter((item) => item.id !== connector.id),
+          total: Math.max(0, current.total - 1),
+        };
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to delete connector';
       toast.error(msg);
@@ -300,7 +340,6 @@ export function ConnectorsView() {
           connectors={connectors}
           failed={!!error}
           isLoading={isLoading && !data}
-          testingId={testingId}
           testResults={testResults}
           onTest={handleTest}
           onAdd={() => setModalOpen(true)}
@@ -324,7 +363,10 @@ export function ConnectorsView() {
       <EditConnectorModal
         connector={editing}
         onClose={() => setEditing(null)}
-        onSaved={() => mutate()}
+        onSaved={(connector) => {
+          invalidateTest(connector.id);
+          void mutate();
+        }}
       />
     </div>
   );
