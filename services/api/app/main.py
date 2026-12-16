@@ -456,8 +456,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("weekly_digest worker failed to start", error=str(exc))
 
     # T3.4: Saved-hunt scheduler. Sweeps aisoc_saved_hunts on a tick and
-    # fires any hunt whose cron schedule says it's due. Default off until
-    # the executor is wired (see app.workers.hunt_scheduler TODO).
+    # fires any hunt whose cron schedule says it's due, through the executor
+    # in app.workers.hunt_scheduler. Off by default (HUNT_SCHEDULER_ENABLED):
+    # a scheduled hunt runs against the tenant's lake on its own, which an
+    # operator should switch on knowingly.
     # Retention purge. Default off: retention policies were storable (and
     # documented as enforced) long before anything deleted, so switching this
     # on by default would turn an upgrade into unannounced data loss.

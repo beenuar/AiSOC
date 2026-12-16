@@ -154,12 +154,19 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install workspace deps
         run: pnpm install --frozen-lockfile
+      # Run from the package directory rather than `pnpm --filter @aisoc/mcp`
+      # at the root: the same scripts either way, but a package name carries
+      # no path, so check_toolchain_pins.py could not see that the published
+      # `aisoc-mcp` image's source is exercised here (image -> CI).
       - name: Type-check
-        run: pnpm --filter @aisoc/mcp typecheck
+        working-directory: services/mcp
+        run: pnpm typecheck
       - name: Test
-        run: pnpm --filter @aisoc/mcp test
+        working-directory: services/mcp
+        run: pnpm test
       - name: Build
-        run: pnpm --filter @aisoc/mcp build
+        working-directory: services/mcp
+        run: pnpm build
 
   # Nothing outside release.yml built or packed the publishable npm packages,
   # so every packaging defect in them has been discoverable only on a tag —

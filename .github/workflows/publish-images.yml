@@ -118,6 +118,8 @@ jobs:
           - honeytokens
           - purple-team
           - osquery-tls
+          - escalations
+          - mcp
         # `include` entries whose `service` matches an existing combination add
         # their remaining keys to it rather than creating new ones, so each
         # block below applies to both platforms of that one service.
@@ -201,6 +203,17 @@ jobs:
             context: services/teams-bot
             dockerfile: Dockerfile
             image: ghcr.io/beenuar/aisoc-teams-bot
+          # Both are named by docker-compose.yml profiles (escalations, mcp)
+          # and were published by nothing, so those profiles built from
+          # source on every machine and the chart could not deploy them.
+          - service: escalations
+            context: services/escalations
+            dockerfile: Dockerfile
+            image: ghcr.io/beenuar/aisoc-escalations
+          - service: mcp
+            context: .
+            dockerfile: services/mcp/Dockerfile
+            image: ghcr.io/beenuar/aisoc-mcp
 
           # Named by docker-compose.yml and the Helm chart since they were
           # written, and published by nothing until now — so `docker compose
@@ -348,6 +361,8 @@ jobs:
           - honeytokens
           - purple-team
           - osquery-tls
+          - escalations
+          - mcp
         include:
           - service: api
             image: ghcr.io/beenuar/aisoc-core-api
@@ -378,6 +393,10 @@ jobs:
             image: ghcr.io/beenuar/aisoc-slack-bot
           - service: teams-bot
             image: ghcr.io/beenuar/aisoc-teams-bot
+          - service: escalations
+            image: ghcr.io/beenuar/aisoc-escalations
+          - service: mcp
+            image: ghcr.io/beenuar/aisoc-mcp
           - service: honeytokens
             image: ghcr.io/beenuar/aisoc-honeytokens
           - service: purple-team
