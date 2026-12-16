@@ -196,9 +196,13 @@ async def start_delegated_session(
         # One answer for "no such tenant", "not yours" and "no delegation",
         # so the route cannot enumerate tenant ids.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    child = await db.get(Tenant, child_id)
+    # From here on the tenant ids are the delegation row's, not the path's:
+    # the lookup above proved they are equal, and the row is the record of
+    # what was granted.
+    child_tenant_id = delegation.child_tenant_id
+    child = await db.get(Tenant, child_tenant_id)
     claims = mssp_session.delegated_claims(user, delegation)
-    for tenant_id in (user.tenant_id, child_id):
+    for tenant_id in (delegation.parent_tenant_id, child_tenant_id):
         await emit_audit(
             db=db,
             tenant_id=tenant_id,
@@ -208,8 +212,8 @@ async def start_delegated_session(
             resource="mssp_delegation",
             resource_id=str(delegation.id),
             changes={
-                "home_tenant_id": str(user.tenant_id),
-                "child_tenant_id": str(child_id),
+                "home_tenant_id": str(delegation.parent_tenant_id),
+                "child_tenant_id": str(child_tenant_id),
                 "role": delegation.granted_role,
             },
             request=request,
@@ -221,8 +225,8 @@ async def start_delegated_session(
     return DelegatedSessionOut(
         access_token=create_access_token(claims),
         refresh_token=create_refresh_token(claims),
-        tenant_id=child_id,
-        tenant_name=child.name if child is not None else str(child_id),
+        tenant_id=child_tenant_id,
+        tenant_name=child.name if child is not None else str(child_tenant_id),
         role=delegation.granted_role,
         delegation_id=delegation.id,
         expires_at=delegation.expires_at,
