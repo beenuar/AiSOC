@@ -1413,11 +1413,22 @@ def apply_contract(cls: type) -> type:
         # Left with the unsafe defaults, so the conformance gate names it
         # rather than the action quietly becoming dispatchable.
         return cls
-    cls.impact = contract.impact
-    cls.approval = contract.approval
-    cls.reversal = contract.reversal
-    cls.reverse_capability = contract.reverse_capability
-    cls.required_permission = contract.required_permission
-    cls.has_verification_probe = contract.has_verification_probe
-    cls.verification_gap = contract.verification_gap
+    for name in _STAMPED_FIELDS:
+        setattr(cls, name, getattr(contract, name))
     return cls
+
+
+#: The contract fields :func:`apply_contract` stamps onto an executor class.
+#: A loop over names rather than seven assignments to ``cls.<field>``: the
+#: decorator takes any class, so the type checker cannot know those
+#: attributes exist on it, and a test pins this list against the contract's
+#: own fields so a new safety field cannot be left unstamped.
+_STAMPED_FIELDS: tuple[str, ...] = (
+    "impact",
+    "approval",
+    "reversal",
+    "reverse_capability",
+    "required_permission",
+    "has_verification_probe",
+    "verification_gap",
+)

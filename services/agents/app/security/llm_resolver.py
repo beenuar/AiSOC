@@ -335,7 +335,9 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
     allows_no_auth = False
 
     skip_db_lookup = tenant_ref is None or not tenant_ref.strip() or tenant_ref == "default"
-    if not skip_db_lookup:
+    # `tenant_ref is not None` restates what skip_db_lookup already implies, so
+    # the type checker can carry the narrowing into the credential lookups.
+    if tenant_ref is not None and not skip_db_lookup:
         # Lazy import: see module-level NOTE. We only reach this branch
         # when the request carries a real tenant ref. Importing the
         # investigator package transitively loads the LangGraph
