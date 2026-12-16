@@ -117,11 +117,12 @@ function CaseCard({ c }: { c: Case }) {
   const detailHref = `/cases/${encodeURIComponent(c.caseNumber ?? c.id)}`;
 
   return (
-    <div className="relative">
-      <Link href={detailHref} className="block bg-gray-900/60 border border-gray-800/60 rounded-xl p-5 hover:border-gray-700 hover:bg-gray-900/80 transition-all group">
-        <div className="flex items-start justify-between gap-3">
+    <div className="relative flex flex-col gap-2 bg-gray-900/60 border border-gray-800/60 rounded-xl p-5 hover:border-gray-700 hover:bg-gray-900/80 transition-all group">
+      {/* Keep the action in flow even when case metadata wraps. */}
+      <Link href={detailHref} className="block after:absolute after:inset-0 after:rounded-xl">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
               <span
                 className={clsx("text-xs font-medium px-2 py-0.5 rounded border", sev.className)}
               >
@@ -140,7 +141,7 @@ function CaseCard({ c }: { c: Case }) {
             <h3 className="text-sm font-medium text-gray-200 group-hover:text-white truncate">
               {c.title}
             </h3>
-            <div className="flex items-center gap-3 mt-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 break-all">
               <span className="text-xs text-gray-500">#{displayId}</span>
               <span className="text-xs text-gray-500">·</span>
               <span className="text-xs text-gray-500">{c.alertCount ?? 0} alerts</span>
@@ -152,14 +153,14 @@ function CaseCard({ c }: { c: Case }) {
               )}
             </div>
           </div>
-          <div className="text-right shrink-0 flex flex-col items-end gap-2 pb-6">
+          <div className="flex flex-wrap gap-2 sm:max-w-[40%] sm:flex-col sm:items-end sm:text-right">
             {/* A bare timestamp in the corner of a card says nothing about
                 which event it marks. */}
             <p className="text-xs text-gray-500" title={t("cases.openedAt")} suppressHydrationWarning>
               {format(new Date(c.createdAt), "MMM dd, HH:mm")}
             </p>
             {c.tags && c.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1 justify-end">
+              <div className="flex flex-wrap gap-1 break-all sm:justify-end">
                 {c.tags.slice(0, 2).map((tag) => (
                   <span
                     key={tag}
@@ -188,7 +189,7 @@ function CaseCard({ c }: { c: Case }) {
             setOpeningSummary(false);
           }
         }}
-        className="absolute bottom-5 right-5 text-xs text-blue-400 hover:underline disabled:opacity-50"
+        className="relative self-end text-xs text-blue-400 hover:underline disabled:opacity-50"
       >
         {openingSummary ? "Opening…" : "Open summary"}
       </button>
