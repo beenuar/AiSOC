@@ -22,6 +22,7 @@
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { DetectionRule, DetectionRuleListResult } from '@/lib/api';
 
 const swrState = vi.hoisted(() => ({
@@ -178,4 +179,31 @@ describe('the rule library on first paint', () => {
 
     expect(screen.getByText('No detection rules yet')).toBeInTheDocument();
   });
+});
+
+it('checks and unchecks each rule immediately as the bulk selection changes', async () => {
+  const user = userEvent.setup();
+  swrState.data = page({
+    rules: [builtin('a', 'First rule'), builtin('b', 'Second rule')],
+    returned: 2,
+  });
+  render(<DetectionsView />);
+
+  const first = screen.getByRole('checkbox', { name: 'Select rule First rule' });
+  const second = screen.getByRole('checkbox', { name: 'Select rule Second rule' });
+
+  await user.click(first);
+  expect(screen.getByText(/rule selected$/)).toHaveTextContent('1 rule selected');
+  expect(first).toBeChecked();
+  expect(second).not.toBeChecked();
+
+  await user.click(second);
+  expect(first).toBeChecked();
+  expect(second).toBeChecked();
+
+  first.focus();
+  await user.keyboard(' ');
+  expect(first).not.toBeChecked();
+  expect(second).toBeChecked();
+  expect(screen.getByText(/rule selected$/)).toHaveTextContent('1 rule selected');
 });

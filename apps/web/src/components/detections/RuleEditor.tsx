@@ -8,6 +8,8 @@ import useSWR from 'swr';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
 import {
+  ApiError,
+  apiErrorDetail,
   detectionApi,
   detectionProposalsApi,
   type DetectionLanguage,
@@ -157,10 +159,7 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
   } | null>(null);
 
   // Detection-as-Code: propose-for-review state. Wave-2 buyer-value path.
-  // The author writes a rule here, hits "Propose for review", and the backend
-  // runs `scripts/run_evals.py` against the active baseline. The verdict is
-  // attached to the proposal and the regression gate (≥ 1pp MITRE accuracy
-  // drop) decides whether the proposal can be promoted to a live rule.
+  // Queue the draft, then attach a benchmark verdict when the runner is available.
   const [proposing, setProposing] = useState(false);
   const [proposalStage, setProposalStage] = useState<
     'idle' | 'creating' | 'evaluating' | 'attaching' | 'done'
@@ -387,9 +386,6 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
   //   3) POST /detection-proposals/:id/eval → attach verdict (server gates)
   // We surface a verdict card on the editor and link to the queue at
   // /detection/proposals so a reviewer can take it from approved → promoted.
-  // If any leg fails we keep the proposal in 'proposed' state and surface
-  // the error — partial state is fine because the queue ignores stale eval
-  // attachments.
   const handlePropose = async () => {
     if (!name.trim()) {
       toast.error('Rule name is required to propose a change');
@@ -402,6 +398,7 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
     setProposing(true);
     setEvalVerdict(null);
     setProposalStage('creating');
+    let proposalId: string | undefined;
     try {
       // 1. Create the proposal — base_rule_id links it to the rule being
       //    edited so the reviewer queue can show "modified vs. live".
@@ -414,39 +411,23 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
         // requires a non-empty string, so default to a sensible value.
         category: 'detection',
         severity,
-        confidence: 0.7,
+        confidence: 70,
         mitre_techniques: mitre,
         mitre_tactics: [],
         tags,
         base_rule_id: mode === 'edit' && ruleId ? ruleId : null,
       });
+      proposalId = created.id;
 
       // 2. Run the offline eval harness server-side. This blocks the request
       //    for ~5–15s on the 200-incident corpus, which is acceptable for an
       //    explicit "Propose" click.
       setProposalStage('evaluating');
-      let runResult: Awaited<ReturnType<typeof detectionProposalsApi.runEval>>;
-      try {
-        runResult = await detectionProposalsApi.runEval({
-          use_active_baseline: true,
-          max_regression_pp: 1.0,
-          timeout_seconds: 240,
-        });
-      } catch (evalErr) {
-        console.error('Eval harness call failed', evalErr);
-        toast.error(
-          'Proposal created, but the eval harness could not run. A reviewer can attach a report manually.',
-        );
-        setEvalVerdict({
-          proposalId: created.id,
-          passed: false,
-        });
-        setProposalStage('done');
-        // Best effort: still navigate to the proposal queue so the user
-        // can see it queued.
-        router.push('/detection/proposals');
-        return;
-      }
+      const runResult = await detectionProposalsApi.runEval({
+        use_active_baseline: true,
+        max_regression_pp: 1.0,
+        timeout_seconds: 240,
+      });
 
       // 3. Attach the verdict — backend authoritatively decides eval_passed
       //    vs. eval_failed using its 1pp regression rule against the active
@@ -487,7 +468,13 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
       }
     } catch (err) {
       console.error('Propose-for-review failed', err);
-      toast.error('Could not create proposal — backend unreachable');
+      if (proposalId) {
+        toast.error('Proposal queued. The benchmark result could not be recorded.');
+        router.push('/detection/proposals');
+      } else {
+        const detail = err instanceof ApiError ? apiErrorDetail(err.body) : null;
+        toast.error(detail ? `Could not create proposal: ${detail}` : 'Could not create proposal');
+      }
       setProposalStage('idle');
     } finally {
       setProposing(false);
@@ -522,29 +509,23 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
               Delete
             </button>
           )}
-          {/*
-            "Propose for review" runs the eval-gated DaC flow. The button is
-            distinct from "Save" because it doesn't write to the live rule —
-            it creates a queued proposal that a reviewer promotes after the
-            eval verdict + a human approval. We show it on both create and
-            edit so authors can iterate on a draft and only submit once the
-            harness passes.
-          */}
-          <button
-            onClick={handlePropose}
-            disabled={proposing || saving}
-            className={clsx(
-              'inline-flex items-center gap-2 rounded-md border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-sm font-medium text-blue-200 shadow-sm transition-colors',
-              proposing || saving ? 'opacity-60' : 'hover:bg-blue-500/20',
-            )}
-            title="Open a proposal that the eval harness must pass before promotion"
-          >
-            {proposalStage === 'creating' && 'Creating proposal…'}
-            {proposalStage === 'evaluating' && 'Running eval harness…'}
-            {proposalStage === 'attaching' && 'Attaching verdict…'}
-            {(proposalStage === 'idle' || proposalStage === 'done') &&
-              'Propose for review'}
-          </button>
+          {!logicIsReadOnly && (
+            <button
+              onClick={handlePropose}
+              disabled={proposing || saving}
+              className={clsx(
+                'inline-flex items-center gap-2 rounded-md border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-sm font-medium text-blue-200 shadow-sm transition-colors',
+                proposing || saving ? 'opacity-60' : 'hover:bg-blue-500/20',
+              )}
+              title="Queue a proposal for evaluation and review"
+            >
+              {proposalStage === 'creating' && 'Creating proposal…'}
+              {proposalStage === 'evaluating' && 'Running eval harness…'}
+              {proposalStage === 'attaching' && 'Attaching verdict…'}
+              {(proposalStage === 'idle' || proposalStage === 'done') &&
+                'Propose for review'}
+            </button>
+          )}
           <button
             onClick={handleSave}
             disabled={saving}
@@ -751,7 +732,7 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
                 compiled corpus, so the body below is read-only — an edit here
                 would be stored and never run. Disabling it, or changing its
                 severity, applies to this tenant and reaches the engine on its
-                next overlay reload.
+                 next overlay reload. Review proposals are available for custom rules.
               </p>
             </div>
           )}

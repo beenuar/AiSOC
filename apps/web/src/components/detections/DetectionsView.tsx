@@ -752,10 +752,9 @@ interface RuleCardProps {
 
 function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
   return (
-    <Link
-      href={`/detection/${rule.id}`}
+    <div
       className={clsx(
-        'group block rounded-lg border bg-gray-900/40 p-4 transition-colors',
+        'group relative rounded-lg border bg-gray-900/40 p-4 transition-colors',
         selected
           ? 'border-blue-500/50 bg-blue-500/5 hover:bg-blue-500/10'
           : 'border-gray-800 hover:border-gray-700 hover:bg-gray-900/70',
@@ -767,17 +766,9 @@ function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
           <input
             type="checkbox"
             checked={selected}
-            onClick={(e) => {
-              // Don't navigate to the rule detail page on checkbox click.
-              e.preventDefault();
-              e.stopPropagation();
-              onSelect();
-            }}
-            onChange={() => {
-              // Click handler does the work; keep onChange to satisfy React.
-            }}
+            onChange={onSelect}
             aria-label={`Select rule ${rule.name}`}
-            className="h-3.5 w-3.5 cursor-pointer rounded border-gray-700 bg-gray-950 accent-blue-500"
+            className="relative z-10 h-3.5 w-3.5 cursor-pointer rounded border-gray-700 bg-gray-950 accent-blue-500"
           />
           <span
             className={clsx(
@@ -793,7 +784,12 @@ function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="truncate text-sm font-semibold text-gray-100 group-hover:text-blue-300">
-              {rule.name}
+              <Link
+                href={`/detection/${rule.id}`}
+                className="after:absolute after:inset-0"
+              >
+                {rule.name}
+              </Link>
             </h3>
             <span
               className={clsx(
@@ -883,7 +879,7 @@ function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
           <Toggle enabled={rule.enabled} onChange={onToggle} />
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -896,16 +892,12 @@ function Toggle({ enabled, onChange }: ToggleProps) {
   return (
     <button
       type="button"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onChange();
-      }}
+      onClick={onChange}
       role="switch"
       aria-checked={enabled}
       aria-label={enabled ? 'Disable rule' : 'Enable rule'}
       className={clsx(
-        'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
+        'relative z-10 inline-flex h-5 w-9 items-center rounded-full transition-colors',
         enabled ? 'bg-emerald-500/70' : 'bg-gray-700',
       )}
     >
