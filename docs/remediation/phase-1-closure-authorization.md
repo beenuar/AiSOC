@@ -392,14 +392,12 @@ path to `resolved`" without naming the tree it means.
 
 Stated plainly, because an implied pass is worth less than a named gap.
 
-- **The live suite has run green on a CI runner, but not yet on `main`.** It
-  is wired into `.github/workflows/agent-auth-live.yml`, the job that already
-  stands up Postgres with every migration applied and runs the sibling
-  closure-grant suite, and all 15 tests passed there on this pull request.
-  That run graded the pull request's merge ref; the job has not run on `main`,
-  so "the gate works" and "a future pull request cannot regress it" remain
-  separate claims. The claim-to-gate matrix row is `PARTIAL` for that reason
-  and returns to `GATED` in the change that observes it green on `main`.
+- **The live suite has run green on `main`.** It is wired into
+  `.github/workflows/agent-auth-live.yml`, the job that stands up Postgres
+  with every migration applied and runs the sibling closure-grant suite. All
+  15 tests passed there first on this pull request's merge ref, and then on
+  the push run for `main` at 52941d44 (Actions run 49652386907), so the
+  claim-to-gate matrix row is now `GATED`.
 - **No hosted model was exercised.** Nothing here places an LLM call; the
   tests drive the persistence and policy path with verdicts supplied directly.
   That is the correct scope for an authorization fix, but it means this work
