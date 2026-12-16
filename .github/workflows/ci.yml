@@ -1299,6 +1299,14 @@ jobs:
         run: |
           python3 scripts/check_alert_rule_metrics.py --self-test
           python3 scripts/check_alert_rule_metrics.py --check
+      # A live suite skips without the DSN that points it at a real store,
+      # which is right on a laptop and silent in CI. Twenty suites had never
+      # run in any workflow, or ran only where they skip (#56).
+      - name: Every live suite runs in a workflow with its backing service
+        run: |
+          python -m pip install --quiet pyyaml
+          python3 scripts/check_live_suites_run.py --self-test
+          python3 scripts/check_live_suites_run.py --check
       - name: Grafana dashboards query metrics that exist
         run: python scripts/check_grafana_dashboards.py
       # Five documents publish how many services each compose profile starts

@@ -291,6 +291,31 @@ jobs:
           echo "OK: a pass-through rewrite makes the suite fail, as it must."
           python -m pytest ../../tests/isolation/test_lake_live.py -q
 
+      # Fusion's lake writer must never run two flushes through one native
+      # connection, including when a flush is cancelled mid-insert. Opt-in
+      # with AISOC_TEST_CLICKHOUSE=1 and never opted into by any workflow.
+      # Fusion has its own lock, so it gets its own environment.
+      - name: One lake flush owns the native connection at a time
+        working-directory: services/fusion
+        env:
+          AISOC_TEST_CLICKHOUSE: '1'
+          CLICKHOUSE_HOST: localhost
+          CLICKHOUSE_PORT: '9000'
+          CLICKHOUSE_USER: default
+          CLICKHOUSE_PASSWORD: ''
+          CLICKHOUSE_DATABASE: aisoc
+        run: |
+          set -euo pipefail
+          docker exec -i lake-clickhouse clickhouse-client --multiquery < ../../services/api/clickhouse/001_init.sql
+          python3 -m venv "$RUNNER_TEMP/.venv-fusion-lake"
+          python3 ../../scripts/service_requirements.py fusion --locked > /tmp/fusion-lake.lock.txt
+          "$RUNNER_TEMP/.venv-fusion-lake/bin/pip" install --quiet --disable-pip-version-check --no-deps -r /tmp/fusion-lake.lock.txt
+          "$RUNNER_TEMP/.venv-fusion-lake/bin/python" -m pytest tests/test_lake_flush_concurrency_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/fusion-lake-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/fusion-lake-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/fusion-lake-live.log; then
+            echo '::error::the lake flush suite must execute against ClickHouse'
+            exit 1
+          fi
+
       - name: ClickHouse logs on failure
         if: failure()
         run: docker logs lake-clickhouse | tail -60
