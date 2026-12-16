@@ -559,6 +559,7 @@ async def list_cases(
     assignee: str | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    search: Annotated[str | None, Query(description="Case-insensitive literal title substring")] = None,
 ) -> list[CaseResponse]:
     # Tenant scoping is non-optional. The aisoc_cases table has carried a
     # tenant_id column since migration 012; until P2-W1 the API simply
@@ -592,11 +593,14 @@ async def list_cases(
     if assignee:
         where_clauses.append("assignee = :assignee")
         params["assignee"] = assignee
+    if search:
+        where_clauses.append("strpos(lower(title), lower(:search)) > 0")
+        params["search"] = search
 
     q = f"""
         SELECT * FROM aisoc_cases
         WHERE {" AND ".join(where_clauses)}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT :limit OFFSET :offset
     """
     try:
