@@ -46,6 +46,9 @@
     "scripts/wet_eval_check.py": {
       "arg-type": 1
     },
+    "tests/test_connector_types_generated.py": {
+      "arg-type": 2
+    },
     "tests/test_detection_id_stability.py": {
       "attr-defined": 2
     },
@@ -143,8 +146,7 @@
       "untyped-decorator": 15
     },
     "tests/test_honesty.py": {
-      "import-not-found": 1,
-      "untyped-decorator": 6
+      "no-any-return": 1
     },
     "tests/test_smoke.py": {
       "attr-defined": 2,

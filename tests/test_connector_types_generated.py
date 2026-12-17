@@ -44,16 +44,7 @@ def inputs() -> dict:
 
 @pytest.fixture(scope="module")
 def payload(inputs: dict) -> dict:
-    # Indexed rather than unpacked: load() returns a heterogeneous mapping,
-    # and **-splatting it into build_payload's typed parameters is an
-    # arg-type finding on some analyzer versions while an indexed Any value
-    # is compatible with any parameter on all of them.
-    return gct.build_payload(
-        registry=inputs["registry"],
-        profiles=inputs["profiles"],
-        aliases=inputs["aliases"],
-        canonical=inputs["canonical"],
-    )
+    return gct.build_payload(**inputs)
 
 
 # --------------------------------------------------------------------------
