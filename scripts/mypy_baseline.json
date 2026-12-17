@@ -146,7 +146,9 @@
       "untyped-decorator": 15
     },
     "tests/test_honesty.py": {
-      "no-any-return": 1
+      "import-not-found": 1,
+      "no-any-return": 1,
+      "untyped-decorator": 6
     },
     "tests/test_smoke.py": {
       "attr-defined": 2,
