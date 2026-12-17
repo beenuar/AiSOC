@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import {
   alertsApi,
+  ApiError,
   casesApi,
   ledgerApi,
   feedbackApi, computeRedispositionToken,
@@ -363,18 +364,20 @@ function LedgerEvidenceChain({ runId }: { runId: string }) {
 
 // ─── AI Investigation Panel ───────────────────────────────────────────────────
 
-function AIInvestigation({
-  alertId,
-  alertTitle,
-  alertSeverity,
-}: {
-  alertId: string;
-  alertTitle?: string;
-  alertSeverity?: Alert['severity'];
-}) {
+type InvestigationLaunch =
+  | { phase: 'pending' }
+  | { phase: 'rejected'; message: string }
+  | { phase: 'unknown' }
+  | { phase: 'created'; href: string; label: string; confirmed: boolean };
+
+// Keep both steps outside the Overview panel: changing tabs unmounts it.
+function useAlertInvestigation(alertId: string) {
   const router = useRouter();
-  const [isRunning, setIsRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [launches, setLaunches] = useState<Record<string, InvestigationLaunch>>({});
+  const launch = launches[alertId];
+  // Block same-render double clicks and ignore navigation from a previous alert.
+  const currentLaunch = useRef<symbol | null>(null);
+  useEffect(() => () => { currentLaunch.current = null; }, [alertId]);
 
   // Investigations are owned by a case, not by a bare alert: the agent writes
   // its prompts, tool calls and rationale into that case's ledger, and the case
@@ -388,16 +391,22 @@ function AIInvestigation({
   // specific IP, a specific C2 domain and three pending response actions, with
   // status 'completed' and no disclaimer. A security product must never invent
   // a finding about a customer's environment.
-  const startInvestigation = async () => {
-    setIsRunning(true);
-    setError(null);
+  const startInvestigation = async (alert: Alert) => {
+    if (currentLaunch.current || (launch && launch.phase !== 'rejected')) return;
+    const token = Symbol();
+    currentLaunch.current = token;
+    const update = (next: InvestigationLaunch) =>
+      setLaunches((current) => ({ ...current, [alertId]: next }));
+    update({ phase: 'pending' });
+    const { title: alertTitle, severity: alertSeverity } = alert;
+    let createdCase;
     try {
       // `alertIds` is the part that matters. The API reads it to load the
       // alerts' real `raw_event` payloads and sends those to the agent as
       // `raw_alert`; it used to forward only the string below, so the
       // forensic agent reasoned over a restated headline while auto-triage --
       // the same agent, the other entry point -- got the whole event.
-      const createdCase = await casesApi.create({
+      createdCase = await casesApi.create({
         title: alertTitle ? `Investigation — ${alertTitle}` : `Investigation — alert ${alertId}`,
         description: alertTitle ? `Opened from alert: ${alertTitle}` : `Opened from alert ${alertId}`,
         alertIds: [alertId],
@@ -406,20 +415,62 @@ function AIInvestigation({
         // uses, because cases have no `info` tier.
         severity: alertSeverity ? alertSeverityToCaseSeverity(alertSeverity) : undefined,
       });
-      // A note about *why*, not a substitute for the evidence. The API
-      // prepends this to what it assembled rather than using it instead.
-      await casesApi.investigate(createdCase.id, 'Opened from the alert detail view by an analyst.');
-      router.push(`/cases/${createdCase.id}?tab=ledger`);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not start the investigation. Check that the agents service is reachable.',
-      );
-      setIsRunning(false);
+      // A missing response does not prove the insert was rolled back.
+      if (err instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(err.status)) {
+        if (currentLaunch.current === token) currentLaunch.current = null;
+        update({ phase: 'rejected', message: err.message });
+      } else {
+        update({ phase: 'unknown' });
+      }
+      return;
     }
-  };
+    // CaseResponse.id is a UUID; normalizeCase stringifies malformed IDs too.
+    if (typeof createdCase?.id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(createdCase.id)) {
+      update({ phase: 'unknown' });
+      return;
+    }
 
+    // The case already exists. If the launch acknowledgement is lost, the
+    // run may also exist: hand off to the ledger instead of repeating either POST.
+    const href = `/cases/${createdCase.id}?tab=ledger`;
+    const label = typeof createdCase.caseNumber === 'string' && createdCase.caseNumber.trim()
+      ? createdCase.caseNumber : createdCase.id;
+    try {
+      await casesApi.investigate(createdCase.id, 'Opened from the alert detail view by an analyst.');
+    } catch {
+      update({ phase: 'created', href, label, confirmed: false });
+      return;
+    }
+    update({ phase: 'created', href, label, confirmed: true });
+    if (currentLaunch.current === token) router.push(href);
+  };
+  return { launch, startInvestigation };
+}
+
+function AIInvestigation({
+  alert, launch, startInvestigation,
+}: { alert: Alert } & ReturnType<typeof useAlertInvestigation>) {
+  if (launch?.phase === 'created') {
+    return (
+      <div role={launch.confirmed ? 'status' : 'alert'} className="py-6 text-sm text-gray-300">
+        <p>{launch.confirmed
+          ? 'Investigation requested.'
+          : 'Case created. Could not confirm whether the investigation started. Check the ledger before starting another run.'}</p>
+        <Link className="text-blue-400 underline" href={launch.href}>Open {launch.label} ledger</Link>
+      </div>
+    );
+  }
+  if (launch?.phase === 'unknown') {
+    return (
+      <div role="alert" className="py-6 text-sm text-gray-300">
+        Could not confirm whether a case was created.{' '}
+        <Link className="text-blue-400 underline" href="/cases">Check cases</Link> before trying again.
+      </div>
+    );
+  }
+
+  const isRunning = launch?.phase === 'pending';
   return (
     <div className="py-6">
       <p className="text-sm text-gray-400 mb-1">Agent investigation</p>
@@ -429,14 +480,14 @@ function AIInvestigation({
         step by step. You&apos;ll be taken to the case when it starts.
       </p>
 
-      {error && (
-        <div className="mb-4 rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs text-red-300">
-          {error}
+      {launch?.phase === 'rejected' && (
+        <div role="alert" className="mb-4 rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+          {launch.message}
         </div>
       )}
 
       <button
-        onClick={startInvestigation}
+        onClick={() => void startInvestigation(alert)}
         disabled={isRunning}
         className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-6 py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
@@ -801,6 +852,7 @@ export function AlertDetailView({ alertId }: { alertId: string }) {
   // (`POST /api/v1/explain`). Kept local to the detail view because it
   // only makes sense while a single alert is on screen.
   const [explainOpen, setExplainOpen] = useState(false);
+  const investigation = useAlertInvestigation(alertId);
   // Alert→case promotion modal (issue #293). Opened from the header
   // "Create Case" affordance; lets the analyst spin up a new case or attach
   // the alert to an existing one before running a playbook.
@@ -1031,11 +1083,7 @@ export function AlertDetailView({ alertId }: { alertId: string }) {
           {/* Right column - 1/3 */}
           <div className="space-y-4">
             <Section title="AI Investigation">
-              <AIInvestigation
-                alertId={alertId}
-                alertTitle={alert?.title}
-                alertSeverity={alert?.severity}
-              />
+              <AIInvestigation alert={alert} {...investigation} />
             </Section>
 
             <Section title="Verdict & feedback">
