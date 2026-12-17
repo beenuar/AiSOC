@@ -186,7 +186,9 @@ export function statusToLabel(
 }
 
 function eventFromMessage(msg: RealtimeAlertMessage, fallbackId: number): LiveEvent | null {
-  if (!msg) return null;
+  // The realtime service acknowledges every connection, even on an idle
+  // channel. That control frame is not a detection or an alert detail link.
+  if (!msg || msg.type === 'connected') return null;
   // The realtime service wraps payloads as { type: 'alert.fused', payload, timestamp }
   // but tests / older producers may send the alert directly.
   const payload = msg.payload ?? (msg as unknown as RealtimeAlertMessage['payload']);
