@@ -132,3 +132,58 @@ describe('statusToLabel', () => {
     expect(statusToLabel('closed', false, false).label).toBe('Offline');
   });
 });
+
+describe('LiveFeedPanel realtime messages', () => {
+  // services/realtime sends this acknowledgement even when no alerts exist.
+  const connected = { type: 'connected', tenantId: 'tenant-a', channel: 'alerts' };
+  const alert = {
+    id: '16b90692-8348-41d8-85f9-8b77e05f70fb',
+    title: 'Investigate this alert',
+    severity: 'high',
+    source: 'Fixture',
+  };
+  const fused = { type: 'alert.fused', payload: { alert } };
+
+  it('keeps an idle connection empty rather than inventing a detection and a broken link', () => {
+    channelState.last = connected;
+    render(<LiveFeedPanel />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('live-feed-status').textContent).toBe('Connected');
+    expect(screen.getByTestId('live-feed-empty').textContent).toMatch(/no alerts yet/i);
+  });
+
+  it('does not displace a real alert on reconnect', () => {
+    channelState.last = fused;
+    const { rerender } = render(<LiveFeedPanel />);
+    for (let i = 0; i < 12; i += 1) {
+      channelState.last = { ...connected };
+      rerender(<LiveFeedPanel />);
+    }
+    expect(screen.getByRole('link', { name: alert.title })).toHaveAttribute(
+      'href',
+      `/alerts/${alert.id}`,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('keeps demo examples labelled as demo after the connection acknowledgement', () => {
+    __setDemoModeForTests(true);
+    channelState.last = connected;
+    render(<LiveFeedPanel />);
+    expect(screen.getByTestId('live-feed-status').textContent).toBe('Demo');
+    expect(screen.getByText(SEEDED_TEXT)).toBeTruthy();
+  });
+
+  it.each([fused, alert])('links current and older direct alerts after connecting', (message) => {
+    channelState.last = connected;
+    const { rerender } = render(<LiveFeedPanel />);
+    channelState.last = message;
+    rerender(<LiveFeedPanel />);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: alert.title })).toHaveAttribute(
+      'href',
+      `/alerts/${alert.id}`,
+    );
+    expect(screen.getByTestId('live-feed-status').textContent).toBe('Live');
+  });
+});
