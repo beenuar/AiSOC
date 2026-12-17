@@ -133,8 +133,12 @@ def _text(scenario: Scenario) -> str:
 
 
 def _step(scenario: Scenario, stage: str) -> dict[str, Any]:
-    step: dict[str, Any] = next(s for s in run_investigation(scenario).to_dict() if s["funnel_stage"] == stage)
-    return step
+    # dict() construction rather than a cast or a bare next(): the analyzers
+    # in play disagree about to_dict()'s element type (one sees Any, the
+    # other a typed dict), so a cast is redundant on one and required on the
+    # other, while a fresh dict satisfies both.
+    found: dict[str, Any] = dict(next(s for s in run_investigation(scenario).to_dict() if s["funnel_stage"] == stage))
+    return found
 
 
 # ---------------------------------------------------------------------------

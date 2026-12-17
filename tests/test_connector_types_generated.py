@@ -44,10 +44,16 @@ def inputs() -> dict:
 
 @pytest.fixture(scope="module")
 def payload(inputs: dict) -> dict:
-    # The fixture unpacks load()'s heterogeneous mapping; the generator
-    # validates each shape itself, and typing the mapping here would
-    # duplicate its signature. The two arg-type findings are this unpacking.
-    return gct.build_payload(**inputs)  # type: ignore[arg-type]
+    # Indexed rather than unpacked: load() returns a heterogeneous mapping,
+    # and **-splatting it into build_payload's typed parameters is an
+    # arg-type finding on some analyzer versions while an indexed Any value
+    # is compatible with any parameter on all of them.
+    return gct.build_payload(
+        registry=inputs["registry"],
+        profiles=inputs["profiles"],
+        aliases=inputs["aliases"],
+        canonical=inputs["canonical"],
+    )
 
 
 # --------------------------------------------------------------------------
