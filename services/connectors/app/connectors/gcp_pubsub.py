@@ -472,6 +472,15 @@ class GCPPubSubConnector(BaseConnector):
             "src_ip": request_meta.get("callerIp"),
             "user_agent": request_meta.get("callerSuppliedUserAgent"),
             "error_code": str(status.get("code")) if status.get("code") else None,
+            # AuditLog.status is "the status of the overall operation"
+            # (google.rpc.Status): a non-zero code is the vendor saying the
+            # call failed — PERMISSION_DENIED(7)/FAILED_PRECONDITION(9) for a
+            # policy-blocked call — and an audit entry without one succeeded.
+            # Without this every event resolved activity.outcome to
+            # "unknown", so a denied CreateServiceAccountKey fired the same
+            # "key created" detections as a real one (#2431). A non-audit
+            # entry (no protoPayload) states no outcome, so none is invented.
+            "outcome": (("failure" if status.get("code") else "success") if proto else None),
             "raw_event": entry,
             "created_at": raw.get("event_time"),
         }

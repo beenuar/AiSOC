@@ -557,3 +557,47 @@ class TestTestConnection:
         result = await _connector(service_account_json).test_connection()
 
         assert "pull subscription" in result["warning"]
+
+
+class TestOutcome:
+    """activity.outcome resolves only through the envelope's `outcome` (#2431).
+
+    AuditLog.status is google.rpc.Status: a non-zero code is the vendor
+    saying the call failed. Before this field every GCP event resolved
+    activity.outcome to "unknown", so a CreateServiceAccountKey call denied
+    by constraints/iam.disableServiceAccountKeyCreation fired the same
+    "key created" detections as a real one.
+    """
+
+    def _entry(self, status: dict | None) -> dict:
+        proto = {
+            "methodName": "google.iam.admin.v1.CreateServiceAccountKey",
+            "serviceName": "iam.googleapis.com",
+            "authenticationInfo": {"principalEmail": "svc@example.iam.gserviceaccount.com"},
+        }
+        if status is not None:
+            proto["status"] = status
+        return {
+            "entry": {
+                "insertId": "i-1",
+                "logName": "projects/p/logs/cloudaudit.googleapis.com%2Factivity",
+                "protoPayload": proto,
+                "severity": "ERROR" if status else "NOTICE",
+            }
+        }
+
+    def test_a_policy_denied_call_is_a_failure(self, service_account_json: str) -> None:
+        connector = _connector(service_account_json)
+        out = connector.normalize(self._entry({"code": 9, "message": "disabled by org policy"}))
+        assert out["outcome"] == "failure"
+        assert out["error_code"] == "9"
+
+    def test_a_successful_audit_call_is_a_success(self, service_account_json: str) -> None:
+        connector = _connector(service_account_json)
+        assert connector.normalize(self._entry(None))["outcome"] == "success"
+        assert connector.normalize(self._entry({"code": 0}))["outcome"] == "success"
+
+    def test_a_non_audit_entry_states_no_outcome(self, service_account_json: str) -> None:
+        connector = _connector(service_account_json)
+        out = connector.normalize({"entry": {"insertId": "i-2", "logName": "projects/p/logs/syslog", "textPayload": "hello"}})
+        assert out["outcome"] is None

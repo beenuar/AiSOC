@@ -577,3 +577,47 @@ class TestTestConnection:
 
         assert result["success"] is False
         assert "queue_url" in result["error"]
+
+
+class TestOutcome:
+    """activity.outcome resolves only through the envelope's `outcome` (#2431).
+
+    CloudTrail documents errorCode as "the AWS service error if the request
+    returns an error": present means the call failed (AccessDenied included),
+    absent means it completed. Before this field every record resolved
+    activity.outcome to "unknown", so a denied call fired the same
+    detections as a completed one. A VPC flow record's own verdict is its
+    action: ACCEPT permitted the traffic, REJECT did not.
+    """
+
+    def _normalize(self, record: dict) -> dict:
+        connector = _connector(_FakeSQS([]), _FakeS3({}))
+        return connector.normalize({"record": record, "record_id": "r-1", "bucket": "b", "object_key": "k", "kind": "cloudtrail"})
+
+    def test_a_denied_call_is_a_failure(self) -> None:
+        out = self._normalize(
+            {
+                "eventName": "CreateUser",
+                "eventSource": "iam.amazonaws.com",
+                "errorCode": "AccessDenied",
+                "userIdentity": {"userName": "eve"},
+            }
+        )
+        assert out["outcome"] == "failure"
+
+    def test_a_completed_call_is_a_success(self) -> None:
+        out = self._normalize({"eventName": "CreateUser", "eventSource": "iam.amazonaws.com", "userIdentity": {"userName": "adm"}})
+        assert out["outcome"] == "success"
+
+    def test_a_flow_record_maps_its_action_and_invents_nothing(self) -> None:
+        connector = _connector(_FakeSQS([]), _FakeS3({}))
+        base = {"record_id": "f-1", "bucket": "b", "object_key": "k", "kind": KIND_FLOW}
+        assert (
+            connector.normalize({**base, "record": {"action": "ACCEPT", "srcaddr": "10.0.0.1", "dstaddr": "10.0.0.2"}})["outcome"]
+            == "success"
+        )
+        assert (
+            connector.normalize({**base, "record": {"action": "REJECT", "srcaddr": "10.0.0.1", "dstaddr": "10.0.0.2"}})["outcome"]
+            == "failure"
+        )
+        assert connector.normalize({**base, "record": {"srcaddr": "10.0.0.1", "dstaddr": "10.0.0.2"}})["outcome"] is None
