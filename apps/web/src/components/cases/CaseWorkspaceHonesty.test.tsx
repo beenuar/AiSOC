@@ -358,6 +358,9 @@ describe('a delayed status response cannot undo a newer note', () => {
     await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
     const saved = swrData.get(SWR_KEY) as Case;
     expect(saved.status).toBe(accepted ? 'triaged' : 'new');
-    expect(saved.timeline?.[0]?.description).toBe('Handed over');
+    // Comments live in their own hook now (useCaseComments), deliberately
+    // outside the case cache, so a status rollback cannot undo them. The
+    // observable promise is the note staying on screen, not a cache shape.
+    expect(await screen.findByText('Handed over')).toBeTruthy();
   });
 });
