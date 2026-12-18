@@ -248,6 +248,10 @@ class AzureActivityConnector(BaseConnector):
             "actor_email": caller if "@" in caller else None,
             "event_type": f"azure.activity.{op_lower or 'unknown'}",
             "resource": resource_id,
-            "raw_event": raw,
+                        # Activity Log status.value: only the terminal pair states an
+            # outcome — Succeeded/Failed; Started and In Progress state
+            # none, so none is invented (#2431).
+            "outcome": {"succeeded": "success", "failed": "failure"}.get(status.lower()),
+"raw_event": raw,
             "created_at": raw.get("eventTimestamp"),
         }

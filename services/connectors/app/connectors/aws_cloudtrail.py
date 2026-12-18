@@ -525,6 +525,9 @@ class AWSCloudTrailConnector(BaseConnector):
             "user_type": user_identity.get("type"),
             "src_ip": src_ip,
             "error_code": error_code,
+            # errorCode present means the call failed (AccessDenied
+            # included); absent means it completed (#2431).
+            "outcome": "failure" if error_code else "success",
             "user_agent": detail.get("userAgent"),
             "raw_event": detail or raw,
             "created_at": event_time,

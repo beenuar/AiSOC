@@ -357,6 +357,9 @@ class GCPCloudAuditConnector(BaseConnector):
             "actor_is_service_account": actor.endswith(".gserviceaccount.com"),
             "status_code": status.get("code"),
             "operation_succeeded": succeeded,
-            "raw_event": raw,
+                        # AuditLog.status is google.rpc.Status: non-zero code = the vendor
+            # saying the call failed; otherwise it succeeded (#2431).
+            "outcome": "success" if succeeded else "failure",
+"raw_event": raw,
             "created_at": raw.get("timestamp"),
         }

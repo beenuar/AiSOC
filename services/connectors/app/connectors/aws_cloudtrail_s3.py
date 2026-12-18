@@ -716,6 +716,12 @@ class AWSCloudTrailS3Connector(BaseConnector):
             "user_type": identity.get("type"),
             "src_ip": src_ip,
             "error_code": error_code,
+            # CloudTrail documents errorCode as "the AWS service error if the
+            # request returns an error": present means the call failed
+            # (AccessDenied included), absent means it succeeded. Without
+            # this every record resolved activity.outcome to "unknown", so a
+            # denied call was indistinguishable from a completed one (#2431).
+            "outcome": "failure" if error_code else "success",
             "user_agent": record.get("userAgent"),
             "resource_arns": resource_arns,
             "delivery": {"bucket": envelope.get("bucket"), "object_key": envelope.get("object_key")},
@@ -744,6 +750,10 @@ class AWSCloudTrailS3Connector(BaseConnector):
             "dst_port": record.get("dstport") or record.get("dst_port"),
             "protocol": record.get("protocol_name") or record.get("protocol"),
             "action": action or None,
+            # A flow log's own verdict: ACCEPT means the traffic was
+            # permitted, REJECT means it was not. Any other value states no
+            # outcome, so none is invented.
+            "outcome": {"ACCEPT": "success", "REJECT": "failure"}.get(action),
             "delivery": {"bucket": envelope.get("bucket"), "object_key": envelope.get("object_key")},
             "raw_event": record,
             "created_at": envelope.get("event_time"),
