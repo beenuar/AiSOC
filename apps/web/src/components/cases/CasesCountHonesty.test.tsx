@@ -13,7 +13,7 @@
  * not-measured.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { __setDemoModeForTests } from '@/lib/demoMode';
 
 const swrData = vi.hoisted(() => ({ value: undefined as unknown }));
@@ -51,6 +51,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { casesApi } from '@/lib/api';
+import toast from 'react-hot-toast';
+
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+
 import { CasesView } from './CasesView';
 
 beforeEach(() => {
@@ -61,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   __setDemoModeForTests(null);
 });
 
@@ -114,5 +120,40 @@ describe('an unread case list is not a count of zero', () => {
     render(<CasesView />);
 
     expect(screen.getByText(/^2 cases$/)).toBeInTheDocument();
+  });
+});
+
+describe('case summary on the list card', () => {
+  beforeEach(() => {
+    swrData.value = { cases: [
+      { id: 'c1', caseNumber: 'INC-01', title: 'Example case', status: 'new', severity: 'low', createdAt: '2026-09-27T10:00:00Z' },
+    ], total: 1 };
+  });
+
+  it('opens the print-ready summary separately from the case link', async () => {
+    const open = vi.spyOn(casesApi, 'openAutoSummaryHtml').mockResolvedValue(undefined);
+    render(<CasesView />);
+    const button = screen.getByRole('button', { name: 'Open summary for INC-01' });
+    expect(button.closest('a')).toBeNull();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/cases/INC-01');
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(open).toHaveBeenCalledExactlyOnceWith('c1');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable summary and allows retry', async () => {
+    const open = vi.spyOn(casesApi, 'openAutoSummaryHtml')
+      .mockRejectedValueOnce(new Error('Summary unavailable'))
+      .mockResolvedValueOnce(undefined);
+    render(<CasesView />);
+    const button = screen.getByRole('button', { name: 'Open summary for INC-01' });
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

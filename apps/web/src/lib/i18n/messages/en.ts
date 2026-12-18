@@ -20,7 +20,6 @@ export const en = {
     loading: 'Loading…',
     search: 'Search',
     close: 'Close',
-    export: 'Export',
     unknown: 'Unknown',
     // Rendered where a value was never measured. Distinct from "0" on
     // purpose: the honest-state rule applies to a label as much as to a
