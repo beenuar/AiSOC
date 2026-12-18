@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -221,3 +222,43 @@ def test_failed_completion_does_not_deny_that_partial_reads_happened():
     reply = _fallback_reply(CALL_FAILED, model="aisoc-copilot", detail="tool-call budget reached")
     assert "was looked at" not in reply
     assert "completed reads are listed separately" in reply
+
+
+class TestStaleReadClaims:
+    """A reply may not present an earlier turn's failed read as a fresh attempt (#2446).
+
+    Reported with a trajectory: two tool calls failed on turn one (no caller
+    credential); on turn four the model answered "the read failed again"
+    with a "What I tried" list — and made no tool call at all. The notice now
+    names that contradiction, and the system prompt carries the turn-scoping
+    rule.
+    """
+
+    def test_the_notice_names_tools_the_prose_claims_without_calls(self) -> None:
+        from app.api.copilot import _no_calls_notice
+        from app.tools.copilot import CopilotReads
+
+        reads = CopilotReads(authorization=None, tenant_id=None)
+        reply = (
+            "I can't answer that — the read failed again.\n"
+            "- `copilot_alerts` (high severity, last 24h): `could_not_check`\n"
+            "- `copilot_entity_risk` (top hosts): same failure."
+        )
+        notice = _no_calls_notice(reply, reads)
+        assert "copilot_alerts, copilot_entity_risk" in notice
+        assert "no tool was called for this question" in notice
+        assert "earlier turn" in notice
+
+    def test_a_reply_naming_no_tool_keeps_the_generic_notice(self) -> None:
+        from app.api.copilot import _no_calls_notice
+        from app.tools.copilot import CopilotReads
+
+        reads = CopilotReads(authorization=None, tenant_id=None)
+        notice = _no_calls_notice("That encoded command downloads a script.", reads)
+        assert notice == "No environment data was read for this reply; it is not an investigation of your estate."
+
+    def test_the_prompt_carries_the_turn_scoping_rule(self) -> None:
+        from app.llm import prompt_registry
+
+        text = Path(prompt_registry.__file__).read_text(encoding="utf-8")
+        assert "the earlier read failed and I did not retry" in text
