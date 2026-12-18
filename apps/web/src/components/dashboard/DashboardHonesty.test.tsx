@@ -22,10 +22,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { TimeWindowProvider } from '@/components/layout/TimeWindowProvider';
 import { cleanup, render, screen } from '@testing-library/react';
+import { format } from 'date-fns';
 import { __setDemoModeForTests } from '@/lib/demoMode';
 
 const swrData = vi.hoisted(() => new Map<string, unknown>());
 const swrErrors = vi.hoisted(() => new Map<string, unknown>());
+const renderChartData = vi.hoisted(() => vi.fn());
 
 vi.mock('swr', () => ({
   __esModule: true,
@@ -83,11 +85,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-// `next/dynamic` returns a promise-loaded chart in production. Under jsdom we
-// only care that no fabricated *numbers* reach the DOM, so render nothing.
+// Assert chart data without requiring Recharts layout in jsdom.
 vi.mock('next/dynamic', () => ({
   __esModule: true,
-  default: () => function DynamicStub() {
+  default: () => function DynamicStub({ data }: { data?: unknown }) {
+    renderChartData(data);
     return null;
   },
 }));
@@ -129,6 +131,7 @@ function expectNoFabrication(names: string[]) {
 beforeEach(() => {
   swrData.clear();
   swrErrors.clear();
+  renderChartData.mockClear();
   __setDemoModeForTests(false);
 });
 
@@ -192,6 +195,33 @@ describe('DashboardView — no fabricated data outside demo mode', () => {
     // The panel ranks tactics. It used to say "technique", borrowing the unit
     // the SOC Performance coverage row measures — see MitrePanelWording.
     expect(screen.getByText(/No tactic coverage yet/i)).toBeTruthy();
+  });
+
+  it('plots one total per timestamp, including when two timestamps display the same label', () => {
+    // First and last hourly buckets can have identical HH:mm labels.
+    const first = '2026-01-06T10:00:00Z';
+    const last = '2026-01-07T10:00:00Z';
+    const label = format(new Date(first), 'HH:mm');
+    expect(format(new Date(last), 'HH:mm')).toBe(label);
+
+    swrData.set('dashboard-metrics', {
+      alerts: { total: 2, critical: 0, high: 2, medium: 0, low: 0, mttr: 0 },
+      cases: { open: 0, inProgress: 0, resolvedThisWeek: 0 },
+      alertsTrend: [
+        { timestamp: first, severity: 'high', count: 5 },
+        { timestamp: first, severity: 'critical', count: 3 },
+        { timestamp: last, severity: 'high', count: 4 },
+      ],
+    });
+
+    render(<TimeWindowProvider><DashboardView /></TimeWindowProvider>);
+
+    expect(renderChartData).toHaveBeenCalledWith([
+      { time: label, count: 8 },
+      { time: label, count: 4 },
+    ]);
+    const sparkline = screen.getByRole('img', { name: 'Active Alerts trend over the selected window' });
+    expect(sparkline.querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(2);
   });
 
   it('publishes no trend delta it cannot source from the API', () => {
