@@ -2,10 +2,12 @@
 
 import asyncio
 import hmac
+import json
 import os
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request, Response, Security, status
@@ -1131,22 +1133,8 @@ def _metrics_environment_is_dev() -> bool:
     return is_dev_env(settings.ENVIRONMENT)
 
 
-@app.get("/metrics", tags=["system"])
-async def metrics(
-    creds: HTTPAuthorizationCredentials | None = Security(_metrics_bearer),
-) -> Response:
-    """Prometheus metrics endpoint.
-
-    Auth gate:
-
-    * If ``settings.METRICS_TOKEN`` is set, callers MUST present
-      ``Authorization: Bearer <METRICS_TOKEN>``. Comparison uses
-      ``hmac.compare_digest`` to avoid timing leaks.
-    * If ``METRICS_TOKEN`` is empty, the endpoint is open **only** in a
-      development-class environment. In any other environment we refuse
-      the scrape with a 401 so operators don't accidentally ship an
-      unauthenticated metrics endpoint to the open internet.
-    """
+def _authorise_metrics_bearer(creds: HTTPAuthorizationCredentials | None) -> None:
+    """The METRICS_TOKEN rule shared by `/metrics` and the Alertmanager sink."""
     token = (settings.METRICS_TOKEN or "").strip()
 
     if token:
@@ -1166,4 +1154,90 @@ async def metrics(
             headers={"WWW-Authenticate": 'Bearer realm="metrics"'},
         )
 
+
+@app.get("/metrics", tags=["system"])
+async def metrics(
+    creds: HTTPAuthorizationCredentials | None = Security(_metrics_bearer),
+) -> Response:
+    """Prometheus metrics endpoint.
+
+    Auth gate:
+
+    * If ``settings.METRICS_TOKEN`` is set, callers MUST present
+      ``Authorization: Bearer <METRICS_TOKEN>``. Comparison uses
+      ``hmac.compare_digest`` to avoid timing leaks.
+    * If ``METRICS_TOKEN`` is empty, the endpoint is open **only** in a
+      development-class environment. In any other environment we refuse
+      the scrape with a 401 so operators don't accidentally ship an
+      unauthenticated metrics endpoint to the open internet.
+    """
+    _authorise_metrics_bearer(creds)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+# ─── Alertmanager webhook sink ───────────────────────────────────────────────
+#: Notifications the bundled Alertmanager delivered here, by alert status,
+#: severity label and the receiver tier named in the webhook URL.
+ALERTMANAGER_NOTIFICATIONS = Counter(
+    "aisoc_alertmanager_notifications_received_total",
+    "Alerts delivered to the API's Alertmanager sink, by status, severity and receiver.",
+    ["status", "severity", "receiver"],
+)
+_SINK_MAX_BYTES = 1_000_000
+_SINK_MAX_ALERTS = 1_000
+_SINK_RECEIVERS = frozenset({"critical", "warning"})
+
+
+@app.post("/internal/alerts/sink", tags=["system"], include_in_schema=False)
+async def alertmanager_sink(
+    request: Request,
+    severity: str | None = None,
+    creds: HTTPAuthorizationCredentials | None = Security(_metrics_bearer),
+) -> dict:
+    """Receive Alertmanager webhook notifications from the bundled stack.
+
+    `infra/docker/alertmanager.yml` routed all three receivers here, and the
+    route did not exist, so every notification the monitoring profile
+    produced died as a 404 in Alertmanager's own log and nothing in the
+    platform ever saw a firing alert. Each alert is now logged, one
+    structured line apiece, and counted, so a self-monitoring page is at
+    least visible in the API's log stream and on its own /metrics. A real
+    deployment points the receivers at its pager instead.
+
+    Authorised like `/metrics`: Alertmanager presents the same METRICS_TOKEN
+    Prometheus does, from the file the compose entrypoint writes.
+    """
+    _authorise_metrics_bearer(creds)
+    raw = await request.body()
+    if len(raw) > _SINK_MAX_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="notification too large")
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="body is not JSON") from None
+    alerts = payload.get("alerts") if isinstance(payload, dict) else None
+    if not isinstance(alerts, list):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not an Alertmanager webhook payload: no alerts list")
+
+    receiver = severity if severity in _SINK_RECEIVERS else "default"
+    received = 0
+    for alert in alerts[:_SINK_MAX_ALERTS]:
+        if not isinstance(alert, dict):
+            continue
+        raw_labels = alert.get("labels")
+        labels: dict[str, Any] = raw_labels if isinstance(raw_labels, dict) else {}
+        alert_status = str(alert.get("status") or payload.get("status") or "unknown")[:16]
+        alert_severity = str(labels.get("severity") or "none")[:16]
+        logger.warning(
+            "alertmanager.notification",
+            alertname=str(labels.get("alertname", ""))[:200],
+            status=alert_status,
+            severity=alert_severity,
+            receiver=receiver,
+            job=str(labels.get("job", ""))[:200],
+            instance=str(labels.get("instance", ""))[:200],
+            starts_at=str(alert.get("startsAt", ""))[:64],
+        )
+        ALERTMANAGER_NOTIFICATIONS.labels(alert_status, alert_severity, receiver).inc()
+        received += 1
+    return {"received": received}

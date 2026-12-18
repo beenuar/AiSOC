@@ -117,6 +117,10 @@ PUBLIC_ROUTES: dict[str, str] = {
     "services/osquery-tls/app/main.py::healthz": "liveness probe returning a static status document",
     # -- Prometheus scrape endpoints, gated by METRICS_TOKEN in the handler ---
     "services/api/app/main.py::metrics": "Prometheus scrape; refuses without METRICS_TOKEN outside a development environment",
+    "services/api/app/main.py::alertmanager_sink": (
+        "Alertmanager webhook; same METRICS_TOKEN rule as /metrics — refuses without the bearer "
+        "outside a development environment, and the handler only logs and counts"
+    ),
     "services/fusion/app/api/router.py::metrics": "Prometheus scrape of worker counters; no tenant data, numeric series only",
     "services/fusion/app/api/router.py::metrics_prometheus": (
         "the same worker counters in exposition format (#1881) — the shape the bundled scrape job can parse; "

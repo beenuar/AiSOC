@@ -2193,9 +2193,9 @@ services:
   # Phase 2.4 — in-cluster Alertmanager. Receives firing alerts
   # from Prometheus, groups + deduplicates them per
   # `infra/docker/alertmanager.yml`, and forwards them to the
-  # configured receivers. The dev stack ships with a no-op webhook
-  # receiver that points at the API's `/internal/alerts/sink`
-  # endpoint (which logs the payload); production operators replace
+  # configured receivers. The stack ships webhook receivers that
+  # point at the API's `/internal/alerts/sink` endpoint (which logs
+  # and counts each alert); production operators replace
   # the receiver block with PagerDuty / Slack / Opsgenie. The
   # `monitoring` profile keeps it out of `docker compose up`'s
   # default surface so a stock `aisoc serve` doesn't fail when the
@@ -2205,6 +2205,17 @@ services:
     container_name: aisoc-alertmanager
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:9094:9093"
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    # The API's alert sink takes the METRICS_TOKEN bearer, and Alertmanager,
+    # like Prometheus, reads a credential only from a file. Written into the
+    # storage volume at boot for the same reasons the prometheus service
+    # gives above; `"$0" "$@"` hands the command below through untouched.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'printf "%s" "$$METRICS_TOKEN" > /alertmanager/metrics_token && exec "$$0" "$$@"'
+      - /bin/alertmanager
     volumes:
       - ./infra/docker/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       # Silences. `--storage.path=/alertmanager` below names the directory
