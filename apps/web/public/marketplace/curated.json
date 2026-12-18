@@ -1,11 +1,7 @@
 {
   "$schema": "https://aisoc.example.com/schemas/curated/v1.json",
   "version": "1.0.0",
-<<<<<<< HEAD
-  "generated": "2026-12-16T03:17:04Z",
-=======
-  "generated": "2026-12-16T03:17:28Z",
->>>>>>> f5d7c22e (chore(marketplace): sync the index mirrors after the curate regeneration)
+  "generated": "2026-12-18T01:48:53Z",
   "stats": {
     "considered": 3344,
     "eligible": 3329,
