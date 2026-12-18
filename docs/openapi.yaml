@@ -1621,6 +1621,16 @@ paths:
           minimum: 0
           default: 0
           title: Offset
+      - name: search
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Case-insensitive literal title substring
+          title: Search
+        description: Case-insensitive literal title substring
       responses:
         '200':
           description: Successful Response

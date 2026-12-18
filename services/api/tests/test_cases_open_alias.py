@@ -90,3 +90,34 @@ async def test_concrete_status_still_exact_matches() -> None:
     sql, params = captured[0]
     assert "status = :status" in sql
     assert params.get("status") == "closed"
+
+
+@pytest.mark.asyncio
+async def test_case_list_combines_title_search_and_filters_before_paging() -> None:
+    captured: list[tuple[str, dict[str, Any]]] = []
+    user = _user()
+    await list_cases(
+        db=_db(captured),
+        user=user,
+        status_filter="closed",
+        severity="critical",
+        assignee=None,
+        limit=51,
+        offset=50,
+        search="100%_VERIFIED",
+    )
+
+    sql, params = captured[0]
+    assert "WHERE tenant_id = :tenant_id AND status = :status AND severity = :severity" in sql
+    assert "AND strpos(lower(title), lower(:search)) > 0" in sql
+    assert "ORDER BY created_at DESC, id DESC" in sql
+    assert "LIMIT :limit OFFSET :offset" in sql
+    assert "100%_VERIFIED" not in sql
+    assert params == {
+        "tenant_id": user.tenant_id,
+        "status": "closed",
+        "severity": "critical",
+        "search": "100%_VERIFIED",
+        "limit": 51,
+        "offset": 50,
+    }

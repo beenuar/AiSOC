@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { QuickCreateModal } from "@/components/shared/QuickCreateModal";
 import { AnalystWorkload } from "./AnalystWorkload";
@@ -200,12 +200,21 @@ function CaseCard({ c }: { c: Case }) {
 // ─── Main View ────────────────────────────────────────────────────────────────
 
 type FilterStatus = Case["status"] | "all";
+const PAGE_SIZE = 50;
+const PROBE_LIMIT = PAGE_SIZE + 1;
 
 export function CasesView() {
   const { t } = useLocale();
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
   const [severityFilter, setSeverityFilter] = useState<Case["severity"] | "all">("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   // This view took an `initialCases` prop fed by a server-side fetch in
   // `cases/page.tsx`. That fetch sent no credential and a build-time tenant
@@ -226,33 +235,43 @@ export function CasesView() {
   // mounted app router (server render, isolated tests), where the hook throws.
   const router = useContext(AppRouterContext);
   const [creating, setCreating] = useState(false);
-  const {
-    data: casesData,
-    error,
-    isLoading,
-    mutate: refreshCases,
-  } = useSWR(
-    ["cases", statusFilter, severityFilter],
-    () => casesApi.list({ status: statusFilter !== "all" ? statusFilter : undefined }),
+  // Keep the status overview independent of the active filters and page.
+  // An extra row tells us whether the 50 newest cases are just a sample.
+  const overview = useSWR(["cases", "overview"], () => casesApi.list({ limit: PROBE_LIMIT }), {
+    fallbackData: sampleCases,
+    revalidateOnMount: true,
+  });
+  const searchPending = search !== debouncedSearch;
+  const useOverview = statusFilter === "all" && severityFilter === "all" && !search && offset === 0;
+  const results = useSWR(
+    !useOverview && !searchPending ? ["cases", statusFilter, severityFilter, debouncedSearch, offset] : null,
+    () => casesApi.list({
+      status: statusFilter === "all" ? undefined : statusFilter,
+      severity: severityFilter === "all" ? undefined : severityFilter,
+      search: debouncedSearch || undefined,
+      limit: PROBE_LIMIT,
+      offset,
+    }),
     {
-      fallbackData: sampleCases,
+      fallbackData: sampleCases && {
+        ...sampleCases,
+        cases: sampleCases.cases.filter((c) =>
+          (statusFilter === "all" || c.status === statusFilter) &&
+          (severityFilter === "all" || c.severity === severityFilter) &&
+          c.title.toLowerCase().includes(search.toLowerCase())
+        ).slice(offset, offset + PROBE_LIMIT),
+      },
       revalidateOnMount: true,
     }
   );
 
-  const cases = (casesData?.cases || []).filter((c) => {
-    if (search && !c.title.toLowerCase().includes(search.toLowerCase())) return false;
-    if (severityFilter !== "all" && c.severity !== severityFilter) return false;
-    return true;
-  });
-
-  // The list above already falls back to `[]`; this counted MOCK_CASES, so a
-  // failed request rendered an empty table under stat cards claiming 18 cases.
-  const allCases = casesData?.cases ?? [];
-  // Substituting `[]` for MOCK_CASES stopped the fabrication but moved the
-  // defect: the grid sits above the `isLoading` branch, so five confident
-  // zeros rendered on first paint and stayed there when the read failed.
-  const countsUnknown = !casesData;
+  const { data: casesData, error, isLoading, mutate: refreshCases } = useOverview ? overview : results;
+  const cases = casesData?.cases.slice(0, PAGE_SIZE) ?? [];
+  const hasNext = (casesData?.cases.length ?? 0) > PAGE_SIZE;
+  const resultsUnknown = searchPending || !!error || !casesData;
+  const allCases = overview.data?.cases.slice(0, PAGE_SIZE) ?? [];
+  const countsUnknown = !!overview.error || !overview.data;
+  const countsSampled = !countsUnknown && (overview.data?.cases.length ?? 0) > PAGE_SIZE;
   const statCounts: Record<string, number | null> = countsUnknown
     ? { all: null, new: null, investigating: null, resolved: null, closed: null }
     : {
@@ -304,7 +323,8 @@ export function CasesView() {
               });
               toast.success(`Created ${created.caseNumber ?? "case"}`);
               setCreating(false);
-              void refreshCases();
+              void overview.mutate();
+              if (!useOverview) void refreshCases();
               router?.push(`/cases/${created.id}`);
             }}
           />
@@ -317,7 +337,10 @@ export function CasesView() {
       <AnalystWorkload />
 
       {/* Stats */}
-      <div className="grid grid-cols-5 gap-3">
+      {countsSampled && (
+        <p id="case-count-scope" className="text-xs text-gray-400">Status counts show only the {PAGE_SIZE} newest cases.</p>
+      )}
+      <div className="grid grid-cols-5 gap-3" role="group" aria-label="Case status counts" aria-describedby={countsSampled ? "case-count-scope" : undefined}>
         {/*
           Five tabs for a five-column grid, naming states that exist. These
           were `open` and `in_progress`, which `aisoc_cases` forbids, so both
@@ -329,7 +352,8 @@ export function CasesView() {
           return (
             <button
               key={s}
-              onClick={() => setStatusFilter(s)}
+              aria-pressed={statusFilter === s}
+              onClick={() => { setStatusFilter(s); setOffset(0); }}
               className={clsx(
                 "bg-gray-900/60 border rounded-xl p-4 text-left transition-all",
                 statusFilter === s
@@ -370,6 +394,7 @@ export function CasesView() {
           setStatusFilter(applied.status ?? "all");
           setSeverityFilter(applied.severity ?? "all");
           setSearch(applied.search ?? "");
+          setOffset(0);
         }}
       />
 
@@ -392,7 +417,7 @@ export function CasesView() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setOffset(0); }}
             placeholder="Search cases…"
             // The placeholder disappears the moment anything is typed, so
             // it is not a label. This one is, and it translates.
@@ -409,7 +434,7 @@ export function CasesView() {
         <select
           aria-label="Filter cases by severity"
           value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value as Case["severity"] | "all")}
+          onChange={(e) => { setSeverityFilter(e.target.value as Case["severity"] | "all"); setOffset(0); }}
           className="bg-gray-900/60 border border-gray-800 rounded-lg text-sm text-gray-400 px-3 py-2 focus:outline-none focus:border-blue-500/50"
         >
           <option value="all">All Severities</option>
@@ -419,33 +444,49 @@ export function CasesView() {
           <option value="low">Low</option>
         </select>
 
-        {/* The same `countsUnknown` the five stat cards above already honour.
-            This one printed `0 cases` beside their five em-dashes, so the
-            page gave two different answers about the same unread list — and
-            the confident one was the wrong one, because a zero reads as
-            measured-and-none rather than not-measured. */}
-        <span
-          className="text-xs text-gray-500"
-          title={
-            countsUnknown
-              ? "The case service has not answered, so there is no count to show."
-              : undefined
-          }
-        >
-          {countsUnknown ? "— cases" : `${cases.length} cases`}
+        <span className="text-xs text-gray-500" aria-live="polite">
+          {resultsUnknown ? "— cases" : cases.length > 0 && (offset > 0 || hasNext)
+            ? `Showing ${offset + 1}–${offset + cases.length} cases`
+            : `${cases.length} cases`}
         </span>
       </div>
 
+      {(offset > 0 || (!resultsUnknown && hasNext)) && (
+        <nav className="flex items-center gap-3 text-sm" aria-label="Case pages">
+          <button type="button" className="rounded border border-gray-700 px-3 py-1 disabled:opacity-50"
+            disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))}>
+            Previous page
+          </button>
+          <span aria-live="polite" className="text-gray-400">Page {offset / PAGE_SIZE + 1}</span>
+          <button type="button" className="rounded border border-gray-700 px-3 py-1 disabled:opacity-50"
+            disabled={resultsUnknown || isLoading || !hasNext} onClick={() => setOffset((current) => current + PAGE_SIZE)}>
+            Next page
+          </button>
+        </nav>
+      )}
+
       {/* Cases List */}
-      {isLoading ? (
+      {isLoading || searchPending ? (
         <div className="flex items-center justify-center h-48">
           <div className="w-6 h-6 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
         </div>
-      ) : error && !casesData ? (
+      ) : error ? (
         <EmptyState
           icon={EmptyStateIcons.case}
           title={t("cases.loadFailed")}
           description="The case service did not answer. This is not a report that no cases exist — retry, or check the API is reachable."
+          action={
+            <button type="button" onClick={() => void refreshCases().catch(() => {})}
+              className="rounded border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20">
+              Retry
+            </button>
+          }
+        />
+      ) : cases.length === 0 && offset > 0 ? (
+        <EmptyState
+          icon={EmptyStateIcons.search}
+          title="No cases on this page"
+          description="The case list may have changed. Return to a previous page to see the remaining cases."
         />
       ) : cases.length === 0 ? (
         // WS-F5 — distinguish "filter miss" from "no cases ever". The former
@@ -462,6 +503,7 @@ export function CasesView() {
                   setStatusFilter("all");
                   setSeverityFilter("all");
                   setSearch("");
+                  setOffset(0);
                 }}
                 className="text-xs px-3 py-1.5 rounded-md border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-colors"
               >

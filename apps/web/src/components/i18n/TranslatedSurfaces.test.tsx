@@ -97,7 +97,7 @@ describe('the Cases surface renders through the catalogue', () => {
   });
 
   it('reads the unreadable-queue title from the catalogue', () => {
-    swrErrors.set(JSON.stringify(['cases', 'all', 'all']), new Error('boom'));
+    swrErrors.set(JSON.stringify(['cases', 'overview']), new Error('boom'));
     renderInArabic(<CasesView />);
 
     // "we could not read the list" and "the list is empty" are different
