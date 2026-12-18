@@ -943,7 +943,7 @@ jobs:
           from pathlib import Path
           path = Path("app/api/v1/endpoints/llm_credentials.py")
           source = path.read_text()
-          fixed = "    if api_key is None and inherit_env_key:\n        api_key = env_key\n"
+          fixed = "    if api_key is None and inherit_env_key and not daybreak_blue:\n        api_key = env_key\n"
           assert source.count(fixed) == 1, "probe credential guard changed; update the negative control"
           path.write_text(source.replace(fixed, ""))
           PY
