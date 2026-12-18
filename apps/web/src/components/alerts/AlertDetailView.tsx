@@ -1110,10 +1110,6 @@ export function AlertDetailView({ alertId }: { alertId: string }) {
         open={explainOpen}
         onClose={() => setExplainOpen(false)}
         alert={alert}
-        onRunPlaybook={(pid) => {
-          toast.success(`Queued playbook ${pid}`);
-          setExplainOpen(false);
-        }}
       />
 
       <CreateCaseModal
