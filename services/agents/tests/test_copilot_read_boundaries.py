@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
-from pathlib import Path
 from app.llm import contract
 from app.llm.tool_loop import run_with_tools
 from app.security.agent_identity import issue_identity
