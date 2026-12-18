@@ -238,7 +238,7 @@ class TestStaleReadClaims:
         from app.api.copilot import _no_calls_notice
         from app.tools.copilot import CopilotReads
 
-        reads = CopilotReads(authorization=None, tenant_id="t-1")
+        reads = CopilotReads(authorization=None, tenant_id=None)
         reply = (
             "I can't answer that — the read failed again.\n"
             "- `copilot_alerts` (high severity, last 24h): `could_not_check`\n"
@@ -253,7 +253,7 @@ class TestStaleReadClaims:
         from app.api.copilot import _no_calls_notice
         from app.tools.copilot import CopilotReads
 
-        reads = CopilotReads(authorization=None, tenant_id="t-1")
+        reads = CopilotReads(authorization=None, tenant_id=None)
         notice = _no_calls_notice("That encoded command downloads a script.", reads)
         assert notice == "No environment data was read for this reply; it is not an investigation of your estate."
 
