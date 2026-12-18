@@ -411,6 +411,13 @@ const STATUS_DOT: Record<CopilotStatusTone, string> = {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const CONVERSATIONS_KEY = 'copilot.conversations';
+interface FailedCopilotTurn {
+  question: CopilotMessage;
+  error: unknown;
+  previousSavedId: string | undefined;
+}
+
+type RetainedFailedTurn = FailedCopilotTurn & { conversationId: string | undefined };
 
 export function CopilotView() {
   const { mutate } = useSWRConfig();
@@ -418,10 +425,13 @@ export function CopilotView() {
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  // The prompt whose request failed, so the retry re-issues *that* request
-  // rather than making the operator retype it.
-  const [failedPrompt, setFailedPrompt] = useState<string | null>(null);
+  const [failedTurn, setFailedTurn] = useState<FailedCopilotTurn | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState<RetainedFailedTurn[]>([]);
+  const error = failedTurn?.error ?? null;
+  const failedPrompt = failedTurn?.question.content;
+  const localTurnId = useRef(0);
+  const lastSavedId = useRef<string | undefined>(undefined);
+  const acknowledgedReplies = useRef(new Set<string>());
   const [everSucceeded, setEverSucceeded] = useState(false);
   const [history, setHistory] = useState<
     { id: string; state: 'loading' } | { id: string; state: 'failed'; error: unknown } | null
@@ -453,21 +463,24 @@ export function CopilotView() {
   const send = async (prompt: string, source: 'composer' | 'retry' | 'suggestion' = 'suggestion') => {
     const trimmed = prompt.trim();
     if (!trimmed || sendingChat.current || loadingHistory.current || history) return;
-    sendingChat.current = true;
 
-    if (source !== 'retry') {
-      const userMsg: CopilotMessage = {
-        id: `u-${Date.now()}`,
-        role: 'user',
-        content: trimmed,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, userMsg]);
+    const isRetry = source === 'retry';
+    const userMsg: CopilotMessage | undefined = isRetry ? failedTurn?.question : {
+      id: `u-${++localTurnId.current}`,
+      role: 'user',
+      content: trimmed,
+      createdAt: new Date().toISOString(),
+    };
+    if (!userMsg) return;
+    sendingChat.current = true;
+    const previousSavedId = lastSavedId.current;
+    if (!isRetry) {
+      const recoverableId = !canUseDemoData() ? failedTurn?.question.id : undefined;
+      setMessages((prev) => [...prev.filter((turn) => turn.id !== recoverableId), userMsg]);
     }
     if (source === 'composer') setInput('');
     setSending(true);
-    setError(null);
-    setFailedPrompt(null);
+    setFailedTurn(null);
 
     try {
       const res = await copilotApi.chat({
@@ -477,6 +490,11 @@ export function CopilotView() {
       });
       setConversationId(res.conversationId);
       const reply = presentCopilotResponse(res);
+      lastSavedId.current = reply.id;
+      acknowledgedReplies.current.add(reply.id);
+      if (isRetry) {
+        setFailedAttempts((attempts) => attempts.filter((attempt) => attempt.question.id !== userMsg.id));
+      }
       setMessages((prev) => [...prev, reply]);
       setEverSucceeded(true);
       // The server assigns titles and orders Recent by the last turn.
@@ -492,8 +510,16 @@ export function CopilotView() {
       if (canUseDemoData()) {
         setMessages((prev) => [...prev, buildDemoReply(trimmed)]);
       }
-      setError(err);
-      setFailedPrompt(trimmed);
+      const failed = { question: userMsg, error: err, previousSavedId };
+      if (conversationId || !canUseDemoData()) {
+        // Keep failures by turn, so sending or retrying another question
+        // cannot discard an older unconfirmed attempt.
+        setFailedAttempts((attempts) => [
+          ...attempts.filter((attempt) => attempt.question.id !== userMsg.id),
+          { ...failed, conversationId },
+        ]);
+      }
+      setFailedTurn(failed);
     } finally {
       sendingChat.current = false;
       setSending(false);
@@ -511,10 +537,37 @@ export function CopilotView() {
     if (input) drafts.current.set(conversationId, input);
     setInput(drafts.current.get(id) ?? '');
     drafts.current.delete(id);
-    setMessages(turns);
     setConversationId(id);
-    setError(null);
-    setFailedPrompt(null);
+    lastSavedId.current = turns.at(-1)?.id;
+    // Without a server-issued ID, we can keep the text but cannot verify
+    // whether the server committed the request or safely target a retry.
+    const attempts = id === undefined ? [] : failedAttempts.filter((attempt) => attempt.conversationId === id);
+    const confirmedIds = new Set(attempts.filter((attempt) => {
+      // Do not guess which local attempt was confirmed after repeated
+      // submissions of the same text.
+      if (attempts.some((other) => other !== attempt && other.question.content === attempt.question.content)) return false;
+      const anchor = turns.findIndex((turn) => turn.id === attempt.previousSavedId);
+      if (attempt.previousSavedId !== undefined && anchor < 0) return false;
+      const newer = turns.slice(anchor + 1);
+      return newer.some((turn, index) =>
+        turn.role === 'user' && turn.content === attempt.question.content &&
+        newer[index + 1]?.role === 'assistant' &&
+        // A known successful response in this view belongs to a different
+        // attempt (a successful retry would already have removed this one).
+        !acknowledgedReplies.current.has(newer[index + 1].id),
+      );
+    }).map((attempt) => attempt.question.id));
+    if (confirmedIds.size) {
+      setFailedAttempts((all) => all.filter((attempt) => !confirmedIds.has(attempt.question.id)));
+    }
+
+    // With unchanged history, offer manual Retry for the latest failed
+    // turn. Keep other uncertain attempts readable without reissuing them.
+    const retryable = attempts.filter((attempt) =>
+      !confirmedIds.has(attempt.question.id) && attempt.previousSavedId === lastSavedId.current,
+    ).at(-1);
+    setMessages(retryable ? [...turns, retryable.question] : turns);
+    setFailedTurn(retryable ?? null);
   };
 
   const dismissHistory = () => {
@@ -556,6 +609,9 @@ export function CopilotView() {
     }
   };
 
+  const retainedQuestions = failedAttempts.filter((attempt) =>
+    attempt.conversationId === conversationId && !messages.some((turn) => turn.id === attempt.question.id),
+  );
   const empty = messages.length === 0;
   const demo = canUseDemoData();
   const recent = conversations.slice(0, 8);
@@ -829,6 +885,16 @@ export function CopilotView() {
                 </li>
               )}
             </ul>
+          )}
+          {!history && retainedQuestions.length > 0 && (
+            <div className="mx-auto mt-4 max-w-3xl space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-200">
+              <p role="status">Previous questions retained. Check the conversation before sending them again.</p>
+              <ul className="space-y-2">
+                {retainedQuestions.map(({question}) => (
+                  <li key={question.id} className="whitespace-pre-wrap break-words">{question.content}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
 
