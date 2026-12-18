@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Evidence bundle attestations name their serialization and authority**
+  (#2432). The OCSF `fingerprint` and signature carry `serialization_id: 99`
+  (Other) with a caption describing `canonical_bytes()`, which is
+  JCS-adjacent but not RFC 8785, and the attestation carries
+  `authority_uid` from `EVIDENCE_AUTHORITY_UID` when it is set. Envelope
+  only: digests, signatures and existing bundles are unchanged.
 - **Per-tenant execution switches** (#2370). `AISOC_PLAYBOOK_ACTIONS_EXECUTE`
   and `AISOC_SIEM_WRITEBACK_EXECUTE` now set a deployment mode (`0` kill
   switch, `1` on unless a tenant opts out, `per-tenant` off unless a tenant

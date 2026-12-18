@@ -79,6 +79,24 @@ Field names come from the schema rather than from invention: `ai_model`
 nested inside `ai_agent`; `record_integrity` carrying an
 `attestation_list` whose entries have `fingerprint` and `signatures`.
 
+### What the attestation says about itself
+
+- **`serialization_id: 99` (Other)** on the fingerprint and on the
+  signature, with a `serialization` caption that spells out the scheme.
+  `canonical_bytes()` is sorted-key compact JSON with
+  `ensure_ascii=False`: close to JCS (RFC 8785), but not JCS, because it
+  differs for some numbers and for the order of non-ASCII keys. Claiming
+  `2` (JCS) would send a verifier to the wrong bytes, and switching to
+  real JCS would change every digest and break every existing verifier.
+- **`authority_uid`** names the deployment that produced the bundle,
+  from `EVIDENCE_AUTHORITY_UID`. Unset, the attribute is left out rather
+  than written blank.
+
+Both live in the integrity envelope, beside the signed payload rather
+than inside it. They describe the signature and are not covered by it;
+verification still rebuilds the signed bytes from `payload` alone, so a
+bundle exported before these attributes existed verifies unchanged.
+
 ## What the signature is worth
 
 HMAC-SHA256 over the canonical payload, keyed from the deployment's own
