@@ -60,6 +60,7 @@ either.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SECRET_KEY` | `change-me-in-production-at-least-32-chars` | **Required in production.** Signs primary access/refresh JWTs. `make env` generates one into `.env`; the connectors service must see the same value. Generate by hand with `openssl rand -hex 32`. |
+| `EVIDENCE_AUTHORITY_UID` | — | OCSF `attestation.authority_uid` on exported evidence bundles: a stable name for this deployment so a verifier knows whose key to check. Empty leaves the attribute out rather than writing a blank authority. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Lifetime of an access token |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Lifetime of a refresh token |
 | `ALGORITHM` | `HS256` | JWT signing algorithm |
