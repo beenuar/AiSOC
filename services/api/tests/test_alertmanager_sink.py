@@ -17,7 +17,6 @@ from urllib.parse import urlsplit
 import app.main as main_module
 import pytest
 import yaml
-from app.main import app
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
@@ -55,7 +54,7 @@ def test_every_configured_receiver_reaches_a_real_route(dev) -> None:
     config = yaml.safe_load(ALERTMANAGER_CONFIG.read_text(encoding="utf-8"))
     urls = [hook["url"] for receiver in config["receivers"] for hook in receiver.get("webhook_configs", [])]
     assert urls, "the bundled Alertmanager config has no webhook receivers to check"
-    client = TestClient(app)
+    client = TestClient(main_module.app)
     for url in urls:
         parts = urlsplit(url)
         assert parts.netloc == "api:8000", url
@@ -67,12 +66,12 @@ def test_every_configured_receiver_reaches_a_real_route(dev) -> None:
 
 def test_a_notification_is_counted_by_receiver_tier(dev) -> None:
     before = _received("critical", "critical")
-    TestClient(app).post("/internal/alerts/sink?severity=critical", json=PAYLOAD)
+    TestClient(main_module.app).post("/internal/alerts/sink?severity=critical", json=PAYLOAD)
     assert _received("critical", "critical") == before + 1
 
 
 def test_a_body_that_is_not_an_alertmanager_payload_is_refused(dev) -> None:
-    client = TestClient(app)
+    client = TestClient(main_module.app)
     assert client.post("/internal/alerts/sink", content=b"not json", headers={"Content-Type": "application/json"}).status_code == 400
     assert client.post("/internal/alerts/sink", json={"alerts": "nope"}).status_code == 400
 
@@ -80,7 +79,7 @@ def test_a_body_that_is_not_an_alertmanager_payload_is_refused(dev) -> None:
 def test_the_sink_takes_the_metrics_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main_module.settings, "METRICS_TOKEN", "s3cret")
     monkeypatch.setattr(main_module.settings, "ENVIRONMENT", "production")
-    client = TestClient(app)
+    client = TestClient(main_module.app)
     assert client.post("/internal/alerts/sink", json=PAYLOAD).status_code == 401
     assert client.post("/internal/alerts/sink", json=PAYLOAD, headers={"Authorization": "Bearer wrong"}).status_code == 401
     ok = client.post("/internal/alerts/sink", json=PAYLOAD, headers={"Authorization": "Bearer s3cret"})
@@ -90,4 +89,4 @@ def test_the_sink_takes_the_metrics_token(monkeypatch: pytest.MonkeyPatch) -> No
 def test_unconfigured_production_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main_module.settings, "METRICS_TOKEN", "")
     monkeypatch.setattr(main_module.settings, "ENVIRONMENT", "production")
-    assert TestClient(app).post("/internal/alerts/sink", json=PAYLOAD).status_code == 401
+    assert TestClient(main_module.app).post("/internal/alerts/sink", json=PAYLOAD).status_code == 401
