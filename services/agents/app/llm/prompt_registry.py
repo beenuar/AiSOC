@@ -588,7 +588,7 @@ def default_registry() -> PromptRegistry:
     reg.register("responder.system", "1", _RESPONDER_SYSTEM)
     reg.register("report_writer.system", "2", _REPORT_WRITER_SYSTEM)
     reg.register("playbook_drafter.system", "1", _PLAYBOOK_DRAFTER_SYSTEM)
-    reg.register("deep_investigation.preamble", "1", _DEEP_INVESTIGATION_PREAMBLE)
+    reg.register("deep_investigation.preamble", "2", _DEEP_INVESTIGATION_PREAMBLE)
     reg.register("contextual.alerts.explain", "1", _CONTEXTUAL_ALERTS_EXPLAIN)
     reg.register("contextual.alerts.false_positive", "1", _CONTEXTUAL_ALERTS_FALSE_POSITIVE)
     reg.register("contextual.alerts.find_similar", "1", _CONTEXTUAL_ALERTS_FIND_SIMILAR)
