@@ -24,6 +24,7 @@ from sqlalchemy import text
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
 from app.services.detection_tuner import DispositionRecord, suggest_tuning
+from app.services.rule_noise import DEFAULT_WINDOW_DAYS, measure_rule_outcomes
 from app.services.rule_tuning import (
     ApplyTuningRequest,
     AutoTuneRequest,
@@ -154,6 +155,49 @@ async def auto_suggest_tuning(
         records_considered=len(records),
         suggestions=[asdict(s) for s in suggestions],
         proposals_created=created,
+    )
+
+
+class RuleNoiseEntry(BaseModel):
+    rule_id: str
+    rule_name: str | None
+    fires: int
+    decided: int
+    false_positives: int
+    valid_detections: int
+    #: ``None`` when no alert from the rule has been decided: not measured, not zero.
+    fp_rate: float | None
+    last_fired: str | None
+    suppression_candidate: bool
+
+
+class RuleNoiseResponse(BaseModel):
+    window_days: int
+    rules: list[RuleNoiseEntry]
+    total_fires: int
+    suppression_candidates: int
+
+
+@router.get("/noise", response_model=RuleNoiseResponse)
+async def get_rule_noise(
+    current_user: Annotated[AuthUser, Depends(require_permission("rules:read"))],
+    db: TenantDBSession,
+    window_days: int = Query(default=DEFAULT_WINDOW_DAYS, ge=1, le=180),
+    limit: int = Query(default=500, ge=1, le=5000),
+) -> RuleNoiseResponse:
+    """Per-rule fire count, decided false-positive rate and suppression candidates.
+
+    Every rule that raised an alert for this tenant in the window, whichever
+    engine fired it (tenant rules, platform rules, fusion's windowed and
+    sequence rules), keyed by the ``rule_id`` the alert carries.
+    """
+    outcomes = await measure_rule_outcomes(db, tenant_id=current_user.tenant_id, window_days=window_days, limit=limit)
+    rules = [RuleNoiseEntry(**o.as_dict()) for o in outcomes.values()]
+    return RuleNoiseResponse(
+        window_days=window_days,
+        rules=rules,
+        total_fires=sum(r.fires for r in rules),
+        suppression_candidates=sum(1 for r in rules if r.suppression_candidate),
     )
 
 

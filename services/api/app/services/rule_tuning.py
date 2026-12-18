@@ -1,12 +1,13 @@
 """Rule tuning workbench — projects ``DetectionRule`` rows into analyst-actionable
 suggestions and persists tuning actions.
 
-The tuning workbench is intentionally *cheap*: we do not recompute live false
-positive rates on demand. Every projection is derived from already-materialised
-fields on ``DetectionRule`` (``fp_rate``, ``total_hits``, ``confidence``,
-``last_triggered``, ``status``) which are maintained by the ingestion and
-detection pipelines. That keeps the workbench fast and lets analysts triage
-hundreds of rules without hammering the alerts table.
+False-positive rate, hit count and last fire come from this tenant's own
+alerts over the last 30 days (:mod:`app.services.rule_noise`), one aggregate
+per request. The ``fp_rate`` and ``total_hits`` columns on ``DetectionRule``
+were described as maintained by the pipelines, but nothing wrote them, so
+every rule read as clean and quiet; they are now only the fallback when the
+aggregate cannot be read. ``confidence`` and ``status`` still come from the
+rule row.
 
 Three verbs live here:
 
@@ -27,6 +28,7 @@ All mutations land in ``suppression_config`` / ``threshold_config`` (both JSONB
 from __future__ import annotations
 
 import copy
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -40,6 +42,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import AuthUser
 from app.models.detection_rule import DetectionRule
 from app.services.audit import emit_audit
+from app.services.rule_noise import RuleOutcome, measure_rule_outcomes
+
+logger = logging.getLogger(__name__)
 
 # ─── Tuning heuristics ───────────────────────────────────────────────────────
 #
@@ -124,6 +129,11 @@ class TuningEntry(BaseModel):
     confidence: int
     fp_rate: float
     total_hits: int
+    #: Decided alerts behind ``fp_rate``. 0 with ``measured`` false means the
+    #: figures are the rule's stored columns, not this tenant's alerts.
+    fp_decided: int = 0
+    #: True when the figures come from this tenant's alerts in the window.
+    measured: bool = False
     last_triggered_at: str | None = None
     tags: list[str] = Field(default_factory=list)
     mitre_tactics: list[str] = Field(default_factory=list)
@@ -262,26 +272,55 @@ def _last_action(rule: DetectionRule) -> tuple[str | None, str | None]:
     return (action if isinstance(action, str) else None, at if isinstance(at, str) else None)
 
 
-def _stale(rule: DetectionRule, now: datetime) -> bool:
+@dataclass(frozen=True)
+class _Figures:
+    """The three numbers the workbench classifies on, from wherever they are known."""
+
+    fp_rate: float
+    hits: int
+    last_triggered: datetime | None
+    #: Decided alerts behind ``fp_rate``; 0 when the rate was not measured.
+    decided: int = 0
+
+
+def _figures(rule: DetectionRule, outcome: RuleOutcome | None) -> _Figures:
+    """Measured outcomes for this tenant when there are any, else the stored columns.
+
+    The stored ``fp_rate`` and ``total_hits`` were never written by any
+    pipeline, so without an outcome every rule read as clean and quiet.
+    A measured outcome wins; the columns remain the fallback so a rule
+    imported with figures of its own still shows them.
+    """
+    if outcome is None:
+        return _Figures(float(rule.fp_rate or 0.0), int(rule.total_hits or 0), rule.last_triggered)
+    last = outcome.last_fired
+    if rule.last_triggered is not None and (last is None or rule.last_triggered > last):
+        last = rule.last_triggered
+    return _Figures(float(outcome.fp_rate or 0.0), outcome.fires, last, outcome.decided)
+
+
+def _stale(rule: DetectionRule, now: datetime, last_triggered: datetime | None = None) -> bool:
     cutoff = now - timedelta(days=TUNING_STALE_DAYS)
-    if rule.last_triggered is not None:
-        return rule.last_triggered < cutoff
+    last = last_triggered if last_triggered is not None else rule.last_triggered
+    if last is not None:
+        return last < cutoff
     # Never fired — only call stale once it's old enough that we'd expect a hit.
     if rule.created_at is None:
         return False
     return rule.created_at < cutoff
 
 
-def classify_suggestion(rule: DetectionRule, now: datetime | None = None) -> _Classification:
+def classify_suggestion(rule: DetectionRule, now: datetime | None = None, outcome: RuleOutcome | None = None) -> _Classification:
     """Pure function: rule → suggestion + human-readable reasons.
 
     Order matters: the first matching lane wins, so heavier interventions
     (disable, suppression) take precedence over softer hints (review_stale).
     """
     moment = now or datetime.now(UTC)
-    fp = rule.fp_rate or 0.0
+    figures = _figures(rule, outcome)
+    fp = figures.fp_rate
     confidence = rule.confidence or 0
-    hits = rule.total_hits or 0
+    hits = figures.hits
     enabled = _is_enabled(rule)
 
     reasons: list[str] = []
@@ -306,31 +345,33 @@ def classify_suggestion(rule: DetectionRule, now: datetime | None = None) -> _Cl
         reasons.append(f"Confidence {confidence} < {TUNING_LOW_CONFIDENCE} despite {hits} hits — re-evaluate the rule body")
         return _Classification("tune_confidence", reasons)
 
-    if enabled and _stale(rule, moment):
-        if rule.last_triggered is None:
+    if enabled and _stale(rule, moment, figures.last_triggered):
+        if figures.last_triggered is None:
             reasons.append(f"No hits ever; rule has been live for {TUNING_STALE_DAYS}+ days")
         else:
-            days = (moment - rule.last_triggered).days
+            days = (moment - figures.last_triggered).days
             reasons.append(f"Last hit was {days} days ago (stale threshold is {TUNING_STALE_DAYS}d)")
         return _Classification("review_stale", reasons)
 
     return _Classification("healthy", reasons)
 
 
-def _score(rule: DetectionRule, classification: _Classification) -> int:
+def _score(rule: DetectionRule, classification: _Classification, outcome: RuleOutcome | None = None) -> int:
     """Compose suggestion weight + fp_rate + hits into a single ordering key."""
     base = _SUGGESTION_WEIGHT[classification.suggestion]
     # fp_rate ∈ [0,1] → 0..100; total_hits scaled down so a runaway rule with
     # a million hits doesn't drown out the noisiest 1% rule with 50 hits.
-    fp_part = int(round((rule.fp_rate or 0.0) * 100))
-    hits_part = min(rule.total_hits or 0, 1000) // 10
+    figures = _figures(rule, outcome)
+    fp_part = int(round(figures.fp_rate * 100))
+    hits_part = min(figures.hits, 1000) // 10
     return base + fp_part + hits_part
 
 
-def project_rule(rule: DetectionRule, now: datetime | None = None) -> TuningEntry:
-    """Pure function: ORM row → wire entry. Safe to test in isolation."""
+def project_rule(rule: DetectionRule, now: datetime | None = None, outcome: RuleOutcome | None = None) -> TuningEntry:
+    """Pure function: ORM row (+ this tenant's measured outcome) → wire entry."""
     moment = now or datetime.now(UTC)
-    classification = classify_suggestion(rule, moment)
+    figures = _figures(rule, outcome)
+    classification = classify_suggestion(rule, moment, outcome)
     last_action, last_action_at = _last_action(rule)
 
     mitre_techniques = [str(t) for t in (rule.mitre_techniques or [])]
@@ -345,16 +386,18 @@ def project_rule(rule: DetectionRule, now: datetime | None = None) -> TuningEntr
         status=rule.status,
         enabled=_is_enabled(rule),
         confidence=rule.confidence or 0,
-        fp_rate=float(rule.fp_rate or 0.0),
-        total_hits=rule.total_hits or 0,
-        last_triggered_at=rule.last_triggered.isoformat() if rule.last_triggered else None,
+        fp_rate=figures.fp_rate,
+        total_hits=figures.hits,
+        fp_decided=figures.decided,
+        measured=outcome is not None,
+        last_triggered_at=figures.last_triggered.isoformat() if figures.last_triggered else None,
         tags=list(rule.tags or []),
         mitre_tactics=mitre_tactics,
         mitre_techniques=mitre_techniques,
         version=rule.version or 1,
         updated_at=rule.updated_at.isoformat() if rule.updated_at else moment.isoformat(),
         suggestion=classification.suggestion,
-        score=_score(rule, classification),
+        score=_score(rule, classification, outcome),
         reasons=classification.reasons,
         auto_tune=_auto_tune_enabled(rule),
         dismissed_at=_dismissed_at(rule),
@@ -452,7 +495,8 @@ async def build_tuning(
     result = await db.execute(stmt)
     rules: list[DetectionRule] = list(result.scalars().all())
 
-    projected: list[TuningEntry] = [project_rule(rule, moment) for rule in rules]
+    outcomes = await _tenant_outcomes(db, tenant_id)
+    projected: list[TuningEntry] = [project_rule(rule, moment, outcomes.get(str(rule.id))) for rule in rules]
 
     if not include_dismissed:
         projected = [entry for entry in projected if entry.dismissed_at is None]
@@ -506,9 +550,25 @@ async def build_tuning_summary(
     )
     result = await db.execute(stmt)
     rules: list[DetectionRule] = list(result.scalars().all())
-    projected = [project_rule(rule, moment) for rule in rules]
+    outcomes = await _tenant_outcomes(db, tenant_id)
+    projected = [project_rule(rule, moment, outcomes.get(str(rule.id))) for rule in rules]
     projected = [entry for entry in projected if entry.dismissed_at is None]
     return _summarise(projected)
+
+
+async def _tenant_outcomes(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, RuleOutcome]:
+    """This tenant's measured outcomes, or none if they cannot be read.
+
+    Run in a savepoint so a failed aggregate cannot abort the request's
+    transaction; the workbench then falls back to the stored columns and
+    every entry says ``measured: false``.
+    """
+    try:
+        async with db.begin_nested():
+            return await measure_rule_outcomes(db, tenant_id=tenant_id)
+    except Exception:  # noqa: BLE001 — informational overlay; never fail the workbench on it
+        logger.warning("rule_tuning.outcomes_unavailable", exc_info=True)
+        return {}
 
 
 # ─── Mutators: apply / dismiss / auto_tune ───────────────────────────────────

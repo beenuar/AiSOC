@@ -363,7 +363,11 @@ def render_markdown(c: Counts) -> str:
     lines.append("1. A loaded rule still has to match on a field some connector emits. That")
     lines.append("   property is enforced separately by `scripts/check_detection_fields.py`.")
     lines.append("2. Executable is not the same as tuned. `false_positives:` is prose and is")
-    lines.append("   not machine-checked; there is no per-rule false-positive-rate gate.")
+    lines.append("   not machine-checked; there is no per-rule false-positive-rate gate. What")
+    lines.append("   exists instead is a measurement: each tenant's fire count and decided")
+    lines.append("   false-positive rate per rule, from its own alerts, at")
+    lines.append("   `GET /api/v1/detection/tuning/noise` and on the console's Detection Tuning")
+    lines.append("   page (`services/api/app/services/rule_noise.py`).")
     lines.append("")
     return "\n".join(lines)
 

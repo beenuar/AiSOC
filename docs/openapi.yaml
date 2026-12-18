@@ -5758,6 +5758,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/detection/tuning/noise:
+    get:
+      tags:
+      - detection
+      summary: Get Rule Noise
+      description: 'Per-rule fire count, decided false-positive rate and suppression
+        candidates.
+
+
+        Every rule that raised an alert for this tenant in the window, whichever
+
+        engine fired it (tenant rules, platform rules, fusion''s windowed and
+
+        sequence rules), keyed by the ``rule_id`` the alert carries.'
+      operationId: get_rule_noise_api_v1_detection_tuning_noise_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: window_days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 180
+          minimum: 1
+          default: 30
+          title: Window Days
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 5000
+          minimum: 1
+          default: 500
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleNoiseResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/detection/tuning:
     get:
       tags:
@@ -42226,6 +42275,76 @@ components:
       type: object
       title: RuleConditionWire
       description: Mirror of :class:`RuleCondition` for the wire / OpenAPI shape.
+    RuleNoiseEntry:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        rule_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Rule Name
+        fires:
+          type: integer
+          title: Fires
+        decided:
+          type: integer
+          title: Decided
+        false_positives:
+          type: integer
+          title: False Positives
+        valid_detections:
+          type: integer
+          title: Valid Detections
+        fp_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Fp Rate
+        last_fired:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Fired
+        suppression_candidate:
+          type: boolean
+          title: Suppression Candidate
+      type: object
+      required:
+      - rule_id
+      - rule_name
+      - fires
+      - decided
+      - false_positives
+      - valid_detections
+      - fp_rate
+      - last_fired
+      - suppression_candidate
+      title: RuleNoiseEntry
+    RuleNoiseResponse:
+      properties:
+        window_days:
+          type: integer
+          title: Window Days
+        rules:
+          items:
+            $ref: '#/components/schemas/RuleNoiseEntry'
+          type: array
+          title: Rules
+        total_fires:
+          type: integer
+          title: Total Fires
+        suppression_candidates:
+          type: integer
+          title: Suppression Candidates
+      type: object
+      required:
+      - window_days
+      - rules
+      - total_fires
+      - suppression_candidates
+      title: RuleNoiseResponse
     RuleOut:
       properties:
         activity:
@@ -46274,6 +46393,14 @@ components:
         total_hits:
           type: integer
           title: Total Hits
+        fp_decided:
+          type: integer
+          title: Fp Decided
+          default: 0
+        measured:
+          type: boolean
+          title: Measured
+          default: false
         last_triggered_at:
           anyOf:
           - type: string
