@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import app.main as main_module
 import pytest
 import yaml
 from app.main import app
@@ -38,8 +39,6 @@ PAYLOAD = {
 
 @pytest.fixture
 def dev(monkeypatch: pytest.MonkeyPatch):
-    import app.main as main_module
-
     monkeypatch.setattr(main_module.settings, "METRICS_TOKEN", "")
     monkeypatch.setattr(main_module.settings, "ENVIRONMENT", "development")
 
@@ -79,8 +78,6 @@ def test_a_body_that_is_not_an_alertmanager_payload_is_refused(dev) -> None:
 
 
 def test_the_sink_takes_the_metrics_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.main as main_module
-
     monkeypatch.setattr(main_module.settings, "METRICS_TOKEN", "s3cret")
     monkeypatch.setattr(main_module.settings, "ENVIRONMENT", "production")
     client = TestClient(app)
@@ -91,8 +88,6 @@ def test_the_sink_takes_the_metrics_token(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_unconfigured_production_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.main as main_module
-
     monkeypatch.setattr(main_module.settings, "METRICS_TOKEN", "")
     monkeypatch.setattr(main_module.settings, "ENVIRONMENT", "production")
     assert TestClient(app).post("/internal/alerts/sink", json=PAYLOAD).status_code == 401
