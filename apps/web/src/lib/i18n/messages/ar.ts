@@ -34,7 +34,6 @@ export const ar: Translation<Messages> = {
     loading: 'جارٍ التحميل…',
     search: 'بحث',
     close: 'إغلاق',
-    export: 'تصدير',
     unknown: 'غير معروف',
     notMeasured: 'غير مُقاس',
   },
