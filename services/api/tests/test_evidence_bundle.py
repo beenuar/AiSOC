@@ -8,6 +8,7 @@ are each easy to get wrong in a way no happy-path test would notice.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ import pytest
 from app.services.evidence_bundle import (
     BUNDLE_SCHEMA_VERSION,
     OCSF_VERSION,
+    SERIALIZATION_ID,
     BundleVerificationError,
     build_bundle,
     canonical_bytes,
@@ -79,13 +81,14 @@ def _events():
     ]
 
 
-def _bundle(**run_overrides):
+def _bundle(*, authority_uid=None, **run_overrides):
     return build_bundle(
         run=_run(**run_overrides),
         events=_events(),
         artifacts=[{"id": uuid.UUID(int=7), "kind": "report", "label": "summary.md", "sha256": "abc"}],
         approvals=[{"id": uuid.UUID(int=9), "action": "isolate_host", "status": "approved", "approver": "alice", "decided_at": WHEN}],
         signing_key=KEY,
+        authority_uid=authority_uid,
     )
 
 
@@ -229,3 +232,57 @@ class TestItSaysWhatTheSignatureIsWorth:
 
     def test_the_schema_version_is_published(self) -> None:
         assert _bundle()["payload"]["bundle_schema_version"] == BUNDLE_SCHEMA_VERSION
+
+
+class TestTheAttestationDescribesItself:
+    """OCSF 1.9.0 `attestation` attributes beyond fingerprint and
+    signatures. All of them sit in the envelope, outside the signed
+    payload, so none of them may move the digest."""
+
+    def test_the_fingerprint_names_its_serialization_as_other_not_jcs(self) -> None:
+        """`canonical_bytes()` is JCS-adjacent, not RFC 8785. Claiming
+        JCS (2) would send a verifier to the wrong bytes."""
+        fingerprint = _bundle()["integrity"]["attestation_list"][0]["fingerprint"]
+        assert fingerprint["serialization_id"] == SERIALIZATION_ID == 99
+        assert "not rfc 8785" in fingerprint["serialization"].lower()
+
+    def test_the_signature_names_the_same_serialization(self) -> None:
+        attestation = _bundle()["integrity"]["attestation_list"][0]
+        signature = attestation["signatures"][0]
+        assert signature["serialization_id"] == attestation["fingerprint"]["serialization_id"]
+        assert signature["serialization"] == attestation["fingerprint"]["serialization"]
+
+    def test_the_serialization_description_rebuilds_the_signed_bytes(self) -> None:
+        """The caption says what the scheme is; following it literally
+        must give the bytes the digest was computed over."""
+        bundle = _bundle()
+        rebuilt = json.dumps(bundle["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        assert hashlib.sha256(rebuilt).hexdigest() == bundle["integrity"]["payload_sha256"]
+
+    def test_no_authority_means_the_attribute_is_absent_not_blank(self) -> None:
+        assert "authority_uid" not in _bundle()["integrity"]["attestation_list"][0]
+        assert "authority_uid" not in _bundle(authority_uid="")["integrity"]["attestation_list"][0]
+
+    def test_a_named_authority_is_carried(self) -> None:
+        attestation = _bundle(authority_uid="aisoc-prod-eu-1")["integrity"]["attestation_list"][0]
+        assert attestation["authority_uid"] == "aisoc-prod-eu-1"
+
+    def test_the_new_attributes_do_not_move_the_digest_or_the_signature(self) -> None:
+        plain, named = _bundle(), _bundle(authority_uid="aisoc-prod-eu-1")
+        assert plain["payload"] == named["payload"]
+        assert plain["integrity"]["payload_sha256"] == named["integrity"]["payload_sha256"]
+        assert plain["integrity"]["signature"] == named["integrity"]["signature"]
+
+    def test_a_bundle_in_the_earlier_envelope_shape_still_verifies(self) -> None:
+        """A bundle exported before these attributes existed carries the
+        old two-key attestation. Verification reads the payload, so it
+        must still pass."""
+        bundle = _bundle(authority_uid="aisoc-prod-eu-1")
+        digest = bundle["integrity"]["payload_sha256"]
+        bundle["integrity"]["attestation_list"] = [
+            {
+                "fingerprint": {"algorithm": "SHA-256", "algorithm_id": 3, "value": digest},
+                "signatures": [{"algorithm": "HMAC-SHA256", "algorithm_id": 99}],
+            }
+        ]
+        assert verify_bundle(json.loads(serialize_bundle(bundle)), signing_key=KEY) == bundle["payload"]
