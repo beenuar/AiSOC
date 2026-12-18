@@ -51,6 +51,7 @@ import { IncidentTimelineView } from "./IncidentTimeline";
 import { InvestigationLedger } from "./InvestigationLedger";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { RelatedCasesPanel } from "./RelatedCasesPanel";
+import { CaseResolutionEditor, useCaseResolutionEditor } from "./CaseResolutionEditor";
 import { ContextualActions } from "@/components/copilot/ContextualActions";
 import { canUseDemoData } from "@/lib/demoFallback";
 import { useUrlTab } from "@/hooks/useUrlTab";
@@ -796,33 +797,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
     }
   };
 
-  // Resolution is server-persisted (PATCH /cases/{id} `resolution`). A null
-  // draft means "not edited since load/save", so the textarea shows the
-  // stored value and the Save button only lights up on a real change — the
-  // panel used to be a bare `defaultValue` textarea with no save path at
-  // all, so whatever the analyst typed was lost on reload (#1932).
-  const [resolutionDraft, setResolutionDraft] = useState<string | null>(null);
-  const [resolutionSaving, setResolutionSaving] = useState(false);
-
-  const saveResolution = async () => {
-    if (!caseRecord || resolutionDraft === null || resolutionSaving) return;
-    setResolutionSaving(true);
-    try {
-      await casesApi.update(caseRecord.id, { resolution: resolutionDraft });
-      void mutate({ ...caseRecord, resolution: resolutionDraft }, { revalidate: false });
-      setResolutionDraft(null);
-      toast.success("Resolution saved");
-    } catch (e: unknown) {
-      if (canUseDemoData()) {
-        toast("Saved locally (writes disabled in demo)");
-      } else {
-        const message = e instanceof Error ? e.message : "the case service rejected the write";
-        toast.error(`Resolution not saved — ${message}`);
-      }
-    } finally {
-      setResolutionSaving(false);
-    }
-  };
+  const resolutionEditor = useCaseResolutionEditor(caseId, caseRecord?.id, caseRecord?.resolution);
 
   const updateTaskStatus = async (taskId: string, status: CaseTask["status"]) => {
     const task = caseTasks?.find((item) => item.id === taskId);
@@ -1341,24 +1316,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
               </Panel>
 
               <Panel title="Resolution">
-                <div className="space-y-2">
-                  <textarea
-                    value={resolutionDraft ?? caseRecord.resolution ?? ""}
-                    onChange={(e) => setResolutionDraft(e.target.value)}
-                    rows={5}
-                    placeholder="Final summary, root cause, remediation…"
-                    className="w-full resize-none rounded-md border border-slate-700/70 bg-slate-900/40 px-2 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:border-emerald-500/40 focus:outline-none"
-                  />
-                  <div className="flex items-center justify-end">
-                    <button
-                      onClick={() => void saveResolution()}
-                      disabled={resolutionDraft === null || resolutionSaving}
-                      className="rounded-md bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-                    >
-                      {resolutionSaving ? "Saving…" : "Save resolution"}
-                    </button>
-                  </div>
-                </div>
+                <CaseResolutionEditor {...resolutionEditor} />
               </Panel>
             </aside>
           </div>
