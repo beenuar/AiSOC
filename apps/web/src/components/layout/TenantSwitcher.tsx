@@ -13,11 +13,9 @@ interface TenantSwitcherProps {
  *
  * Renders the active tenant as a pill button and (for MSSP parents) lets the
  * operator flip to a child tenant. Selection delegates to
- * `TenantProvider.setTenant`, which:
- *   - writes the chosen tenant id to localStorage,
- *   - dispatches `aisoc:tenant-switched`,
- *   - reloads the page to flush every SWR cache and re-issue API calls with
- *     the new `X-Tenant-Id`.
+ * `TenantProvider.setTenant`, which starts a delegated session in the child
+ * (or returns home), then reloads the page so every SWR cache is rebuilt
+ * under the new credential.
  *
  * For standalone tenants we render a read-only pill (no chevron, no
  * dropdown) so the chrome still telegraphs the active tenant without
@@ -217,7 +215,7 @@ export function TenantSwitcher({ className }: TenantSwitcherProps) {
                     aria-selected={isActive}
                     disabled={isActive}
                     onClick={() => {
-                      if (!isActive) setTenant(t.id);
+                      if (!isActive) void setTenant(t.id);
                     }}
                     className={clsx(
                       'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors',

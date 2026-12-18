@@ -9,8 +9,8 @@ const currentUserMock = vi.fn();
 const isAuthenticatedMock = vi.fn();
 const tenantsMeMock = vi.fn();
 const msspChildrenMock = vi.fn();
-const getActiveTenantIdMock = vi.fn(() => '');
-const setActiveTenantIdMock = vi.fn();
+const delegatedTenantMock = vi.fn(() => null as unknown);
+const switchTenantMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   authApi: {
@@ -23,8 +23,8 @@ vi.mock('@/lib/api', () => ({
   msspApi: {
     listChildren: () => msspChildrenMock(),
   },
-  getActiveTenantId: () => getActiveTenantIdMock(),
-  setActiveTenantId: (id: string | null) => setActiveTenantIdMock(id),
+  delegatedTenant: () => delegatedTenantMock(),
+  switchTenant: (...args: unknown[]) => switchTenantMock(...args),
 }));
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -36,9 +36,10 @@ beforeEach(() => {
   isAuthenticatedMock.mockReset();
   tenantsMeMock.mockReset();
   msspChildrenMock.mockReset();
-  getActiveTenantIdMock.mockReset();
-  getActiveTenantIdMock.mockReturnValue('');
-  setActiveTenantIdMock.mockReset();
+  delegatedTenantMock.mockReset();
+  delegatedTenantMock.mockReturnValue(null);
+  switchTenantMock.mockReset();
+  switchTenantMock.mockResolvedValue(undefined);
 });
 
 describe('TenantProvider', () => {
@@ -111,49 +112,37 @@ describe('TenantProvider', () => {
     expect(result.current.current?.id).toBe('parent-t');
   });
 
-  it('honours an active tenant ID from storage when it resolves', async () => {
-    currentUserMock.mockReturnValue({
-      id: 'u1',
-      email: 'a@mssp.com',
-      role: 'mssp-admin',
-      tenant_id: 'parent-t',
-    });
+  it('shows the child and the recorded portfolio while a delegated session is active', async () => {
+    currentUserMock.mockReturnValue({ id: 'u1', email: 'a@mssp.com', role: 'soc_analyst', tenant_id: 'parent-t' });
     isAuthenticatedMock.mockReturnValue(true);
-    getActiveTenantIdMock.mockReturnValue('c2'); // stale-but-valid
-    tenantsMeMock.mockResolvedValue({
-      id: 'parent-t',
-      name: 'MSSP Holdings',
-      mssp_role: 'parent',
-      parent_tenant_id: null,
+    delegatedTenantMock.mockReturnValue({
+      tenant_id: 'c2',
+      tenant_name: 'Customer B',
+      role: 'soc_analyst',
+      delegation_id: 'd1',
+      expires_at: null,
+      home: { id: 'parent-t', name: 'MSSP Holdings', role: 'parent' },
+      portfolio: [
+        { id: 'parent-t', name: 'MSSP Holdings', role: 'parent' },
+        { id: 'c2', name: 'Customer B', role: 'child' },
+      ],
     });
-    msspChildrenMock.mockResolvedValue([
-      { id: 'c1', name: 'Customer A', mssp_role: 'child' },
-      { id: 'c2', name: 'Customer B', mssp_role: 'child' },
-    ]);
 
     const { result } = renderHook(() => useTenant(), { wrapper });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.current?.id).toBe('c2');
-    expect(result.current.current?.name).toBe('Customer B');
+    expect(result.current.current).toEqual({ id: 'c2', name: 'Customer B', role: 'child' });
+    expect(result.current.available.map((t) => t.id)).toEqual(['parent-t', 'c2']);
+    // The delegated credential reads the child, so the parent's list is not re-read with it.
+    expect(tenantsMeMock).not.toHaveBeenCalled();
+    expect(msspChildrenMock).not.toHaveBeenCalled();
   });
 
-  it('falls back to "me" if the stored active tenant is not in the list', async () => {
-    currentUserMock.mockReturnValue({
-      id: 'u1',
-      email: 'a@mssp.com',
-      role: 'mssp-admin',
-      tenant_id: 'parent-t',
-    });
+  it('at home the active tenant is always the credential\'s own', async () => {
+    currentUserMock.mockReturnValue({ id: 'u1', email: 'a@mssp.com', role: 'mssp-admin', tenant_id: 'parent-t' });
     isAuthenticatedMock.mockReturnValue(true);
-    getActiveTenantIdMock.mockReturnValue('deleted-child');
-    tenantsMeMock.mockResolvedValue({
-      id: 'parent-t',
-      name: 'MSSP Holdings',
-      mssp_role: 'parent',
-      parent_tenant_id: null,
-    });
-    msspChildrenMock.mockResolvedValue([]);
+    tenantsMeMock.mockResolvedValue({ id: 'parent-t', name: 'MSSP Holdings', mssp_role: 'parent', parent_tenant_id: null });
+    msspChildrenMock.mockResolvedValue([{ id: 'c1', name: 'Customer A', mssp_role: 'child' }]);
 
     const { result } = renderHook(() => useTenant(), { wrapper });
 
@@ -236,7 +225,7 @@ describe('TenantProvider', () => {
     err.mockRestore();
   });
 
-  it('setTenant() persists the choice via setActiveTenantId and dispatches an event', async () => {
+  it('setTenant() starts a delegated session, then reloads', async () => {
     currentUserMock.mockReturnValue({
       id: 'u1',
       email: 'a@mssp.com',
@@ -271,16 +260,42 @@ describe('TenantProvider', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
-      result.current.setTenant('c1');
+      await result.current.setTenant('c1');
     });
 
-    expect(setActiveTenantIdMock).toHaveBeenCalledWith('c1');
+    expect(switchTenantMock).toHaveBeenCalledWith(
+      'c1',
+      { id: 'parent-t', name: 'MSSP Holdings', role: 'parent' },
+      [
+        { id: 'parent-t', name: 'MSSP Holdings', role: 'parent' },
+        { id: 'c1', name: 'Customer A', role: 'child' },
+      ],
+    );
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(switchedEvents).toHaveLength(1);
     expect((switchedEvents[0].detail as { tenantId: string }).tenantId).toBe('c1');
-    expect(result.current.current?.id).toBe('c1');
 
     window.removeEventListener('aisoc:tenant-switched', handler as EventListener);
+  });
+
+  it('setTenant() keeps the session and explains a refusal', async () => {
+    currentUserMock.mockReturnValue({ id: 'u1', email: 'a@mssp.com', role: 'mssp-admin', tenant_id: 'parent-t' });
+    isAuthenticatedMock.mockReturnValue(true);
+    tenantsMeMock.mockResolvedValue({ id: 'parent-t', name: 'MSSP Holdings', mssp_role: 'parent', parent_tenant_id: null });
+    msspChildrenMock.mockResolvedValue([{ id: 'c1', name: 'Customer A', mssp_role: 'child' }]);
+    switchTenantMock.mockRejectedValue(Object.assign(new Error('Not Found'), { status: 404 }));
+    const reloadSpy = vi.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, reload: reloadSpy } });
+
+    const { result } = renderHook(() => useTenant(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.setTenant('c1');
+    });
+
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(result.current.current?.id).toBe('parent-t');
+    expect(result.current.error).toMatch(/No active delegation/);
   });
 });
 

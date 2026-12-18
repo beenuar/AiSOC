@@ -306,6 +306,12 @@ class TestEntitledCallersStillWork:
         assert status != 403
 
 
+#: State-changing routes whose authority is a delegation row rather than a
+#: permission: the parent's user may act in the child only while an active,
+#: unexpired `mssp_delegations` row says so.
+DELEGATION_GATED = frozenset({"start_delegated_session"})
+
+
 class TestWiring:
     """What FastAPI will run, not what the source says."""
 
@@ -324,9 +330,22 @@ class TestWiring:
             if r.methods & {"POST", "PUT", "PATCH", "DELETE"}
             and not _permissions_on(r)
             and getattr(r.endpoint, "__name__", "?") not in ORG_SCOPED
+            and getattr(r.endpoint, "__name__", "?") not in DELEGATION_GATED
         ]
         assert not unguarded, f"state-changing MSSP routes with no permission and no org scope: {unguarded}"
         assert gated.isdisjoint(ORG_SCOPED), "a route cannot be both permission-gated and org-scoped-only"
+
+    @pytest.mark.parametrize("handler", sorted(DELEGATION_GATED))
+    def test_delegation_gated_routes_require_a_person_at_a_console(self, handler: str) -> None:
+        """Authorized by an `mssp_delegations` row, not by a permission.
+
+        The row is checked inside the handler (proved end to end by
+        `test_mssp_delegated_session_live.py`); what this pins is that no key,
+        service or delegated session can start one.
+        """
+        route = _route_for(handler)
+        names = {getattr(getattr(d, "call", None), "__name__", "") for d in route.dependant.dependencies}
+        assert "require_interactive_session" in names
 
     @pytest.mark.parametrize("handler", sorted(ORG_SCOPED))
     def test_org_scoped_routes_really_do_authorize(self, handler: str) -> None:

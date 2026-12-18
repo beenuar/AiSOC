@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getActiveTenantId } from '@/lib/api';
 /**
  * Business Context settings — typed fetch client.
  *
@@ -10,9 +10,6 @@ import { apiFetch } from '@/lib/api';
  * crossing the rest of the bundle.
  */
 
-const TENANT_ID =
-  process.env.NEXT_PUBLIC_TENANT_ID ||
-  "00000000-0000-0000-0000-000000000001";
 
 /**
  * Same-origin by default so Next.js rewrites can proxy to the API gateway.
@@ -81,7 +78,10 @@ export interface PreviewResponse {
 function authHeaders(): HeadersInit {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "X-Tenant-Id": TENANT_ID,
+    // The credential decides the tenant on the API; this header only mirrors
+    // it. It used to be a build-time constant, the demo tenant's id, on every
+    // deployment.
+    "X-Tenant-Id": getActiveTenantId(),
   };
   // Passkey/Bearer for the mobile responder bundle. Same pattern as
   // apps/web/src/lib/api.ts — additive only; the desktop console relies

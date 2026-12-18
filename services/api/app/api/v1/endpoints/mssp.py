@@ -60,14 +60,15 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import CurrentUser, require_permission
+from app.api.v1.deps import CurrentUser, require_interactive_session, require_permission
 from app.api.v1.endpoints.auth import get_current_user
 from app.core.role_grants import RoleGrantDenied, authorize_role_grant
+from app.core.security import create_access_token, create_refresh_token
 from app.db.database import get_db
 from app.models.mssp import MSSPDelegation, MSSPTenantMetrics, MSSPTenantNote
 from app.models.organization import (
@@ -78,7 +79,8 @@ from app.models.organization import (
     OrganizationTenant,
 )
 from app.models.tenant import Tenant, User
-from app.services import mssp_portfolio
+from app.services import mssp_portfolio, mssp_session
+from app.services.audit import emit_audit
 from app.services.org_scope import PortfolioScope, narrow, resolve_portfolio_scope
 
 logger = logging.getLogger(__name__)
@@ -157,6 +159,78 @@ async def list_child_tenants(
     """Return all child tenants of the current parent tenant."""
     result = await db.execute(select(Tenant).where(Tenant.parent_tenant_id == current_user.tenant_id))
     return list(result.scalars().all())
+
+
+class DelegatedSessionOut(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    tenant_id: uuid.UUID
+    tenant_name: str
+    role: str
+    delegation_id: uuid.UUID
+    expires_at: datetime | None
+
+
+@router.post("/children/{child_id}/session", response_model=DelegatedSessionOut)
+async def start_delegated_session(
+    child_id: uuid.UUID,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[CurrentUser, Depends(require_interactive_session)],
+) -> DelegatedSessionOut:
+    """Act inside one child tenant under an active delegation.
+
+    The console's tenant switcher calls this. It returns a token pair whose
+    tenant is the child and whose role is the delegation's, re-checked on
+    every request and on refresh, so revoking the delegation ends the
+    session at once. A person at a console only: a key or a service cannot
+    start one, and a delegated session cannot start another.
+    """
+    user = (await db.execute(select(User).where(User.id == current_user.user_id, User.is_active.is_(True)))).scalar_one_or_none()
+    if user is None or user.tenant_id != current_user.tenant_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Child tenant not found")
+    try:
+        delegation = await mssp_session.active_delegation(db, user=user, child_tenant_id=child_id)
+    except mssp_session.DelegationRefused as exc:
+        # One answer for "no such tenant", "not yours" and "no delegation",
+        # so the route cannot enumerate tenant ids.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    # From here on the tenant ids are the delegation row's, not the path's:
+    # the lookup above proved they are equal, and the row is the record of
+    # what was granted.
+    child_tenant_id = delegation.child_tenant_id
+    child = await db.get(Tenant, child_tenant_id)
+    claims = mssp_session.delegated_claims(user, delegation)
+    for tenant_id in (delegation.parent_tenant_id, child_tenant_id):
+        await emit_audit(
+            db=db,
+            tenant_id=tenant_id,
+            actor_id=user.id,
+            actor_email=user.email,
+            action="mssp.delegated_session.start",
+            resource="mssp_delegation",
+            resource_id=str(delegation.id),
+            changes={
+                "home_tenant_id": str(delegation.parent_tenant_id),
+                "child_tenant_id": str(child_tenant_id),
+                "role": delegation.granted_role,
+            },
+            request=request,
+            # A console session by construction (require_interactive_session),
+            # so there is no key prefix to name.
+            api_key_prefix=current_user.api_key_prefix,
+        )
+    await db.commit()
+    return DelegatedSessionOut(
+        access_token=create_access_token(claims),
+        refresh_token=create_refresh_token(claims),
+        tenant_id=child_tenant_id,
+        tenant_name=child.name if child is not None else str(child_tenant_id),
+        role=delegation.granted_role,
+        delegation_id=delegation.id,
+        expires_at=delegation.expires_at,
+    )
 
 
 @router.post("/children/{child_id}/onboard", status_code=status.HTTP_200_OK)

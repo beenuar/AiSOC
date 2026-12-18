@@ -11,9 +11,9 @@ import {
 } from 'react';
 import {
   authApi,
-  getActiveTenantId,
+  delegatedTenant,
   msspApi,
-  setActiveTenantId,
+  switchTenant,
   tenantsApi,
   type AuthUser,
   type ChildTenant,
@@ -36,8 +36,12 @@ interface TenantContextValue {
   available: TenantOption[];
   /** The signed-in user's *org-level* role (analyst / responder / admin / …). */
   userRole: string | null;
-  /** Switch the active tenant. Triggers an SWR-level cache invalidation upstream. */
-  setTenant: (tenantId: string) => void;
+  /**
+   * Switch tenant. A child needs a delegated session the API grants under an
+   * active MSSP delegation; on refusal the session is unchanged and `error`
+   * says why. Resolves after the page starts reloading.
+   */
+  setTenant: (tenantId: string) => Promise<void>;
   /** True while we're loading the tenant list (e.g. on first paint). */
   loading: boolean;
   /** Last error, if any — surfaced through the TopBar role badge tooltip. */
@@ -65,13 +69,12 @@ function toOption(t: MyTenant | (ChildTenant & { domain?: string | null })): Ten
  * operator, `available` lists `[parent, ...children]` and the switcher
  * actually opens.
  *
- * Switching writes the new tenant ID through `setActiveTenantId()` so the
- * shared `request()` helper picks it up on the *next* API call — callers
- * that need to refetch should listen for `window.dispatchEvent('aisoc:tenant-switched')`
- * and call SWR `mutate(() => true)`. Today we hard-reload the page (see
- * `setTenant()` below) which is the safest option given how many SWR keys
- * are tenant-scoped — a future iteration can wire that into a dedicated
- * SWR cache reset.
+ * Switching to a child asks the API for a delegated session, which it grants
+ * only under an active `mssp_delegations` row, and swaps the credential (see
+ * `switchTenant` in `lib/api.ts`). It used to write a tenant id that went out
+ * as an `X-Tenant-Id` header the API never reads, so the badge showed the
+ * customer while every request ran in the parent. The page reloads after a
+ * switch because every SWR key holds the previous tenant's data.
  */
 export function TenantProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<TenantOption | null>(null);
@@ -101,6 +104,20 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Acting in a child under a delegated session: the portfolio and the
+      // person's own tenant were recorded when the session started, because
+      // the delegated credential reads the child, not the parent.
+      const delegated = delegatedTenant();
+      if (delegated) {
+        if (!cancelled) {
+          setAvailable(delegated.portfolio);
+          setCurrent({ id: delegated.tenant_id, name: delegated.tenant_name, role: 'child' });
+          setError(null);
+          setLoading(false);
+        }
+        return;
+      }
+
       try {
         // Fetch the canonical tenant record first; this is the only one we
         // truly need to render the badge. Children come second and any
@@ -110,10 +127,9 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const meOption = toOption(me);
 
-        // Carry the user's previously-selected tenant forward, but only if
-        // it's still resolvable. Anything stale falls back to "me".
-        const activeId = getActiveTenantId();
-        let activeOption = meOption;
+        // At home the credential's own tenant is the active one: a choice
+        // stored locally is not a session in that tenant.
+        const activeOption = meOption;
 
         let children: ChildTenant[] = [];
         if (me.mssp_role === 'parent') {
@@ -136,10 +152,6 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
         const childOptions = children.map(toOption);
         const list: TenantOption[] = [meOption, ...childOptions];
-        if (activeId) {
-          const match = list.find((t) => t.id === activeId);
-          if (match) activeOption = match;
-        }
 
         setAvailable(list);
         setCurrent(activeOption);
@@ -170,23 +182,32 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setTenant = useCallback((tenantId: string) => {
-    setActiveTenantId(tenantId);
-    // Find the new tenant inside our resolved list before navigating, so the
-    // post-reload paint already has the right context.
-    setCurrent((prev) => {
-      const next = available.find((t) => t.id === tenantId);
-      return next ?? prev;
-    });
-    if (typeof window !== 'undefined') {
-      // Hard reload is intentionally conservative: every SWR cache key has
-      // the old tenant scope baked in, and patching every consumer to
-      // re-key on `current.id` is a future workstream. Reloading guarantees
-      // a clean read.
-      window.dispatchEvent(new CustomEvent('aisoc:tenant-switched', { detail: { tenantId } }));
-      window.location.reload();
-    }
-  }, [available]);
+  const setTenant = useCallback(
+    async (tenantId: string) => {
+      const delegated = delegatedTenant();
+      const home = delegated?.home ?? available.find((t) => t.role !== 'child') ?? current;
+      if (!home || tenantId === current?.id) return;
+      try {
+        await switchTenant(tenantId, home, delegated?.portfolio ?? available);
+      } catch (err) {
+        const status = (err as { status?: number } | null)?.status;
+        setError(
+          status === 404
+            ? 'No active delegation lets you act in that tenant. Ask an administrator of your MSSP tenant to grant one.'
+            : err instanceof Error
+              ? err.message
+              : 'Could not switch tenant',
+        );
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        // Every SWR key carries the old tenant's data, so start clean.
+        window.dispatchEvent(new CustomEvent('aisoc:tenant-switched', { detail: { tenantId } }));
+        window.location.reload();
+      }
+    },
+    [available, current],
+  );
 
   const value = useMemo<TenantContextValue>(
     () => ({ current, available, userRole, setTenant, loading, error }),

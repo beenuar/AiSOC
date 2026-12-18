@@ -17,6 +17,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 vi.mock('@/lib/api', () => ({
   getActiveTenantId: vi.fn(() => '00000000-0000-0000-0000-000000000001'),
+  delegatedTenant: vi.fn(() => null),
   insightsApi: {
     getSOC: vi.fn(),
   },

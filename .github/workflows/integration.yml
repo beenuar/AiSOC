@@ -879,6 +879,11 @@ jobs:
         env:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_ioc_enrichment_live.py -v --tb=short'
+      - name: MSSP tenant switching is a delegated session (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_mssp_delegated_session_live.py -v --tb=short'
 
       # Collect writes into aisoc_compliance_evidence, whose evidence_kind
       # CHECK and the passkey table name are schema facts. The route tests
