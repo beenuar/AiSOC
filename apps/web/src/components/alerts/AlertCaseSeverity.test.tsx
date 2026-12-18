@@ -18,7 +18,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const push = vi.hoisted(() => vi.fn());
@@ -42,7 +42,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 
-import type { Alert } from '@/lib/api';
+import { ApiError, type Alert } from '@/lib/api';
 import { AlertDetailView } from './AlertDetailView';
 import { alertSeverityToCaseSeverity } from './CreateCaseModal';
 
@@ -61,10 +61,12 @@ function alertWith(id: string, severity: Alert['severity']): Alert {
   } as Alert;
 }
 
+const caseId = '10000000-0000-4000-8000-000000000001';
+
 beforeEach(() => {
   push.mockReset();
   createCase.mockReset();
-  createCase.mockResolvedValue({ id: 'c1', caseNumber: 'CASE-1' });
+  createCase.mockResolvedValue({ id: caseId, caseNumber: 'CASE-1' });
   investigate.mockReset();
   investigate.mockResolvedValue({});
   getAlert.mockReset();
@@ -121,5 +123,87 @@ describe('the mapping has exactly one definition', () => {
     expect(alertSeverityToCaseSeverity('medium')).toBe('medium');
     expect(alertSeverityToCaseSeverity('low')).toBe('low');
     expect(alertSeverityToCaseSeverity('info')).toBe('low');
+  });
+});
+
+describe('Start AI investigation from alert detail', () => {
+  it('keeps the created case reachable instead of creating another after a launch failure', async () => {
+    investigate.mockRejectedValueOnce(new ApiError('Agents service unavailable', 503, ''));
+    await launchInvestigation('alert-launch-error', 'high');
+
+    await userEvent.click(screen.getByRole('button', { name: 'timeline' }));
+    await userEvent.click(screen.getByRole('button', { name: 'overview' }));
+    const retry = screen.queryByRole('button', { name: /start ai investigation/i });
+    if (retry) await userEvent.click(retry);
+
+    expect(createCase).toHaveBeenCalledTimes(1);
+    expect(investigate).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not confirm/i);
+    expect(screen.getByRole('link', { name: /CASE-1/ })).toHaveAttribute('href', `/cases/${caseId}?tab=ledger`);
+  });
+
+  it('keeps the launch pending across tabs and opens the ledger once on success', async () => {
+    let finish!: () => void;
+    investigate.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    await launchInvestigation('alert-launch-pending', 'medium');
+
+    await userEvent.click(screen.getByRole('button', { name: 'raw' }));
+    await userEvent.click(screen.getByRole('button', { name: 'overview' }));
+    expect(screen.getByRole('button', { name: /starting investigation/i })).toBeDisabled();
+    expect(createCase).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => finish());
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/cases/${caseId}?tab=ledger`);
+  });
+
+  it('does not redirect a different alert when an earlier launch finishes', async () => {
+    let finish!: () => void;
+    investigate.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    getAlert.mockImplementation(async (id: string) => alertWith(id, 'medium'));
+    const { rerender } = render(<AlertDetailView alertId="alert-old" />);
+    await userEvent.click(await screen.findByRole('button', { name: /start ai investigation/i }));
+    expect(investigate).toHaveBeenCalledTimes(1);
+
+    rerender(<AlertDetailView alertId="alert-new" />);
+    await act(async () => finish());
+    expect(push).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: /start ai investigation/i })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: /CASE-1/ })).not.toBeInTheDocument();
+  });
+
+  it('allows correction after a rejected create, without launching against an unknown case', async () => {
+    createCase.mockRejectedValueOnce(new ApiError('Invalid case', 422, ''));
+    await launchInvestigation('alert-rejected', 'low');
+    expect(screen.getByText('Invalid case')).toBeVisible();
+    expect(investigate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /start ai investigation/i }));
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/cases/${caseId}?tab=ledger`);
+  });
+
+  it('locks before a second click in the same render can create another case', async () => {
+    getAlert.mockResolvedValue(alertWith('alert-two-clicks', 'medium'));
+    render(<AlertDetailView alertId="alert-two-clicks" />);
+    const button = await screen.findByRole('button', { name: /start ai investigation/i });
+    await act(async () => { button.click(); button.click(); });
+    expect(createCase).toHaveBeenCalledTimes(1);
+    expect(investigate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['lost', new Error('Network error')],
+    ['null', null],
+    ['missing', {}],
+    ['blank', { id: '' }],
+    ['non-string', { id: 42 }],
+    ['coerced', { id: '[object Object]' }],
+  ])('offers case lookup instead of another create after a %s response', async (name, response) => {
+    if (response instanceof Error) createCase.mockRejectedValueOnce(response);
+    else createCase.mockResolvedValueOnce(response);
+    await launchInvestigation(`alert-no-confirmation-${name}`, 'low');
+    expect(screen.getByRole('link', { name: /check cases/i })).toHaveAttribute('href', '/cases');
+    expect(screen.queryByRole('button', { name: /start ai investigation/i })).not.toBeInTheDocument();
+    expect(investigate).not.toHaveBeenCalled();
   });
 });
