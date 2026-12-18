@@ -262,6 +262,25 @@ def _is_rejected_turn(message: dict[str, Any], reply: dict[str, Any]) -> bool:
     return False
 
 
+def _no_calls_notice(reply_text: str, reads: Any) -> str:
+    """The honest notice for an LLM reply produced without any tool call.
+
+    The model can narrate an earlier turn's failed reads as if it had just
+    retried them (#2446): with credentials still missing, "the read failed
+    again" told the analyst a lookup happened that did not. When the prose
+    names this turn's tools despite zero calls, the notice says the
+    contradiction out loud rather than staying generic.
+    """
+    notice = "No environment data was read for this reply; it is not an investigation of your estate."
+    named = sorted(name for name in reads.registry().names() if name in reply_text)
+    if named:
+        notice += (
+            f" The reply mentions {', '.join(named)}, but no tool was called for this question — "
+            "any failure it describes happened on an earlier turn and was not retried."
+        )
+    return notice
+
+
 def _model_history(conversation: dict[str, Any]) -> list[dict[str, Any]]:
     """Keep the transcript intact without replaying turns rejected by the contract."""
     messages = conversation.get("messages", [])[-10:]
@@ -439,7 +458,7 @@ async def chat(
     grounding = ground_answer(reply_text, reads.sources).as_dict() if reply_source == "llm" else None
     notice = _notice_for(reply_reason)
     if reply_source == "llm" and not reads.calls:
-        notice = "No environment data was read for this reply; it is not an investigation of your estate."
+        notice = _no_calls_notice(reply_text, reads)
     elif any(call["status"] != "ok" for call in reads.calls):
         read_notice = "Some requested data could not be checked. Do not interpret a failed read as absence of activity."
         notice = f"{notice} {read_notice}" if notice else read_notice
@@ -510,7 +529,7 @@ async def chat_stream(
     grounding = ground_answer(reply_text, reads.sources).as_dict() if reply_source == "llm" else None
     notice = _notice_for(reply_reason)
     if reply_source == "llm" and not reads.calls:
-        notice = "No environment data was read for this reply; it is not an investigation of your estate."
+        notice = _no_calls_notice(reply_text, reads)
     elif any(call["status"] != "ok" for call in reads.calls):
         read_notice = "Some requested data could not be checked. Do not interpret a failed read as absence of activity."
         notice = f"{notice} {read_notice}" if notice else read_notice
