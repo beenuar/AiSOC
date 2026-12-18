@@ -246,6 +246,12 @@ class Settings(BaseSettings):
     # a kubernetes secret / fly.io secret in production.
     METRICS_TOKEN: str = ""
 
+    # OCSF ``attestation.authority_uid`` on exported evidence bundles: a
+    # stable name for this deployment, so a verifier can tell which
+    # deployment's key it should be checking against. Empty leaves the
+    # attribute out of the bundle rather than writing a blank authority.
+    EVIDENCE_AUTHORITY_UID: str = ""
+
     # Application-layer encryption key for connector credentials and other
     # sensitive ``auth_config`` payloads stored in Postgres. Must be a 32-byte
     # url-safe base64 key (the Fernet format). Generate one with

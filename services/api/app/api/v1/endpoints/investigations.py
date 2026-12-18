@@ -1270,6 +1270,7 @@ async def export_evidence_bundle(
         approvals=[],
         resolution_summary=resolution_summary,
         signing_key=settings.SECRET_KEY,
+        authority_uid=settings.EVIDENCE_AUTHORITY_UID or None,
     )
 
     return Response(

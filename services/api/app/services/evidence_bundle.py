@@ -57,7 +57,27 @@ Field names are taken from the schema rather than invented:
 and ``instance_uid``; ``ai_model`` has ``name``, ``uid``, ``version`` and
 ``ai_provider``; ``record_integrity`` carries ``attestation_list``, whose
 ``attestation`` objects have ``fingerprint``, ``signatures``,
-``authority_uid`` and ``prev_event``.
+``authority_uid`` and ``prev_event``; ``fingerprint`` and
+``digital_signature`` each carry ``serialization_id``.
+
+Naming the serialization
+------------------------
+:func:`canonical_bytes` is sorted-key compact JSON with
+``ensure_ascii=False``. That is close to JCS (RFC 8785) but not JCS: it
+differs for some numbers and for the order of non-ASCII keys. So the
+fingerprint and the signature declare ``serialization_id: 99`` (Other)
+and say what the scheme is, rather than claiming ``2`` (JCS). Switching
+the bytes to real JCS would change the digest of every run and break
+every verifier that already rebuilds them; naming what is there breaks
+nothing.
+
+The envelope is not inside the signature
+----------------------------------------
+OCSF computes an attestation over the whole event, including its own
+``authority_uid``. Here the integrity envelope sits beside the signed
+payload, so ``authority_uid`` and the ``serialization`` fields describe
+the signature and are not covered by it. A verifier rebuilds the signed
+bytes from ``payload`` alone, exactly as before.
 
 Signing
 -------
@@ -82,6 +102,8 @@ from typing import Any
 __all__ = [
     "BUNDLE_SCHEMA_VERSION",
     "OCSF_VERSION",
+    "SERIALIZATION",
+    "SERIALIZATION_ID",
     "SIGNATURE_ALGORITHM",
     "BundleVerificationError",
     "build_bundle",
@@ -106,6 +128,19 @@ OCSF_VERSION = "1.9.0"
 #: Named in the bundle so a reader cannot mistake tamper-evidence for
 #: non-repudiation.
 SIGNATURE_ALGORITHM = "HMAC-SHA256"
+
+#: OCSF 1.9.0 ``serialization_id`` for the bytes :func:`canonical_bytes`
+#: produces. 99 is ``Other``: the scheme is JCS-adjacent, not JCS, and
+#: claiming ``2`` (JCS) would send a verifier to the wrong bytes.
+SERIALIZATION_ID = 99
+
+#: What ``Other`` means here, in the ``serialization`` caption OCSF
+#: leaves to the producer for that value. Enough for a verifier to
+#: rebuild the signed bytes without reading this module.
+SERIALIZATION = (
+    "AiSOC canonical JSON v1: json.dumps(sort_keys=True, separators=(',', ':'), "
+    "ensure_ascii=False), UTF-8, no trailing newline. Not RFC 8785 (JCS)."
+)
 
 #: `ai_agent.type_id` for a security-analysis agent. OCSF 1.9.0 defines
 #: the enum; 99 is `Other`, which is the honest choice until this tree
@@ -138,7 +173,7 @@ def _sign(payload: dict[str, Any], key: str) -> str:
     return hmac.new(key.encode("utf-8"), canonical_bytes(payload), hashlib.sha256).hexdigest()
 
 
-def sign_envelope(payload: dict[str, Any], *, signing_key: str) -> dict[str, Any]:
+def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: str | None = None) -> dict[str, Any]:
     """The integrity block for any signed payload this tree exports.
 
     Public, and the only producer of one, so a second bundle format cannot
@@ -149,6 +184,12 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str) -> dict[str, Any
     Refuses an empty key rather than signing with one. An HMAC over the
     empty string is a valid signature that anybody can forge, and a bundle
     carrying one looks signed to every reader who does not check.
+
+    ``authority_uid`` names the deployment that produced the attestation.
+    It is omitted, not emptied, when the caller has none: an empty string
+    would read as an authority whose name is blank. Nothing added here
+    changes the payload, its digest or its signature, so every bundle
+    signed before these fields existed still verifies.
     """
     if not signing_key:
         raise ValueError(
@@ -156,6 +197,25 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str) -> dict[str, Any
             "than an unsigned bundle because it reads as tamper-evident"
         )
     digest = _digest(payload)
+    attestation: dict[str, Any] = {
+        "fingerprint": {
+            "algorithm": "SHA-256",
+            "algorithm_id": 3,
+            "serialization": SERIALIZATION,
+            "serialization_id": SERIALIZATION_ID,
+            "value": digest,
+        },
+        "signatures": [
+            {
+                "algorithm": SIGNATURE_ALGORITHM,
+                "algorithm_id": 99,
+                "serialization": SERIALIZATION,
+                "serialization_id": SERIALIZATION_ID,
+            }
+        ],
+    }
+    if authority_uid:
+        attestation["authority_uid"] = authority_uid
     return {
         "algorithm": SIGNATURE_ALGORITHM,
         "algorithm_note": (
@@ -166,12 +226,7 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str) -> dict[str, Any
         "payload_sha256": digest,
         "signature": _sign(payload, signing_key),
         # The OCSF record-integrity view of the same two values.
-        "attestation_list": [
-            {
-                "fingerprint": {"algorithm": "SHA-256", "algorithm_id": 3, "value": digest},
-                "signatures": [{"algorithm": SIGNATURE_ALGORITHM, "algorithm_id": 99}],
-            }
-        ],
+        "attestation_list": [attestation],
     }
 
 
@@ -268,6 +323,7 @@ def build_bundle(
     approvals: list[dict[str, Any]] | None = None,
     resolution_summary: str | None = None,
     signing_key: str,
+    authority_uid: str | None = None,
 ) -> dict[str, Any]:
     """Assemble and sign one investigation's bundle.
 
@@ -356,7 +412,7 @@ def build_bundle(
         "payload": payload,
         # The envelope is deliberately outside the signed payload: a
         # signature cannot cover itself.
-        "integrity": sign_envelope(payload, signing_key=signing_key),
+        "integrity": sign_envelope(payload, signing_key=signing_key, authority_uid=authority_uid),
     }
 
 
