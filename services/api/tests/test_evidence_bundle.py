@@ -25,7 +25,7 @@ from app.services.evidence_bundle import (
     verify_bundle,
 )
 
-KEY = "test-signing-key-at-least-32-characters-long"
+KEY = "evidence_bundle_ci_secret_at_least_32_chars"
 RUN_ID = uuid.UUID("11111111-2222-3333-4444-555555555555")
 TENANT = uuid.UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 WHEN = datetime(2026, 10, 2, 12, 0, 0, tzinfo=UTC)
