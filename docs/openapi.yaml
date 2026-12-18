@@ -3483,8 +3483,8 @@ paths:
         \nFlow:\n\n1. Fetch the row, scoped to the caller's tenant.\n2. Decrypt ``auth_config``\
         \ via the vault.\n3. Forward to the connectors microservice with both the\
         \ decrypted\n   credentials and the non-secret ``connector_config``.\n4. Update\
-        \ the row's ``health_status`` / ``last_health_check`` based on\n   the verdict\
-        \ so the dashboard reflects reality."
+        \ the row's ``health_status`` / ``last_health_check`` based on\n   the verdict,\
+        \ only if the saved settings still match the probe."
       operationId: test_existing_connector_api_v1_connectors__connector_id__test_post
       security:
       - HTTPBearer: []
@@ -3506,6 +3506,9 @@ paths:
                 additionalProperties: true
                 title: Response Test Existing Connector Api V1 Connectors  Connector
                   Id  Test Post
+        '409':
+          description: The connector's settings changed or it was removed during the
+            test.
         '422':
           description: Validation Error
           content:
