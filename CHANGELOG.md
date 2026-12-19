@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Evidence bundles can carry an Ed25519 signature beside the HMAC**
+  (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
+  a signer outside the API process (a sidecar, or one fronting a KMS key),
+  over a statement of the payload digest, authority and chain rather than
+  the payload. The signer's key is pinned by `EVIDENCE_SIGNER_KEY_UID` and
+  `EVIDENCE_SIGNER_PUBLIC_KEY`, both required with the URL.
+  `verify_bundle()` accepts the HMAC key, trusted public keys, or both, so
+  a bundle can be checked without the deployment's secret; only a
+  public-key check notices a stripped Ed25519 signature. A signer that
+  cannot sign, or answers with another key, fails the export with 503.
+  Unset, bundles are HMAC-only as before; existing bundles verify
+  unchanged.
+
 ## [24.5.0] - 2026-12-19
 
 ### Added

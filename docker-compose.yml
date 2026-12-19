@@ -463,6 +463,9 @@ services:
       # token the API forwards there fails its signature check.
       SECRET_KEY: ${SECRET_KEY:-dev_secret_key_change_in_production}
       EVIDENCE_AUTHORITY_UID: "${EVIDENCE_AUTHORITY_UID:-}"
+      EVIDENCE_SIGNER_URL: "${EVIDENCE_SIGNER_URL:-}"
+      EVIDENCE_SIGNER_KEY_UID: "${EVIDENCE_SIGNER_KEY_UID:-}"
+      EVIDENCE_SIGNER_PUBLIC_KEY: "${EVIDENCE_SIGNER_PUBLIC_KEY:-}"
       # The API mints realtime tickets and calls realtime's /internal/* routes,
       # so it needs the same two secrets the realtime container reads. Neither
       # was passed to either side before, which is why both guards there were

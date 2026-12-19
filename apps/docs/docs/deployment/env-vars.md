@@ -61,6 +61,9 @@ either.
 |----------|---------|-------------|
 | `SECRET_KEY` | `change-me-in-production-at-least-32-chars` | **Required in production.** Signs primary access/refresh JWTs. `make env` generates one into `.env`; the connectors service must see the same value. Generate by hand with `openssl rand -hex 32`. |
 | `EVIDENCE_AUTHORITY_UID` | — | OCSF `attestation.authority_uid` on exported evidence bundles: a stable name for this deployment so a verifier knows whose key to check. Empty leaves the attribute out rather than writing a blank authority. |
+| `EVIDENCE_SIGNER_URL` | — | URL of an Ed25519 signer that holds the evidence-bundle signing key outside the API process (a sidecar, or one fronting a KMS key). Set, every bundle export is countersigned beside the HMAC, and an export the signer cannot sign answers 503 rather than going out HMAC-only. Needs `EVIDENCE_SIGNER_KEY_UID` and `EVIDENCE_SIGNER_PUBLIC_KEY`. Empty keeps HMAC-only bundles. |
+| `EVIDENCE_SIGNER_KEY_UID` | — | **Required when `EVIDENCE_SIGNER_URL` is set.** The `key_uid` the signer must answer with. An export whose signer answers with another key_uid, or with this unset, answers 503. |
+| `EVIDENCE_SIGNER_PUBLIC_KEY` | — | **Required when `EVIDENCE_SIGNER_URL` is set.** The signer's Ed25519 public key: the raw 32 bytes, standard base64. An export whose signer answers with any other key, or with this unset or malformed, answers 503. Give verifiers the same key. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Lifetime of an access token |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Lifetime of a refresh token |
 | `ALGORITHM` | `HS256` | JWT signing algorithm |

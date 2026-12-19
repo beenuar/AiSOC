@@ -267,3 +267,125 @@ class TestTheChainFollowsTheLedger:
         verify_bundle(later, signing_key=settings.SECRET_KEY)
         assert later["integrity"]["attestation_list"][0]["prev_event"]["uid"] == f"{run_id}/2"
         assert chain_extends(earlier, later)
+
+
+class TestACountersigningDeployment:
+    """#2432 (c), on the route: with `EVIDENCE_SIGNER_URL` set, the
+    export carries an Ed25519 signature from a signer outside the API
+    process, and a signer that cannot sign fails the export."""
+
+    @staticmethod
+    def _sidecar(private):  # noqa: ANN001, ANN205
+        import base64
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+        raw_public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        requests: list[bytes] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                message = base64.b64decode(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["message"])
+                requests.append(message)
+                body = json.dumps(
+                    {
+                        "algorithm": "Ed25519",
+                        "key_uid": "live-signer-1",
+                        "public_key": base64.b64encode(raw_public).decode(),
+                        "signature": base64.b64encode(private.sign(message)).decode(),
+                    }
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: object) -> None:
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        server.requests = requests  # type: ignore[attr-defined]
+        return server, raw_public
+
+    @staticmethod
+    def _configure(monkeypatch, settings, server, pinned_public: bytes, key_uid: str = "live-signer-1") -> None:  # noqa: ANN001
+        import base64
+
+        monkeypatch.setattr(settings, "EVIDENCE_SIGNER_URL", f"http://127.0.0.1:{server.server_address[1]}/v1/sign")
+        monkeypatch.setattr(settings, "EVIDENCE_SIGNER_KEY_UID", key_uid)
+        monkeypatch.setattr(settings, "EVIDENCE_SIGNER_PUBLIC_KEY", base64.b64encode(pinned_public).decode())
+
+    async def test_the_export_verifies_with_the_public_key_alone(self, client, users, seeded, monkeypatch) -> None:  # noqa: ANN001
+        from app.core.config import settings
+        from app.services.evidence_bundle import verify_bundle
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        server, raw_public = self._sidecar(Ed25519PrivateKey.generate())
+        try:
+            self._configure(monkeypatch, settings, server, raw_public)
+            url = f"/api/v1/investigations/{seeded[TENANT_A]}/bundle"
+            first = await client.get(url, headers=_auth(users, TENANT_A))
+            second = await client.get(url, headers=_auth(users, TENANT_A))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert first.status_code == 200, f"{first.status_code}: {first.text[:300]}"
+        assert first.content == second.content
+        bundle = json.loads(first.content)
+        assert verify_bundle(bundle, public_keys={"live-signer-1": raw_public})["run"]["id"] == str(seeded[TENANT_A])
+        assert verify_bundle(bundle, signing_key=settings.SECRET_KEY)
+
+    async def test_an_unreachable_signer_fails_the_export(self, client, users, seeded, monkeypatch) -> None:  # noqa: ANN001
+        """Never a quiet HMAC-only bundle from a deployment that
+        promised a public-key signature."""
+        from app.core.config import settings
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        server, raw_public = self._sidecar(Ed25519PrivateKey.generate())
+        self._configure(monkeypatch, settings, server, raw_public)
+        server.shutdown()
+        server.server_close()
+        response = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
+        assert response.status_code == 503
+        assert b"unreachable" in response.content
+        assert b"payload" not in response.content
+
+    async def test_a_signer_with_another_key_fails_the_export(self, client, users, seeded, monkeypatch) -> None:  # noqa: ANN001
+        """A signer URL pointed at the wrong signer is caught by the
+        deployment, not by the auditor whose key matches no bundle."""
+        from app.core.config import settings
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+        server, _ = self._sidecar(Ed25519PrivateKey.generate())
+        pinned = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        try:
+            self._configure(monkeypatch, settings, server, pinned)
+            response = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert response.status_code == 503
+        assert b"EVIDENCE_SIGNER_PUBLIC_KEY" in response.content
+        assert b"payload" not in response.content
+
+    async def test_a_signer_with_no_pin_fails_the_export_before_it_is_called(self, client, users, seeded, monkeypatch) -> None:  # noqa: ANN001
+        from app.core.config import settings
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        server, raw_public = self._sidecar(Ed25519PrivateKey.generate())
+        try:
+            self._configure(monkeypatch, settings, server, raw_public)
+            monkeypatch.setattr(settings, "EVIDENCE_SIGNER_KEY_UID", "")
+            monkeypatch.setattr(settings, "EVIDENCE_SIGNER_PUBLIC_KEY", "")
+            response = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert response.status_code == 503
+        assert b"EVIDENCE_SIGNER_KEY_UID" in response.content
+        assert server.requests == []  # type: ignore[attr-defined]

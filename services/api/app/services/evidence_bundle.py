@@ -119,31 +119,63 @@ has not been altered in transit, not that AiSOC and only AiSOC produced
 it. :data:`SIGNATURE_ALGORITHM` says so in the bundle itself, because an
 auditor who assumes a public-key signature from the word "signed" has
 been misled by us rather than by the format.
+
+A public-key signature beside the HMAC
+--------------------------------------
+A deployment that sets ``EVIDENCE_SIGNER_URL`` gets a second signature:
+Ed25519, produced by a signer outside the API process (a sidecar, or a
+KMS behind one), so the API never holds the private key. It is appended
+to the same ``signatures`` list; the HMAC stays first and unchanged.
+
+The signer is sent a short *statement*, never the payload: the payload
+digest and the attestation attributes that describe it
+(``authority_uid``, ``chain_uid``, ``prev_event``). So the signer sees no
+customer data, and unlike the HMAC the public-key signature does cover
+the envelope's authority and chain. :func:`signing_statement` builds the
+bytes; :data:`STATEMENT_SERIALIZATION` says how, for a verifier who does
+not read this module. Ed25519 is deterministic, so two exports of one run
+are still byte-identical.
+
+What it is worth: anyone with the public key can check it without the
+deployment's secret, and a compromise of the API process cannot take the
+key away. It can still get statements signed while it is compromised,
+which is why the signer's own log matters. :func:`verify_bundle` accepts
+the HMAC key, trusted public keys, or both.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 __all__ = [
     "BUNDLE_SCHEMA_VERSION",
     "CHAIN_SCHEME",
     "OCSF_VERSION",
+    "PUBLIC_KEY_ALGORITHM",
     "SERIALIZATION",
     "SERIALIZATION_ID",
     "SIGNATURE_ALGORITHM",
+    "STATEMENT_SERIALIZATION",
     "BundleVerificationError",
+    "attach_public_key_signature",
     "build_bundle",
     "canonical_bytes",
     "chain_extends",
     "chain_links",
     "serialize_bundle",
     "sign_envelope",
+    "signing_statement",
     "verify_bundle",
 ]
 
@@ -183,6 +215,18 @@ CHAIN_SCHEME = (
     "For each payload.steps entry in order, link = SHA-256 of the AiSOC canonical JSON v1 bytes of "
     '{"chain_uid": <run id>, "prev": <previous link hex, null for the first step>, "step": <the step>}. '
     "prev_event names the last step (uid <run id>/<seq>) and carries its link; absent when there are no steps."
+)
+
+#: The public-key signature an external signer adds beside the HMAC.
+PUBLIC_KEY_ALGORITHM = "Ed25519"
+
+#: What the public-key signature is computed over: the statement
+#: :func:`signing_statement` builds, never the payload itself.
+STATEMENT_SERIALIZATION = (
+    "AiSOC signed statement v1: AiSOC canonical JSON v1 of "
+    '{"statement": "aisoc-evidence-attestation-v1", "payload_sha256": <payload digest hex>, '
+    'plus "authority_uid", "chain_uid" and "prev_event" exactly as the first attestation carries them, '
+    "each only when present}. Ed25519 (RFC 8032) over those bytes."
 )
 
 #: `ai_agent.type_id` for a security-analysis agent. OCSF 1.9.0 defines
@@ -350,6 +394,126 @@ def sign_envelope(
     if chain_uid:
         envelope["chain_scheme"] = CHAIN_SCHEME
     return envelope
+
+
+_STATEMENT_ATTRIBUTES = ("authority_uid", "chain_uid", "prev_event")
+
+
+def signing_statement(integrity: dict[str, Any]) -> bytes:
+    """The bytes a public-key signature is computed over.
+
+    The payload digest plus the attributes the first attestation carries
+    about it. Short and free of customer data, so it can be handed to a
+    signer outside the API process. See :data:`STATEMENT_SERIALIZATION`.
+    """
+    attestation = (integrity.get("attestation_list") or [{}])[0]
+    statement: dict[str, Any] = {
+        "statement": "aisoc-evidence-attestation-v1",
+        "payload_sha256": integrity.get("payload_sha256"),
+    }
+    for name in _STATEMENT_ATTRIBUTES:
+        if name in attestation:
+            statement[name] = attestation[name]
+    return canonical_bytes(statement)
+
+
+def _b64decode(value: Any, *, what: str, size: int) -> bytes:
+    if not isinstance(value, str):
+        raise BundleVerificationError(f"{what} is missing or not a string")
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise BundleVerificationError(f"{what} is not standard base64") from exc
+    if len(raw) != size:
+        raise BundleVerificationError(f"{what} is {len(raw)} bytes; {PUBLIC_KEY_ALGORITHM} uses {size}")
+    return raw
+
+
+def _ed25519_valid(public_key: bytes, signature: bytes, message: bytes) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, message)
+    except InvalidSignature:
+        return False
+    return True
+
+
+def attach_public_key_signature(
+    bundle: dict[str, Any], *, key_uid: str, public_key: bytes, signature: bytes, algorithm: str = PUBLIC_KEY_ALGORITHM
+) -> dict[str, Any]:
+    """Add an external signer's signature to a bundle's envelope.
+
+    The signature is checked against the statement before it is attached,
+    so a signer that returns the wrong bytes fails the export instead of
+    producing a bundle that will fail every verifier later. The HMAC,
+    the digest and the payload are not touched.
+
+    The OCSF ``signatures`` entry describes the signature; the value and
+    the key sit in ``public_key_signatures`` beside it, because
+    ``digital_signature.value`` arrives in OCSF 1.10.0 and this bundle
+    declares 1.9.0.
+    """
+    if algorithm != PUBLIC_KEY_ALGORITHM:
+        raise ValueError(f"unsupported public-key algorithm {algorithm!r}; only {PUBLIC_KEY_ALGORITHM} is accepted")
+    if not key_uid:
+        raise ValueError("a public-key signature needs a key_uid so a verifier can pick the key it trusts")
+    if len(public_key) != 32 or len(signature) != 64:
+        raise ValueError(f"{PUBLIC_KEY_ALGORITHM} keys are 32 bytes and signatures 64; got {len(public_key)} and {len(signature)}")
+    integrity = bundle["integrity"]
+    if not _ed25519_valid(public_key, signature, signing_statement(integrity)):
+        raise ValueError("the signer's signature does not verify over this bundle's statement under the key it returned")
+
+    integrity["attestation_list"][0]["signatures"].append(
+        {
+            "algorithm": PUBLIC_KEY_ALGORITHM,
+            "algorithm_id": 99,
+            "serialization": STATEMENT_SERIALIZATION,
+            "serialization_id": SERIALIZATION_ID,
+        }
+    )
+    integrity.setdefault("public_key_signatures", []).append(
+        {
+            "algorithm": PUBLIC_KEY_ALGORITHM,
+            "key_uid": key_uid,
+            "public_key": base64.b64encode(public_key).decode("ascii"),
+            "value": base64.b64encode(signature).decode("ascii"),
+        }
+    )
+    integrity["public_key_note"] = (
+        "Ed25519 by a signer outside the API process, over the payload digest and the attestation's "
+        "authority and chain. Checkable by anyone holding the public key named by key_uid; worth as much "
+        "as the custody of its private key."
+    )
+    return bundle
+
+
+def _verify_public_key_signatures(integrity: dict[str, Any], public_keys: Mapping[str, bytes]) -> None:
+    """At least one signature by a trusted key, and every trusted one valid.
+
+    The key that checks a signature is always the caller's, looked up by
+    ``key_uid``. The key the bundle carries is a convenience for finding
+    it, never a reason to trust it: a bundle re-signed under another key
+    and labelled with the right ``key_uid`` is refused here.
+    """
+    statement = signing_statement(integrity)
+    trusted_found = 0
+    for entry in integrity.get("public_key_signatures") or []:
+        if not isinstance(entry, dict) or entry.get("key_uid") not in public_keys:
+            continue
+        if entry.get("algorithm") != PUBLIC_KEY_ALGORITHM:
+            raise BundleVerificationError(f"unsupported public-key algorithm {entry.get('algorithm')!r}")
+        trusted = public_keys[entry["key_uid"]]
+        carried = _b64decode(entry.get("public_key"), what="public_key", size=32)
+        if carried != trusted:
+            raise BundleVerificationError(f"the bundle carries a different public key for {entry['key_uid']!r} than the one you trust")
+        signature = _b64decode(entry.get("value"), what="signature value", size=64)
+        if not _ed25519_valid(trusted, signature, statement):
+            raise BundleVerificationError(
+                f"{PUBLIC_KEY_ALGORITHM} signature by {entry['key_uid']!r} does not verify — the payload digest, "
+                "authority or chain was altered after signing"
+            )
+        trusted_found += 1
+    if not trusted_found:
+        raise BundleVerificationError(f"no {PUBLIC_KEY_ALGORITHM} signature by a key you trust")
 
 
 def _hash_prompt(text: str | None) -> str | None:
@@ -554,13 +718,26 @@ def serialize_bundle(bundle: dict[str, Any]) -> bytes:
     return canonical_bytes(bundle)
 
 
-def verify_bundle(bundle: dict[str, Any], *, signing_key: str) -> dict[str, Any]:
+def verify_bundle(
+    bundle: dict[str, Any],
+    *,
+    signing_key: str | None = None,
+    public_keys: Mapping[str, bytes] | None = None,
+) -> dict[str, Any]:
     """Check a bundle has not been altered, or say exactly what is wrong.
 
     Recomputes both the digest and the signature from the payload rather
     than comparing the two values already in the file — which would pass
     for anyone who edited the payload and the digest together.
+
+    Accepts either credential, or both. ``signing_key`` checks the HMAC,
+    which needs the deployment's secret. ``public_keys`` maps ``key_uid``
+    to a raw 32-byte Ed25519 public key the caller trusts, which needs no
+    secret: at least one signature by a trusted key must be present and
+    valid. Given both, both must pass.
     """
+    if not signing_key and not public_keys:
+        raise BundleVerificationError("nothing to verify against: pass the deployment's signing_key, trusted public_keys, or both")
     payload = bundle.get("payload")
     integrity = bundle.get("integrity") or {}
     if not isinstance(payload, dict):
@@ -571,14 +748,17 @@ def verify_bundle(bundle: dict[str, Any], *, signing_key: str) -> dict[str, Any]
     if claimed != recomputed:
         raise BundleVerificationError(f"payload digest mismatch: the bundle claims {claimed!r} and its payload hashes to {recomputed!r}")
 
-    expected = _sign(payload, signing_key)
-    actual = integrity.get("signature")
-    if not isinstance(actual, str) or not hmac.compare_digest(expected, actual):
-        raise BundleVerificationError(
-            "signature does not match this deployment's key — the bundle was altered, or it was produced by a different deployment"
-        )
+    if signing_key:
+        expected = _sign(payload, signing_key)
+        actual = integrity.get("signature")
+        if not isinstance(actual, str) or not hmac.compare_digest(expected, actual):
+            raise BundleVerificationError(
+                "signature does not match this deployment's key — the bundle was altered, or it was produced by a different deployment"
+            )
 
     _verify_chain(payload, integrity)
+    if public_keys:
+        _verify_public_key_signatures(integrity, public_keys)
     return payload
 
 

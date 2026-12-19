@@ -252,6 +252,19 @@ class Settings(BaseSettings):
     # attribute out of the bundle rather than writing a blank authority.
     EVIDENCE_AUTHORITY_UID: str = ""
 
+    # Where the evidence bundle's Ed25519 signer listens: a sidecar that
+    # holds the private key (or fronts a KMS key), so the API process never
+    # does. Set, every export is countersigned beside the HMAC and fails
+    # with 503 if the signer cannot sign. Empty keeps HMAC-only bundles.
+    # The request/response contract is in `app/services/evidence_signer.py`.
+    EVIDENCE_SIGNER_URL: str = ""
+    # The one key that signer may use: its key_uid and its raw 32-byte
+    # Ed25519 public key, base64. Both are required once the URL is set;
+    # an export whose signer answers with any other key, or with no pin
+    # configured, fails with 503 rather than trusting whatever answered.
+    EVIDENCE_SIGNER_KEY_UID: str = ""
+    EVIDENCE_SIGNER_PUBLIC_KEY: str = ""
+
     # Application-layer encryption key for connector credentials and other
     # sensitive ``auth_config`` payloads stored in Postgres. Must be a 32-byte
     # url-safe base64 key (the Fernet format). Generate one with
