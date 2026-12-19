@@ -14,6 +14,7 @@ from app.api.explain import router as explain_router
 from app.api.hunt_search import router as hunt_search_router
 from app.api.hunts import router as hunts_router
 from app.api.investigate import router as investigate_router
+from app.api.metrics import REGISTRY as METRICS_REGISTRY
 from app.api.metrics import router as metrics_router
 from app.api.playbooks import router as playbook_router
 from app.api.playbooks import verifications_router as playbook_verifications_router
@@ -27,6 +28,7 @@ from app.core.telemetry import instrument_app
 # tool selection, evidence completeness and time to verdict had zero
 # hits anywhere in the tree, and a metric nothing imports is a module.
 from app.eval import score_agent_quality
+from app.http_metrics import instrument as instrument_http
 
 # Re-exported rather than left as a bare import: an import with a
 # `noqa` and no reader is indistinguishable from a stale one, and
@@ -317,6 +319,8 @@ instrument_app(app)
 # Unprefixed: Prometheus scrapes /metrics, not /api/v1/metrics, and the
 # scrape config is shared shape across services.
 app.include_router(metrics_router)
+# Request metrics for the SLO alerts, served by the same /metrics route.
+instrument_http(app, METRICS_REGISTRY)
 app.include_router(router, prefix="/api/v1")
 app.include_router(investigate_router)  # prefix already set in investigate.py
 app.include_router(triage_router)  # prefix: /api/v1  (POST /cases/{id}/triage — router topology, T2.2)

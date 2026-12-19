@@ -179,7 +179,7 @@ caches, and rate-limit counters. It is not a system of record, so losing it
 loses no alert, case or audit row. What it does lose:
 
 - **Windowed and sequence rules stop evaluating while it is unreachable.**
-  Each skipped evaluation is counted as `aisoc_fusion_consumer_windowed_rule_errors`,
+  Each skipped evaluation is counted as `aisoc_fusion_consumer_windowed_rule_errors_total`,
   and the bundled Prometheus rule `AisocWindowedDetectionSkipping` alerts on
   it (runbook: `docs/runbooks/windowed-detection-skipping.md`). Events that
   arrive during the outage are not re-evaluated afterwards.

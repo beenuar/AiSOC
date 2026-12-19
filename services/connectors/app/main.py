@@ -29,6 +29,7 @@ from app.api.router import health_router, router
 from app.db.engine import dispose_engine
 from app.scheduler import ConnectorScheduler, scheduler_disabled
 from app.security.cors import build_cors_kwargs
+from app.service_metrics import instrument as instrument_metrics
 
 logger = logging.getLogger("aisoc.connectors.main")
 
@@ -108,5 +109,7 @@ app.add_middleware(
     **build_cors_kwargs(service_name="connectors", allow_credentials=True),
 )
 
+# /metrics and request metrics, scraped by the bundled Prometheus.
+instrument_metrics(app)
 app.include_router(router, prefix="/api/v1")
 app.include_router(health_router, prefix="/api/v1")

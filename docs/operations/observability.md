@@ -30,12 +30,14 @@ a page. Slow burn (10% in six hours) is a ticket — not an outage, but the
 shape that exhausts a month's budget without any single incident to point
 at.
 
-**Coverage is five of nineteen services**, because only five expose
-`/metrics`. Generating rules for the other fourteen would produce alerts
-that can never fire, and an alert that can never fire reads as coverage
-while providing none. The generator names the uncovered services on every
-run rather than quietly skipping them, and
-`scripts/audit_prometheus_targets.py` prints the current split.
+**Only scraped services are covered**, because generating rules for a
+service with no `/metrics` would produce alerts that can never fire, and an
+alert that can never fire reads as coverage while providing none. The
+generator names the uncovered services on every run rather than quietly
+skipping them, and `scripts/audit_prometheus_targets.py` prints the current
+split. `scripts/check_alert_rule_metrics.py` then checks every rule, SLO or
+hand-written, against the metrics the scraped service's source declares, so
+a rule over a series nothing emits fails CI instead of shipping silent.
 
 ## The four golden signals
 
@@ -77,10 +79,19 @@ Tempo's retention in the dev stack is 24 hours. It is there so a developer can f
 
 ## Metrics endpoints
 
-**Five of nineteen services expose `/metrics`** — `api`, `ingest`, `fusion`,
-`threatintel` and `agents`. The other fourteen emit nothing for Prometheus to
-scrape; `scripts/audit_prometheus_targets.py` names them on every run rather
-than letting the gap read as coverage.
+The scraped services are `api`, `ingest`, `fusion`, `threatintel`, `agents`,
+`actions`, `connectors` and `realtime` in the CORE profile, and `ueba`,
+`enrichment` and `escalations` when their profiles are on. Each publishes
+`aisoc_http_requests_total` and `aisoc_http_request_duration_seconds` by
+method and route template, alongside its own series (executor attempts and
+failures in `actions`, connected browsers and subscription state in
+`realtime`, tick and send results in `escalations`). The services outside
+CORE are scraped through DNS discovery, so a stack that did not start them
+has no target rather than a target that is always down.
+
+The rest emit nothing for Prometheus to scrape;
+`scripts/audit_prometheus_targets.py` names them, and prints the current
+count, on every run rather than letting the gap read as coverage.
 
 The scrape config lives in `infra/docker/prometheus.yml` and is gated: every
 `job_name` must point at a real, instrumented `hostname:port`, so a scrape job

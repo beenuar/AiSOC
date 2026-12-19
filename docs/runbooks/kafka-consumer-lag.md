@@ -5,21 +5,16 @@
 
 ## What the alert means
 
-`{{ $labels.job }}` has fallen more than **10,000 messages
-behind** on `{{ $labels.topic }}` for **10 minutes**. Either the
-consumer is slow (per-message processing time too high), the
-partition count is too low for the current throughput, or the
-consumer is stuck (deadlocked, crashing on the head message and
-retrying forever).
+A fusion replica (`{{ $labels.instance }}`) has fallen more than
+**10,000 messages behind** on the partitions it holds for **10 minutes**.
+Either the consumer is slow (per-message processing time too high), the
+partition count is too low for the current throughput, or the consumer is
+stuck (deadlocked, crashing on the head message and retrying forever).
 
-Affected services and their canonical topics:
-
-| Service       | Topic(s)                            |
-|---------------|-------------------------------------|
-| `fusion`      | `aisoc.alerts.raw`                  |
-| `actions`     | `aisoc.actions.dispatch`            |
-| `threatintel` | `aisoc.indicators.enrich`           |
-| `ueba`        | `aisoc.events.normalized`           |
+Fusion is the only service that reports its lag today
+(`aisoc_fusion_consumer_lag`, absent rather than zero when it cannot be
+read). It consumes `aisoc.raw_events`. For any other consumer, read the
+lag from the broker with step 1 below.
 
 ## First five minutes
 
@@ -29,18 +24,20 @@ docker compose exec kafka kafka-consumer-groups \
   --bootstrap-server kafka:29092 \
   --describe --group <consumer-group>
 
-# 2. Per-message processing time (P95 / P99).
+# 2. Lag per fusion replica, and whether the consumer is still moving.
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,sum%20by%20(le)(rate(kafka_consumer_record_processing_seconds_bucket{job="<job>"}[5m])))'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=aisoc_fusion_consumer_lag'
+docker compose --profile monitoring exec prometheus \
+  wget -qO- 'http://localhost:9090/api/v1/query?query=rate(aisoc_fusion_consumer_events_total[5m])'
 
 # 3. Is the consumer stuck on a poison message?
 docker compose logs <service> --tail 200 \
   | grep -E '"event":"kafka.*(error|retry|skip)"' \
   | tail -20
 
-# 4. Producer rate vs consumer rate.
+# 4. Ingest rate, to compare against the consume rate above.
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=rate(kafka_messages_in_total{topic="<topic>"}[5m])'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=sum(rate(aisoc_http_requests_total{job="aisoc-ingest"}[5m]))'
 ```
 
 ## Mitigation

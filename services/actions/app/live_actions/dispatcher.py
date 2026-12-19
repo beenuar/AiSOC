@@ -44,6 +44,7 @@ from uuid import uuid4
 
 import structlog
 
+from app.executor_metrics import record_dispatch
 from app.models.action import ActionRequest, ActionType
 from app.security.ssrf_guard import SSRFError, validate_outbound_url
 from app.security.vaid_verifier import BadgeDenied, verify_badge_for_dispatch
@@ -765,6 +766,7 @@ async def dispatch(request: LiveActionRequest) -> LiveActionResult:
     try:
         result = await executor.execute(request)
     except Exception as exc:  # noqa: BLE001 — last line of defence
+        record_dispatch(executor, failed=True)
         log.exception("live_action.executor_crashed")
         return LiveActionResult(
             request_id=request.request_id,
@@ -774,6 +776,8 @@ async def dispatch(request: LiveActionRequest) -> LiveActionResult:
             summary=f"Executor {type(executor).__name__} raised an exception",
             error=f"{type(exc).__name__}: {exc}",
         )
+
+    record_dispatch(executor, failed=result.status == LiveActionStatus.FAILED)
 
     # Defence in depth: an executor MAY return a result that doesn't
     # echo the request's vendor/capability/request_id correctly. Patch

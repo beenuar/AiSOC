@@ -7,9 +7,10 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from app._health import install_health_routes, register_dependency, register_subscription
-from app.api.router import router, set_worker
+from app.api.router import HTTP_REGISTRY, router, set_worker
 from app.core.config import settings
 from app.core.logging import configure_logging, logger
+from app.http_metrics import instrument as instrument_http
 from app.memory.provider import MemoryPriorProvider
 from app.services import ioc_match
 from app.services.ai_asset_recorder import AiAssetRecorder
@@ -377,6 +378,8 @@ register_dependency(app, "database", _postgres_ready)
 register_dependency(app, "lake_writer", _clickhouse_ready, required=False)
 
 app.include_router(router)
+# Request metrics for the SLO alerts, rendered by /metrics/prometheus.
+instrument_http(app, HTTP_REGISTRY)
 
 
 _OVERLAY_POOL: Any = None

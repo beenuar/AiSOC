@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
+from app.executor_metrics import record_dispatch
 from app.models.action import (
     ACTION_BLAST_RADIUS,
     ActionPrincipal,
@@ -187,12 +188,15 @@ async def _dispatch_claimed(record: dict[str, Any], request: ActionRequest) -> d
     else:
         try:
             result = await executor.execute(request)
-            await _apply_outcome(record, request, result, None)
         except Exception as exc:  # noqa: BLE001 — never leave a claimed action without an outcome
+            record_dispatch(executor, failed=True)
             # The message is logged in full and never echoed: it can carry
             # internal hostnames and stack detail.
             logger.error("Action execution failed", action_id=str(request.id), error=str(exc), exc_info=True)
             await _apply_outcome(record, request, None, f"execution failed ({type(exc).__name__})")
+        else:
+            record_dispatch(executor, failed=result is None or result.status != ActionStatus.COMPLETED)
+            await _apply_outcome(record, request, result, None)
 
     dispatch = dict(record.get("dispatch") or {})
     dispatch["state"] = "resolved"

@@ -51,10 +51,13 @@ type Server struct {
 // New creates and configures the HTTP server.
 func New(port string, h *handler.Handler) *Server {
 	r := chi.NewRouter()
+	metrics := newRequestMetrics()
 
 	// Middlewares
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
+	// Outside the recoverer so a panic is counted as the 500 it becomes.
+	r.Use(metrics.middleware)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
 	// /enrich is back-end-to-back-end; AllowCredentials stays false so wildcard
@@ -80,6 +83,8 @@ func New(port string, h *handler.Handler) *Server {
 	// handlers key the rate limiter on that identity rather than on a
 	// body field the caller invents.
 	r.Get("/health", h.Health)
+	// Bearer-gated by METRICS_TOKEN, open only in development.
+	r.Get("/metrics", metrics.handler)
 	r.Group(func(gr chi.Router) {
 		gr.Use(tenantauth.Middleware)
 		gr.Post("/enrich", h.EnrichIOC)

@@ -73,6 +73,7 @@ HOSTNAME_TO_SVC_DIR = {
     "osquery-tls": "osquery-tls",
     "slack-bot": "slack-bot",
     "teams-bot": "teams-bot",
+    "escalations": "escalations",
 }
 
 # Hostnames that map to a third-party image (not a service in our
@@ -116,15 +117,31 @@ def parse_prometheus() -> list[tuple[str, str, int]]:
     The parser is deliberately permissive about formatting: single
     or double quotes, list brackets on the same line as ``targets:``,
     extra whitespace. It pairs the first ``targets:`` line under each
-    ``- job_name:`` heading.
+    ``- job_name:`` heading, or for a ``dns_sd_configs`` job the first
+    ``- names:`` host with the ``port:`` after it.
     """
 
     out: list[tuple[str, str, int]] = []
     job: str | None = None
+    dns_host: str | None = None
     for raw_line in PROMETHEUS.read_text(encoding="utf-8").splitlines():
         stripped = raw_line.strip()
         if stripped.startswith("- job_name:"):
             job = stripped.split(":", 1)[1].strip().strip("'\"")
+            dns_host = None
+            continue
+        # DNS service discovery: ``- names: ['host']`` then ``port: N``.
+        # Used for services outside the CORE profile, so a stack that did not
+        # start them has no target rather than a target that is always down.
+        if job and stripped.startswith("- names:"):
+            dns_host = stripped.split("[", 1)[-1].split("]", 1)[0].strip().strip("'\"")
+            continue
+        if job and dns_host and stripped.startswith("port:"):
+            port_text = stripped.split(":", 1)[1].strip()
+            if port_text.isdigit():
+                out.append((job, dns_host, int(port_text)))
+            job = None
+            dns_host = None
             continue
         if job and stripped.startswith("- targets:"):
             # Pull the first ``host:port`` out of ``[ ... ]``. We don't

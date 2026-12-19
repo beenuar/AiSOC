@@ -1005,6 +1005,23 @@ dev = ["pre-commit", "tox"]
 testing = ["coverage", "pytest", "pytest-benchmark"]
 
 [[package]]
+name = "prometheus-client"
+version = "0.26.0"
+description = "Python client for the Prometheus monitoring system."
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "prometheus_client-0.26.0-py3-none-any.whl", hash = "sha256:fa93d06737aa02bacd05794768508bb97d2fbee28cb3bca04eaae92f0ca953d6"},
+    {file = "prometheus_client-0.26.0.tar.gz", hash = "sha256:04a91bcf94e2cf74a44a1a874d651a2e853ed354b6e822f3b7487751465d5c2b"},
+]
+
+[package.extras]
+aiohttp = ["aiohttp"]
+django = ["django"]
+twisted = ["twisted"]
+
+[[package]]
 name = "pycparser"
 version = "3.0"
 description = "C parser in Python"
@@ -1991,4 +2008,4 @@ vaid = ["vaid-mint"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "180fabbd92450a9b9430f1b66b2ee7492c003b296e96cd73a13e51d18c5ad3e7"
+content-hash = "790aeb9a58dd8c4b80222c4543bf442fcdfa8e12f6c18240f66e476839727eb4"

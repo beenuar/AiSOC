@@ -234,12 +234,15 @@ Yes — the Investigation Ledger records every agent step with its prompt,
 response and tools used, and `aisoc_explain_step` over MCP returns them.
 
 **Is there monitoring?**
-Partially, and the gap is published rather than papered over. **5 of 19**
-services expose `/metrics`; `scripts/audit_prometheus_targets.py` names the
-14 that do not, in its own output, so the gap is a line of the gate's report
-rather than something a reader has to go looking for. Service-level objective
-alerts are generated only for scraped services, so none can be permanently
-dead.
+Partially, and the gap is published rather than papered over. Every
+service on the alert and response path (API, ingest, fusion, agents, actions,
+connectors, realtime, threat intel, UEBA, enrichment) exposes `/metrics`;
+`scripts/audit_prometheus_targets.py` names the ones that do not, in its own
+output, so the gap is a line of the gate's report rather than something a
+reader has to go looking for. Service-level objective alerts are generated
+only for scraped services, and `scripts/check_alert_rule_metrics.py` fails CI
+on any alert over a series no scraped service emits, so none can be
+permanently dead.
 
 ---
 

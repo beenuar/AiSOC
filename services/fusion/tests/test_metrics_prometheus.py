@@ -103,7 +103,10 @@ async def test_worker_not_started_answers_an_empty_but_valid_scrape() -> None:
         response = await client.get("/metrics/prometheus")
         assert response.status_code == 200
         families = list(text_string_to_metric_families(response.text))
-    assert families == [], "no worker means no samples, not invented ones"
+    # Request metrics are the process's, not the worker's, and keep
+    # reporting; nothing the worker would have answered appears.
+    worker_families = [f for f in families if not f.name.startswith("aisoc_http_")]
+    assert worker_families == [], "no worker means no samples, not invented ones"
 
 
 @pytest.mark.asyncio

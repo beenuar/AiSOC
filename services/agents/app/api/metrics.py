@@ -1,7 +1,7 @@
 """Prometheus metrics for the agents service.
 
-Four of nineteen services expose `/metrics`, and this is the one whose
-absence hurts most: the auto-triage worker is where alerts either get a
+This was one of the first services to expose `/metrics`, and the one whose
+absence hurt most: the auto-triage worker is where alerts either get a
 verdict or quietly do not. It already counts everything worth counting —
 triaged, deduplicated, deterministic versus LLM, business-context
 suppressions, ungrounded demotions, dead-letters, errors — into a module
@@ -43,6 +43,9 @@ _bearer = HTTPBearer(auto_error=False)
 #: global registry also carries collectors from anything else that happens
 #: to be linked in.
 _REGISTRY = CollectorRegistry()
+#: Public name for the registry this route serves, so the app can add the
+#: HTTP request metrics to the same scrape.
+REGISTRY = _REGISTRY
 
 _TRIAGE = Counter(
     "aisoc_agents_triage_total",

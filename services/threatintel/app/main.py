@@ -50,6 +50,7 @@ from app.feeds.handlers import (
 )
 from app.feeds.pipeline import ThreatIntelPipeline
 from app.feeds.scheduler import FeedScheduler
+from app.http_metrics import instrument as instrument_http
 from app.security.tenant_scope import TenantPrincipal, require_console_or_service_auth
 from app.storage.bloom import RedisBloomFilter
 from app.storage.neo4j import Neo4jStore
@@ -365,6 +366,10 @@ app = FastAPI(
 _mark_ready, _mark_not_ready = install_health_routes(app, service_name="aisoc-threatintel")
 app.state.mark_ready = _mark_ready
 app.state.mark_not_ready = _mark_not_ready
+
+# Request metrics for the SLO alerts, into the default registry the mount
+# below serves.
+instrument_http(app)
 
 # Mount Prometheus metrics
 metrics_app = make_asgi_app()

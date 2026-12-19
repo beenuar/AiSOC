@@ -45,10 +45,10 @@ groups:
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/service-down.md
 
   # ──────────────────────────────────────────────────────────────
-  # FastAPI / HTTP latency — surfaces requests-per-second and
-  # p95 latency derived from prometheus-fastapi-instrumentator's
-  # `http_request_duration_seconds` histogram (shipped by every
-  # FastAPI service that imports `app.observability.metrics`).
+  # HTTP latency and errors, from the `aisoc_http_request_duration_seconds`
+  # histogram and `aisoc_http_requests_total` counter. Each scraped service
+  # labels them by route template in `endpoint`, so the scrape itself is
+  # excluded by that label.
   # ──────────────────────────────────────────────────────────────
   - name: aisoc-http-latency
     interval: 30s
@@ -60,9 +60,9 @@ groups:
           histogram_quantile(
             0.95,
             sum by (job, le) (
-              rate(http_request_duration_seconds_bucket{
+              rate(aisoc_http_request_duration_seconds_bucket{
                 job=~"aisoc-.+",
-                handler!="/metrics"
+                endpoint!~"/metrics.*"
               }[5m])
             )
           ) > 1.5
@@ -85,17 +85,17 @@ groups:
         expr: |
           (
             sum by (job) (
-              rate(http_requests_total{
+              rate(aisoc_http_requests_total{
                 job=~"aisoc-.+",
-                handler!="/metrics",
+                endpoint!~"/metrics.*",
                 status=~"5.."
               }[5m])
             )
             /
             sum by (job) (
-              rate(http_requests_total{
+              rate(aisoc_http_requests_total{
                 job=~"aisoc-.+",
-                handler!="/metrics"
+                endpoint!~"/metrics.*"
               }[5m])
             )
           ) > 0.05
@@ -112,24 +112,25 @@ groups:
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/http-5xx-high.md
 
   # ──────────────────────────────────────────────────────────────
-  # Kafka consumer health — every event-driven service (fusion,
-  # actions, threatintel, ueba) reports lag through aiokafka's
-  # client metrics surfaced as `kafka_consumer_lag_records`.
+  # Kafka consumer health. Fusion reports the backlog across the
+  # partitions each replica holds as `aisoc_fusion_consumer_lag`, and the
+  # sample is absent rather than zero when it cannot be read, so an
+  # unreadable lag never looks like a healthy one.
   # ──────────────────────────────────────────────────────────────
   - name: aisoc-kafka
     interval: 30s
     rules:
       - alert: AisocKafkaConsumerLagHigh
-        expr: max by (job, topic) (kafka_consumer_lag_records) > 10000
+        expr: max by (job, instance) (aisoc_fusion_consumer_lag) > 10000
         for: 10m
         labels:
           severity: warning
           team: platform
         annotations:
-          summary: '{{ $labels.job }} Kafka lag > 10k on {{ $labels.topic }}'
+          summary: '{{ $labels.job }} Kafka lag > 10k on {{ $labels.instance }}'
           description: |
-            `{{ $labels.job }}` has fallen more than 10,000
-            messages behind on `{{ $labels.topic }}` for 10
+            `{{ $labels.instance }}` has fallen more than 10,000
+            messages behind on its assigned partitions for 10
             minutes. Either the consumer is slow or the partition
             count is too low for the current throughput.
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/kafka-consumer-lag.md
@@ -143,14 +144,14 @@ groups:
     interval: 60s
     rules:
       - alert: AisocDetectionPipelineStalled
-        # No alerts emitted from any detection engine for 15m
-        # during a window when at least one connector is healthy.
-        # `aisoc_detections_emitted_total` is the counter the
-        # detection runtime increments on every fired rule.
+        # No detection fired in 15m while normalized events kept
+        # reaching fusion. `detected` counts every rule hit that became
+        # an alert; `events` counts raw events read before any rule runs,
+        # so a quiet estate (no events) does not page as a broken engine.
         expr: |
-          sum(rate(aisoc_detections_emitted_total[15m])) == 0
+          sum(rate(aisoc_fusion_consumer_detected_total[15m])) == 0
           and
-          sum(up{job="aisoc-ingest"}) > 0
+          sum(rate(aisoc_fusion_consumer_events_total[15m])) > 0
         for: 15m
         labels:
           severity: critical
@@ -158,8 +159,8 @@ groups:
         annotations:
           summary: Detection pipeline emitted zero alerts in 15m
           description: |
-            No detection has fired in 15 minutes while the ingest
-            service is healthy. Either every rule is suppressed,
+            No detection has fired in 15 minutes while events are
+            still reaching fusion. Either every rule is suppressed,
             the rule engine has stopped evaluating, or the
             telemetry stream is empty. Check the detection-runtime
             logs and confirm the connector queue isn't backed up.
@@ -171,7 +172,7 @@ groups:
         # pipeline. Before this alert nothing watched the count, so a Redis
         # outage silenced every brute-force, spray and sequence rule while
         # the stateless rules kept the pipeline looking healthy.
-        expr: sum by (job) (increase(aisoc_fusion_consumer_windowed_rule_errors[10m])) > 0
+        expr: sum by (job) (increase(aisoc_fusion_consumer_windowed_rule_errors_total[10m])) > 0
         for: 5m
         labels:
           severity: warning
@@ -186,9 +187,9 @@ groups:
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/windowed-detection-skipping.md
 
       - alert: AisocActionExecutorFailureRateHigh
-        # Live-action dispatcher tracks failures via
-        # `aisoc_action_executor_failures_total` vs
-        # `aisoc_action_executor_attempts_total`. >20% failures
+        # The actions service counts every executor dispatch in
+        # `aisoc_action_executor_attempts_total` and the failed ones in
+        # `aisoc_action_executor_failures_total`, labelled by executor. >20% failures
         # for 10m means the EDR / firewall / IAM target is down
         # or the credentials have rotated.
         expr: |
@@ -213,3 +214,33 @@ groups:
             "respond" loop end-to-end — analysts will see actions
             timing out in the UI.
           runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/action-executor-failures.md
+
+      - alert: AisocEscalationBridgeFailing
+        # The opt-in escalation bridge pages on unacknowledged critical
+        # cases. Every tick or every webhook post failing for an hour means
+        # that pager is silent. Absent entirely when the profile is off,
+        # because the scrape job discovers the container by DNS.
+        expr: |
+          (
+            sum(increase(aisoc_escalations_ticks_total{result="error"}[1h])) > 0
+            and
+            sum(increase(aisoc_escalations_ticks_total{result="ok"}[1h])) == 0
+          )
+          or
+          (
+            sum(increase(aisoc_escalations_sent_total{result="error"}[1h])) > 0
+            and
+            sum(increase(aisoc_escalations_sent_total{result="ok"}[1h])) == 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          team: respond
+        annotations:
+          summary: Escalation bridge has not paged successfully in an hour
+          description: |
+            Every escalation tick or every webhook post failed over the
+            last hour, so unacknowledged critical cases are not reaching
+            the on-call channel. A 4xx on sends usually means the Teams
+            workflow URL was rotated.
+          runbook_url: https://github.com/beenuar/AiSOC/blob/main/docs/runbooks/escalation-bridge-failing.md

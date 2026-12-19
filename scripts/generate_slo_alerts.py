@@ -13,10 +13,11 @@ fires because an objective is being missed, and changing the objective
 changes the alert. Two numbers that are supposed to agree and are
 maintained separately will not agree for long.
 
-**Only scraped services get alerts.** Five of seventeen expose `/metrics`;
-generating for all seventeen would produce twelve alerts that can never
-fire, and an alert that can never fire is worse than none — it reads as
-coverage. The uncovered services are reported instead.
+**Only scraped services get alerts.** Generating for a service with no
+`/metrics` would produce alerts that can never fire, and an alert that can
+never fire is worse than none: it reads as coverage. The uncovered services
+are reported instead, and `scripts/check_alert_rule_metrics.py` checks that
+each covered service declares the series these rules read.
 
 **Burn-rate, not instantaneous.** A 99.9% target allows roughly 43 minutes
 of error per month. Alerting the moment the rate exceeds 0.1% pages on

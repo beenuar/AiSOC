@@ -17,7 +17,7 @@ detection writes through `services/api` to Postgres. A sustained
 ```bash
 # 1. Which handler is bleeding?
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=topk(5,sum%20by%20(handler)(rate(http_requests_total{job="<job>",status=~"5.."}[5m])))'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=topk(5,sum%20by%20(endpoint)(rate(aisoc_http_requests_total{job="<job>",status=~"5.."}[5m])))'
 
 # 2. Tail the structured logs for stack traces.
 docker compose logs <service> --tail 200 \

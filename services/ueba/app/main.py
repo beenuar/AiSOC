@@ -21,6 +21,7 @@ from app.core.cors import build_cors_kwargs
 # every few seconds. instrument_service_app() below is guarded, quiet by default,
 # and targets the compose collector when OTEL_EXPORTER=otlp is set.
 from app.core.telemetry import instrument_service_app
+from app.service_metrics import instrument as instrument_metrics
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -62,6 +63,8 @@ app.add_middleware(
     **build_cors_kwargs(service_name="ueba", allow_credentials=False),
 )
 
+# /metrics and request metrics, scraped by the bundled Prometheus.
+instrument_metrics(app)
 app.include_router(router)
 
 _otel_enabled = instrument_service_app(app, settings.service_name)

@@ -106,6 +106,12 @@ async def metrics():
     return body
 
 
+#: Request metrics live for the life of the process, unlike the per-scrape
+#: snapshot below, so they sit in a registry of their own that every scrape
+#: renders alongside it. `app.main` instruments the app into this registry.
+HTTP_REGISTRY = CollectorRegistry()
+
+
 class _ScrapeSnapshot:
     """One scrape's worth of samples, collected before registration.
 
@@ -220,7 +226,8 @@ async def metrics_prometheus() -> Response:
                 lake_degraded=lake.archive_degraded if lake is not None else None,
             )
         )
-    return Response(content=generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
+    body = generate_latest(registry) + generate_latest(HTTP_REGISTRY)
+    return Response(content=body, media_type=CONTENT_TYPE_LATEST)
 
 
 @router.get("/scale-hint")

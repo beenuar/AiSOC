@@ -17,6 +17,7 @@ import rateLimit from 'express-rate-limit';
 import { PushManager, isAlertSeverity } from './push';
 import { resolveTicketSecret, verifyRealtimeTicket } from './auth';
 import { setupTelemetry, type Shutdown } from './telemetry';
+import { RealtimeMetrics, metricsHandler } from './metrics';
 import { resolveKafkaTransport } from './kafkaTransport.js';
 
 const log = pino({ level: process.env.LOG_LEVEL || 'info' });
@@ -129,6 +130,9 @@ const pushManager = new PushManager({
 
 // --- Express setup ---
 const app = express();
+const metrics = new RealtimeMetrics();
+// First, so every request is counted, including ones CORS refuses.
+app.use(metrics.middleware());
 // Use an explicit allow-list rather than the default reflective CORS. The
 // console (apps/web) sends a session cookie on `/v1/push/*` and `/internal/*`
 // calls go agent-to-realtime over the private network; we must never echo
@@ -297,6 +301,7 @@ function broadcastToTenant(tenantId: string, message: { type: string } & Record<
     const subscribed: Channel = client._aisocChannel ?? 'all';
     if (subscribed === 'all' || allowed.includes(subscribed)) {
       client.send(payload);
+      metrics.messageSent(message.type);
     }
   }
 }
@@ -922,6 +927,14 @@ const reportHealth = (_req: express.Request, res: express.Response) => {
 app.get('/health', reportHealth);
 app.get('/healthz', reportHealth);
 app.get('/readyz', reportHealth);
+// Bearer-gated by METRICS_TOKEN, open only in development.
+app.get(
+  '/metrics',
+  metricsHandler(metrics, () => ({
+    wsClients: wss.clients.size,
+    subscriptions: [...subscriptions.entries()].map(([name, state]) => ({ name, attached: state.attached })),
+  })),
+);
 
 // --- Start ---
 // Bind to "::" so we are reachable over Fly.io's 6PN private network (IPv6).

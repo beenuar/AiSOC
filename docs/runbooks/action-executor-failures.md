@@ -9,9 +9,13 @@ More than **20% of `{{ $labels.executor }}` dispatches failed**
 over the last 10 minutes. This blocks the "respond" loop
 end-to-end — analysts will see actions timing out in the UI, and
 the playbook executor will treat the action as unresolved
-indefinitely. The executor label maps to a real downstream
-integration (`endpoint`, `network`, `siem`, `identity`,
-`ticket`); the failure cause is almost always upstream:
+indefinitely. The `executor` label is the executor class that ran
+(for example `IsolateHostExecutor`, or a live-action adapter's class
+name), counted by `services/actions/app/executor_metrics.py` on both
+the gated `/actions` path and the live-action dispatcher. A simulated
+run is not a failure, and a dispatch the policy blocked never reached an
+executor, so neither moves the ratio. The failure cause is almost always
+upstream:
 
 1. **Credentials rotated.** EDR / firewall / IAM creds expired or
    the operator rotated them and didn't update the vault.
@@ -27,11 +31,11 @@ integration (`endpoint`, `network`, `siem`, `identity`,
 ```bash
 # 1. Per-executor failure breakdown.
 docker compose --profile monitoring exec prometheus \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=sum%20by%20(executor,reason)(rate(aisoc_action_executor_failures_total[10m]))'
+  wget -qO- 'http://localhost:9090/api/v1/query?query=sum%20by%20(executor)(rate(aisoc_action_executor_failures_total[10m]))'
 
 # 2. Last-20 executor errors.
 docker compose logs actions --tail 200 \
-  | grep -E '"event":"executor\..*\.failed"' \
+  | grep -E 'Action execution failed|live_action.executor_crashed' \
   | tail -20
 
 # 3. Is the vault healthy? (CredentialVault decrypt errors are

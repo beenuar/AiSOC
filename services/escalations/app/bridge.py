@@ -46,6 +46,8 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import dict_row
 
+from app.metrics import METRICS, serve
+
 
 # --- configuration (env) ------------------------------------------------------
 def libpq_dsn(value: str) -> str:
@@ -73,6 +75,8 @@ DIGEST_HOUR_UTC = int(os.environ.get("ESC_DIGEST_HOUR_UTC", "8"))
 # Most critical pages one tick will send; the rest go on later ticks.
 CRIT_MAX_SENDS_PER_TICK = 50
 STATE_FILE = os.environ.get("ESC_STATE_FILE", "/data/escalation-state.json")
+# Where Prometheus scrapes the tick and send counters (app/metrics.py).
+METRICS_PORT = int(os.environ.get("ESC_METRICS_PORT", "9102"))
 
 # Exactly the non-terminal members of aisoc_cases' status CHECK constraint
 # (migration 012_case_management.sql:
@@ -184,6 +188,22 @@ def post(url: str, payload: dict) -> int:
         return resp.status
 
 
+def post_counted(kind: str, url: str, payload: dict) -> int:
+    """`post`, counted for /metrics whether it answers or raises.
+
+    A 4xx or 5xx raises out of urlopen and ends the tick, which is what makes
+    the next tick retry; it is counted as an error send first, so a rotated
+    webhook shows up as a rising error count rather than only as a log line.
+    """
+    try:
+        code = post(url, payload)
+    except Exception:
+        METRICS.send(kind, 0)
+        raise
+    METRICS.send(kind, code)
+    return code
+
+
 def require_https_webhook(url: str) -> str:
     """Refuse a webhook target that is not https.
 
@@ -251,7 +271,7 @@ def tick(state: dict) -> None:
                 continue
             nag = nag or NagState()
             age = (now - case.opened_at).total_seconds() / 60
-            code = post(TEAMS_URL, crit_payload(case, age, nag.count + 1))
+            code = post_counted("critical", TEAMS_URL, crit_payload(case, age, nag.count + 1))
             log(f"critical escalation {case.ref} HTTP {code}")
             sends += 1
             nag.count += 1
@@ -261,7 +281,7 @@ def tick(state: dict) -> None:
         if should_send_digest(state.get("digest_last", ""), now):
             highs = fetch_unacked(cur, "high")
             if highs:
-                code = post(TEAMS_URL, digest_payload(highs, pipeline_health(cur), now))
+                code = post_counted("digest", TEAMS_URL, digest_payload(highs, pipeline_health(cur), now))
                 log(f"daily digest HTTP {code} highs={len(highs)}")
             state["digest_last"] = now.strftime("%Y-%m-%d")
     save_state(state)
@@ -275,11 +295,15 @@ def main() -> None:
         raise SystemExit("DATABASE_URL is required")
     log(f"escalation bridge up: tick={TICK_SECONDS}s grace={ACK_GRACE_MINUTES}m digest_hour={DIGEST_HOUR_UTC}Z console={CONSOLE_URL}")
     state = load_state()
+    serve(METRICS_PORT)
     while True:
         try:
             tick(state)
         except Exception as exc:  # never let one bad tick kill the loop
+            METRICS.tick(ok=False, at=time.time())
             log(f"ERROR tick: {type(exc).__name__}: {exc}")
+        else:
+            METRICS.tick(ok=True, at=time.time())
         time.sleep(TICK_SECONDS)
 
 

@@ -5,8 +5,9 @@
 
 ## What the alert means
 
-`sum(rate(aisoc_detections_emitted_total[15m]))` is **zero**
-while the ingest service is healthy. AiSOC's central product —
+`sum(rate(aisoc_fusion_consumer_detected_total[15m]))` is **zero**
+while `aisoc_fusion_consumer_events_total` is still rising, so normalized
+events are reaching fusion and no rule is turning them into alerts. AiSOC's central product —
 emitting alerts from telemetry — has stopped working. This is the
 single alert that should panic the on-call: every other alert
 indicates degradation; this one indicates the customer's SOC is
@@ -18,13 +19,13 @@ Three plausible causes:
    action from the console, or a tenant-wide tuning rule that
    matched too aggressively.
 2. **The rule engine has stopped evaluating.** The
-   `services/api/app/detections/runtime.py` evaluator loop has
+   detection step in `services/fusion/app/workers/consumer.py` has
    crashed, deadlocked, or is awaiting a downstream call (Redis,
    Postgres, ClickHouse) that's hung.
-3. **The telemetry stream is empty.** Ingest is healthy but no
-   connector is sending data — every connector is throttled,
-   credentials rotated, etc. Phase 3.x connectors are the long
-   tail.
+3. **The events no longer carry what the rules match on.** A
+   connector or normalizer change can keep events flowing while moving
+   the fields the rules read. An empty stream does not fire this alert:
+   it requires `aisoc_fusion_consumer_events_total` to be rising.
 
 ## First five minutes
 
@@ -90,8 +91,8 @@ docker compose logs api --tail 200 \
 ## References
 
 - Source rule: [`infra/docker/alerts/aisoc.rules.yml`](../../infra/docker/alerts/aisoc.rules.yml)
-- Detection runtime: `services/api/app/detections/runtime.py`
-- Suppression table: `services/api/app/db/models/detection_suppression.py`
+- Detection runtime: `services/fusion/app/workers/consumer.py`
+- Rule state, including suppression: `services/api/app/models/detection_rule.py`
 - Connector scheduler: `services/connectors/app/scheduler.py`
 
 Updated: **2026-06-28** (Phase 2.5).

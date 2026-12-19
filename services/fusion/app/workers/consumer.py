@@ -89,6 +89,11 @@ _METRICS = {
     # persistence-free mode (LoggingDLQ). A committed offset is evidence of
     # durable capture only in the first case.
     "durable_capture": 0,
+    # Normalized events read from the raw-events topic, before any rule runs.
+    # The denominator the pipeline-stalled alert needs: zero detections while
+    # this climbs means rules stopped matching, while both flat means no
+    # telemetry is arriving, which is a different page.
+    "events": 0,
 }
 
 
@@ -1126,6 +1131,7 @@ class FusionWorker:
         session: SessionRef | None = None
 
         if topic == settings.kafka_topic_raw_events:
+            _METRICS["events"] += 1
             # Depth plan 2.4 — record the session this event belongs to before
             # anything else reads the event, so the lake row, the alert and the
             # graph node all carry the same session id. `session.go` derived

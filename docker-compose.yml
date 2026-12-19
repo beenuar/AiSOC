@@ -781,6 +781,9 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8080:8082"
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_URL: redis://:${REDIS_PASSWORD:-redis_dev_secret}@redis:6379/2
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
@@ -1441,6 +1444,9 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8002:8085"
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_URL: redis://:${REDIS_PASSWORD:-redis_dev_secret}@redis:6379/5
       DATABASE_URL: postgresql+asyncpg://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
@@ -1504,6 +1510,9 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8088:8003"
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       # app/scripts/serve.py binds PORT, defaulting to 8087. The mapping above
       # publishes container port 8003, so leaving PORT unset put the listener
       # on a port nothing forwards to: `connectors:8003` was refused from
@@ -1688,6 +1697,9 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8007:8004"
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Tracing is quiet by default (issue #1848): the exporter used to point
       # at localhost:4317 — this container itself — so the batch processor
       # retried a refused connection every few seconds. Set
@@ -1907,6 +1919,9 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8086:4000"
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_URL: redis://:${REDIS_PASSWORD:-redis_dev_secret}@redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_secret}
@@ -2040,6 +2055,9 @@ services:
     profiles:
       - escalations
     environment:
+      # Guards this service's /metrics outside development, the same token
+      # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Plain postgresql:// scheme: this service uses psycopg (sync), not asyncpg.
       DATABASE_URL: postgresql://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
       AISOC_ESCALATION_TEAMS_URL: ${AISOC_ESCALATION_TEAMS_URL:-}
