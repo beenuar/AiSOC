@@ -44,8 +44,8 @@
     "version": "1"
   },
   "deep_investigation.preamble": {
-    "sha256": "c2580caab9094d92b91438bd909f44d44db3df35f30614d68abe0c3f02fe9514",
-    "version": "2"
+    "sha256": "4c1a94c4872d897086ac10e8246602eb7cffc29271fee0a91969835d0ae019a2",
+    "version": "3"
   },
   "forensic.system": {
     "sha256": "3084c2e15386500b1c61e741b01ef36456e6b6a1ddfde4f6c51e103e9ac2472a",

@@ -98,6 +98,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Copilot investigations may not assert actions no record shows** (#2452).
+  Asked why an address had not been banned, the copilot asserted both that a
+  ban landed after the compromise and that the attempts never met the
+  threshold — in one reply, with no log entry showing a ban. The
+  deep-investigation preamble (v3) now forbids stating an enforcement or
+  remediation action happened without a record read this conversation,
+  requires competing explanations to be presented as alternatives with their
+  evidence rather than parallel facts, and ends the narrative with what the
+  records show kept apart from what could not be verified.
 - **Documented settings reach their containers** (#2358): 58 variables the
   docs told operators to set were read by a service and declared by no
   compose service, so setting them changed nothing. A gate now holds every
