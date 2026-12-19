@@ -86,7 +86,38 @@ This file mirrors what used to live in the "What's new" section of [`README.md`]
 
 ## What's new
 
-`VERSION` is `24.4.0`. The **v24.4.0** release (2026-12-08) is the
+`VERSION` is `24.5.0`. The **v24.5.0** release (2026-12-19) is the
+queue-drain minor: 112 pull requests in eleven days, ending with zero open
+PRs, zero issues needing action and zero open security alerts. The pipeline
+got a throughput program (fusion consumes in batches with partitions
+concurrent, ingest's Kafka writer batches and compresses, 12 default
+partitions, one Redis round trip per windowed rule per event, alert stats as
+one grouped query). Playbook actions and SIEM write-back gained per-tenant
+execution switches refined at runtime without a restart, every change
+audited. Per-rule noise is measured from each tenant's own alerts and drives
+the tuning workbench; negated Sigma filters compile through an
+exact-complement operator (1,830 proven imported rules become 2,171);
+evidence-bundle attestations declare their serialization and authority
+(@flying-coyote). The security fix of the release is @0xGenesi's
+live-reproduced ES|QL injection in federated search — `free_text` spliced raw
+into the translated query now rides the same pattern builder as every
+indicator, which also made free-text search over Elastic return rows at all
+(the old SQL-style `%` wildcards matched nothing). Vendor truth: cloud audit
+events carry the vendor's own outcome (@claytonpiccinin — denied actions had
+fired success-shaped detections), an absent vendor risk score is no longer
+scored as zero (@orca0xeaa5a), and Sentinel plus Azure Defender MITRE
+techniques reach triage under the key the extractor reads, held by a parity
+gate. The copilot stops inventing (@YaoAnthony): no stale failed read
+presented as fresh, no asserted enforcement action without a record, competing
+explanations as alternatives, and every investigation ends with what the
+records show kept apart from what could not be verified. Monitoring proves
+itself: Alertmanager's receivers deliver to a route that exists, every alert
+rule queries a metric a scraped service emits, and every live suite runs
+against its backing service in CI — which surfaced and fixed phishing writes
+bypassing the tenant guard. Fifteen defects fixed; no breaking changes; chart
+`7.33.1`, an `appVersion`-only move.
+
+Previously, `VERSION` was `24.4.0`. The **v24.4.0** release (2026-12-08) is the
 depth-close minor: the two-wave depth program's last buildable items shipped
 and its close-out ran the one claim that had only static evidence. A draft
 playbook previews against a chosen past alert before it earns a row (the
