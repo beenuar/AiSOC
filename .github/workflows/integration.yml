@@ -901,13 +901,13 @@ jobs:
           fi
 
       # Seeds two tenants and a rule as fixtures inside a transaction it
-      # rolls back, so it connects as the schema owner — inserting rows into
-      # `tenants` is exactly what the NOBYPASSRLS runtime role must refuse.
-      # The measurement under test is per-tenant SQL, not RLS.
+      # rolls back, as the NOBYPASSRLS runtime role — the same role and the
+      # same fixture shape as the alert-stats step above, and the only role
+      # check_runtime_db_role.py permits behind AISOC_TEST_POSTGRES_DSN.
       - name: Rule noise is measured per tenant (live Postgres)
         working-directory: services/api
         env:
-          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
