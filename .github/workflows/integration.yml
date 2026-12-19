@@ -999,10 +999,12 @@ jobs:
         # same shape every other live step in this job already has.
         run: |
           set -euo pipefail
-          for suite in test_approval_governance_live test_mcp_approval_governance_live test_siem_content_governance_live; do
-            "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest "../../tests/isolation/$suite.py" -q -p no:cacheprovider -rs 2>&1 | tee "/tmp/$suite.log"
-            if grep -Eq '[0-9]+ skipped' "/tmp/$suite.log" || ! grep -Eq '[1-9][0-9]* passed' "/tmp/$suite.log"; then
-              echo "::error::$suite must execute against PostgreSQL; a skip is not passing evidence"
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_approval_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_approval_governance_live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_mcp_approval_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_mcp_approval_governance_live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_siem_content_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_siem_content_governance_live.log
+          for log in /tmp/test_approval_governance_live.log /tmp/test_mcp_approval_governance_live.log /tmp/test_siem_content_governance_live.log; do
+            if grep -Eq '[0-9]+ skipped' "$log" || ! grep -Eq '[1-9][0-9]* passed' "$log"; then
+              echo "::error::${log##*/} must execute against PostgreSQL; a skip is not passing evidence"
               exit 1
             fi
           done
