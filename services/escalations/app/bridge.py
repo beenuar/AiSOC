@@ -48,6 +48,7 @@ from psycopg.rows import dict_row
 
 from app.metrics import METRICS, serve
 
+
 # --- configuration (env) ------------------------------------------------------
 def libpq_dsn(value: str) -> str:
     """The DSN with any SQLAlchemy driver suffix removed.

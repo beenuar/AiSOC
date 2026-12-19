@@ -31,7 +31,7 @@ def endpoint_label(request: Request) -> str:
 
 def instrument(app: FastAPI, registry: CollectorRegistry = REGISTRY) -> tuple[Counter, Histogram]:
     """Record every request `app` serves into `registry`."""
-    requests = Counter(
+    requests_total = Counter(
         "aisoc_http_requests_total",
         "Total HTTP requests",
         ["method", "endpoint", "status"],
@@ -57,7 +57,7 @@ def instrument(app: FastAPI, registry: CollectorRegistry = REGISTRY) -> tuple[Co
             # 500 the client receives, rather than vanishing from the error
             # budget it is exactly the kind of request that should spend.
             endpoint = endpoint_label(request)
-            requests.labels(request.method, endpoint, str(status)).inc()
+            requests_total.labels(request.method, endpoint, str(status)).inc()
             latency.labels(request.method, endpoint).observe(time.perf_counter() - started)
 
-    return requests, latency
+    return requests_total, latency
