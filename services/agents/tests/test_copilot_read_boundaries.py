@@ -262,3 +262,44 @@ class TestStaleReadClaims:
 
         text = Path(prompt_registry.__file__).read_text(encoding="utf-8")
         assert "the earlier read failed and I did not retry" in text
+
+
+class TestUngroundedActionAndContradiction:
+    """A reply may not assert an action no record shows, nor two explanations
+    that cannot both be true (#2452).
+
+    Reported with an incident log: asked why an address had not been banned,
+    the copilot said in one reply both that the ban landed after the
+    compromise and that the attempts never met the threshold — with no log
+    entry showing a ban at all. The preamble now forbids asserting an
+    enforcement action without a record, requires competing explanations to
+    be presented as alternatives with their evidence, and ends the narrative
+    with what-the-records-show kept apart from what could not be verified.
+    """
+
+    def _preamble(self) -> str:
+        from app.llm.prompt_registry import prompt_text
+
+        return prompt_text("deep_investigation.preamble")
+
+    def test_the_prompt_forbids_unrecorded_enforcement_actions(self) -> None:
+        text = self._preamble()
+        assert "Never state that an enforcement or remediation action happened" in text
+        assert "no record of" in text
+        assert "it in what was read" in text
+
+    def test_the_prompt_forbids_parallel_incompatible_explanations(self) -> None:
+        text = self._preamble()
+        assert "Competing explanations are alternatives, not findings" in text
+        assert "never assert two explanations that cannot both be true" in text
+
+    def test_the_narrative_separates_shown_from_unverified(self) -> None:
+        text = self._preamble()
+        assert "what the records you read this conversation show" in text
+        assert "what could not be verified" in text
+
+    def test_the_preamble_version_was_bumped_for_these_rules(self) -> None:
+        from app.llm.prompt_registry import _shipped
+
+        entry = _shipped().get("deep_investigation.preamble")
+        assert int(entry.version) >= 3
