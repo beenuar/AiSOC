@@ -41,6 +41,7 @@ from sqlalchemy import text as sa_text
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
+from app.db.rls import TenantDBSession
 from app.services.autonomy_effective import resolve_effective_tier
 from app.services.llm_safety import LLMContractViolation, safe_chat_completions_request
 from app.services.model_aliases import chat_completions_url, resolve_api_key, resolve_model_alias
@@ -472,7 +473,13 @@ class PurgeRequest(BaseModel):
 
 @router.post("/reports", response_model=ReportResponse, status_code=status.HTTP_201_CREATED, summary="Intake a reported phishing message")
 async def report(
-    body: ReportRequest, db: DBSession, user: Annotated[AuthUser, Depends(require_permission("cases:write"))]
+    body: ReportRequest,
+    user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
+    # Tenant-bound, and resolved after the permission check so a caller
+    # without it is refused before a connection is taken. The campaign tables
+    # check `tenant_id = current_tenant_id()`; through an unbound DBSession
+    # every write here was refused under the runtime role.
+    db: TenantDBSession,
 ) -> ReportResponse:
     """Take a reported message from one of the three intake doors.
 
@@ -841,8 +848,12 @@ async def put_phishing_policy(
 async def purge_campaign(
     campaign_id: uuid.UUID,
     body: PurgeRequest,
-    db: DBSession,
     user: Annotated[AuthUser, Depends(require_permission("actions:execute"))],
+    # Tenant-bound, and resolved after the permission check so a caller
+    # without it is refused before a connection is taken. The campaign tables
+    # check `tenant_id = current_tenant_id()`; through an unbound DBSession
+    # every write here was refused under the runtime role.
+    db: TenantDBSession,
 ) -> dict[str, Any]:
     """One proposal, one dispatch per mailbox, each graded on its own.
 
@@ -888,8 +899,12 @@ async def purge_campaign(
 @router.post("/campaigns/{campaign_id}/restore", summary="Restore a purged campaign's messages")
 async def restore_campaign(
     campaign_id: uuid.UUID,
-    db: DBSession,
     user: Annotated[AuthUser, Depends(require_permission("actions:execute"))],
+    # Tenant-bound, and resolved after the permission check so a caller
+    # without it is refused before a connection is taken. The campaign tables
+    # check `tenant_id = current_tenant_id()`; through an unbound DBSession
+    # every write here was refused under the runtime role.
+    db: TenantDBSession,
 ) -> dict[str, Any]:
     """The reverse of the purge, over the mailboxes it actually executed on.
 

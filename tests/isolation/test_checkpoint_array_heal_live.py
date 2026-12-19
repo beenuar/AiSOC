@@ -39,7 +39,7 @@ def _dsn() -> str:
     return value
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def engine():  # noqa: ANN201
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -48,7 +48,7 @@ async def engine():  # noqa: ANN201
     await created.dispose()
 
 
-@pytest_asyncio.fixture()
+@pytest_asyncio.fixture(loop_scope="module")
 async def connector_row(engine):  # noqa: ANN001, ANN201
     """A connector row, with teardown. ``config`` seeds connector_config raw."""
     import sqlalchemy

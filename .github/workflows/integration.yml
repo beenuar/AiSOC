@@ -118,7 +118,7 @@ jobs:
           # siem-content live legs) were inert — their tests only ran when
           # something in the surviving list changed. This is the union of all
           # five lists. Extend this one assignment; never add a second.
-          migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_insider_watchlist_live.py services/api/app/services/insider_watchlist.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py tests/isolation/test_lake_archive_live.py services/api/app/services/lake_archive.py services/api/app/workers/retention_purge.py services/fusion/tests/test_ai_asset_recorder_live.py services/fusion/app/services/ai_asset_recorder.py tests/isolation/test_siem_content_live.py services/api/app/services/siem_content.py tests/isolation/test_operating_model_live.py services/api/app/services/shift_handoff.py services/api/app/services/escalation_router.py services/api/app/services/responsibility.py services/api/app/services/alert_entity_filter.py services/api/app/models/alert.py services/api/tests/test_alert_entity_filter_live.py services/api/tests/test_execution_switches_live.py services/api/app/services/execution_switches.py services/api/app/services/investigation_pdf.py services/api/tests/test_case_investigation_pdf_live.py services/api/pyproject.toml services/api/poetry.lock services/api/tests/test_mssp_pack_rule_containment_live.py services/api/app/services/mssp_rule_resolver.py services/api/app/api/v1/endpoints/mssp.py services/api/app/api/v1/endpoints/detection_rules.py services/api/tests/test_ioc_enrichment_live.py services/api/app/api/v1/endpoints/threat_intel.py'
+          migration_paths='services/api/migrations/ services/api/app/scripts/run_migrations.py services/ueba/alembic/ services/api/tests/test_mssp_portfolio_isolation.py tests/isolation/test_postgres_rls.py tests/isolation/test_mssp_rls_live.py scripts/check_runtime_db_role.py services/fusion/tests/test_asset_context_live.py services/fusion/app/services/asset_context.py services/api/tests/test_alert_rail_business_context_live.py services/api/app/services/alert_rail.py services/agents/tests/test_business_context_tenant_rules_live.py services/agents/app/workers/business_context.py services/api/tests/test_alert_queue_priority_live.py services/api/app/services/alert_queue.py tests/isolation/test_alert_occurrences_live.py tests/isolation/test_alert_recurrence_after_closure_live.py services/fusion/app/services/alert_sink.py services/fusion/app/services/alert_status.py services/fusion/tests/test_alert_reduction_real.py tests/isolation/test_root_cause_findings_live.py tests/isolation/test_case_root_cause_live.py services/api/app/services/case_root_cause.py tests/isolation/test_case_resolution_live.py services/api/app/services/case_resolution.py tests/isolation/test_insider_watchlist_live.py services/api/app/services/insider_watchlist.py .github/workflows/integration.yml services/api/tests/test_identity_privilege_live.py services/api/app/services/identity_privilege.py services/api/app/services/identity_privilege_store.py services/api/app/services/alert_priority.py services/api/tests/test_access_review_live.py services/api/app/services/access_review.py services/api/app/services/access_review_store.py services/api/tests/test_identity_resolution_live.py services/api/app/services/identity_resolution.py services/api/app/services/identity_resolution_store.py services/api/app/services/change_timeline.py services/connectors/app/vuln_promotion_sql.py services/connectors/app/scheduler.py services/connectors/tests/test_vuln_promotion_live.py services/api/app/api/v1/endpoints/triage_questions.py services/agents/app/context/triage_questions_store.py services/agents/app/hunt/source_report_store.py services/agents/app/api/router.py services/agents/tests/integration/ services/api/app/api/v1/endpoints/alerts.py services/api/tests/test_copilot_alert_filters_live.py services/api/tests/test_alert_list_search_filter.py services/api/app/api/v1/endpoints/cases.py services/api/tests/test_related_cases_live.py services/api/app/services/related_cases.py services/api/app/api/v1/endpoints/insights.py services/api/tests/test_insights_live.py tests/isolation/test_lake_archive_live.py services/api/app/services/lake_archive.py services/api/app/workers/retention_purge.py services/fusion/tests/test_ai_asset_recorder_live.py services/fusion/app/services/ai_asset_recorder.py tests/isolation/test_siem_content_live.py services/api/app/services/siem_content.py tests/isolation/test_operating_model_live.py services/api/app/services/shift_handoff.py services/api/app/services/escalation_router.py services/api/app/services/responsibility.py services/api/app/services/alert_entity_filter.py services/api/app/models/alert.py services/api/tests/test_alert_entity_filter_live.py services/api/tests/test_execution_switches_live.py services/api/app/services/execution_switches.py services/api/app/services/investigation_pdf.py services/api/tests/test_case_investigation_pdf_live.py services/api/pyproject.toml services/api/poetry.lock services/api/tests/test_mssp_pack_rule_containment_live.py services/api/app/services/mssp_rule_resolver.py services/api/app/api/v1/endpoints/mssp.py services/api/app/api/v1/endpoints/detection_rules.py services/api/tests/test_ioc_enrichment_live.py services/api/app/api/v1/endpoints/threat_intel.py services/api/tests/test_alert_stats_live.py services/agents/tests/test_story_retriage_live.py services/agents/app/investigator/ledger.py services/api/tests/test_investigation_cache_costs_live.py services/api/tests/test_investigation_report_case_scope_live.py services/api/tests/test_phishing_analysis_ledger_live.py services/api/tests/test_phishing_campaign_purge_live.py services/api/tests/test_phishing_runtime_role_live.py services/api/app/api/v1/endpoints/phishing.py services/api/app/workers/phishing_report_intake.py services/api/app/services/phishing/ services/fusion/tests/integration/test_alert_outbox_live.py services/fusion/app/services/alert_outbox.py tests/isolation/test_approval_governance_live.py tests/isolation/test_mcp_approval_governance_live.py tests/isolation/test_siem_content_governance_live.py tests/isolation/test_intel_store_live.py services/threatintel/app/crawl/store.py services/agents/tests/test_cached_triage_ledger_live.py services/api/tests/test_rule_noise_live.py services/api/app/services/rule_tuning.py'
           # backup_crypt.py was missing from the old filter, and it is where
           # every byte of the AES-256-GCM implementation lives — so a change
           # to the encryption itself did not run the gate that proves the
@@ -885,6 +885,148 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_mssp_delegated_session_live.py -v --tb=short'
 
+      # Both read AISOC_TEST_POSTGRES_DSN and skip without it, and no workflow
+      # set it, so they had only ever skipped in CI. They run as the
+      # NOBYPASSRLS runtime role, the one production connects as.
+      - name: Alert stats are one grouped statement (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_stats_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/alert-stats-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/alert-stats-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/alert-stats-live.log; then
+            echo '::error::alert stats live test must execute against PostgreSQL; a skip is not passing evidence'
+            exit 1
+          fi
+
+      # Seeds two tenants and a rule as fixtures inside a transaction it
+      # rolls back, as the NOBYPASSRLS runtime role — the same role and the
+      # same fixture shape as the alert-stats step above, and the only role
+      # check_runtime_db_role.py permits behind AISOC_TEST_POSTGRES_DSN.
+      - name: Rule noise is measured per tenant (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/rule-noise-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/rule-noise-live.log; then
+            echo '::error::the rule noise live test must execute against PostgreSQL; a skip is not passing evidence'
+            exit 1
+          fi
+
+      - name: Story re-triage reads and writes the real ledger (live Postgres)
+        working-directory: services/agents
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/.venv-agents-live"
+          python3 ../../scripts/service_requirements.py agents --locked > /tmp/agents-live.lock.txt
+          "$RUNNER_TEMP/.venv-agents-live/bin/pip" install --quiet --disable-pip-version-check --no-deps -r /tmp/agents-live.lock.txt
+          "$RUNNER_TEMP/.venv-agents-live/bin/python" -m pytest tests/test_story_retriage_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/retriage-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/retriage-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/retriage-live.log; then
+            echo '::error::story re-triage live test must execute against PostgreSQL; a skip is not passing evidence'
+            exit 1
+          fi
+
+      # Five suites that read DATABASE_URL and skip without a database, and
+      # that only ever ran under the unit job's placeholder DSN, where they
+      # skip. Run here as the NOBYPASSRLS runtime role: the purge suite had
+      # passed only against a role that bypasses RLS, and running it under
+      # this one found the campaign tables refusing every unbound write.
+      - name: Investigation costs, report scope and phishing campaigns under the runtime role (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest \
+            tests/test_investigation_cache_costs_live.py \
+            tests/test_investigation_report_case_scope_live.py \
+            tests/test_phishing_analysis_ledger_live.py \
+            tests/test_phishing_campaign_purge_live.py \
+            tests/test_phishing_runtime_role_live.py \
+            -q -p no:cacheprovider -rs 2>&1 | tee /tmp/api-runtime-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/api-runtime-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/api-runtime-live.log; then
+            echo '::error::these live suites must execute against PostgreSQL; a skip is not passing evidence'
+            exit 1
+          fi
+
+      # The suite drops and re-creates fusion_alert_outbox from migration 121,
+      # so it gets a scratch database of its own rather than the migrated one
+      # every later step reads.
+      - name: The notification journal claims and leases on a real server (live Postgres)
+        working-directory: services/fusion
+        env:
+          # aisoc-db-role: owner — the suite applies migration 121 (DDL) to a scratch database it alone uses; the migrated database is untouched.
+          AISOC_TEST_POSTGRES: postgresql://aisoc:aisoc_ci_secret@localhost:5432/aisoc_outbox_live
+        run: |
+          set -euo pipefail
+          PGPASSWORD=aisoc_ci_secret psql -h localhost -U aisoc -d aisoc -c "CREATE DATABASE aisoc_outbox_live"
+          python3 -m venv "$RUNNER_TEMP/.venv-fusion-db"
+          python3 ../../scripts/service_requirements.py fusion --locked > /tmp/fusion-db.lock.txt
+          "$RUNNER_TEMP/.venv-fusion-db/bin/pip" install --quiet --disable-pip-version-check --no-deps -r /tmp/fusion-db.lock.txt
+          "$RUNNER_TEMP/.venv-fusion-db/bin/python" -m pytest tests/integration/test_alert_outbox_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/outbox-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/outbox-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/outbox-live.log; then
+            echo '::error::the notification journal suite must execute against PostgreSQL'
+            exit 1
+          fi
+
+      # Approval separation of duties, MCP approval claims and SIEM content
+      # governance through the real application, each judged as the runtime
+      # role with the owner seeding fixtures only. None ran in any workflow.
+      - name: Approval and SIEM content governance through the real app (live Postgres)
+        working-directory: services/api
+        env:
+          ISOLATION_REQUIRE_LIVE: '1'
+          # Every decision is made through these three, the NOBYPASSRLS runtime role.
+          ISOLATION_APPROVAL_GOV_DSN: postgresql+asyncpg://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+          ISOLATION_MCP_APPROVAL_DSN: postgresql+asyncpg://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+          ISOLATION_SIEM_CONTENT_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+          # aisoc-db-role: owner — fixtures only. Tenants and users are seeded as the owner, standing in for a migration and a signup.
+          ISOLATION_APPROVAL_GOV_ADMIN_DSN: postgresql+asyncpg://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+          # aisoc-db-role: owner — fixtures only. As above, for the MCP approval suite.
+          ISOLATION_MCP_APPROVAL_ADMIN_DSN: postgresql+asyncpg://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+          # aisoc-db-role: owner — fixtures only. As in the SIEM content inventory step.
+          ISOLATION_SIEM_CONTENT_ADMIN_DSN: postgresql://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+        # One pytest process per file. The suites pin module-scoped event
+        # loops, and the application's engine is a process-wide singleton:
+        # run together, connections pooled under the first module's loop get
+        # pinged from the next module's loop and die with "Event loop is
+        # closed". Separate processes give each suite its own engine, the
+        # same shape every other live step in this job already has.
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_approval_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_approval_governance_live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_mcp_approval_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_mcp_approval_governance_live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest ../../tests/isolation/test_siem_content_governance_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/test_siem_content_governance_live.log
+          for log in /tmp/test_approval_governance_live.log /tmp/test_mcp_approval_governance_live.log /tmp/test_siem_content_governance_live.log; do
+            if grep -Eq '[0-9]+ skipped' "$log" || ! grep -Eq '[1-9][0-9]* passed' "$log"; then
+              echo "::error::${log##*/} must execute against PostgreSQL; a skip is not passing evidence"
+              exit 1
+            fi
+          done
+
+      # The threat-intel crawl store's promotion rules and tenant scoping on
+      # the shipped migration, as the runtime role.
+      - name: The intel store promotes and scopes on the shipped schema (live Postgres)
+        working-directory: services/threatintel
+        env:
+          ISOLATION_PG_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+          ISOLATION_REPO_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/.venv-threatintel-db"
+          python3 ../../scripts/service_requirements.py threatintel --locked > /tmp/threatintel-db.lock.txt
+          "$RUNNER_TEMP/.venv-threatintel-db/bin/pip" install --quiet --disable-pip-version-check --no-deps -r /tmp/threatintel-db.lock.txt
+          "$RUNNER_TEMP/.venv-threatintel-db/bin/python" -m pytest ../../tests/isolation/test_intel_store_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/intel-store-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/intel-store-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/intel-store-live.log; then
+            echo '::error::the intel store suite must execute against PostgreSQL'
+            exit 1
+          fi
+
       # Collect writes into aisoc_compliance_evidence, whose evidence_kind
       # CHECK and the passkey table name are schema facts. The route tests
       # read the handler's source, so every framework answered 500 behind them.
@@ -1039,6 +1181,9 @@ jobs:
         working-directory: services/agents
         env:
           AISOC_TEST_POSTGRES: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+          # The cached-triage ledger suite reads this name for the same
+          # database; it had never run in any workflow.
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
           AISOC_DEV_MODE: '1'
         run: |
           set -euo pipefail
@@ -1048,9 +1193,13 @@ jobs:
           $RUNNER_TEMP/.venv-agents-db/bin/python -m pytest \
             tests/integration/test_triage_questions_round_trip.py \
             tests/integration/test_hunt_source_report_store_live.py \
-            -q -p no:cacheprovider 2>&1 | tee /tmp/agents-db.log
+            tests/integration/test_investigation_cost_accounting_live.py \
+            tests/test_cached_triage_ledger_live.py \
+            -q -p no:cacheprovider -rs 2>&1 | tee /tmp/agents-db.log
           grep -Eq "[1-9][0-9]* passed" /tmp/agents-db.log \
             || { echo "::error::no orphan-table round trip actually ran — the Postgres leg is misconfigured"; exit 1; }
+          ! grep -Eq "[0-9]+ skipped" /tmp/agents-db.log \
+            || { echo "::error::an agents live suite skipped; every one here must reach Postgres"; exit 1; }
 
       # Fusion's fuse-time asset-context resolver: the name/FQDN/IP match,
       # the highest-criticality tie-break and the tenant predicate are schema
@@ -1798,6 +1947,79 @@ jobs:
           # wearing a green tick — the one outcome this job must refuse.
           grep -Eq "[1-9][0-9]* passed" /tmp/agents-live.log \
             || { echo "::error::no live agents readiness test actually ran — the Kafka leg is misconfigured"; exit 1; }
+
+  fusion-kafka-live:
+    # Two fusion suites need a real broker and had never had one: a DLQ
+    # replay that must seek past a message rather than re-read the log, and a
+    # publish that must not report success for a record the broker refused.
+    # The agents job's broker advertises a proxy port for its outage test,
+    # so this one runs a broker of its own that advertises itself.
+    name: Fusion replay and publish acknowledgement (live Kafka)
+    needs: changes
+    if: needs.changes.outputs.spine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      kafka:
+        image: confluentinc/cp-kafka:7.5.0
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@127.0.0.1:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+          KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+          CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install fusion's locked dependency set
+        run: |
+          set -euo pipefail
+          python3 -m venv $RUNNER_TEMP/.venv-fusion
+          python3 scripts/service_requirements.py fusion --locked > /tmp/fusion.lock.txt
+          $RUNNER_TEMP/.venv-fusion/bin/pip install --quiet --disable-pip-version-check --no-deps -r /tmp/fusion.lock.txt
+
+      - name: Wait for the broker to answer
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/9092) >/dev/null 2>&1; then
+              echo "broker accepting connections"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the Kafka service container never accepted a connection"
+          exit 1
+
+      - name: Replay seeks, and a refused publish is not a success
+        working-directory: services/fusion
+        env:
+          AISOC_TEST_KAFKA: 127.0.0.1:9092
+        run: |
+          set -euo pipefail
+          $RUNNER_TEMP/.venv-fusion/bin/python -m pytest \
+            tests/integration/test_dlq_replay_live.py \
+            tests/integration/test_publish_acknowledgement_live.py \
+            -q -p no:cacheprovider -rs 2>&1 | tee /tmp/fusion-kafka-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/fusion-kafka-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/fusion-kafka-live.log; then
+            echo '::error::the fusion Kafka suites must execute against the broker'
+            exit 1
+          fi
 
   backup-restore:
     name: Backup → destroy → restore (Postgres via S3)

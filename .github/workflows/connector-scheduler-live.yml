@@ -103,6 +103,16 @@ jobs:
           ISOLATION_CONNECTOR_DSN: ${{ env.CONNECTOR_DSN }}
         run: python -m pytest ../../tests/isolation/test_connector_scheduler_live.py -v --tb=short
 
+      # A checkpoint write heals the array an earlier release left in
+      # connector_config. Written for live Postgres and never run by any
+      # workflow; its module-scoped engine was bound to a different event loop
+      # than its tests, so it could not have passed if one had.
+      - name: A checkpoint write heals a corrupted connector_config array
+        working-directory: services/connectors
+        env:
+          ISOLATION_CONNECTOR_DSN: ${{ env.CONNECTOR_DSN }}
+        run: python -m pytest ../../tests/isolation/test_checkpoint_array_heal_live.py -v --tb=short
+
       # Phase 3. Two properties that only a real socket and a real database
       # can show: that nothing reaches `:acknowledge` while ingest has not
       # confirmed the batch, and that the cursor survives the JSONB round

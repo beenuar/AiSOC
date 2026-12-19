@@ -208,6 +208,39 @@ async def _record(db: AsyncSession, *, tenant_id: uuid.UUID, message: phishing_i
     return campaign.id if campaign else None
 
 
+async def _bind_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    await db.execute(text("SELECT set_config('app.current_tenant_id', :t, true)").bindparams(t=str(tenant_id)))
+
+
+async def _record_as_tenant(*, tenant_id: uuid.UUID, message: phishing_intake.ReportedMessage) -> uuid.UUID | None:
+    """`_record` in a session bound to the message's own tenant.
+
+    The sweep reads every tenant's mailboxes on a deliberately cross-tenant
+    session, and that session cannot write a campaign:
+    `aisoc_phishing_campaigns` and its recipient ledger check
+    `tenant_id = current_tenant_id()`, which is NULL there, so under the
+    runtime role every insert was refused. Each write gets its own session
+    and transaction, bound to the one tenant it writes for, so one refusal
+    also cannot abort the rest of the sweep.
+    """
+    async with AsyncSessionLocal() as tenant_db:
+        await _bind_tenant(tenant_db, tenant_id)
+        campaign_id = await _record(tenant_db, tenant_id=tenant_id, message=message)
+        await tenant_db.commit()
+        return campaign_id
+
+
+async def _join_campaign_as_tenant(
+    *, tenant_id: uuid.UUID, message: phishing_intake.ReportedMessage
+) -> phishing_campaigns.CampaignRecord | None:
+    """`record_report` for a vendor alert, bound to that alert's tenant (see `_record_as_tenant`)."""
+    async with AsyncSessionLocal() as tenant_db:
+        await _bind_tenant(tenant_db, tenant_id)
+        campaign = await phishing_campaigns.record_report(tenant_db, tenant_id=tenant_id, message=message)
+        await tenant_db.commit()
+        return campaign
+
+
 async def run_once() -> SweepReport:
     """One sweep across every tenant with a nominated report mailbox."""
     report = SweepReport()
@@ -266,7 +299,7 @@ async def run_once() -> SweepReport:
                 if await _already_seen(db, tenant_id=connector.tenant_id, message_id=message.internet_message_id):
                     report.duplicates_skipped += 1
                     continue
-                campaign_id = await _record(db, tenant_id=connector.tenant_id, message=message)
+                campaign_id = await _record_as_tenant(tenant_id=connector.tenant_id, message=message)
                 report.reports_created += 1
                 if campaign_id:
                     report.campaigns_touched.add(campaign_id)
@@ -322,7 +355,7 @@ async def run_once() -> SweepReport:
                     continue
                 message = maybe_message
                 try:
-                    campaign = await phishing_campaigns.record_report(db, tenant_id=tenant_id, message=message)
+                    campaign = await _join_campaign_as_tenant(tenant_id=tenant_id, message=message)
                     if campaign is not None:
                         report.vendor_reports_created += 1
                         report.campaigns_touched.add(campaign.id)
