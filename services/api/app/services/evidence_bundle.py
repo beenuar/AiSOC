@@ -71,6 +71,37 @@ the bytes to real JCS would change the digest of every run and break
 every verifier that already rebuilds them; naming what is there breaks
 nothing.
 
+One chain per investigation run
+-------------------------------
+OCSF chains attestations: every attestation in one append-only log
+shares a ``chain_uid``, and each links to its predecessor through
+``prev_event``. Here the log is the Investigation Ledger and the chain is
+one run: ``chain_uid`` is the run id, and the entries are the run's steps
+in the order the bundle already sorts them, ``(seq, id)``.
+
+Each step gets a link fingerprint, SHA-256 over the canonical bytes of
+``{"chain_uid": ..., "prev": <previous link or null>, "step": <the step
+as exported>}``. A bundle is the newest entry in its run's chain, so its
+attestation's ``prev_event`` names the last step it covers (``uid`` is
+``<run id>/<seq>``) and carries that step's link fingerprint. A run with
+no steps is a chain's genesis, and ``prev_event`` is absent, as OCSF says
+it is for the first entry.
+
+``prev_event`` is a pure function of the steps in the bundle, never of
+which export happened to run before this one. That is the property the
+chain rests on: re-export a run mid-way and the bundle chains to the same
+``prev_event`` it chained to before; two exports racing each other cannot
+reorder the chain, because neither reads anything the other wrote. When a
+run grows, the later bundle's chain passes through the earlier bundle's
+``prev_event`` fingerprint (:func:`chain_extends` checks it), so an
+auditor holding both can show the earlier one was a prefix of the later.
+
+Both attributes sit in the envelope, outside the signed payload, but
+neither is taken on trust: :func:`verify_bundle` recomputes them from the
+payload whenever a bundle carries them, the same way it recomputes the
+digest. A bundle exported before they existed carries neither and is
+verified exactly as before.
+
 The envelope is not inside the signature
 ----------------------------------------
 OCSF computes an attestation over the whole event, including its own
@@ -101,6 +132,7 @@ from typing import Any
 
 __all__ = [
     "BUNDLE_SCHEMA_VERSION",
+    "CHAIN_SCHEME",
     "OCSF_VERSION",
     "SERIALIZATION",
     "SERIALIZATION_ID",
@@ -108,6 +140,8 @@ __all__ = [
     "BundleVerificationError",
     "build_bundle",
     "canonical_bytes",
+    "chain_extends",
+    "chain_links",
     "serialize_bundle",
     "sign_envelope",
     "verify_bundle",
@@ -142,6 +176,15 @@ SERIALIZATION = (
     "ensure_ascii=False), UTF-8, no trailing newline. Not RFC 8785 (JCS)."
 )
 
+#: How a bundle's ``prev_event`` fingerprint is computed, carried in the
+#: envelope so a verifier can rebuild the chain without reading this module.
+CHAIN_SCHEME = (
+    "AiSOC evidence chain v1: one chain per investigation run, chain_uid = run id. "
+    "For each payload.steps entry in order, link = SHA-256 of the AiSOC canonical JSON v1 bytes of "
+    '{"chain_uid": <run id>, "prev": <previous link hex, null for the first step>, "step": <the step>}. '
+    "prev_event names the last step (uid <run id>/<seq>) and carries its link; absent when there are no steps."
+)
+
 #: `ai_agent.type_id` for a security-analysis agent. OCSF 1.9.0 defines
 #: the enum; 99 is `Other`, which is the honest choice until this tree
 #: has checked that a more specific member means what it appears to.
@@ -173,7 +216,81 @@ def _sign(payload: dict[str, Any], key: str) -> str:
     return hmac.new(key.encode("utf-8"), canonical_bytes(payload), hashlib.sha256).hexdigest()
 
 
-def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: str | None = None) -> dict[str, Any]:
+def _fingerprint(value: str) -> dict[str, Any]:
+    """An OCSF ``fingerprint`` over :func:`canonical_bytes` output."""
+    return {
+        "algorithm": "SHA-256",
+        "algorithm_id": 3,
+        "serialization": SERIALIZATION,
+        "serialization_id": SERIALIZATION_ID,
+        "value": value,
+    }
+
+
+def chain_links(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The run's chain as one link per exported step, oldest first.
+
+    Each link is ``{"uid": "<run id>/<seq>", "fingerprint": <hex>}``.
+    Computed from the payload alone, so the exporter and any verifier
+    reach the same answer from the same bytes. See :data:`CHAIN_SCHEME`.
+    """
+    run = payload.get("run")
+    steps = payload.get("steps")
+    if not isinstance(run, dict) or not isinstance(steps, list):
+        raise BundleVerificationError("payload has no run and steps to chain")
+    chain_uid = str(run.get("id") or "")
+    links: list[dict[str, Any]] = []
+    prev: str | None = None
+    for index, step in enumerate(steps):
+        prev = hashlib.sha256(canonical_bytes({"chain_uid": chain_uid, "prev": prev, "step": step})).hexdigest()
+        seq = step.get("seq") if isinstance(step, dict) else None
+        links.append({"uid": f"{chain_uid}/{seq if seq is not None else index}", "fingerprint": prev})
+    return links
+
+
+def _chain_attributes(payload: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """``chain_uid`` and ``prev_event`` for a bundle payload."""
+    chain_uid = str(payload["run"].get("id") or "")
+    links = chain_links(payload)
+    if not links:
+        return chain_uid, None
+    return chain_uid, {"uid": links[-1]["uid"], "fingerprint": _fingerprint(links[-1]["fingerprint"])}
+
+
+def chain_extends(earlier: dict[str, Any], later: dict[str, Any]) -> bool:
+    """Whether ``later`` is the same run's chain grown from ``earlier``.
+
+    True when both name the same chain and ``earlier``'s ``prev_event``
+    is a link on ``later``'s chain, at the same position. Either bundle
+    should be verified first; this compares chains, not signatures. A
+    genesis bundle (no steps) is extended by any bundle of its run.
+    """
+
+    def _attestation(bundle: dict[str, Any]) -> dict[str, Any]:
+        return ((bundle.get("integrity") or {}).get("attestation_list") or [{}])[0]
+
+    first, second = _attestation(earlier), _attestation(later)
+    if not first.get("chain_uid") or first.get("chain_uid") != second.get("chain_uid"):
+        return False
+    prev = first.get("prev_event")
+    if prev is None:
+        return True
+    links = chain_links(later["payload"])
+    position = len(earlier["payload"]["steps"]) - 1
+    return 0 <= position < len(links) and links[position] == {
+        "uid": prev.get("uid"),
+        "fingerprint": (prev.get("fingerprint") or {}).get("value"),
+    }
+
+
+def sign_envelope(
+    payload: dict[str, Any],
+    *,
+    signing_key: str,
+    authority_uid: str | None = None,
+    chain_uid: str | None = None,
+    prev_event: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The integrity block for any signed payload this tree exports.
 
     Public, and the only producer of one, so a second bundle format cannot
@@ -190,6 +307,10 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: s
     would read as an authority whose name is blank. Nothing added here
     changes the payload, its digest or its signature, so every bundle
     signed before these fields existed still verifies.
+
+    ``chain_uid`` and ``prev_event`` place the attestation in a chain.
+    Only the investigation bundle has one (see :func:`build_bundle`);
+    other callers pass neither and their envelopes are unchanged.
     """
     if not signing_key:
         raise ValueError(
@@ -198,13 +319,7 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: s
         )
     digest = _digest(payload)
     attestation: dict[str, Any] = {
-        "fingerprint": {
-            "algorithm": "SHA-256",
-            "algorithm_id": 3,
-            "serialization": SERIALIZATION,
-            "serialization_id": SERIALIZATION_ID,
-            "value": digest,
-        },
+        "fingerprint": _fingerprint(digest),
         "signatures": [
             {
                 "algorithm": SIGNATURE_ALGORITHM,
@@ -216,7 +331,11 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: s
     }
     if authority_uid:
         attestation["authority_uid"] = authority_uid
-    return {
+    if chain_uid:
+        attestation["chain_uid"] = chain_uid
+        if prev_event is not None:
+            attestation["prev_event"] = prev_event
+    envelope: dict[str, Any] = {
         "algorithm": SIGNATURE_ALGORITHM,
         "algorithm_note": (
             "Tamper-evidence, not non-repudiation. Anyone holding the deployment's signing "
@@ -228,6 +347,9 @@ def sign_envelope(payload: dict[str, Any], *, signing_key: str, authority_uid: s
         # The OCSF record-integrity view of the same two values.
         "attestation_list": [attestation],
     }
+    if chain_uid:
+        envelope["chain_scheme"] = CHAIN_SCHEME
+    return envelope
 
 
 def _hash_prompt(text: str | None) -> str | None:
@@ -408,11 +530,18 @@ def build_bundle(
         payload["resolution"] = {"summary_markdown": resolution_summary}
     payload["ocsf"] = _ocsf_block(run, agent_names)
 
+    chain_uid, prev_event = _chain_attributes(payload)
     return {
         "payload": payload,
         # The envelope is deliberately outside the signed payload: a
         # signature cannot cover itself.
-        "integrity": sign_envelope(payload, signing_key=signing_key, authority_uid=authority_uid),
+        "integrity": sign_envelope(
+            payload,
+            signing_key=signing_key,
+            authority_uid=authority_uid,
+            chain_uid=chain_uid or None,
+            prev_event=prev_event,
+        ),
     }
 
 
@@ -449,7 +578,29 @@ def verify_bundle(bundle: dict[str, Any], *, signing_key: str) -> dict[str, Any]
             "signature does not match this deployment's key — the bundle was altered, or it was produced by a different deployment"
         )
 
+    _verify_chain(payload, integrity)
     return payload
+
+
+def _verify_chain(payload: dict[str, Any], integrity: dict[str, Any]) -> None:
+    """Recompute ``chain_uid`` and ``prev_event`` when a bundle claims them.
+
+    They sit outside the signature, so a claimed value that the payload
+    does not reproduce is an edit to the envelope and is refused. A
+    bundle that claims neither predates the chain and passes unchanged.
+    """
+    for attestation in integrity.get("attestation_list") or []:
+        if not isinstance(attestation, dict) or not ({"chain_uid", "prev_event"} & attestation.keys()):
+            continue
+        chain_uid, prev_event = _chain_attributes(payload)
+        if attestation.get("chain_uid") != chain_uid:
+            raise BundleVerificationError(
+                f"chain_uid mismatch: the attestation claims {attestation.get('chain_uid')!r} and the payload's run is {chain_uid!r}"
+            )
+        if attestation.get("prev_event") != prev_event:
+            raise BundleVerificationError(
+                "prev_event mismatch: the attestation's link to the previous step is not the one the payload's steps produce"
+            )
 
 
 def bundle_filename(run_id: str | uuid.UUID) -> str:

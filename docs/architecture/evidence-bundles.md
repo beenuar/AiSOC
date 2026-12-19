@@ -92,10 +92,32 @@ nested inside `ai_agent`; `record_integrity` carrying an
   from `EVIDENCE_AUTHORITY_UID`. Unset, the attribute is left out rather
   than written blank.
 
-Both live in the integrity envelope, beside the signed payload rather
-than inside it. They describe the signature and are not covered by it;
-verification still rebuilds the signed bytes from `payload` alone, so a
-bundle exported before these attributes existed verifies unchanged.
+- **`chain_uid` and `prev_event`** place the bundle in its run's chain.
+  One investigation run is one chain, so `chain_uid` is the run id. The
+  chain's entries are the run's ledger steps in the order the bundle
+  sorts them, each with a link fingerprint over the previous link and the
+  step; the bundle is the newest entry, so `prev_event` names its last
+  step (`<run id>/<seq>`) and carries that step's link. A run with no
+  steps is a genesis and has no `prev_event`. The envelope's
+  `chain_scheme` caption spells out the link computation.
+
+  `prev_event` is computed from the steps in the bundle, never from the
+  export that happened to run before it. A run re-exported mid-way
+  chains to the same `prev_event` as before, two concurrent exports
+  cannot reorder the chain, and when the run grows, the later bundle's
+  chain passes through the earlier one's `prev_event` —
+  `chain_extends(earlier, later)` checks that. If a lower `seq` lands in
+  the ledger after a higher one was exported, the later chain no longer
+  passes through the earlier head, and `chain_extends` says so rather
+  than the chain quietly re-ordering.
+
+All of them live in the integrity envelope, beside the signed payload
+rather than inside it, and are not covered by the signature; verification
+still rebuilds the signed bytes from `payload` alone, so a bundle
+exported before these attributes existed verifies unchanged. The chain
+attributes are not taken on trust either: when a bundle carries them,
+`verify_bundle()` recomputes both from the payload and refuses a
+mismatch.
 
 ## What the signature is worth
 
@@ -118,8 +140,8 @@ payload = verify_bundle(json.loads(raw_bytes), signing_key=key)
 ```
 
 It raises `BundleVerificationError` with the specific reason — digest
-mismatch, signature mismatch, or no payload — rather than returning
-`False`.
+mismatch, signature mismatch, chain mismatch, or no payload — rather
+than returning `False`.
 
 ## Tests
 
