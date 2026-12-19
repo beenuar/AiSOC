@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Evidence bundles chain per investigation run** (#2432). The
+  attestation carries `chain_uid` (the run id) and `prev_event`, which
+  names the bundle's last ledger step and carries a link fingerprint over
+  the run's steps. It is computed from the steps in the bundle, so a
+  mid-run re-export chains to the same `prev_event` and concurrent
+  exports cannot reorder the chain; `chain_extends()` shows a later
+  export grew from an earlier one. `verify_bundle()` recomputes both when
+  present. Envelope only: digests, signatures and existing bundles are
+  unchanged.
 - **Evidence bundle attestations name their serialization and authority**
   (#2432). The OCSF `fingerprint` and signature carry `serialization_id: 99`
   (Other) with a caption describing `canonical_bytes()`, which is

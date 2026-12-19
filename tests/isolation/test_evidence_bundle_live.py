@@ -206,3 +206,64 @@ class TestPromptsDoNotLeave:
         response = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
         assert b"SYSTEM: secret-for-" not in response.content
         assert b"prompt_sha256" in response.content
+
+
+class TestTheChainFollowsTheLedger:
+    """#2432 (b), measured on the route. A run of its own, so appending
+    to it moves nothing the tests above pinned."""
+
+    async def test_a_run_growing_between_exports_extends_one_chain(self, client, users, seeded) -> None:  # noqa: ANN001
+        """Export mid-run, export again unchanged, append a step the way
+        the ledger does, export once more. The re-export chains to the
+        same `prev_event`; the later one passes through it."""
+        asyncpg = pytest.importorskip("asyncpg")
+        from app.core.config import settings
+        from app.services.evidence_bundle import chain_extends, verify_bundle
+
+        run_id = uuid.uuid4()
+        conn = await asyncpg.connect(_dsn().replace("postgresql+asyncpg://", "postgresql://"))
+        try:
+            await conn.execute(
+                "INSERT INTO investigation_runs (id, tenant_id, case_id, alert_summary, raw_alert, model_used, status, started_at) "
+                "VALUES ($1,$2,'CASE-chain','chain run','{}'::jsonb,'llama3.2:3b-instruct-q4_K_M','running',$3)",
+                run_id,
+                TENANT_A,
+                WHEN,
+            )
+            await conn.execute(
+                "INSERT INTO investigation_events (id, run_id, tenant_id, seq, ts, kind, agent, summary, payload, duration_ms) "
+                "VALUES ($1,$2,$3,1,$4,'tool_call','aisoc-recon','lake query','{\"rows\": 4}'::jsonb,120)",
+                uuid.uuid4(),
+                run_id,
+                TENANT_A,
+                WHEN,
+            )
+
+            url = f"/api/v1/investigations/{run_id}/bundle"
+            first = await client.get(url, headers=_auth(users, TENANT_A))
+            again = await client.get(url, headers=_auth(users, TENANT_A))
+            assert first.status_code == 200, f"{first.status_code}: {first.text[:300]}"
+            assert again.content == first.content
+
+            earlier = json.loads(first.content)
+            attestation = earlier["integrity"]["attestation_list"][0]
+            assert attestation["chain_uid"] == str(run_id)
+            assert attestation["prev_event"]["uid"] == f"{run_id}/1"
+
+            await conn.execute(
+                "INSERT INTO investigation_events (id, run_id, tenant_id, seq, ts, kind, agent, summary, payload, duration_ms) "
+                "VALUES ($1,$2,$3,2,$4,'llm_response','aisoc-investigation','verdict','{\"verdict\": \"benign\"}'::jsonb,900)",
+                uuid.uuid4(),
+                run_id,
+                TENANT_A,
+                WHEN,
+            )
+            grown = await client.get(url, headers=_auth(users, TENANT_A))
+            later = json.loads(grown.content)
+        finally:
+            await conn.close()
+
+        verify_bundle(earlier, signing_key=settings.SECRET_KEY)
+        verify_bundle(later, signing_key=settings.SECRET_KEY)
+        assert later["integrity"]["attestation_list"][0]["prev_event"]["uid"] == f"{run_id}/2"
+        assert chain_extends(earlier, later)

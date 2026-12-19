@@ -10,18 +10,25 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import uuid
-from datetime import UTC, datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from app.services.evidence_bundle import (
     BUNDLE_SCHEMA_VERSION,
+    CHAIN_SCHEME,
     OCSF_VERSION,
     SERIALIZATION_ID,
     BundleVerificationError,
     build_bundle,
     canonical_bytes,
+    chain_extends,
+    chain_links,
     serialize_bundle,
+    sign_envelope,
     verify_bundle,
 )
 
@@ -286,3 +293,199 @@ class TestTheAttestationDescribesItself:
             }
         ]
         assert verify_bundle(json.loads(serialize_bundle(bundle)), signing_key=KEY) == bundle["payload"]
+
+
+def _ledger(count: int) -> list[dict]:
+    """A run's ledger as `count` appended steps, seq 1..count."""
+    return [
+        {
+            "id": uuid.UUID(int=100 + seq),
+            "seq": seq,
+            "kind": "tool_call",
+            "agent": "aisoc-recon",
+            "summary": f"step {seq}",
+            "ts": WHEN + timedelta(seconds=seq),
+            "duration_ms": 10 * seq,
+            "input_hash": f"in-{seq}",
+            "output_hash": f"out-{seq}",
+            "payload": {"tool": "lake_query", "rows": seq},
+        }
+        for seq in range(1, count + 1)
+    ]
+
+
+def _export(events: list[dict], *, status: str = "running") -> dict:
+    """One export of the run as the ledger holds it at that moment."""
+    return build_bundle(run=_run(status=status, completed_at=None), events=events, signing_key=KEY)
+
+
+def _attestation(bundle: dict) -> dict:
+    return bundle["integrity"]["attestation_list"][0]
+
+
+class TestOneChainPerRun:
+    """#2432 (b). Every attestation of one investigation run shares a
+    ``chain_uid``, and each links to the step before it through
+    ``prev_event``. The property that matters: ``prev_event`` depends on
+    what the ledger holds, never on which export ran first."""
+
+    def test_the_chain_is_the_run(self) -> None:
+        assert _attestation(_bundle())["chain_uid"] == str(RUN_ID)
+
+    def test_prev_event_names_the_last_step_and_carries_its_link(self) -> None:
+        bundle = _bundle()
+        prev = _attestation(bundle)["prev_event"]
+        last = chain_links(bundle["payload"])[-1]
+        assert prev["uid"] == f"{RUN_ID}/2"
+        assert prev["fingerprint"]["value"] == last["fingerprint"]
+        assert prev["fingerprint"]["algorithm_id"] == 3
+        assert prev["fingerprint"]["serialization_id"] == SERIALIZATION_ID
+        assert set(prev) <= {"uid", "fingerprint", "type_uid"}
+
+    def test_a_run_with_no_steps_is_a_genesis_with_no_prev_event(self) -> None:
+        """OCSF: prev_event is absent on the first event of a chain. A
+        placeholder would read as a step that existed."""
+        attestation = _attestation(_export([]))
+        assert attestation["chain_uid"] == str(RUN_ID)
+        assert "prev_event" not in attestation
+
+    def test_a_mid_run_re_export_chains_to_the_same_prev_event(self) -> None:
+        """The property the maintainer asked to pin. Nothing about the
+        first export is remembered, so the second cannot drift from it."""
+        first = _export(_ledger(3))
+        again = _export(_ledger(3))
+        assert _attestation(again)["prev_event"] == _attestation(first)["prev_event"]
+        assert serialize_bundle(again) == serialize_bundle(first)
+
+    def test_completing_the_run_without_new_steps_keeps_the_link(self) -> None:
+        """The run row changes (status, completed_at); the ledger does
+        not. The bundle's bytes move, its place in the chain does not."""
+        running = _export(_ledger(3))
+        completed = build_bundle(run=_run(), events=_ledger(3), signing_key=KEY)
+        assert serialize_bundle(running) != serialize_bundle(completed)
+        assert _attestation(completed)["prev_event"] == _attestation(running)["prev_event"]
+
+    def test_a_later_export_extends_the_earlier_one(self) -> None:
+        earlier = _export(_ledger(2))
+        later = _export(_ledger(5))
+        assert chain_extends(earlier, later)
+        assert chain_links(later["payload"])[1]["fingerprint"] == _attestation(earlier)["prev_event"]["fingerprint"]["value"]
+        assert not chain_extends(later, earlier)
+
+    def test_a_genesis_export_is_extended_by_any_export_of_its_run(self) -> None:
+        assert chain_extends(_export([]), _export(_ledger(4)))
+
+    def test_another_runs_bundle_does_not_extend_this_one(self) -> None:
+        other = build_bundle(run=_run(id=uuid.UUID(int=42)), events=_ledger(5), signing_key=KEY)
+        assert not chain_extends(_export(_ledger(2)), other)
+
+    def test_concurrent_exports_of_one_ledger_state_agree(self) -> None:
+        """Sixteen exports racing on threads, each handed the rows in a
+        different order, as concurrent reads of one ledger state may
+        return them. One prev_event, one byte sequence."""
+        ledger = _ledger(6)
+
+        def export(seed: int) -> bytes:
+            rows = list(ledger)
+            random.Random(seed).shuffle(rows)
+            return serialize_bundle(_export(rows))
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(export, range(16)))
+        assert len(set(results)) == 1
+        prev_events = {json.dumps(_attestation(json.loads(r))["prev_event"], sort_keys=True) for r in results}
+        assert len(prev_events) == 1
+
+    def test_concurrent_exports_at_different_heights_never_reorder_the_chain(self) -> None:
+        """Exports taken while the run grows, finishing in any order.
+        Each chains to the step at its own height, and every lower one
+        is a prefix of every higher one, whichever completed first."""
+        ledger = _ledger(8)
+        heights = list(range(9))
+        random.Random(7).shuffle(heights)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            exports = dict(zip(heights, pool.map(lambda h: _export(ledger[:h]), heights), strict=True))
+
+        full = chain_links(exports[8]["payload"])
+        for height, bundle in exports.items():
+            prev = _attestation(bundle).get("prev_event")
+            if height == 0:
+                assert prev is None
+            else:
+                assert prev is not None
+                assert prev["fingerprint"]["value"] == full[height - 1]["fingerprint"]
+        for low in range(9):
+            for high in range(low, 9):
+                assert chain_extends(exports[low], exports[high]), (low, high)
+
+    def test_a_step_appearing_below_an_earlier_head_is_visible(self) -> None:
+        """If a lower seq lands after a higher one was exported, the
+        later bundle cannot pass through the earlier head, and the
+        chain says so instead of quietly re-ordering."""
+        ledger = _ledger(4)
+        earlier = _export([e for e in ledger if e["seq"] != 2])
+        later = _export(ledger)
+        assert not chain_extends(earlier, later)
+
+    def test_the_chain_scheme_caption_rebuilds_the_link(self) -> None:
+        """Following the caption literally, with an ordinary JSON
+        library, must give the fingerprint the bundle carries."""
+        bundle = _bundle()
+        assert bundle["integrity"]["chain_scheme"] == CHAIN_SCHEME
+        prev = None
+        for step in bundle["payload"]["steps"]:
+            record = {"chain_uid": bundle["payload"]["run"]["id"], "prev": prev, "step": step}
+            raw = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            prev = hashlib.sha256(raw).hexdigest()
+        assert _attestation(bundle)["prev_event"]["fingerprint"]["value"] == prev
+
+
+class TestTheChainCannotBeEditedOrBreakOldBundles:
+    def test_the_chain_attributes_do_not_move_the_digest_or_the_signature(self) -> None:
+        bundle = _bundle()
+        unchained = sign_envelope(bundle["payload"], signing_key=KEY)
+        assert unchained["payload_sha256"] == bundle["integrity"]["payload_sha256"]
+        assert unchained["signature"] == bundle["integrity"]["signature"]
+
+    def test_an_edited_prev_event_is_refused(self) -> None:
+        """Outside the signature, so recomputed rather than trusted."""
+        bundle = _bundle()
+        _attestation(bundle)["prev_event"]["fingerprint"]["value"] = "0" * 64
+        with pytest.raises(BundleVerificationError, match="prev_event mismatch"):
+            verify_bundle(bundle, signing_key=KEY)
+
+    def test_a_dropped_prev_event_is_refused(self) -> None:
+        """Claiming a chain while dropping the link would make a run with
+        steps read as a genesis."""
+        bundle = _bundle()
+        del _attestation(bundle)["prev_event"]
+        with pytest.raises(BundleVerificationError, match="prev_event mismatch"):
+            verify_bundle(bundle, signing_key=KEY)
+
+    def test_an_edited_chain_uid_is_refused(self) -> None:
+        bundle = _bundle()
+        _attestation(bundle)["chain_uid"] = str(uuid.UUID(int=42))
+        with pytest.raises(BundleVerificationError, match="chain_uid mismatch"):
+            verify_bundle(bundle, signing_key=KEY)
+
+    def test_a_chained_bundle_verifies_from_its_bytes(self) -> None:
+        """The negative control for the three refusals above."""
+        bundle = _bundle()
+        assert verify_bundle(json.loads(serialize_bundle(bundle)), signing_key=KEY) == bundle["payload"]
+
+    def test_a_bundle_exported_before_the_chain_still_verifies(self) -> None:
+        """Bytes written by the exporter as it was before #2432 (b),
+        kept as a file rather than rebuilt, so this cannot drift with
+        the code it is guarding."""
+        raw = (Path(__file__).parent / "fixtures" / "evidence_bundle_pre_chain.bundle.json").read_bytes()
+        old = json.loads(raw)
+        assert "chain_uid" not in _attestation(old)
+        assert verify_bundle(old, signing_key=KEY)["run"]["id"] == str(RUN_ID)
+
+    def test_envelopes_with_no_chain_are_unchanged(self) -> None:
+        """Lake manifests and replay bundles share sign_envelope and have
+        no run to chain; they gain nothing."""
+        envelope = sign_envelope({"manifest": 1}, signing_key=KEY)
+        assert "chain_scheme" not in envelope
+        assert not {"chain_uid", "prev_event"} & envelope["attestation_list"][0].keys()
