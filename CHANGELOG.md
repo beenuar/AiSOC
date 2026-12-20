@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [24.5.0] - 2026-12-19
+
 ### Added
 
 - **Evidence bundles chain per investigation run** (#2432). The
@@ -107,6 +109,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Cloud audit events carry the vendor's own outcome** (#2431, fixed in
+  #2448). GCP audit log and Pub/Sub, CloudTrail over both the API and S3
+  trails, VPC Flow records inside those trails and Azure Activity all emitted
+  no `outcome`, so a policy-denied `CreateServiceAccountKey` normalized to
+  `activity.outcome: unknown` and fired detections written for successes.
+  Each connector now maps its vendor's own success/failure field —
+  `status.code`, `errorCode`, `ACCEPT`/`REJECT`, `Succeeded`/`Failed` — and
+  emits nothing where the vendor published nothing.
+- **Copilot never presents an earlier turn's failed read as a fresh attempt**
+  (#2446, fixed in #2449). Two reads failed on turn one; asked a follow-up on
+  turn four, the copilot answered "the read failed again" with a "What I
+  tried" list — and made no tool call at all. The investigation prompt now
+  carries the turn-scoping rule (v2), and a reply that called no tool gets an
+  explicit notice naming any tool its prose mentions.
+- **Alertmanager's receivers deliver to a route that exists** (#2395).
+  `infra/docker/alertmanager.yml` posts every notification to
+  `/internal/alerts/sink`, and the API never served it — each firing alert
+  died as a 404 in Alertmanager's own log, so nothing in the platform ever
+  saw one. The route exists now (the same `METRICS_TOKEN` bearer rule as
+  `/metrics` outside development), counts deliveries by severity, and its
+  tests read the mounted config so the receiver URLs and the route cannot
+  drift apart again.
+- **Every alert rule queries a metric a scraped service emits** (#2394).
+  Eight alert rules and the SLO alerts for four services evaluated empty
+  vectors — they never fired and read as coverage. The actions, connectors,
+  ueba and escalations services now export the series their alerts query,
+  the agents, fusion and threatintel services count HTTP requests, Prometheus
+  scrapes all of them, and `scripts/check_alert_rule_metrics.py` holds every
+  rule to an emitted series in CI.
+- **Every live suite runs against its backing service** (#2412). Twenty
+  suites read a DSN no workflow set, so they had only ever skipped in CI or
+  run nowhere, and `scripts/check_live_suites_run.py` now refuses a suite no
+  step points at its real store. Running them surfaced a real defect the
+  skips had hidden: phishing campaign writes went through a session the
+  tenant guard never bound, fixed with the write path tenant-scoped.
 - **Copilot investigations may not assert actions no record shows** (#2452).
   Asked why an address had not been banned, the copilot asserted both that a
   ban landed after the compromise and that the attempts never met the
