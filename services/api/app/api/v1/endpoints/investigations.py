@@ -52,6 +52,7 @@ from app.models.investigation import (
 from app.services import case_resolution, case_root_cause
 from app.services.branding.resolver import DEFAULT_BRANDING, Branding, resolve_branding
 from app.services.evidence_bundle import build_bundle, bundle_filename, serialize_bundle
+from app.services.evidence_signer import HttpEvidenceSigner, SignerError, countersign, signer_pin
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
@@ -1272,6 +1273,19 @@ async def export_evidence_bundle(
         signing_key=settings.SECRET_KEY,
         authority_uid=settings.EVIDENCE_AUTHORITY_UID or None,
     )
+    if settings.EVIDENCE_SIGNER_URL:
+        # Fail rather than export HMAC-only: a deployment that promised a
+        # public-key signature and dropped it would mislead exactly the
+        # verifier who relies on it. The signer's key is pinned, so a
+        # missing pin or a signer answering with another key fails too.
+        try:
+            pin = signer_pin(settings.EVIDENCE_SIGNER_KEY_UID, settings.EVIDENCE_SIGNER_PUBLIC_KEY)
+            bundle = await countersign(bundle, HttpEvidenceSigner(settings.EVIDENCE_SIGNER_URL), pin=pin)
+        except SignerError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"the evidence signer could not sign this bundle: {exc}",
+            ) from exc
 
     return Response(
         content=serialize_bundle(bundle),
