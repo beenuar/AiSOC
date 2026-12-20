@@ -366,6 +366,8 @@ jobs:
           - honeytokens
           - purple-team
           - osquery-tls
+          - escalations
+          - mcp
         # `include` entries whose `service` matches an existing combination add
         # their remaining keys to it rather than creating new ones, so each
         # block below applies to both platforms of that one service.
@@ -458,6 +460,21 @@ jobs:
             context: services/osquery-tls
             dockerfile: Dockerfile
             image: ghcr.io/beenuar/aisoc-osquery-tls
+
+          # Added to publish-images.yml when their packages first published
+          # (escalations is named by the chart's optionalServices with the
+          # release tag, which is exactly what the released-images gate
+          # verifies) — and missed here, so v24.5.0's gate failed on a chart
+          # pointing at ghcr.io/beenuar/aisoc-escalations:v24.5.0 that no job
+          # had built. Keep this matrix and publish-images.yml's in lockstep.
+          - service: escalations
+            context: services/escalations
+            dockerfile: Dockerfile
+            image: ghcr.io/beenuar/aisoc-escalations
+          - service: mcp
+            context: .
+            dockerfile: services/mcp/Dockerfile
+            image: ghcr.io/beenuar/aisoc-mcp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -579,6 +596,8 @@ jobs:
           - honeytokens
           - purple-team
           - osquery-tls
+          - escalations
+          - mcp
         include:
           - service: api
             image: ghcr.io/beenuar/aisoc-core-api
@@ -615,6 +634,10 @@ jobs:
             image: ghcr.io/beenuar/aisoc-purple-team
           - service: osquery-tls
             image: ghcr.io/beenuar/aisoc-osquery-tls
+          - service: escalations
+            image: ghcr.io/beenuar/aisoc-escalations
+          - service: mcp
+            image: ghcr.io/beenuar/aisoc-mcp
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

@@ -2038,10 +2038,12 @@ services:
   # nobody asked for does not belong in the smallest deployment the project
   # tells people to start with.
   #
-  # Built locally with no `image:` tag, the way teams-bot is, because no
-  # `ghcr.io/beenuar/aisoc-mcp` package has been published yet and naming one
-  # here would tell an operator to pull something that does not exist.
-  # `scripts/check_published_images.py` is what catches that.
+  # Built locally with no `image:` tag, the way teams-bot is. The
+  # `ghcr.io/beenuar/aisoc-mcp` package publishes now (publish-images.yml and
+  # release.yml both carry it), so this could name it — kept building from
+  # source so the opt-in profile matches the checkout it runs beside, the
+  # same reasoning as teams-bot. `scripts/check_published_images.py` verifies
+  # whatever this file names.
   # Ack-clock escalator: Teams cards for unacknowledged CRITICAL cases and a
   # daily HIGH digest. Opt-in profile — the native outbound-webhook emitters
   # (services/api enqueue_event) have no production callers yet, so this
