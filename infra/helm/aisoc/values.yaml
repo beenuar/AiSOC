@@ -521,9 +521,11 @@ optionalServices:
 # Depth 9.1 (parity 6.6): AiSOC's own MCP server over streamable HTTP.
 #
 # Off by default, and `image.repository` is deliberately empty rather than
-# carrying a plausible-looking default. No `ghcr.io/beenuar/aisoc-mcp` package
-# has been published, and a chart that names an image which has never existed
-# is how `helm install` produced ImagePullBackOff on every pod of an earlier
+# carrying a plausible-looking default. `ghcr.io/beenuar/aisoc-mcp` publishes
+# now (publish-images.yml on every merge, release.yml on every tag), so an
+# operator who enables this sets the repository to that name — but the empty
+# default stays, because a chart that names an image which did not exist is
+# how `helm install` produced ImagePullBackOff on every pod of an earlier
 # release. The template `required`s it, so enabling the component without
 # supplying a repository fails at render time with that sentence rather than
 # at pull time with a backoff.
