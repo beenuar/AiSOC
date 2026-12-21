@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A KEV entry raises the alerts already on the exposed assets.** When
+  the catalogue lists a CVE the tenant's scan data shows as unremediated,
+  the exposure check now also finds the open alerts from the last 30 days
+  that name an exposed asset by name, FQDN or address, raises them to
+  priority 85 (never lowering a higher one), tags them `kev:<CVE>`, links
+  them to the case unless they are already in one, and writes the first
+  rows `alert_asset_correlations` has ever had. The case description says
+  how many alerts were linked. A second catalogue event for the same CVE
+  changes nothing twice. `tests/test_kev_exposure_alerts_live.py` runs
+  against Postgres as the runtime role, with a negative control.
+
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
   a signer outside the API process (a sidecar, or one fronting a KMS key),

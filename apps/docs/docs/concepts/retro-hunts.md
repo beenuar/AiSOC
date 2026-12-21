@@ -122,14 +122,23 @@ on string similarity, and a case task an analyst has to disprove costs more
 than no task at all, because the second one they disprove is the last one they
 read.
 
-A match does three things:
+A match does four things:
 
 1. opens a case with a task naming the affected assets, most critical first;
 2. sets `is_exploited` on the matching findings, because CISA is a better
    source for that field than most scanners and many lag it;
 3. records the CVE in the same dedup ledger an IOC sighting uses, so the
    catalogue republishing its whole contents on every fetch does not open a
-   task a day.
+   task a day;
+4. finds the open alerts from the last 30 days that name an exposed asset (by
+   name or FQDN in `affected_hosts` / `affected_assets`, or by address in
+   `affected_ips`), raises them to priority 85, tags them `kev:<CVE>`, links
+   them to the case and records an alert-to-asset correlation. Exploitation of
+   a listed vulnerability often starts before the listing, so these are the
+   alerts to read first. A higher priority is never lowered, an alert already
+   in another case is not moved, closed alerts are left alone, and a second
+   catalogue event changes nothing twice. At most 200 alerts are touched per
+   CVE, and the case says when that cap was reached.
 
 A tenant with no vulnerability data is told **exposure could not be checked**,
 not that they are unaffected. The task body also says the count is a floor
