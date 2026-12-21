@@ -206,7 +206,7 @@ ALL_KINDS = (
 
 #: Every discovery source a row may carry. Mirrors the CHECK constraint in
 #: `105_ai_assets.sql` and `AI_ASSET_SOURCES` in the API model.
-DISCOVERY_SOURCES: tuple[str, ...] = ("ai_runtime", "endpoint", "provider_audit", "oauth_audit", "declared")
+DISCOVERY_SOURCES: tuple[str, ...] = ("ai_runtime", "endpoint", "provider_audit", "oauth_audit", "declared", "network")
 
 
 @dataclass(frozen=True)
@@ -265,6 +265,15 @@ SOURCE_CAPABILITIES: dict[str, SourceCapability] = {
         sees=("the application that was granted access", "the scopes granted", "who consented"),
         cannot_see=("any device", "what the application did with the grant", "a grant made in an unaudited directory"),
         connectors=("llm_usage", "google_workspace", "azure_entra"),
+    ),
+    "network": SourceCapability(
+        sees=("the AI product's domain", "the internal address or device that reached it", "the user, when the gateway names one"),
+        cannot_see=(
+            "what was sent to the product, prompts included",
+            "which model or account was used",
+            "traffic that bypasses the gateway or resolver",
+        ),
+        connectors=("cisco_umbrella", "netskope", "zscaler", "cloudflare_zt"),
     ),
     "declared": SourceCapability(
         sees=("whatever an operator wrote down",),
@@ -1078,28 +1087,26 @@ class AiAssetRecorder:
             return 0
 
         written = 0
+        rejected = 0
         try:
             async with pool.acquire() as conn:
                 await self._flush_manifests(conn)
                 for sighting in batch:
                     score, reasons = _score(sighting)
-                    sanctioned = await conn.fetchval(
-                        _UPSERT_SQL,
-                        sighting.tenant_id,
-                        sighting.kind,
-                        sighting.external_id,
-                        sighting.display_name,
-                        sighting.vendor,
-                        sighting.discovery_source,
-                        sighting.principal,
-                        sighting.device,
-                        _json(sighting.attributes),
-                        score,
-                        _json(reasons),
-                        _utc(sighting.first_seen),
-                        _utc(sighting.last_seen),
-                        sighting.count,
-                    )
+                    # Each row stands alone. The batch used to be one loop
+                    # inside one `try`, so the first row Postgres rejected
+                    # discarded every sighting queued after it.
+                    try:
+                        sanctioned = await self._upsert(conn, sighting, score, reasons)
+                    except Exception as exc:  # noqa: BLE001 — one bad row must not cost the batch
+                        rejected += 1
+                        logger.warning(
+                            "ai_asset_recorder.row_rejected",
+                            kind=sighting.kind,
+                            discovery_source=sighting.discovery_source,
+                            error=str(exc)[:300],
+                        )
+                        continue
                     written += 1
                     if sanctioned is False:
                         self._metrics["refused_seen"] += 1
@@ -1114,10 +1121,31 @@ class AiAssetRecorder:
                             }
                         )
         except Exception as exc:  # noqa: BLE001 — an inventory must never wedge promotion
-            self._metrics["dropped"] += len(batch) - written
-            logger.warning("ai_asset_recorder.flush_failed", error=str(exc)[:300], dropped=len(batch) - written)
+            self._metrics["dropped"] += len(batch) - written - rejected
+            logger.warning("ai_asset_recorder.flush_failed", error=str(exc)[:300], dropped=len(batch) - written - rejected)
+        self._metrics["dropped"] += rejected
         self._metrics["written"] += written
         return written
+
+    @staticmethod
+    async def _upsert(conn: Any, sighting: _Sighting, score: int, reasons: Any) -> Any:
+        return await conn.fetchval(
+            _UPSERT_SQL,
+            sighting.tenant_id,
+            sighting.kind,
+            sighting.external_id,
+            sighting.display_name,
+            sighting.vendor,
+            sighting.discovery_source,
+            sighting.principal,
+            sighting.device,
+            _json(sighting.attributes),
+            score,
+            _json(reasons),
+            _utc(sighting.first_seen),
+            _utc(sighting.last_seen),
+            sighting.count,
+        )
 
 
 def _json(value: Any) -> str:

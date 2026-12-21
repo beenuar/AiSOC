@@ -57,6 +57,9 @@ AI_ASSET_SOURCES: tuple[str, ...] = (
     "provider_audit",
     "oauth_audit",
     "declared",
+    # Secure-web-gateway and DNS telemetry: sees the AI product's domain and
+    # the device that reached it, never what was sent.
+    "network",
 )
 
 
