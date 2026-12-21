@@ -239,3 +239,15 @@ pnpm|GHSA-rwwr-mcmf-whxp|plist <5.0.1 binary-parser recursion; apps/mobile build
 # consumer risks the ESM break. Short expiry on purpose: re-check for a 7.x
 # patch release and retire this the day one ships.
 pnpm|GHSA-wp8c-jm64-5g84|parse5 7.3.0 under Docusaurus's cheerio (docs build tooling; 8.x copies overridden to 8.1.1; no 7.x patch exists; cheerio stable also pins ^7.3.0)|2027-01-31
+
+# ── 2026-12-22 lightgbm SHAP OOB write — no fixed release exists ─────────────
+# CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5: a crafted text-format model causes
+# out-of-bounds writes during SHAP prediction. Vulnerable range is <= 4.7.0
+# and 4.7.0 is the newest release on PyPI, so there is nothing to bump to.
+# Exposure here: services/fusion's priority ranker loads only model files the
+# service itself trained and serialized from tenant feedback — no surface
+# accepts a model file from a caller, so the crafted-model precondition is
+# not reachable. Short expiry on purpose: re-check PyPI and retire this the
+# day a fixed release ships.
+python|CVE-2026-92786|No fixed lightgbm release exists (4.7.0, the latest, is affected); fusion loads only models it serialized itself, no caller-supplied model path|2027-01-31
+python|GHSA-fhjh-xqqj-cjf5|Same finding under its GHSA id, same basis and expiry|2027-01-31
