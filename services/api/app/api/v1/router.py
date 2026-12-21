@@ -24,6 +24,7 @@ from app.api.v1.endpoints import (
     autonomy_policy,
     branding,
     business_context,
+    campaigns,
     case_depth,
     cases,
     community,
@@ -142,6 +143,7 @@ api_router.include_router(alert_explain.router)
 api_router.include_router(alert_writeback.router)
 api_router.include_router(cases.router)
 api_router.include_router(regulatory_clocks.router)
+api_router.include_router(campaigns.router)
 # Depth 9.3 (parity 5.6 remainder): alert and case merge, bulk triage,
 # tenant custom fields and per-analyst workload. Its own prefix rather
 # than hanging off /alerts and /cases, because a path parameter compiles

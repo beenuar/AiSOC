@@ -192,6 +192,11 @@ const navSections: NavSection[] = [
         icon: <FolderIcon />,
       },
       {
+        label: 'Campaigns',
+        href: '/campaigns',
+        icon: <FolderIcon />,
+      },
+      {
         label: 'Hunt',
         href: '/hunt',
         icon: <SearchIcon />,

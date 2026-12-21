@@ -86,6 +86,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   share is withheld below 20 triaged alerts, and the response says it is an
   upper bound on the agent's error rate because it includes alerts the agent
   declined to decide.
+- **Campaigns: an attack story read whole.** Fusion links alerts into
+  ordered stories (`chain_id`), and until now only per-case views read them.
+  `GET /api/v1/campaigns` lists the tenant's stories of two or more alerts,
+  and `GET /api/v1/campaigns/{chain_id}` gives one in order with the stages
+  reached, the hosts and users, the cases holding its alerts, and a short
+  narrative built from those fields with fixed wording. A new Campaigns page
+  in the console shows both.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
