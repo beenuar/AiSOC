@@ -216,7 +216,7 @@ function Header({
           </p>
         ) : null}
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {stamp ? (
           <span role="status" className="text-xs text-fg-muted">
             {refreshing ? 'Refreshing…' : `Updated ${stamp}`}
