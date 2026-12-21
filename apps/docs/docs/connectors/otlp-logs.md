@@ -123,5 +123,43 @@ unless readiness says which.
 ## Limits
 
 * 16 MiB per request, after decompression.
-* No metrics or traces receiver. This is a logs endpoint; AiSOC's own
+* No metrics receiver. Traces are accepted only for AI agent activity, on
+  `/v1/traces` (below); every other span is counted and dropped. AiSOC's own
   traces go the other way, to a collector you run.
+
+## AI agent spans on `/v1/traces`
+
+Agent frameworks that follow the OpenTelemetry GenAI semantic conventions
+report each agent run (`invoke_agent`), tool call (`execute_tool`) and model
+call (`chat`) as a span. With the receiver turned on, point the same
+exporter's traces at AiSOC:
+
+```bash
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://<ingest>/v1/traces
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"
+```
+
+The token must be minted for the **`ai-runtime`** template, not `otlp-logs`:
+a GenAI span answers the same question the AI runtime SDK does, so it lands
+in the same shape and feeds the same AI estate page, agent baselines and
+detections.
+
+| Span attribute | Lands as |
+| --- | --- |
+| `gen_ai.agent.id`, else `gen_ai.agent.name`, else `service.name` | the agent (`actor.process.name`) |
+| `gen_ai.tool.name`, else the operation name | the activity (`activity_name`) |
+| `gen_ai.response.model` or `gen_ai.request.model` | the model |
+| `gen_ai.provider.name` (or the older `gen_ai.system`) | the provider |
+| `enduser.id` or `user.id` | the human the agent acted for |
+| `gen_ai.conversation.id` | the session |
+| `gen_ai.usage.input_tokens` / `output_tokens` (or the older `prompt_tokens` / `completion_tokens`) | token counts |
+| span status `ERROR` and `error.type` | `outcome: error` and the status code |
+
+Every span attribute is also kept in `raw_event`, so a detection can match
+on a convention attribute the table does not lift. The conventions are still
+at Development stability, so both the current and the earlier names are read.
+
+A span with no `gen_ai.*` or `mcp.*` attribute, and no GenAI operation name,
+is ordinary application tracing: it is counted in
+`aisoc_ingest_otlp_spans_skipped_total` and not stored, and it is never
+reported to the collector as rejected.

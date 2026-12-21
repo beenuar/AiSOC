@@ -236,6 +236,9 @@ func New(cfg *config.Config, h *handler.Handler, inboxHandler *inbox.Handler, gr
 		// still be reachable by a stock collector.
 		if otlpReceiver != nil {
 			r.Post("/logs", otlpReceiver.ServeLogs)
+			// GenAI spans from agent frameworks, projected onto the
+			// ai-runtime template. Same fixed-path reasoning as /logs.
+			r.Post("/traces", otlpReceiver.ServeTraces)
 		}
 	})
 

@@ -112,6 +112,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reached, the hosts and users, the cases holding its alerts, and a short
   narrative built from those fields with fixed wording. A new Campaigns page
   in the console shows both.
+- **AI agent spans over OTLP.** The ingest service accepts
+  `POST /v1/traces` (protobuf and JSON) beside `/v1/logs`. Spans that follow
+  the OpenTelemetry GenAI conventions (`invoke_agent`, `execute_tool`,
+  `chat`, or any `gen_ai.*` / `mcp.*` attribute) are projected onto the
+  `ai-runtime` template, so they feed the AI estate, agent baselines and
+  agent detections exactly as SDK events do; current and earlier attribute
+  names are both read. Ordinary application spans are counted and dropped,
+  never reported to the collector as rejected. The token must be minted for
+  `ai-runtime`. Documented on the OTLP connector page.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
@@ -273,6 +282,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `*` or `?` typed by the caller is now escaped to match itself.
 
 ### Fixed
+
+- **UEBA never built a baseline for an AI agent.** The `ai_agent` entity
+  type was accepted and nothing produced it: an AI runtime event from the
+  SDK carries the agent at `actor.process.name`, which no identity field
+  matched, so it was dropped as having no entity, and the same activity
+  from the span path was keyed on its host. AI runtime events are now
+  scored against the agent, with token counts and latency as features
+  (lifted from `finding.evidence` on the OCSF-only shape) and the
+  `status_detail` outcome read as a failure indicator.
 
 - **Cloud audit events carry the vendor's own outcome** (#2431, fixed in
   #2448). GCP audit log and Pub/Sub, CloudTrail over both the API and S3

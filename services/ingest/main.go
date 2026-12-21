@@ -405,6 +405,8 @@ func main() {
 					})
 					log.Info().Str("path", "/v1/logs").Str("template", otlp.TemplateID).
 						Msg("otlp: logs receiver accepting protobuf and JSON")
+					log.Info().Str("path", "/v1/traces").Str("template", otlp.TracesTemplateID).
+						Msg("otlp: GenAI span receiver accepting protobuf and JSON")
 				}
 			}
 		}

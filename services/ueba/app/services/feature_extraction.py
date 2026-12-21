@@ -46,6 +46,13 @@ _NUMERIC_FIELDS: tuple[str, ...] = (
     "response_size",
     "packets_in",
     "packets_out",
+    # AI runtime magnitudes. Token counts are the closest thing an agent call
+    # has to a transfer size, and a run that suddenly reads ten times its
+    # usual context is how prompt-injection-driven loops and model-mediated
+    # exfiltration look from outside the model.
+    "prompt_tokens",
+    "completion_tokens",
+    "latency_ms",
 )
 
 #: Outcome spellings that mean "this did not succeed". Failure rate per entity
@@ -158,14 +165,42 @@ def _parse_time(fields: dict[str, Any], message: dict[str, Any]) -> datetime | N
     return None
 
 
+def _ai_agent(fields: dict[str, Any]) -> str | None:
+    """The AI agent an AI runtime event is about, if it is one.
+
+    Two shapes reach here. Events whose vendor payload survives in
+    ``raw_data`` (the OTLP GenAI span path) carry ``agent_id`` flat. Events
+    from the AI runtime SDK through the inbox carry only the OCSF document,
+    where the template put the agent at ``actor.process.name``; those are
+    recognised by the template's own product stamp rather than by the field,
+    because an ordinary process event has an ``actor.process.name`` too.
+    """
+    agent = fields.get("agent_id")
+    if isinstance(agent, str) and agent.strip():
+        return agent.strip()
+    product = ((fields.get("metadata") or {}).get("product") or {}) if isinstance(fields.get("metadata"), dict) else {}
+    is_ai_runtime = fields.get("source_type") == "ai-runtime" or (isinstance(product, dict) and product.get("name") == "AI Runtime")
+    if not is_ai_runtime:
+        return None
+    actor = fields.get("actor")
+    process = actor.get("process") if isinstance(actor, dict) else None
+    name = process.get("name") if isinstance(process, dict) else None
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
 def _entity(fields: dict[str, Any]) -> tuple[str, str] | None:
     """Pick the entity this event is about, most specific identity first.
 
-    A user is preferred over a host and a host over an address because a
-    behavioural baseline is only meaningful for something that behaves. An IP
-    is the last resort, and the least stable: DHCP and NAT both make it a
-    different subject over time.
+    An AI agent comes first when the event is AI runtime activity: the agent
+    is what behaved, and the human it acted for has a baseline of their own
+    built from their own events. Otherwise a user is preferred over a host and
+    a host over an address because a behavioural baseline is only meaningful
+    for something that behaves. An IP is the last resort, and the least
+    stable: DHCP and NAT both make it a different subject over time.
     """
+    agent = _ai_agent(fields)
+    if agent:
+        return "ai_agent", agent
     user = _first_str(fields, _USER_FIELDS)
     if user:
         return "user", user
@@ -197,7 +232,7 @@ def _features(fields: dict[str, Any], message: dict[str, Any]) -> dict[str, floa
         features["hour_of_day"] = float(when.hour)
         features["day_of_week"] = float(when.weekday())
 
-    outcome = fields.get("outcome") or fields.get("status") or fields.get("result")
+    outcome = fields.get("outcome") or fields.get("status") or fields.get("result") or fields.get("status_detail")
     if isinstance(outcome, str) and outcome.strip():
         features["is_failure"] = 1.0 if outcome.strip().lower() in _FAILURE_VALUES else 0.0
 
@@ -206,6 +241,13 @@ def _features(fields: dict[str, Any], message: dict[str, Any]) -> dict[str, floa
         features["severity_id"] = severity
 
     lowered = {k.lower(): v for k, v in fields.items() if isinstance(k, str)}
+    # The ai-runtime template files token counts under finding.evidence;
+    # lift them so the OCSF-only shape scores the same as the raw one.
+    finding = fields.get("finding")
+    evidence = finding.get("evidence") if isinstance(finding, dict) else None
+    if isinstance(evidence, dict):
+        for key in ("prompt_tokens", "completion_tokens"):
+            lowered.setdefault(key, evidence.get(key))
     for name in _NUMERIC_FIELDS:
         number = _coerce_float(lowered.get(name))
         if number is not None:
