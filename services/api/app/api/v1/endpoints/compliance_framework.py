@@ -293,7 +293,7 @@ async def _attest_passkeys(db: DBSession, tenant_id: uuid.UUID) -> tuple[bool, s
 #: that test compares the keys against the real corpus rather than counting
 #: them.
 #:
-#: Eleven controls out of 35. The other twenty-four report `manual`, because the
+#: Eleven controls out of 42. The other thirty-one report `manual`, because the
 #: platform cannot observe them and saying otherwise would be inventing the
 #: evidence an auditor relies on.
 ATTESTATIONS = {

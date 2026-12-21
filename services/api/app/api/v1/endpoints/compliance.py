@@ -124,6 +124,21 @@ FRAMEWORKS: dict[str, dict[str, str]] = {
         "IR.L2-3.6.2": "Incident reporting",
         "SI.L2-3.14.6": "Monitor communications for attacks",
     },
+    # ISO/IEC 42001:2023 Annex A controls on running AI systems. All manual:
+    # AiSOC's own audit log is not evidence that a customer's AI systems log.
+    "ISO42001": {
+        "A.6.2.6": "AI system operation and monitoring",
+        "A.6.2.8": "AI system recording of event logs",
+        "A.8.4": "Communication of incidents",
+    },
+    # Regulation (EU) 2024/1689, the high-risk system requirements a
+    # deployer's SOC evidences, and serious-incident reporting.
+    "EU-AI-ACT": {
+        "Art.12": "Record-keeping",
+        "Art.14": "Human oversight",
+        "Art.15": "Accuracy, robustness and cybersecurity",
+        "Art.73": "Reporting of serious incidents",
+    },
 }
 
 # ────────────────────────────────────────────────────────────────────────────
