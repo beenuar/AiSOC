@@ -55,7 +55,7 @@ _TTL_SECONDS = 30.0
 #: Keyed on the pair the query selects on, not on the subject alone. A cache
 #: narrower than its query is how one tenant's answer comes to stand in for
 #: another's.
-_CACHE: dict[tuple[str, str], tuple[float, float | None, bool]] = {}
+_CACHE: dict[tuple[str, str, str], tuple[float, float | None, bool]] = {}
 
 _POOL: Any = None
 
