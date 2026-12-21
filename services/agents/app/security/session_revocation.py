@@ -77,6 +77,26 @@ _SQL = """
        AND tenant_id = $2::uuid
 """
 
+#: A delegated MSSP session (`dlg` claim) carries the child tenant in
+#: `tenant_id`, while the user row lives in the delegation's parent tenant. The
+#: lookup above can never match such a token, so every agents route answered 401
+#: for a delegated session. For a delegated token the user is looked up in the
+#: delegation's parent tenant, and only while that delegation is active, covers
+#: exactly the tenant the token names and has not expired -- the same conditions
+#: `mssp_session.active_delegation` enforces in services/api.
+_SQL_DELEGATED = """
+    SELECT u.is_active,
+           u.sessions_revoked_at
+      FROM mssp_delegations d
+      JOIN users u
+        ON u.id = $1::uuid
+       AND u.tenant_id = d.parent_tenant_id
+     WHERE d.id = $3::uuid
+       AND d.child_tenant_id = $2::uuid
+       AND d.revoked_at IS NULL
+       AND (d.expires_at IS NULL OR d.expires_at > now())
+"""
+
 
 def reset_for_tests() -> None:
     """Drop the cache and the pool handle."""
@@ -130,7 +150,8 @@ async def check(claims: dict) -> str | None:
         # rejection.
         return None
 
-    key = (tenant, subject)
+    delegation = str(claims.get("dlg") or "").strip()
+    key = (tenant, subject, delegation)
     now = time.monotonic()
     cached = _CACHE.get(key)
     if cached is not None and cached[0] > now:
@@ -147,7 +168,10 @@ async def check(claims: dict) -> str | None:
 
     try:
         async with pool.acquire() as conn:
-            row = await conn.fetchrow(_SQL, subject, tenant)
+            if delegation:
+                row = await conn.fetchrow(_SQL_DELEGATED, subject, tenant, delegation)
+            else:
+                row = await conn.fetchrow(_SQL, subject, tenant)
     except Exception as exc:  # noqa: BLE001
         raise RevocationUnavailable(str(exc)) from exc
 
