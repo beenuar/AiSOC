@@ -81,6 +81,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   services/api enforces — and the revocation cache keys on the delegation
   id so delegated and direct answers never serve each other.
 
+### Security
+
+- **The 2026-12-21 advisory wave against the audit gate** (alerts #299,
+  #300). parse5's root copies in the vulnerable `>=8.0.0 <8.1.1` range move
+  to 8.1.1 by scoped override (integrity verified against the registry's own
+  record; the lone 7.3.0 copy under the legacy cheerio rc chain stays and
+  alert #300 stays open until that chain can move a major). plist
+  (GHSA-rwwr-mcmf-whxp, high) reaches only apps/mobile's Xcode/Expo build
+  tooling through simple-plist@1.3.1, which cannot take the only patched
+  major — suppressed with the same basis and expiry as the tar-8 family,
+  and the Dependabot alert dismissed as tolerable risk with the reason.
+
 ## [24.5.0] - 2026-12-19
 
 ### Added
