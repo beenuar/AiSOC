@@ -13,6 +13,7 @@ import { clsx } from 'clsx';
 import { format } from 'date-fns';
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { demoFallback } from '@/lib/demoFallback';
+import { FeedValuePanel } from './FeedValuePanel';
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 // Static timestamps avoid SSR/client hydration mismatches (React error #418)
@@ -394,6 +395,9 @@ export function ThreatIntelView() {
 
       {/* Lookup */}
       <LookupForm />
+
+      {/* What each feed's indicators did in this deployment. */}
+      <FeedValuePanel />
 
       {/* Filters */}
       <div className="flex items-center gap-3">

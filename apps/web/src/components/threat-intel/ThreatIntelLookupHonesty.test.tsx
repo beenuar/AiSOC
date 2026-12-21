@@ -34,6 +34,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return { ...actual, threatIntelApi };
 });
 
+// The feed-value panel has its own tests and its own SWR key; this file's
+// global SWR mock would hand it the indicator list.
+vi.mock('./FeedValuePanel', () => ({ FeedValuePanel: () => null }));
 vi.mock('swr', () => ({
   __esModule: true,
   default: () => ({ data: undefined, error: undefined, isLoading: false, mutate: vi.fn() }),

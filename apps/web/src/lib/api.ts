@@ -4854,7 +4854,36 @@ export const threatIntelApi = {
       degraded?: boolean;
       reason?: string;
     }>("/api/v1/threat-intel/indicators", { params: filters as Record<string, string> }),
+
+  /** Per-feed matches, analyst decisions and a keep/watch/retire suggestion. */
+  feedValue: (days = 30) =>
+    request<FeedValueReport>("/api/v1/threat-intel/feed-value", { params: { days: String(days) } }),
 };
+
+export type FeedSuggestion = "keep" | "watch" | "retire_candidate" | "check_ingest";
+
+export interface FeedValue {
+  source: string;
+  subscribed: boolean;
+  indicators: number;
+  indicators_marked_false_positive: number;
+  alerts_matched: number;
+  alerts_decided: number;
+  alerts_confirmed: number;
+  alerts_noise: number;
+  /** `null` until enough matches were decided; `precision_note` says why. */
+  precision: number | null;
+  precision_note: string;
+  suggestion: FeedSuggestion;
+  reason: string;
+}
+
+export interface FeedValueReport {
+  window_days: number;
+  min_decided_for_precision: number;
+  attribution_note: string;
+  feeds: FeedValue[];
+}
 
 // ─── AI Agents ────────────────────────────────────────────────────────────────
 
