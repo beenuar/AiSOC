@@ -61,11 +61,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/compliance", tags=["compliance"])
 
+
 #: Console slug to `FRAMEWORKS` key. Built from the keys rather than written
 #: out, so a framework added to `FRAMEWORKS` is reachable from the console
 #: without a second edit here, which is exactly the drift that produced the
 #: original mismatch.
-SLUG_TO_KEY: dict[str, str] = {key.lower().replace("-", ""): key for key in FRAMEWORKS}
+def _normalise_slug(slug: str) -> str:
+    """Lower case with hyphens and underscores removed.
+
+    The console's ids use underscores (`pci_dss`, `nist_csf`) while the keys
+    use hyphens; removing only hyphens left those two tiles unresolvable.
+    """
+    return slug.lower().replace("-", "").replace("_", "")
+
+
+SLUG_TO_KEY: dict[str, str] = {_normalise_slug(key): key for key in FRAMEWORKS}
 SLUG_TO_KEY.update({key.lower(): key for key in FRAMEWORKS})
 
 
@@ -76,7 +86,7 @@ def resolve_framework(slug: str) -> str:
     slug is a 404 rather than an empty page, because an empty compliance
     page reads as "no evidence" and that is a claim about the tenant.
     """
-    key = SLUG_TO_KEY.get(slug.lower().replace("-", "")) or SLUG_TO_KEY.get(slug.lower())
+    key = SLUG_TO_KEY.get(_normalise_slug(slug)) or SLUG_TO_KEY.get(slug.lower())
     if key is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -283,7 +293,7 @@ async def _attest_passkeys(db: DBSession, tenant_id: uuid.UUID) -> tuple[bool, s
 #: that test compares the keys against the real corpus rather than counting
 #: them.
 #:
-#: Ten controls out of 24. The other fourteen report `manual`, because the
+#: Eleven controls out of 42. The other thirty-one report `manual`, because the
 #: platform cannot observe them and saying otherwise would be inventing the
 #: evidence an auditor relies on.
 ATTESTATIONS = {
@@ -293,6 +303,7 @@ ATTESTATIONS = {
     "A.12.4.1": _attest_audit_log,  # ISO Event Logging
     "Req-10": _attest_audit_log,  # PCI Log and monitor all access
     "DE.CM-1": _attest_audit_log,  # NIST Network monitored for events
+    "AU.L2-3.3.1": _attest_audit_log,  # CMMC Create and retain system audit logs
     # Access control: row-level security on the tenant-scoped tables.
     "CC6.1": _attest_rls,  # SOC2 Logical and Physical Access
     "A.12.4.2": _attest_rls,  # ISO Protection of Log Information

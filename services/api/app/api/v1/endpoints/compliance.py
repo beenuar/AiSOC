@@ -98,6 +98,47 @@ FRAMEWORKS: dict[str, dict[str, str]] = {
         "RS.AN-1": "Investigations are performed",
         "RS.MI-2": "Incidents are mitigated",
     },
+    # Regulation (EU) 2022/2554. The articles a SOC platform bears on:
+    # detection (Art. 10), response and recovery (Art. 11), the ICT-related
+    # incident management process (Art. 17) and reporting major incidents
+    # (Art. 19). The console listed DORA before any of this existed.
+    "DORA": {
+        "Art.10": "Detection of anomalous activities",
+        "Art.11": "Response and recovery",
+        "Art.17": "ICT-related incident management process",
+        "Art.19": "Reporting of major ICT-related incidents",
+    },
+    # Directive (EU) 2022/2555. Article 21(2) minimum measures (a) and (b),
+    # and the Article 23 reporting obligations, which the case regulatory
+    # clocks track.
+    "NIS2": {
+        "Art.21(2)(a)": "Policies on risk analysis and information system security",
+        "Art.21(2)(b)": "Incident handling",
+        "Art.23": "Reporting obligations",
+    },
+    # CMMC Level 2 practices, which are NIST SP 800-171 Rev 2 requirements
+    # under the CMMC identifiers the Level 2 assessment guide uses.
+    "CMMC-L2": {
+        "AU.L2-3.3.1": "Create and retain system audit logs and records",
+        "IR.L2-3.6.1": "Incident handling capability",
+        "IR.L2-3.6.2": "Incident reporting",
+        "SI.L2-3.14.6": "Monitor communications for attacks",
+    },
+    # ISO/IEC 42001:2023 Annex A controls on running AI systems. All manual:
+    # AiSOC's own audit log is not evidence that a customer's AI systems log.
+    "ISO42001": {
+        "A.6.2.6": "AI system operation and monitoring",
+        "A.6.2.8": "AI system recording of event logs",
+        "A.8.4": "Communication of incidents",
+    },
+    # Regulation (EU) 2024/1689, the high-risk system requirements a
+    # deployer's SOC evidences, and serious-incident reporting.
+    "EU-AI-ACT": {
+        "Art.12": "Record-keeping",
+        "Art.14": "Human oversight",
+        "Art.15": "Accuracy, robustness and cybersecurity",
+        "Art.73": "Reporting of serious incidents",
+    },
 }
 
 # ────────────────────────────────────────────────────────────────────────────

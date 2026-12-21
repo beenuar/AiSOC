@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Three of the six compliance tiles in the console now open.** `pci_dss`
+  and `nist_csf` never resolved because the framework slug normaliser
+  removed hyphens but not underscores, and `dora` had no framework behind
+  it. DORA (Articles 10, 11, 17, 19), NIS2 (Article 21(2)(a) and (b),
+  Article 23), CMMC Level 2 (four practices, one attested from the audit
+  log), ISO/IEC 42001 (A.6.2.6, A.6.2.8, A.8.4) and the EU AI Act
+  (Articles 12, 14, 15, 73) are now frameworks, and a test reads the console's tile ids so a tile
+  added without a framework fails CI.
+
 ### Added
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**

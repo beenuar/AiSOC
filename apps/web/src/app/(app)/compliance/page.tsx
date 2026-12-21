@@ -42,6 +42,30 @@ const FRAMEWORKS = [
     description: 'EU Digital Operational Resilience Act for financial sector ICT risk management.',
     badge: 'EU Regulation',
   },
+  {
+    id: 'nis2',
+    name: 'NIS2',
+    description: 'EU NIS2 Directive risk-management measures and incident reporting obligations.',
+    badge: 'EU Directive',
+  },
+  {
+    id: 'cmmc_l2',
+    name: 'CMMC Level 2',
+    description: 'US DoD Cybersecurity Maturity Model Certification practices drawn from NIST SP 800-171.',
+    badge: 'US Defense',
+  },
+  {
+    id: 'iso42001',
+    name: 'ISO/IEC 42001',
+    description: 'AI management system controls for operating, logging and reporting on AI systems.',
+    badge: 'AI Governance',
+  },
+  {
+    id: 'eu_ai_act',
+    name: 'EU AI Act',
+    description: 'Record-keeping, human oversight, robustness and incident reporting for high-risk AI.',
+    badge: 'EU Regulation',
+  },
 ];
 
 export default function CompliancePage() {
