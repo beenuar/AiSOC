@@ -23,7 +23,7 @@ aiokafka = ">=0.10,<0.16"
 python-dateutil = "^4.0.0"
 cryptography = ">=46,<52"
 # Request and executor metrics on /metrics, scraped by the bundled Prometheus.
-prometheus-client = ">=0.19,<0.27"
+prometheus-client = ">=0.19,<0.28"
 
 # Optional VAID badge plugin (beenuar/AiSOC#1739), off by default
 # (AISOC_VAID_PLUGIN_ENABLED). `app.security.vaid_verifier` imports this
