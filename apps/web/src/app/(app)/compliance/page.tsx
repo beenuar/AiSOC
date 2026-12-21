@@ -42,6 +42,18 @@ const FRAMEWORKS = [
     description: 'EU Digital Operational Resilience Act for financial sector ICT risk management.',
     badge: 'EU Regulation',
   },
+  {
+    id: 'nis2',
+    name: 'NIS2',
+    description: 'EU NIS2 Directive risk-management measures and incident reporting obligations.',
+    badge: 'EU Directive',
+  },
+  {
+    id: 'cmmc_l2',
+    name: 'CMMC Level 2',
+    description: 'US DoD Cybersecurity Maturity Model Certification practices drawn from NIST SP 800-171.',
+    badge: 'US Defense',
+  },
 ];
 
 export default function CompliancePage() {

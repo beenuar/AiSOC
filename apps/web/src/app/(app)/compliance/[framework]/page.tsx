@@ -12,6 +12,8 @@ const FRAMEWORK_NAMES: Record<string, string> = {
   pci_dss: 'PCI DSS',
   hipaa: 'HIPAA',
   dora: 'DORA',
+  nis2: 'NIS2',
+  cmmc_l2: 'CMMC Level 2',
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

@@ -208,3 +208,41 @@ class TestCollectDoesNotFabricate:
         assert automatable < every_control, (
             "every control claims an automated source, which would mean the platform attests things it cannot observe"
         )
+
+
+class TestEveryConsoleTileResolves:
+    """Every framework tile on `/compliance` must reach a framework.
+
+    The console page links `/compliance/<id>` and `FrameworkView` calls
+    `/api/v1/compliance/<id>` with that id. Three of its six ids did not
+    resolve: `pci_dss` and `nist_csf` because the slug normaliser removed
+    hyphens but not underscores, and `dora` because no DORA framework
+    existed at all. Each of those tiles opened a page that could only fail.
+    The ids are read from the page itself, so a tile added without a
+    framework fails here.
+    """
+
+    @staticmethod
+    def _console_ids() -> list[str]:
+        import re
+        from pathlib import Path
+
+        page = Path(__file__).resolve().parents[3] / "apps" / "web" / "src" / "app" / "(app)" / "compliance" / "page.tsx"
+        ids = re.findall(r"id:\s*'([a-z0-9_\-]+)'", page.read_text(encoding="utf-8"))
+        assert ids, "no framework ids found on the console page"
+        return ids
+
+    def test_each_console_framework_id_resolves(self) -> None:
+        unresolved = []
+        for slug in self._console_ids():
+            try:
+                resolve_framework(slug)
+            except HTTPException:
+                unresolved.append(slug)
+        assert not unresolved, f"console tiles with no framework behind them: {unresolved}"
+
+    def test_every_framework_has_controls(self) -> None:
+        from app.api.v1.endpoints.compliance import FRAMEWORKS
+
+        for slug in self._console_ids():
+            assert FRAMEWORKS[resolve_framework(slug)], slug
