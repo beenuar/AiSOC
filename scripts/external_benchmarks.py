@@ -42,7 +42,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+from gate_toolkit import repo_root
+
+ROOT = repo_root()
 SNAPSHOT = ROOT / "apps" / "web" / "src" / "data" / "external-benchmarks.json"
 BENCHMARK_MD = ROOT / "apps" / "docs" / "docs" / "benchmark.md"
 BEGIN = "<!-- BEGIN:external-benchmarks -->"
