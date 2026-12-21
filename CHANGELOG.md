@@ -88,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves together to `==0.12.0` (agents mints what actions verifies — the
   dependency-pins gate exists precisely to refuse the one-sided bump, and
   did; both suites pass on 0.12, 40 + 32 tests); pydantic-settings 2.16.4,
-  boto3 1.45.5 and markdown 3.11.4 land uniformly in every lock that carries
+  boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
   them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
   named packages.
 
