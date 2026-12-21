@@ -879,6 +879,15 @@ jobs:
         env:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_ioc_enrichment_live.py -v --tb=short'
+
+      # Regulatory clocks: one per regime per case, RLS on the write, a filing
+      # that cannot be recorded without a time, a draft that carries only what
+      # the case holds, and a second tenant that sees none of it.
+      - name: Regulatory clocks start, close, draft and stay tenant-scoped (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_regulatory_clocks_live.py -v --tb=short'
       - name: MSSP tenant switching is a delegated session (live Postgres)
         working-directory: services/api
         env:
@@ -1585,6 +1594,7 @@ jobs:
         env:
           MSSP_ISOLATION_REQUIRED: '1'
         run: python -m pytest tests/test_regulatory_clocks_live.py -v --tb=short
+
 
       # Depth 2 wave 2, 3.1. The cluster walk is the leg that matters: a
       # weak link must not be traversable, and the way that breaks is a
