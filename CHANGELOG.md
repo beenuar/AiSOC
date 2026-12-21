@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   how many alerts were linked. A second catalogue event for the same CVE
   changes nothing twice. `tests/test_kev_exposure_alerts_live.py` runs
   against Postgres as the runtime role, with a negative control.
+- **Before and after on SOC Insights.** `GET /api/v1/insights/soc` takes
+  `compare=baseline`, which measures every tile's comparison against the
+  tenant's first window of the same length (from the tenant's creation
+  time) instead of the preceding window: the before-and-after a quarterly
+  review asks for. Both sides go through the same aggregates. A tenant
+  younger than two windows gets a `comparison_note` and no deltas rather
+  than a comparison against an overlapping window. The console's SOC
+  Insights page has a **vs previous / vs first window** selector.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by

@@ -342,7 +342,7 @@ describe('SOCInsightsView', () => {
     await screen.findByText('1.2h');
 
     fireEvent.click(screen.getByRole('radio', { name: '7d' }));
-    expect(insightsApi.getSOC).toHaveBeenLastCalledWith('7d');
+    expect(insightsApi.getSOC).toHaveBeenLastCalledWith('7d', 'previous');
     expect(screen.queryByText('1.2h')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/loading soc insights/i)).toBeInTheDocument();
 
@@ -350,6 +350,22 @@ describe('SOCInsightsView', () => {
       next.resolve({ ...sampleResponse, window: '7d', tiles: [{ ...sampleResponse.tiles[0], value: 2.5 }] });
     });
     expect(screen.getByText('2.5h')).toBeInTheDocument();
+  });
+
+  it('asks for the first-window comparison and shows why there is none yet', async () => {
+    vi.mocked(insightsApi.getSOC)
+      .mockResolvedValueOnce(sampleResponse)
+      .mockResolvedValueOnce({
+        ...sampleResponse,
+        compare: 'baseline',
+        comparison_note: "The tenant's first window overlaps the current one.",
+      });
+    renderIsolated(<SOCInsightsView />);
+    await screen.findByText('1.2h');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'vs first window' }));
+    expect(insightsApi.getSOC).toHaveBeenLastCalledWith(sampleResponse.window, 'baseline');
+    expect(await screen.findByRole('note')).toHaveTextContent('overlaps the current one');
   });
 
   it('hides cached tiles immediately when the active tenant changes', async () => {
