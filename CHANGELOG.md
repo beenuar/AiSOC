@@ -363,7 +363,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   routes now return 503 when no model is configured, routable or allowed by
   the air-gap policy, 502 when the call fails, and 422 when the safety
   contract refuses the description; nothing is drafted or stored.
-  `tests/test_nl_detection_requires_a_model.py` covers each case, the store
+  `tests/test_nl_detection_requires_a_model_live.py` covers each case, the store
   through a live Postgres session. The FAQ no longer says the route runs the
   draft against historical data, which it never did.
 
