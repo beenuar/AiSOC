@@ -554,8 +554,6 @@ async def test_fusion_enrichments_are_stored_on_the_alert(pool, admin_pool, make
     on the owner pool so the assertion does not depend on how this suite
     sets the tenant for the runtime role; the write is the runtime role's.
     """
-    import json
-
     from app.services.alert_sink import PersistOutcome
 
     tenant = await make_tenant("enrichment")
