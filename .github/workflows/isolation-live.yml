@@ -246,6 +246,16 @@ jobs:
           BACKTEST_LAKE_LIVE_REQUIRED: "1"
         run: python -m pytest tests/isolation/test_backtest_lake_live.py -v --tb=short
 
+      # Per-source ingest volume groups the same table by connector and sums
+      # the stored payload sizes; only a warehouse shows the statement runs
+      # against the deployed DDL and counts one tenant's rows.
+      - name: Per-source ingest volume against a real warehouse
+        env:
+          ISOLATION_CLICKHOUSE_HOST: localhost
+          ISOLATION_CLICKHOUSE_PORT: "9000"
+          SOURCE_VOLUME_LAKE_LIVE_REQUIRED: "1"
+        run: python -m pytest tests/isolation/test_source_volume_lake_live.py -v --tb=short
+
       - name: Capture forensics on failure
         if: failure()
         run: |

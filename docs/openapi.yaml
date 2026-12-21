@@ -4530,6 +4530,39 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/usage/sources:
+    get:
+      tags:
+      - usage
+      summary: Ingest volume per source, with this month's forecast
+      operationId: get_source_volume_api_v1_usage_sources_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 186
+          minimum: 1
+          description: Window for the per-source totals, in days.
+          default: 30
+          title: Days
+        description: Window for the per-source totals, in days.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceVolumeReportOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/rules:
     get:
       tags:
@@ -45025,6 +45058,100 @@ components:
         \ message. Other backends may still have\n    succeeded.\n  * ``unsupported``\
         \ — connector type doesn't speak federated search\n    (kept for forward-compat;\
         \ today we pre-filter so this is rare)."
+    SourceVolumeOut:
+      properties:
+        source:
+          type: string
+          title: Source
+        events:
+          type: integer
+          title: Events
+        bytes:
+          type: integer
+          title: Bytes
+        gigabytes:
+          type: number
+          title: Gigabytes
+        share_of_bytes:
+          type: number
+          title: Share Of Bytes
+        month_to_date_bytes:
+          type: integer
+          title: Month To Date Bytes
+        forecast_month_bytes:
+          type: integer
+          title: Forecast Month Bytes
+        forecast_month_gigabytes:
+          type: number
+          title: Forecast Month Gigabytes
+      type: object
+      required:
+      - source
+      - events
+      - bytes
+      - gigabytes
+      - share_of_bytes
+      - month_to_date_bytes
+      - forecast_month_bytes
+      - forecast_month_gigabytes
+      title: SourceVolumeOut
+    SourceVolumeReportOut:
+      properties:
+        measured:
+          type: boolean
+          title: Measured
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        window_days:
+          type: integer
+          title: Window Days
+        month:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Month
+        days_elapsed:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Days Elapsed
+        days_in_month:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Days In Month
+        total_bytes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total Bytes
+        forecast_month_bytes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Forecast Month Bytes
+        forecast_method:
+          type: string
+          title: Forecast Method
+        bytes_definition:
+          type: string
+          title: Bytes Definition
+        sources:
+          items:
+            $ref: '#/components/schemas/SourceVolumeOut'
+          type: array
+          title: Sources
+      type: object
+      required:
+      - measured
+      - window_days
+      - forecast_method
+      - bytes_definition
+      - sources
+      title: SourceVolumeReportOut
     SourceWritebackRequest:
       properties:
         disposition:
