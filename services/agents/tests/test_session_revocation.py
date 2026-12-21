@@ -312,3 +312,70 @@ def _signed() -> str:
     )
     sig = hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
     return f"{header}.{payload}.{b64(sig)}"
+
+
+class TestDelegatedSessionsAreCheckedAgainstTheDelegation:
+    """A delegated MSSP session names the child tenant; the user lives in the parent.
+
+    `POST /api/v1/mssp/children/{id}/session` mints an access token whose
+    `tenant_id` is the child and whose `dlg` claim is the delegation id. The
+    user row stays in the parent tenant, so the (user, token tenant) lookup can
+    never match it: before this, every agents route answered 401 to a delegated
+    session, and the console's refresh then silently fell back to the parent
+    tenant. The delegated lookup resolves the user in the delegation's parent
+    tenant, and only while the delegation is active for exactly that child.
+    """
+
+    @staticmethod
+    def _delegated(**extra) -> dict:
+        claims = _claims(iat=time.time())
+        claims["dlg"] = "44444444-4444-4444-4444-444444444444"
+        claims.update(extra)
+        return claims
+
+    @pytest.mark.asyncio
+    async def test_a_delegated_token_is_looked_up_through_the_delegation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pool = _RecordingPool({"is_active": True, "sessions_revoked_at": None})
+
+        async def _pool() -> object:
+            return pool
+
+        monkeypatch.setattr(session_revocation, "_pool", _pool)
+        assert await session_revocation.check(self._delegated()) is None
+
+        sql, args = pool.calls[0]
+        assert "mssp_delegations" in sql
+        assert "u.tenant_id = d.parent_tenant_id" in sql, "the user must be resolved in the parent tenant"
+        assert "d.child_tenant_id = $2::uuid" in sql, "the delegation must cover the tenant the token names"
+        assert "d.revoked_at IS NULL" in sql and "d.expires_at" in sql, "only an active delegation may pass"
+        assert args == (
+            "11111111-1111-1111-1111-111111111111",
+            "22222222-2222-2222-2222-222222222222",
+            "44444444-4444-4444-4444-444444444444",
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_revoked_or_unknown_delegation_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pool = _RecordingPool(None)
+
+        async def _pool() -> object:
+            return pool
+
+        monkeypatch.setattr(session_revocation, "_pool", _pool)
+        assert await session_revocation.check(self._delegated()) == "the principal named by this token does not exist"
+
+    @pytest.mark.asyncio
+    async def test_the_delegated_answer_is_not_cached_for_the_direct_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pool = _RecordingPool({"is_active": True, "sessions_revoked_at": None})
+
+        async def _pool() -> object:
+            return pool
+
+        monkeypatch.setattr(session_revocation, "_pool", _pool)
+        assert await session_revocation.check(self._delegated()) is None
+
+        pool.row = None
+        direct = _claims(iat=time.time())
+        assert await session_revocation.check(direct) == "the principal named by this token does not exist"
+        assert len(pool.calls) == 2, "the direct session was answered from the delegated cache entry"
+        assert "mssp_delegations" not in pool.calls[1][0], "a token without `dlg` must use the direct lookup"

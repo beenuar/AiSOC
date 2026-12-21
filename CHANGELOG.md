@@ -68,6 +68,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry's own record), the OpenTelemetry group at 0.303.0/resources 3.2.0,
   eslint 10.17.0 and typescript-eslint 8.76.0 (dev), lockfileVersion 3
   preserved. Minors and patches only; no engines floor moves.
+### Fixed
+
+- **Delegated MSSP sessions reach the agents service** (#2485, by
+  @vebrako). A delegated session names the child tenant while the user row
+  lives in the delegation's parent tenant, so the agents service's
+  session-revocation lookup could never match one: every agents route
+  answered 401 to a delegated session and the console's refresh silently
+  fell back to the parent tenant. A token carrying `dlg` now resolves the
+  user through the delegation — parent-tenant row, not revoked, not
+  expired, exactly the token's child tenant, the same conditions
+  services/api enforces — and the revocation cache keys on the delegation
+  id so delegated and direct answers never serve each other.
 
 ## [24.5.0] - 2026-12-19
 
