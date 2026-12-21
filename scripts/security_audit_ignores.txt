@@ -229,3 +229,13 @@ python|PYSEC-2026-4406|No fixed orjson release exists (3.13.0, the latest, is af
 # build the way tar 8 breaks @expo/cli above. Same basis, same expiry; retire
 # when the Expo toolchain moves off simple-plist 1.x.
 pnpm|GHSA-rwwr-mcmf-whxp|plist <5.0.1 binary-parser recursion; apps/mobile build tooling via simple-plist@1.3.1, nothing ships; patch is a major the consumer cannot take|2027-02-28
+
+# ── 2026-12-21 parse5 7.x — the advisory's only patch is in the next major ──
+# GHSA-wp8c-jm64-5g84 names >=7.0.0 <8.1.1 with 8.1.1 the first patch. The
+# root's 8.x copies are overridden to 8.1.1; the one remaining 7.3.0 rides
+# Docusaurus 3.10's cheerio (build-time, docs site only, parses the site's
+# own HTML) — and cheerio's own stable 1.2.0 still pins parse5 ^7.3.0, so
+# there is no consumer bump that leaves 7.x, and forcing 8.x under a CJS
+# consumer risks the ESM break. Short expiry on purpose: re-check for a 7.x
+# patch release and retire this the day one ships.
+pnpm|GHSA-wp8c-jm64-5g84|parse5 7.3.0 under Docusaurus's cheerio (docs build tooling; 8.x copies overridden to 8.1.1; no 7.x patch exists; cheerio stable also pins ^7.3.0)|2027-01-31
