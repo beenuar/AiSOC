@@ -2981,6 +2981,40 @@ export interface RelatedCase {
   }>;
 }
 
+export type RegulatoryClockState = 'open' | 'overdue' | 'filed_on_time' | 'filed_late' | 'not_required';
+
+/** One reporting deadline started on a case. `due_at` is computed server-side from the regime's rule. */
+export interface RegulatoryClock {
+  id: string;
+  regime: string;
+  label: string;
+  authority: string | null;
+  starts_from: string | null;
+  rule_note: string;
+  started_at: string;
+  due_at: string;
+  status: string;
+  state: RegulatoryClockState;
+  seconds_remaining: number | null;
+  filed_at: string | null;
+  filed_by: string | null;
+  reference: string | null;
+  note: string | null;
+}
+
+export interface RegulatoryRegime {
+  key: string;
+  label: string;
+  authority: string;
+  starts_from: string;
+  note: string;
+}
+
+export interface RegulatoryDraft {
+  regime: string;
+  text: string;
+}
+
 export interface RelatedCasesResponse {
   related: RelatedCase[];
   limit: number;
@@ -8685,6 +8719,37 @@ export interface WarRoom {
 // Depth 9.4 — case war rooms. #1315 shipped WarRoomPanel importing this
 // client without adding it, so the component could not typecheck; added by
 // the merge train against the server's own response models.
+export const regulatoryClocksApi = {
+  regimes: () => request<RegulatoryRegime[]>('/api/v1/regulatory-regimes'),
+
+  forCase: (caseId: string) =>
+    request<RegulatoryClock[]>(`/api/v1/cases/${encodeURIComponent(caseId)}/regulatory-clocks`),
+
+  /** `startedAt` is when awareness (or, for SEC Item 1.05, the materiality determination) happened. */
+  start: (caseId: string, regimes: string[], startedAt: string) =>
+    request<RegulatoryClock[]>(`/api/v1/cases/${encodeURIComponent(caseId)}/regulatory-clocks`, {
+      method: 'POST',
+      body: JSON.stringify({ regimes, started_at: startedAt }),
+    }),
+
+  close: (
+    caseId: string,
+    clockId: string,
+    status: 'filed' | 'not_required',
+    reference: string | null,
+    note: string | null,
+  ) =>
+    request<RegulatoryClock[]>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/regulatory-clocks/${encodeURIComponent(clockId)}/close`,
+      { method: 'POST', body: JSON.stringify({ status, reference, note }) },
+    ),
+
+  draft: (caseId: string, regime: string) =>
+    request<RegulatoryDraft>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/regulatory-clocks/${encodeURIComponent(regime)}/draft`,
+    ),
+};
+
 export const warRoomApi = {
   forCase: (caseId: string) => request<WarRoom[]>(`/api/v1/war-rooms/cases/${encodeURIComponent(caseId)}`),
 

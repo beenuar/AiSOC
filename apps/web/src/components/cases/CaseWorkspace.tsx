@@ -51,6 +51,7 @@ import { IncidentTimelineView } from "./IncidentTimeline";
 import { InvestigationLedger } from "./InvestigationLedger";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { RelatedCasesPanel } from "./RelatedCasesPanel";
+import { RegulatoryClocksPanel } from "./RegulatoryClocksPanel";
 import { CaseResolutionEditor, useCaseResolutionEditor } from "./CaseResolutionEditor";
 import { ContextualActions } from "@/components/copilot/ContextualActions";
 import { canUseDemoData } from "@/lib/demoFallback";
@@ -1116,6 +1117,8 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
           <WarRoomPanel caseId={caseId} />
 
           {!useFallback && <RelatedCasesPanel caseId={caseId} />}
+
+          {!useFallback && <RegulatoryClocksPanel caseId={caseId} />}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* Left: Linked alerts + IOCs */}
