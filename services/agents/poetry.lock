@@ -4950,21 +4950,21 @@ test = ["aiohttp (>=3.10.5)", "flake8 (>=6.1,<7.0)", "mypy (>=0.800)", "psutil",
 
 [[package]]
 name = "vaid-mint"
-version = "0.11.0"
+version = "0.12.0"
 description = "The open, self-hostable reference mint (Python) for the VAID standard: mint a root VAID and mint attenuated child VAIDs (scope/capability-contained delegation)."
 optional = true
 python-versions = ">=3.10"
 groups = ["main"]
 markers = "extra == \"vaid\""
 files = [
-    {file = "vaid_mint-0.11.0-py3-none-any.whl", hash = "sha256:e20f6f68a825932411faea7dd4f2ff70a72e508d10433f84ecf5136eec3def95"},
-    {file = "vaid_mint-0.11.0.tar.gz", hash = "sha256:f1237dbb61dc85c9a86e1786c5a68188311d55d708a2049cb6bccc6e2512972c"},
+    {file = "vaid_mint-0.12.0-py3-none-any.whl", hash = "sha256:63fc9e449821fab128e8b0f95fa0a26043396925e77fb96c044f233ba5fd2ea7"},
+    {file = "vaid_mint-0.12.0.tar.gz", hash = "sha256:11faab670456d7c10fd0c39b477ae8db18d7a41d544972125fbbf307002d01bf"},
 ]
 
 [package.dependencies]
 cryptography = ">=42.0"
 rfc8785 = ">=0.1.2"
-vaid-pop = ">=0.2.0,<0.3"
+vaid-pop = ">=0.2.0,<0.4"
 
 [package.extras]
 test = ["pytest (>=8.0)"]
@@ -5803,4 +5803,4 @@ vaid = ["vaid-mint"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "96071656328dd27f698adac1126450b910722f3d9e838acea48914f49bb67b8b"
+content-hash = "64dd7e9e78ec46317802d052ac1eac2802df20046b270b4fda8f8aede9e3ace3"
