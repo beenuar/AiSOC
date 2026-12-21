@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         "concepts/real-vs-synthetic",
         "concepts/live-actions",
         "concepts/retro-hunts",
+        "concepts/learning-curve",
         "concepts/hunting-agent",
         "concepts/scheduled-hunts",
         "concepts/automation-maturity",
