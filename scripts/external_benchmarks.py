@@ -340,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
                 snapshot = unmeasured_snapshot(f"could not fetch the pinned upstreams ({type(exc).__name__})")
             else:
                 reports_ready = True
+                reports_reason = ""
                 try:
                     prepare_reports(root)
                 except (subprocess.CalledProcessError, OSError) as exc:
