@@ -38,8 +38,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query
-from app.db.clickhouse import lake_is_configured
+from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query, lake_is_configured
 
 logger = logging.getLogger(__name__)
 

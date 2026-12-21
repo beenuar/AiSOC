@@ -54,7 +54,6 @@ from typing import Any, Final
 from sqlalchemy import DateTime, String, Uuid, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query, lake_is_configured
 
 logger = logging.getLogger("aisoc.usage_metering")
