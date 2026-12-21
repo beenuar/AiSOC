@@ -540,3 +540,33 @@ async def test_fusion_can_write_an_occurrence_with_no_tenant_session_bound(runti
             alert_id,
         )
         assert written == 2
+
+
+# ── what fusion learned reaches the row ───────────────────────────────────
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_fusion_enrichments_are_stored_on_the_alert(pool, admin_pool, make_tenant) -> None:
+    """Indicator matches and their source feed survive a real insert.
+
+    `alerts.enrichment_data` had no writer, so the indicator matches fusion
+    made (and which feed each came from) existed only in memory. The read is
+    on the owner pool so the assertion does not depend on how this suite
+    sets the tenant for the runtime role; the write is the runtime role's.
+    """
+    from app.services.alert_sink import PersistOutcome
+
+    tenant = await make_tenant("enrichment")
+    sink = await _sink(pool)
+    fused = _fused(tenant, source_event_ids=["enriched-1"], event_time=datetime(2026, 12, 1, 9, 0, tzinfo=UTC))
+    fused.enrichments["ti_hits"] = [{"ioc_type": "ip", "value": "203.0.113.7", "source": "feed-a"}]
+    fused.enrichments["asset_context"] = {"seen_at": datetime(2026, 12, 1, tzinfo=UTC)}
+
+    result = await sink.persist(fused)
+    assert result.outcome is PersistOutcome.INSERTED
+
+    async with admin_pool.acquire() as conn:
+        stored = await conn.fetchval("SELECT enrichment_data FROM alerts WHERE id = $1", fused.id)
+    stored = json.loads(stored) if isinstance(stored, str) else stored
+    assert stored["ti_hits"][0]["source"] == "feed-a"
+    assert stored["asset_context"]["seen_at"].startswith("2026-12-01")

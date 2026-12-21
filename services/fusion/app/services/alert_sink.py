@@ -136,6 +136,7 @@ INSERT INTO alerts (
     session_id, session_key_kind, originating_human,
     src_ip_class, src_ip_class_dataset_version,
     incident_id, chain_id, chain_position, chain_stage,
+    enrichment_data,
     first_seen, last_seen
 )
 SELECT
@@ -149,6 +150,7 @@ SELECT
     $28, $29, $30,
     $31, $32,
     $33, $34, $35, $36,
+    $37::jsonb,
     COALESCE($17, NOW()), COALESCE($17, NOW())
 WHERE NOT EXISTS (
     SELECT 1 FROM alerts WHERE tenant_id = $2 AND dedup_hash = $11::text
@@ -156,6 +158,11 @@ WHERE NOT EXISTS (
 ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
+# `enrichment_data` is $37 for the same reason: appended, so no existing
+# placeholder moves. It is what fusion learned about the alert (indicator
+# matches and which feed they came from, asset context, privilege, the
+# attack story). It had no writer at all, so the narrative projection and the
+# entity rail that read it always saw `{}`.
 # The three entity columns are appended rather than inserted beside
 # `entities`, where they belong semantically, so that every existing
 # positional index into `_insert_args` keeps its meaning. Renumbering 24
@@ -697,6 +704,9 @@ def _insert_args(fused: FusedAlert) -> tuple[Any, ...]:
         alert.src_ip_class_dataset_version,
         fused.incident_id,
         *_attack_story_columns(fused),
+        # `default=str` so a datetime or UUID inside an enrichment is written
+        # as text rather than failing the insert and losing the alert.
+        json.dumps(fused.enrichments or {}, default=str),
     )
 
 

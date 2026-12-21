@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log), ISO/IEC 42001 (A.6.2.6, A.6.2.8, A.8.4) and the EU AI Act
   (Articles 12, 14, 15, 73) are now frameworks, and a test reads the console's tile ids so a tile
   added without a framework fails CI.
+- **What fusion learns about an alert is now stored on it.** Fusion fills
+  in indicator matches from the tenant's IOC store (with the feed each came
+  from), external threat-intel hits, asset context, the principal's privilege
+  and the attack story, uses them for confidence, and then wrote the alert
+  row without them: `alerts.enrichment_data` had no writer, so the narrative
+  projection and the entity rail always read `{}`. The sink now writes it.
 
 ### Added
 
