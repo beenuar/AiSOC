@@ -109,9 +109,9 @@ class InsightsAPI:
             )
         await self.db.commit()
 
-    async def get(self, window: str = "24h") -> dict[str, Any]:
+    async def get(self, window: str = "24h", compare: str = "previous") -> dict[str, Any]:
         self.statements.clear()
-        response = await self.client.get("/api/v1/insights/soc", params={"window": window})
+        response = await self.client.get("/api/v1/insights/soc", params={"window": window, "compare": compare})
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -326,3 +326,44 @@ async def test_authentication_and_window_validation_use_real_dependencies(api: I
     assert response.status_code == 422
     response = await api.client.get("/api/v1/insights/soc", headers={"Authorization": "Bearer invalid-test-token"})
     assert response.status_code == 401
+
+
+async def _set_tenant_created(api: InsightsAPI, created: datetime) -> None:
+    await api.db.execute(text("UPDATE tenants SET created_at = :c WHERE id = :t"), {"c": created, "t": api.tenant})
+    await api.db.commit()
+
+
+async def test_baseline_compares_against_the_tenants_first_window_not_the_preceding_one(api: InsightsAPI) -> None:
+    onboarded = NOW - timedelta(days=90)
+    await _set_tenant_created(api, onboarded)
+    # First week: four alerts, three of them false positives, resolved in 10h.
+    for i in range(4):
+        await api.alert(onboarded + timedelta(days=1, hours=i), resolved=10, disposition="false_positive" if i < 3 else "true_positive")
+    # The week before the current one: noise the baseline must ignore.
+    for i in range(6):
+        await api.alert(NOW - timedelta(days=10, hours=i), resolved=50, disposition="false_positive")
+    # The current week: two alerts, one false positive, resolved in 2h.
+    for i in range(2):
+        await api.alert(NOW - timedelta(days=2, hours=i), resolved=2, disposition="false_positive" if i == 0 else "true_positive")
+
+    body = await api.get("7d", compare="baseline")
+    tiles = {t["key"]: t for t in body["tiles"]}
+    assert body["compare"] == "baseline" and body["comparison_note"] is None
+    assert datetime.fromisoformat(body["comparison_start"]) == onboarded
+    assert tiles["fp_rate"]["previous_value"] == pytest.approx(0.75, abs=1e-4)
+    assert tiles["fp_rate"]["value"] == pytest.approx(0.5, abs=1e-4)
+    assert tiles["mttr"]["previous_value"] == pytest.approx(10.0, abs=0.01)
+    assert tiles["mttr"]["value"] == pytest.approx(2.0, abs=0.01)
+    assert tiles["mttr"]["delta_pct"] == pytest.approx(-80.0, abs=0.01)
+
+    preceding = await api.get("7d")
+    assert {t["key"]: t for t in preceding["tiles"]}["mttr"]["previous_value"] == pytest.approx(50.0, abs=0.01)
+
+
+async def test_a_tenant_too_young_for_a_baseline_says_so_and_claims_no_change(api: InsightsAPI) -> None:
+    await _set_tenant_created(api, NOW - timedelta(days=3))
+    await api.alert(NOW - timedelta(days=1), resolved=2, disposition="false_positive")
+    body = await api.get("7d", compare="baseline")
+    assert "overlaps" in (body["comparison_note"] or "")
+    assert all(t["delta_pct"] is None for t in body["tiles"])
+    assert all(t["previous_value"] == 0 for t in body["tiles"])

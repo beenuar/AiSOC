@@ -8,7 +8,7 @@
  */
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTenant } from '@/components/layout/TenantProvider';
 import { useTimeWindow } from '@/components/layout/TimeWindowProvider';
 import useSWR from 'swr';
@@ -16,6 +16,7 @@ import useSWR from 'swr';
 import { useRealtimeChannel } from '@/lib/realtime';
 import {
   type InsightTile,
+  type InsightsCompare,
   type InsightsWindow,
   type SOCInsightsResponse,
   insightsApi,
@@ -73,10 +74,11 @@ interface InsightsPanelProps {
 }
 
 function InsightsPanel({ tenantId, window, clamped, onWindowChange, last }: InsightsPanelProps) {
+  const [compare, setCompare] = useState<InsightsCompare>('previous');
   const { data, error, isValidating, mutate } = useSWR<SOCInsightsResponse>(
-    ['insights:soc', tenantId, window],
+    ['insights:soc', tenantId, window, compare],
     async () => {
-      const snapshot = await insightsApi.getSOC(window);
+      const snapshot = await insightsApi.getSOC(window, compare);
       // The API owns tenant authorization. Never label a credential-scoped
       // response as another tenant.
       if (snapshot.tenant_id !== tenantId) {
@@ -134,6 +136,9 @@ function InsightsPanel({ tenantId, window, clamped, onWindowChange, last }: Insi
         window={window}
         clamped={clamped}
         onWindowChange={onWindowChange}
+        compare={compare}
+        onCompareChange={setCompare}
+        comparisonStart={data?.comparison_start ?? null}
         generatedAt={data?.generated_at}
         manualMinutes={data?.manual_investigation_minutes}
         refreshing={Boolean(data && isValidating)}
@@ -145,6 +150,11 @@ function InsightsPanel({ tenantId, window, clamped, onWindowChange, last }: Insi
           stale={Boolean(data)}
           onRetry={() => { void mutate(); }}
         />
+      ) : null}
+      {data?.comparison_note ? (
+        <p role="note" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-500/90">
+          {data.comparison_note}
+        </p>
       ) : null}
       {data ? <TileGrid tiles={data.tiles} /> : error ? null : <LoadingSkeleton />}
     </div>
@@ -159,12 +169,25 @@ interface HeaderProps {
   window: InsightsWindow;
   clamped: boolean;
   onWindowChange: (w: InsightsWindow) => void;
+  compare: InsightsCompare;
+  onCompareChange: (c: InsightsCompare) => void;
+  comparisonStart: string | null;
   generatedAt: string | undefined;
   manualMinutes: number | undefined;
   refreshing: boolean;
 }
 
-function Header({ window, clamped, onWindowChange, generatedAt, manualMinutes, refreshing }: HeaderProps) {
+function Header({
+  window,
+  clamped,
+  onWindowChange,
+  compare,
+  onCompareChange,
+  comparisonStart,
+  generatedAt,
+  manualMinutes,
+  refreshing,
+}: HeaderProps) {
   const stamp = useMemo(() => {
     if (!generatedAt) return null;
     try {
@@ -180,8 +203,11 @@ function Header({ window, clamped, onWindowChange, generatedAt, manualMinutes, r
         <h1 className="text-xl font-semibold text-fg-primary">SOC Insights</h1>
         <p className="mt-1 max-w-prose text-sm text-fg-muted">
           Seven operational tiles for the SOC, refreshed every 30 seconds and
-          on case changes. Deltas compare against the immediately preceding
-          window. Estimated analyst hours saved assumes {manualMinutes ?? 45}
+          on case changes.{' '}
+          {compare === 'baseline'
+            ? `Deltas compare against the tenant's first ${window}${comparisonStart ? ` (from ${new Date(comparisonStart).toLocaleDateString()})` : ''}.`
+            : 'Deltas compare against the immediately preceding window.'}{' '}
+          Estimated analyst hours saved assumes {manualMinutes ?? 45}
           {' '}minutes per closed case.
         </p>
         {clamped ? (
@@ -196,8 +222,44 @@ function Header({ window, clamped, onWindowChange, generatedAt, manualMinutes, r
             {refreshing ? 'Refreshing…' : `Updated ${stamp}`}
           </span>
         ) : null}
+        <CompareSelector value={compare} onChange={onCompareChange} />
         <WindowSelector value={window} onChange={onWindowChange} />
       </div>
+    </div>
+  );
+}
+
+const COMPARE_OPTIONS: { value: InsightsCompare; label: string }[] = [
+  { value: 'previous', label: 'vs previous' },
+  { value: 'baseline', label: 'vs first window' },
+];
+
+function CompareSelector({ value, onChange }: { value: InsightsCompare; onChange: (c: InsightsCompare) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Compare with"
+      className="inline-flex rounded-md border border-surface-border bg-surface-card p-0.5 text-xs"
+    >
+      {COMPARE_OPTIONS.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option.value)}
+            className={
+              active
+                ? 'rounded bg-brand-600 px-3 py-1 font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50'
+                : 'rounded px-3 py-1 text-fg-muted hover:bg-surface-hover hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50'
+            }
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

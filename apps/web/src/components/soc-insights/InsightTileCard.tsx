@@ -23,8 +23,8 @@ export function InsightTileCard({ tile, sparkline }: InsightTileCardProps) {
   const deltaLabel = formatDelta(tile.delta_pct);
   const deltaTitle =
     tile.delta_pct === null
-      ? 'No data for the previous window — delta undefined.'
-      : `Compared to the previous window: ${deltaLabel}.`;
+      ? 'No data for the comparison window, so there is no change to show.'
+      : `Compared to the comparison window: ${deltaLabel}.`;
 
   return (
     <div

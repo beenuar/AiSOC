@@ -4022,12 +4022,20 @@ export interface InsightTile {
   sparkline: InsightSparkline;
 }
 
+/** What the deltas compare against: the preceding window, or the tenant's first window of equal length. */
+export type InsightsCompare = 'previous' | 'baseline';
+
 export interface SOCInsightsResponse {
   window: InsightsWindow;
   generated_at: string;
   tenant_id: string;
   tiles: InsightTile[];
   manual_investigation_minutes: number;
+  compare?: InsightsCompare;
+  comparison_start?: string | null;
+  comparison_end?: string | null;
+  /** Set when there is nothing to compare against; every delta is then null. */
+  comparison_note?: string | null;
 }
 
 export const insightsApi = {
@@ -4038,9 +4046,9 @@ export const insightsApi = {
    * pick a window. SWR keys should include the window so flipping the
    * filter doesn't show stale numbers from the previous range.
    */
-  getSOC: (window: InsightsWindow) =>
+  getSOC: (window: InsightsWindow, compare: InsightsCompare = 'previous') =>
     request<SOCInsightsResponse>("/api/v1/insights/soc", {
-      params: { window },
+      params: compare === 'previous' ? { window } : { window, compare },
     }),
 };
 

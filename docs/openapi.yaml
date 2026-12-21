@@ -11699,6 +11699,22 @@ paths:
           default: 24h
           title: Window
         description: Rolling window. One of 24h, 7d, 30d.
+      - name: compare
+        in: query
+        required: false
+        schema:
+          enum:
+          - previous
+          - baseline
+          type: string
+          description: 'What the deltas compare against: `previous` (the preceding
+            window of equal length) or `baseline` (the tenant''s first window of equal
+            length, which is the before-and-after a quarterly review asks for).'
+          default: previous
+          title: Compare
+        description: 'What the deltas compare against: `previous` (the preceding window
+          of equal length) or `baseline` (the tenant''s first window of equal length,
+          which is the before-and-after a quarterly review asks for).'
       responses:
         '200':
           description: Successful Response
@@ -35752,8 +35768,9 @@ components:
         previous_value:
           type: number
           title: Previous Value
-          description: Value of the same metric over the immediately preceding window
-            of equal length. Used to compute the delta.
+          description: 'Value of the same metric over the comparison window: the immediately
+            preceding window of equal length, or with `compare=baseline` the tenant''s
+            first window of equal length. Used to compute the delta.'
         delta_pct:
           anyOf:
           - type: number
@@ -43193,6 +43210,34 @@ components:
             $ref: '#/components/schemas/InsightTile'
           type: array
           title: Tiles
+        compare:
+          type: string
+          enum:
+          - previous
+          - baseline
+          title: Compare
+          default: previous
+        comparison_start:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Comparison Start
+          description: Start of the window `previous_value` was measured over.
+        comparison_end:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Comparison End
+          description: End of that window.
+        comparison_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Comparison Note
+          description: Why there is nothing to compare against, when there is not.
+            Every `previous_value` is then 0 and every `delta_pct` null.
         manual_investigation_minutes:
           type: integer
           title: Manual Investigation Minutes

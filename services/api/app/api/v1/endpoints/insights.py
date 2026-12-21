@@ -52,7 +52,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -101,6 +101,7 @@ _VALID_WINDOWS: dict[str, int] = {"24h": 1, "7d": 7, "30d": 30}
 
 
 WindowLiteral = Literal["24h", "7d", "30d"]
+CompareLiteral = Literal["previous", "baseline"]
 
 
 class InsightSparkline(BaseModel):
@@ -137,7 +138,10 @@ class InsightTile(BaseModel):
         )
     )
     previous_value: float = Field(
-        description=("Value of the same metric over the immediately preceding window of equal length. Used to compute the delta.")
+        description=(
+            "Value of the same metric over the comparison window: the immediately preceding window of equal length, "
+            "or with `compare=baseline` the tenant's first window of equal length. Used to compute the delta."
+        )
     )
     delta_pct: float | None = Field(
         default=None,
@@ -157,6 +161,15 @@ class SOCInsightsResponse(BaseModel):
     generated_at: datetime
     tenant_id: uuid.UUID
     tiles: list[InsightTile]
+    compare: CompareLiteral = "previous"
+    comparison_start: datetime | None = Field(default=None, description="Start of the window `previous_value` was measured over.")
+    comparison_end: datetime | None = Field(default=None, description="End of that window.")
+    comparison_note: str | None = Field(
+        default=None,
+        description=(
+            "Why there is nothing to compare against, when there is not. Every `previous_value` is then 0 and every `delta_pct` null."
+        ),
+    )
     # The named manual-investigation constant is surfaced in the response
     # so the dashboard can show "assumes 45 min per case" beside the
     # hours-saved tile without hard-coding the same number client-side.
@@ -418,6 +431,15 @@ async def get_soc_insights(
         "24h",
         description="Rolling window. One of 24h, 7d, 30d.",
     ),
+    compare: Annotated[
+        CompareLiteral,
+        Query(
+            description=(
+                "What the deltas compare against: `previous` (the preceding window of equal length) or `baseline` "
+                "(the tenant's first window of equal length, which is the before-and-after a quarterly review asks for)."
+            ),
+        ),
+    ] = "previous",
 ) -> SOCInsightsResponse:
     """Return the seven-tile SOC Insights payload for the tenant.
 
@@ -435,6 +457,34 @@ async def get_soc_insights(
     alerts, prev_alerts, alert_spark = await _alert_aggregates(db, tenant_id, prev_start, start, now)
     cases, prev_cases, case_spark = await _case_aggregates(db, tenant_id, prev_start, start, now)
     costs, prev_costs, cost_spark = await _cost_aggregates(db, tenant_id, prev_start, start, now)
+    comparison_start: datetime | None = prev_start
+    comparison_end: datetime | None = start
+    comparison_note: str | None = None
+
+    if compare == "baseline":
+        # The tenant's first window of the same length, read through the same
+        # aggregates so the two sides share one definition of every metric. A
+        # call whose previous window is empty (`prev_start == start`) returns
+        # the window itself as `current`.
+        created = (await db.execute(text("SELECT created_at FROM tenants WHERE id = :t"), {"t": tenant_id})).scalar_one_or_none()
+        if created is None:
+            comparison_start = comparison_end = None
+            comparison_note = "The tenant has no recorded creation time, so it has no first window to compare against."
+            prev_alerts, prev_cases, prev_costs = _AlertTotals(), _CaseTotals(), _CostTotals()
+        else:
+            b0 = created if created.tzinfo else created.replace(tzinfo=UTC)
+            b1 = b0 + delta
+            comparison_start, comparison_end = b0, b1
+            if b1 > start:
+                comparison_note = (
+                    "The tenant's first window overlaps the current one, so a before-and-after comparison is not "
+                    "possible yet. It becomes possible once the tenant is at least two windows old."
+                )
+                prev_alerts, prev_cases, prev_costs = _AlertTotals(), _CaseTotals(), _CostTotals()
+            else:
+                prev_alerts, _, _ = await _alert_aggregates(db, tenant_id, b0, b0, b1)
+                prev_cases, _, _ = await _case_aggregates(db, tenant_id, b0, b0, b1)
+                prev_costs, _, _ = await _cost_aggregates(db, tenant_id, b0, b0, b1)
 
     alerts_per_day = round(alerts.count / window_days, 2)
     cases_per_day = round(cases.count / window_days, 2)
@@ -547,5 +597,9 @@ async def get_soc_insights(
         generated_at=now,
         tenant_id=tenant_id,
         tiles=tiles,
+        compare=compare,
+        comparison_start=comparison_start,
+        comparison_end=comparison_end,
+        comparison_note=comparison_note,
         manual_investigation_minutes=MANUAL_INVESTIGATION_MINUTES,
     )
