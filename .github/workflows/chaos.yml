@@ -205,15 +205,20 @@ jobs:
           # lake writer and graph writer on in fusion and ingest. Grading a
           # full-profile store on the core stack stops a container that was
           # never started.
+          #
+          # compose_up_wait.py and not `up --wait`: ollama-pull is a one-shot
+          # that exits 0 by design, and `--wait` treats any exit as failure.
+          # Every scheduled run from 2026-11-23 on stopped here on
+          # "container aisoc-ollama-pull exited (0)" and graded nothing.
           if [ "$PROFILE" = "full" ]; then
             AISOC_LAKE_WRITER_ENABLED=true AISOC_GRAPH_ENABLED=true \
-              docker compose --profile full up -d --wait --wait-timeout 300 || {
+              python3 scripts/compose_up_wait.py --profile full --timeout 300 || {
                 echo "::error::the stack did not come up; the outage below would grade nothing"
                 docker compose --profile full ps
                 exit 1
               }
           else
-            docker compose up -d --wait --wait-timeout 300 || {
+            python3 scripts/compose_up_wait.py --timeout 300 || {
               echo "::error::the stack did not come up; the outage below would grade nothing"
               docker compose ps
               exit 1
