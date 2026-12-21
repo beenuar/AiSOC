@@ -51,14 +51,16 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.asset import Asset, AssetVulnerability
+from app.models.alert import Alert
+from app.models.asset import AlertAssetCorrelation, Asset, AssetVulnerability
 from app.models.case import Case, CaseTask
 from app.models.retro_hunt import RetroHuntSettings, RetroHuntSighting
+from app.services.alert_status import RESOLVED_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +76,24 @@ CVE_INDICATOR_TYPE = "cve"
 _MAX_LISTED_ASSETS = 25
 
 _CVE = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
+
+#: How far back to look for alerts on an exposed asset. Exploitation of a KEV
+#: entry often predates its listing, so the useful question is not "will this
+#: host be attacked" but "has it already been, and did we see something".
+ALERT_LOOKBACK = timedelta(days=30)
+
+#: The priority an open alert on an exposed asset is raised to (alerts carry
+#: 0-100). Raised, never lowered: an alert already above it keeps its own.
+EXPOSED_ALERT_PRIORITY = 85
+
+#: Finished alerts are evidence, not work, so a catalogue entry does not
+#: reopen or re-prioritise them. The vocabulary is the canonical one in
+#: ``app.services.alert_status``, so this cannot drift from what the queue
+#: and the dashboards call resolved.
+
+#: At most this many alerts are touched per (tenant, CVE). The case says when
+#: the cap was reached rather than implying it found everything.
+_MAX_LINKED_ALERTS = 200
 
 #: What a tenant with no vulnerability data is told.
 #:
@@ -105,6 +125,8 @@ class ExposureResult:
     task_id: uuid.UUID | None = None
     deduplicated: bool = False
     unavailable_reason: str | None = None
+    #: Open alerts from the last 30 days on an exposed asset, raised and linked.
+    alerts_linked: int = 0
 
     @property
     def exposed(self) -> bool:
@@ -187,6 +209,7 @@ async def check_exposure(
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     assets = sorted({(a.name, a.criticality) for _v, a in rows}, key=lambda pair: (order.get(str(pair[1]).lower(), 9), pair[0]))
     names = [name for name, _crit in assets]
+    alert_matches = await _alerts_on_exposed_assets(db, tenant_id=tenant_id, rows=list(rows), now=now)
 
     # CISA is authoritative on exploitation, and most scanners lag it. This is
     # the one write here that is not a case task.
@@ -216,6 +239,7 @@ async def check_exposure(
         existing.sightings = len(assets)
         existing.times_seen += 1
         existing.updated_at = now
+        linked = await _raise_and_link(db, tenant_id=tenant_id, cve=cve, matches=alert_matches, case_id=None)
         return ExposureResult(
             cve_id=cve,
             checked=True,
@@ -224,6 +248,7 @@ async def check_exposure(
             findings_updated=int(updated.rowcount or 0),
             deduplicated=True,
             unavailable_reason=None,
+            alerts_linked=linked,
         )
 
     case, task = await _open_case_task(
@@ -234,7 +259,9 @@ async def check_exposure(
         assets=assets,
         intel_first_seen_at=intel_first_seen_at,
         now=now,
+        alerts_on_assets=len(alert_matches),
     )
+    linked = await _raise_and_link(db, tenant_id=tenant_id, cve=cve, matches=alert_matches, case_id=case.id)
 
     db.add(
         RetroHuntSighting(
@@ -262,7 +289,153 @@ async def check_exposure(
         findings_updated=int(updated.rowcount or 0),
         case_id=case.id,
         task_id=task.id,
+        alerts_linked=linked,
     )
+
+
+@dataclass(frozen=True)
+class _AlertMatch:
+    alert_id: uuid.UUID
+    asset_id: uuid.UUID
+    vuln_id: uuid.UUID
+    match_field: str
+
+
+async def _alerts_on_exposed_assets(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    rows: list[tuple[AssetVulnerability, Asset]],
+    now: datetime,
+) -> list[_AlertMatch]:
+    """Open alerts from the lookback window that name an exposed asset.
+
+    Matched on what alerts actually carry: ``affected_hosts`` and
+    ``affected_assets`` against the asset's name and FQDN (case-insensitive),
+    and ``affected_ips`` against its addresses. One match per alert, the first
+    asset that names it, so an alert is never linked twice for one CVE.
+    """
+    by_name: dict[str, tuple[uuid.UUID, uuid.UUID]] = {}
+    by_ip: dict[str, tuple[uuid.UUID, uuid.UUID]] = {}
+    for vuln, asset in rows:
+        for name in (asset.name, asset.fqdn):
+            if name:
+                by_name.setdefault(name.strip().lower(), (asset.id, vuln.id))
+        for ip in asset.ip_addresses or []:
+            if ip:
+                by_ip.setdefault(ip.strip(), (asset.id, vuln.id))
+    if not by_name and not by_ip:
+        return []
+
+    result = await db.execute(
+        text(
+            """
+            SELECT id, affected_hosts, affected_assets, affected_ips FROM alerts
+            WHERE tenant_id = :tenant
+              AND created_at >= :since
+              AND coalesce(status, 'new') <> ALL(:finished)
+              AND (
+                EXISTS (
+                  SELECT 1 FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(affected_hosts) = 'array' THEN affected_hosts ELSE '[]'::jsonb END
+                    || CASE WHEN jsonb_typeof(affected_assets) = 'array' THEN affected_assets ELSE '[]'::jsonb END
+                  ) AS h(v) WHERE lower(h.v) = ANY(:names)
+                )
+                OR EXISTS (
+                  SELECT 1 FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(affected_ips) = 'array' THEN affected_ips ELSE '[]'::jsonb END
+                  ) AS i(v) WHERE i.v = ANY(:ips)
+                )
+              )
+            ORDER BY created_at DESC
+            LIMIT :cap
+            """
+        ),
+        {
+            "tenant": tenant_id,
+            "since": now - ALERT_LOOKBACK,
+            "finished": list(RESOLVED_STATUSES),
+            "names": list(by_name),
+            "ips": list(by_ip),
+            "cap": _MAX_LINKED_ALERTS,
+        },
+    )
+    matches: list[_AlertMatch] = []
+    for alert_id, hosts, assets, ips in result.all():
+        found: tuple[uuid.UUID, uuid.UUID, str] | None = None
+        for value in [*(hosts or []), *(assets or [])]:
+            hit = by_name.get(str(value).strip().lower())
+            if hit:
+                found = (*hit, "host")
+                break
+        if found is None:
+            for value in ips or []:
+                hit = by_ip.get(str(value).strip())
+                if hit:
+                    found = (*hit, "ip")
+                    break
+        if found is not None:
+            matches.append(_AlertMatch(alert_id=alert_id, asset_id=found[0], vuln_id=found[1], match_field=found[2]))
+    return matches
+
+
+async def _raise_and_link(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    cve: str,
+    matches: list[_AlertMatch],
+    case_id: uuid.UUID | None,
+) -> int:
+    """Raise each matched alert, tag it with the CVE, link it to the case and record the correlation.
+
+    Idempotent: a second KEV event for the same CVE re-raises nothing that is
+    already at or above the bar, adds no second tag, never moves an alert out
+    of a case it is already in, and writes no second correlation row.
+    """
+    if not matches:
+        return 0
+    tag = f"kev:{cve}"
+    alerts = {
+        a.id: a
+        for a in (
+            await db.execute(select(Alert).where(Alert.tenant_id == tenant_id, Alert.id.in_([m.alert_id for m in matches])))
+        ).scalars()
+    }
+    existing = {
+        (row.alert_id, row.vuln_id)
+        for row in (
+            await db.execute(
+                select(AlertAssetCorrelation).where(
+                    AlertAssetCorrelation.tenant_id == tenant_id,
+                    AlertAssetCorrelation.alert_id.in_([m.alert_id for m in matches]),
+                )
+            )
+        ).scalars()
+    }
+    for m in matches:
+        alert = alerts.get(m.alert_id)
+        if alert is None:
+            continue
+        if (alert.priority or 0) < EXPOSED_ALERT_PRIORITY:
+            alert.priority = EXPOSED_ALERT_PRIORITY
+        if tag not in (alert.tags or []):
+            alert.tags = [*(alert.tags or []), tag]
+        if case_id is not None and alert.case_id is None:
+            alert.case_id = case_id
+        if (m.alert_id, m.vuln_id) not in existing:
+            db.add(
+                AlertAssetCorrelation(
+                    tenant_id=tenant_id,
+                    alert_id=m.alert_id,
+                    asset_id=m.asset_id,
+                    vuln_id=m.vuln_id,
+                    match_field=m.match_field,
+                    confidence=1.0,
+                )
+            )
+    await db.flush()
+    return len(matches)
 
 
 async def _open_case_task(
@@ -274,6 +447,7 @@ async def _open_case_task(
     assets: list[tuple[str, str]],
     intel_first_seen_at: datetime | None,
     now: datetime,
+    alerts_on_assets: int = 0,
 ) -> tuple[Case, CaseTask]:
     """Open the case and the one task this CVE gets for this tenant."""
     listed = assets[:_MAX_LISTED_ASSETS]
@@ -295,6 +469,17 @@ async def _open_case_task(
     lines += [f"  {name} ({criticality})" for name, criticality in listed]
     if overflow:
         lines.append(f"  and {overflow} more asset(s), listed on the vulnerability page")
+    lookback = ALERT_LOOKBACK.days
+    if alerts_on_assets:
+        capped = " (the cap; there may be more)" if alerts_on_assets >= _MAX_LINKED_ALERTS else ""
+        lines += [
+            "",
+            f"Open alerts on these assets in the last {lookback} days: {alerts_on_assets}{capped}.",
+            f"They are linked to this case and raised to priority {EXPOSED_ALERT_PRIORITY}: look at them first,",
+            "because exploitation of a listed vulnerability often starts before the listing.",
+        ]
+    else:
+        lines += ["", f"No open alerts named these assets in the last {lookback} days."]
     lines += [
         "",
         "This is drawn from your vulnerability findings, not inferred from software names.",
