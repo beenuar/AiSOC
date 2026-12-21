@@ -15,7 +15,7 @@
     "cors": "^2.8.5",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.2.0",
     "kafkajs": "^2.2.4",
     "pino": "^10.4.0",
     "web-push": "^4.0.0",
@@ -28,16 +28,16 @@
     "@types/node": "^22.20.8",
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
-    "eslint": "^10.15.0",
+    "eslint": "^10.17.0",
     "tsx": "^4.23.15",
     "typescript": "^5.3.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   },
   "optionalDependencies": {
     "@opentelemetry/api": "^1.10.0",
-    "@opentelemetry/exporter-trace-otlp-grpc": "^0.302.0",
-    "@opentelemetry/resources": "^3.1.0",
-    "@opentelemetry/sdk-node": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
     "@opentelemetry/sdk-trace": "^3.0.0"
   },
   "overrides": {

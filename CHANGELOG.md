@@ -44,6 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Unset, bundles are HMAC-only as before; existing bundles verify
   unchanged.
 
+### Changed
+
+- **December npm wave, two lockfile families folded** (supersedes Dependabot
+  #2476–#2483). Root pnpm workspace: next 16.5.3, @types/react 19.3.4,
+  zustand 5.1.0, recharts 3.11.3, the storybook dev group at 11.0.7 — one
+  `pnpm install --lockfile-only` under the repo's pinned pnpm 8.15.1.
+  `services/realtime` (npm): ioredis 6.2.0 (integrity verified against the
+  registry's own record), the OpenTelemetry group at 0.303.0/resources 3.2.0,
+  eslint 10.17.0 and typescript-eslint 8.76.0 (dev), lockfileVersion 3
+  preserved. Minors and patches only; no engines floor moves.
+
 ## [24.5.0] - 2026-12-19
 
 ### Added
