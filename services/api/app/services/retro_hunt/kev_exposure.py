@@ -60,6 +60,7 @@ from app.models.alert import Alert
 from app.models.asset import AlertAssetCorrelation, Asset, AssetVulnerability
 from app.models.case import Case, CaseTask
 from app.models.retro_hunt import RetroHuntSettings, RetroHuntSighting
+from app.services.alert_status import RESOLVED_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -85,9 +86,10 @@ ALERT_LOOKBACK = timedelta(days=30)
 #: 0-100). Raised, never lowered: an alert already above it keeps its own.
 EXPOSED_ALERT_PRIORITY = 85
 
-#: Alert statuses that are finished. A closed alert is evidence, not work, so
-#: it is not reopened or re-prioritised by a catalogue entry.
-_FINISHED_ALERT_STATUSES = ("resolved", "closed", "fp", "false_positive")
+#: Finished alerts are evidence, not work, so a catalogue entry does not
+#: reopen or re-prioritise them. The vocabulary is the canonical one in
+#: ``app.services.alert_status``, so this cannot drift from what the queue
+#: and the dashboards call resolved.
 
 #: At most this many alerts are touched per (tenant, CVE). The case says when
 #: the cap was reached rather than implying it found everything.
@@ -352,7 +354,7 @@ async def _alerts_on_exposed_assets(
         {
             "tenant": tenant_id,
             "since": now - ALERT_LOOKBACK,
-            "finished": list(_FINISHED_ALERT_STATUSES),
+            "finished": list(RESOLVED_STATUSES),
             "names": list(by_name),
             "ips": list(by_ip),
             "cap": _MAX_LINKED_ALERTS,
