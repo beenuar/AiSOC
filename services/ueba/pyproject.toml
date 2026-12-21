@@ -12,7 +12,7 @@ dependencies = [
     # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's
     # "204 must not have a response body" assert at import. One range for
     # every service — see services/api/pyproject.toml for the measurement.
-    "fastapi>=0.117,<0.168",
+    "fastapi>=0.117,<0.169",
     "uvicorn[standard]>=0.29.0",
     "sqlalchemy[asyncio]>=2.0.0",
     "asyncpg>=0.29.0",
@@ -28,7 +28,7 @@ dependencies = [
     "opentelemetry-exporter-otlp>=1.24.0",
     "opentelemetry-instrumentation-fastapi>=0.45b0",
     # Request metrics on /metrics, scraped by the bundled Prometheus.
-    "prometheus-client>=0.19,<0.27",
+    "prometheus-client>=0.19,<0.28",
 ]
 
 [project.optional-dependencies]
