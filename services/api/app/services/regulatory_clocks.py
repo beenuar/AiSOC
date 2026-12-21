@@ -55,6 +55,12 @@ Regime = Literal["cert_in", "nis2_early_warning", "nis2_notification", "nis2_fin
 #: Written where the case holds no fact. Never a guess.
 BLANK: Final[str] = "[to be completed by the reporting officer]"
 
+#: The draft's closing line, saying where its facts came from.
+_PROVENANCE: Final[str] = (
+    "Facts in sections 2 and 3 are drawn from the case and its linked alerts. "
+    "Every field marked as to be completed is something AiSOC does not hold; it has not been estimated."
+)
+
 
 @dataclass(frozen=True)
 class RegimeRule:
@@ -358,8 +364,7 @@ async def draft(db: AsyncSession, *, tenant_id: uuid.UUID, case_id: uuid.UUID, r
         f"   Containment and mitigation taken: {BLANK}",
         f"   Suspected cause (malicious, accidental, other): {BLANK}",
         "",
-        "Facts in sections 2 and 3 are drawn from the case and its linked alerts. Every field marked as to be "
-        "completed is something AiSOC does not hold; it has not been estimated.",
+        _PROVENANCE,
     ]
     if rule.note:
         lines += ["", f"Note on the deadline: {rule.note}"]
