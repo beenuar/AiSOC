@@ -168,6 +168,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
   them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
   named packages.
+- **UEBA never built a baseline for an AI agent.** The `ai_agent` entity
+  type was accepted and nothing produced it: an AI runtime event from the
+  SDK carries the agent at `actor.process.name`, which no identity field
+  matched, so it was dropped as having no entity, and the same activity
+  from the span path was keyed on its host. AI runtime events are now
+  scored against the agent, with token counts and latency as features
+  (lifted from `finding.evidence` on the OCSF-only shape) and the
+  `status_detail` outcome read as a failure indicator.
 
 ### Security
 
@@ -282,15 +290,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `*` or `?` typed by the caller is now escaped to match itself.
 
 ### Fixed
-
-- **UEBA never built a baseline for an AI agent.** The `ai_agent` entity
-  type was accepted and nothing produced it: an AI runtime event from the
-  SDK carries the agent at `actor.process.name`, which no identity field
-  matched, so it was dropped as having no entity, and the same activity
-  from the span path was keyed on its host. AI runtime events are now
-  scored against the agent, with token counts and latency as features
-  (lifted from `finding.evidence` on the OCSF-only shape) and the
-  `status_detail` outcome read as a failure indicator.
 
 - **Cloud audit events carry the vendor's own outcome** (#2431, fixed in
   #2448). GCP audit log and Pub/Sub, CloudTrail over both the API and S3

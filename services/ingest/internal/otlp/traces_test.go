@@ -33,17 +33,17 @@ func traceHarness(t *testing.T, template string) (*Receiver, *fakePublisher) {
 	return r, pub
 }
 
-func str(k, v string) *commonpb.KeyValue {
+func strAttr(k, v string) *commonpb.KeyValue {
 	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: v}}}
 }
 
-func num(k string, v int64) *commonpb.KeyValue {
+func intAttr(k string, v int64) *commonpb.KeyValue {
 	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_IntValue{IntValue: v}}}
 }
 
 func exportWith(spans ...*tracepb.Span) *coltrace.ExportTraceServiceRequest {
 	return &coltrace.ExportTraceServiceRequest{ResourceSpans: []*tracepb.ResourceSpans{{
-		Resource:   &resourcepb.Resource{Attributes: []*commonpb.KeyValue{str("service.name", "billing-agent"), str("host.name", "agent-host-7")}},
+		Resource:   &resourcepb.Resource{Attributes: []*commonpb.KeyValue{strAttr("service.name", "billing-agent"), strAttr("host.name", "agent-host-7")}},
 		ScopeSpans: []*tracepb.ScopeSpans{{Spans: spans}},
 	}}}
 }
@@ -56,20 +56,20 @@ func toolSpan() *tracepb.Span {
 		StartTimeUnixNano: 1_766_300_000_000_000_000,
 		EndTimeUnixNano:   1_766_300_000_250_000_000,
 		Attributes: []*commonpb.KeyValue{
-			str("gen_ai.operation.name", "execute_tool"),
-			str("gen_ai.tool.name", "read_file"),
-			str("gen_ai.agent.name", "billing-agent"),
-			str("gen_ai.request.model", "gpt-4o-mini"),
-			str("gen_ai.provider.name", "openai"),
-			str("gen_ai.conversation.id", "conv-42"),
-			num("gen_ai.usage.input_tokens", 812),
-			num("gen_ai.usage.output_tokens", 64),
-			str("enduser.id", "alice@example.com"),
+			strAttr("gen_ai.operation.name", "execute_tool"),
+			strAttr("gen_ai.tool.name", "read_file"),
+			strAttr("gen_ai.agent.name", "billing-agent"),
+			strAttr("gen_ai.request.model", "gpt-4o-mini"),
+			strAttr("gen_ai.provider.name", "openai"),
+			strAttr("gen_ai.conversation.id", "conv-42"),
+			intAttr("gen_ai.usage.input_tokens", 812),
+			intAttr("gen_ai.usage.output_tokens", 64),
+			strAttr("enduser.id", "alice@example.com"),
 		},
 	}
 }
 
-func post(t *testing.T, r *Receiver, contentType string, body []byte) *httptest.ResponseRecorder {
+func postTraces(t *testing.T, r *Receiver, contentType string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/v1/traces", bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
@@ -85,7 +85,7 @@ func TestAGenAIToolSpanBecomesAnAIRuntimeEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := post(t, r, "application/x-protobuf", body)
+	rec := postTraces(t, r, "application/x-protobuf", body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -121,9 +121,9 @@ func TestAGenAIToolSpanBecomesAnAIRuntimeEvent(t *testing.T) {
 
 func TestOrdinarySpansAreSkippedNotRejected(t *testing.T) {
 	r, pub := traceHarness(t, TracesTemplateID)
-	plain := &tracepb.Span{Name: "GET /healthz", Attributes: []*commonpb.KeyValue{str("http.request.method", "GET")}}
+	plain := &tracepb.Span{Name: "GET /healthz", Attributes: []*commonpb.KeyValue{strAttr("http.request.method", "GET")}}
 	body, _ := proto.Marshal(exportWith(plain, toolSpan()))
-	rec := post(t, r, "application/x-protobuf", body)
+	rec := postTraces(t, r, "application/x-protobuf", body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -141,9 +141,9 @@ func TestOrdinarySpansAreSkippedNotRejected(t *testing.T) {
 
 func TestASpanNamedForItsOperationCountsWithoutTheAttribute(t *testing.T) {
 	r, pub := traceHarness(t, TracesTemplateID)
-	span := &tracepb.Span{Name: "invoke_agent triage", Attributes: []*commonpb.KeyValue{str("service.version", "1")}}
+	span := &tracepb.Span{Name: "invoke_agent triage", Attributes: []*commonpb.KeyValue{strAttr("service.version", "1")}}
 	body, _ := proto.Marshal(exportWith(span))
-	if rec := post(t, r, "application/x-protobuf", body); rec.Code != http.StatusOK {
+	if rec := postTraces(t, r, "application/x-protobuf", body); rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
 	if len(pub.published) != 1 {
@@ -157,7 +157,7 @@ func TestJSONEncodingIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := post(t, r, "application/json", body); rec.Code != http.StatusOK {
+	if rec := postTraces(t, r, "application/json", body); rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if len(pub.published) != 1 {
@@ -168,7 +168,7 @@ func TestJSONEncodingIsAccepted(t *testing.T) {
 func TestATokenForAnotherTemplateIsRefused(t *testing.T) {
 	r, pub := traceHarness(t, TemplateID)
 	body, _ := proto.Marshal(exportWith(toolSpan()))
-	if rec := post(t, r, "application/x-protobuf", body); rec.Code != http.StatusForbidden {
+	if rec := postTraces(t, r, "application/x-protobuf", body); rec.Code != http.StatusForbidden {
 		t.Fatalf("status %d, want 403", rec.Code)
 	}
 	if len(pub.published) != 0 {
@@ -180,7 +180,7 @@ func TestAPublishFailureIs503SoTheCollectorRetries(t *testing.T) {
 	r, pub := traceHarness(t, TracesTemplateID)
 	pub.err = http.ErrHandlerTimeout
 	body, _ := proto.Marshal(exportWith(toolSpan()))
-	rec := post(t, r, "application/x-protobuf", body)
+	rec := postTraces(t, r, "application/x-protobuf", body)
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("status %d retry-after %q, want 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"))
 	}
@@ -190,7 +190,7 @@ func TestAFailedSpanCarriesTheErrorOutcome(t *testing.T) {
 	payload, ok := genAISpanPayload(&tracepb.Span{
 		Name:       "execute_tool delete_records",
 		Status:     &tracepb.Status{Code: tracepb.Status_STATUS_CODE_ERROR, Message: "permission denied"},
-		Attributes: []*commonpb.KeyValue{str("gen_ai.tool.name", "delete_records"), str("error.type", "PermissionError")},
+		Attributes: []*commonpb.KeyValue{strAttr("gen_ai.tool.name", "delete_records"), strAttr("error.type", "PermissionError")},
 	}, nil)
 	if !ok {
 		t.Fatal("a GenAI span was not recognised")
@@ -204,9 +204,9 @@ func TestOlderAttributeNamesAreStillRead(t *testing.T) {
 	payload, ok := genAISpanPayload(&tracepb.Span{
 		Name: "chat gpt-4",
 		Attributes: []*commonpb.KeyValue{
-			str("gen_ai.system", "openai"),
-			num("gen_ai.usage.prompt_tokens", 10),
-			num("gen_ai.usage.completion_tokens", 3),
+			strAttr("gen_ai.system", "openai"),
+			intAttr("gen_ai.usage.prompt_tokens", 10),
+			intAttr("gen_ai.usage.completion_tokens", 3),
 		},
 	}, nil)
 	if !ok || payload["provider"] != "openai" || payload["prompt_tokens"] != int64(10) || payload["completion_tokens"] != int64(3) {
