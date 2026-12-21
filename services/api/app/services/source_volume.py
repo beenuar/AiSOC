@@ -39,7 +39,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query
-from app.services.usage_metering import lake_is_configured
+from app.db.clickhouse import lake_is_configured
 
 logger = logging.getLogger(__name__)
 
@@ -159,4 +159,4 @@ async def source_volume_report(tenant_id: uuid.UUID, *, window_days: int = 30, n
         # not answer is an operational fault.
         logger.warning("source_volume.lake_unavailable tenant=%s error=%s", tenant_id, exc)
         return None
-    return build_report(list(result.rows), today=today, window_days=window_days)
+    return build_report([tuple(row) for row in result.rows], today=today, window_days=window_days)
