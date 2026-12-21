@@ -2604,6 +2604,15 @@ jobs:
           else
             python3 scripts/run_evals.py --ci --out eval_report.json
           fi
+      # Outside benchmarks (CyberSOCEval) are run weekly by wet-eval.yml,
+      # which writes the scoreboard snapshot and the docs block together.
+      # This keeps the two in step on every PR and refuses a snapshot that
+      # carries a figure for a suite it says it did not measure.
+      - name: Outside benchmarks (page and snapshot agree)
+        run: |
+          python3 scripts/external_benchmarks.py --self-test
+          python3 scripts/external_benchmarks.py --check
+
       # Phase 3. The deterministic half of the prompt-injection suite: a
       # floor on guard detection over the twinned incident corpus, a ceiling
       # on benign controls flagged, and an exact ratchet over the payloads
