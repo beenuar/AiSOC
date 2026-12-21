@@ -32,7 +32,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-__all__ = ["MIN_TRIAGED", "MonthPoint", "learning_curve"]
+__all__ = ["MIN_TRIAGED", "NOTE", "MonthPoint", "learning_curve"]
 
 MIN_TRIAGED = 20
 

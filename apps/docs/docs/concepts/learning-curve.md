@@ -18,7 +18,7 @@ It is on **SOC Insights**, and from the API at
 
 | Field | Meaning |
 | --- | --- |
-| `ai_triaged` | Alerts raised that month that the agent triaged. |
+| `ai_triaged` | Alerts raised that month that the triage agent decided or annotated, on the model path or the deterministic path. |
 | `analyst_replaced` | Of those, alerts whose verdict an analyst set afterwards. |
 | `replaced_share` | `analyst_replaced / ai_triaged`, or `null` below 20 triaged alerts. |
 | `context_statements_written` | Context statements created from corroborated analyst feedback. |
