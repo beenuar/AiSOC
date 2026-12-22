@@ -38,6 +38,7 @@ const sidebars: SidebarsConfig = {
         "concepts/scheduled-hunts",
         "concepts/automation-maturity",
         "concepts/self-play",
+        "concepts/exposure-drills",
         "concepts/investigation-swarm",
         "concepts/compounding-memory",
         "concepts/model-router",

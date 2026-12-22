@@ -204,3 +204,27 @@ function summariseRule(r: DetectionRuleResponse): Record<string, unknown> {
   }
   return summary;
 }
+
+// ---------------------------------------------------------------------------
+// aisoc_drill_targets
+// ---------------------------------------------------------------------------
+
+const DrillTargetsSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(25).describe("How many techniques to return."),
+  })
+  .strict();
+
+export const drillTargetsTool: ToolDefinition<typeof DrillTargetsSchema> = {
+  metadata: {
+    name: "aisoc_drill_targets",
+    description:
+      "ATT&CK techniques a purple-team drill should exercise first, ranked by this tenant's incidents, alerts and external exposure, each with its reasons.",
+    inputSchema: zodToJsonSchema(DrillTargetsSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: DrillTargetsSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/exposure/drill-targets", { query: { limit: args.limit } }));
+  },
+};

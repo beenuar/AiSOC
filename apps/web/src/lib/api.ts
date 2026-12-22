@@ -8939,3 +8939,59 @@ export const accessReviewApi = {
     );
   },
 };
+
+// ── Exposure-aimed purple-team drills ───────────────────────────────────────
+
+export interface DrillTarget {
+  technique_id: string;
+  score: number;
+  reasons: { source: string; count: number }[];
+}
+
+export interface DrillTargets {
+  generated_at: string;
+  evidence: {
+    cases_last_90_days: number;
+    alerts_with_techniques_last_30_days: number;
+    internet_facing_web_assets: number;
+    hosts_with_remote_access_ports: number;
+  };
+  techniques: DrillTarget[];
+  note: string;
+}
+
+export interface DrillStep {
+  order: number;
+  technique_id: string;
+  technique_name: string;
+  tactic: string;
+  test_guid: string;
+  test_name: string;
+  platform: string;
+  score: number;
+  reasons: string[];
+}
+
+export interface DrillPlan {
+  steps: DrillStep[];
+  unrunnable: { technique_id: string; score: number; reason: string }[];
+  drill_id?: string;
+}
+
+type DrillRequest = {
+  tenant_id: string;
+  priorities: { technique_id: string; score: number; reasons: string[] }[];
+  platform: string;
+};
+
+export const exposureDrillApi = {
+  targets: (limit = 25) => request<DrillTargets>(`/api/v1/exposure/drill-targets?limit=${limit}`),
+  plan: (body: DrillRequest) =>
+    request<DrillPlan>("/api/v1/purple-team/drills/plan", { method: "POST", body: JSON.stringify(body), baseUrl: "" }),
+  queue: (body: DrillRequest) =>
+    request<DrillPlan & { drill_id: string }>("/api/v1/purple-team/drills", {
+      method: "POST",
+      body: JSON.stringify(body),
+      baseUrl: "",
+    }),
+};

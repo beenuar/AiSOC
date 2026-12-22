@@ -64,6 +64,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_get_triage_verdict": "alerts:read",
     "aisoc_list_cases": "cases:read",
     "aisoc_get_case": "cases:read",
+    "aisoc_drill_targets": "cases:read",
     "aisoc_run_investigation": "cases:write",
     "aisoc_query_detections": "rules:read",
     # Both read the crawler's output through the API routes of the same

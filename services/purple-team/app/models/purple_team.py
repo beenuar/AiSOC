@@ -81,6 +81,10 @@ class TestExecution(Base):
     # Who ran it
     executed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
+    # Migration 0005. Set on every execution an exposure-aimed drill queued
+    # together; NULL for a test queued on its own.
+    drill_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

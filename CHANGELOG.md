@@ -33,6 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Purple-team drills aimed at what the tenant is exposed to.** A new
+  ranking, `GET /api/v1/exposure/drill-targets`, orders ATT&CK techniques by
+  the tenant's own cases (90 days), alerts (30 days) and external exposure
+  (internet-facing web assets to `T1190`, hosts with remote access ports to
+  `T1133`), each with its reasons. The Purple Team page's new **Exposure
+  drill** tab plans a drill from it (one synced atomic test per technique,
+  in kill-chain order), lists exposed techniques that cannot be drilled,
+  and queues the tests as pending executions under one `drill_id`
+  (purple-team migration 0005). The MCP tool `aisoc_drill_targets` returns
+  the ranking.
+
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

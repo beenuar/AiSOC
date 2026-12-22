@@ -45,6 +45,8 @@ const EXPECTED_TOOLS = [
   "aisoc_get_replay_report",
   "aisoc_list_actions",
   "aisoc_preview_action",
+  // What a purple-team drill should exercise first.
+  "aisoc_drill_targets",
 ] as const;
 
 describe("tool registry", () => {
