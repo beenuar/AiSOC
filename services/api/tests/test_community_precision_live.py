@@ -38,6 +38,14 @@ async def env(monkeypatch):
             pytest.fail("the community precision proof requires live PostgreSQL")
         pytest.skip("requires live PostgreSQL with the API migration chain")
     seed = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    try:
+        async with seed.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+    except Exception as exc:
+        await seed.dispose()
+        if required:
+            pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
+        pytest.skip(f"no database at the configured URL ({type(exc).__name__})")
 
     from app.api.v1.deps import CurrentUser, get_current_user
     from app.core.config import settings
