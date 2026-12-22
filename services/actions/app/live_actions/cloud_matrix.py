@@ -130,12 +130,12 @@ def resolve_matrix(registered: Iterable[tuple[str, str]]) -> dict[str, Any]:
         cells = {}
         for cloud in CLOUDS:
             cell = outcome.cells[cloud]
-            registered = bool(cell.capability and cell.vendor_id and (cell.vendor_id, cell.capability) in pairs)
+            available = bool(cell.capability and cell.vendor_id and (cell.vendor_id, cell.capability) in pairs)
             contract = CAPABILITY_CONTRACTS.get(cell.capability or "")
             cells[cloud] = {
                 "vendor_id": cell.vendor_id,
                 "capability": cell.capability,
-                "available": registered,
+                "available": available,
                 "how": cell.how,
                 "approval": contract.approval.value if contract else None,
                 "reversal": contract.reversal.value if contract else None,

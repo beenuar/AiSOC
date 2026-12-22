@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+from typing import Any
 
 import httpx
 import pytest
@@ -161,7 +162,7 @@ def _vm_with(nics: list[str], disks: list[str] | None = None) -> None:
 
 
 def _nic(nic_id: str, nsg: str | None) -> tuple[respx.Route, respx.Route]:
-    props = {"ipConfigurations": [{"name": "ipconfig1"}]}
+    props: dict[str, Any] = {"ipConfigurations": [{"name": "ipconfig1"}]}
     if nsg:
         props["networkSecurityGroup"] = {"id": nsg}
     get = respx.get(f"{ARM}{nic_id}").respond(200, json={"location": "westeurope", "properties": props})
