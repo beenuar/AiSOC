@@ -24977,6 +24977,153 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ShareIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareCreated'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - cases
+      summary: List a case's outside shares
+      operationId: list_shares_api_v1_cases__case_id__shares_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShareOut'
+                title: Response List Shares Api V1 Cases  Case Id  Shares Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/shares/{share_id}:
+    delete:
+      tags:
+      - cases
+      summary: Revoke an outside share
+      operationId: revoke_share_api_v1_cases__case_id__shares__share_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      - name: share_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Share Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shared/case:
+    get:
+      tags:
+      - cases
+      summary: A shared case, as its link allows
+      operationId: read_shared_case_api_v1_shared_case_get
+      parameters:
+      - name: X-AiSOC-Share-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Share-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Read Shared Case Api V1 Shared Case Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shared/case/comments:
+    post:
+      tags:
+      - cases
+      summary: Comment on a shared case
+      operationId: comment_on_shared_case_api_v1_shared_case_comments_post
+      parameters:
+      - name: X-AiSOC-Share-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Share-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedCommentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Comment On Shared Case Api V1 Shared Case Comments
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/a2a:
     post:
       tags:
@@ -25026,7 +25173,6 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ShareCreated'
                 $ref: '#/components/schemas/RemoteAgentOut'
         '422':
           description: Validation Error
@@ -25034,15 +25180,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-    get:
-      tags:
-      - cases
-      summary: List a case's outside shares
-      operationId: list_shares_api_v1_cases__case_id__shares_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: case_id
       security:
       - HTTPBearer: []
   /api/v1/a2a/remote-agents/{agent_id}:
@@ -25060,7 +25197,6 @@ paths:
         schema:
           type: string
           format: uuid
-          title: Case Id
           title: Agent Id
       responses:
         '204':
@@ -25139,9 +25275,6 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/ShareOut'
-                title: Response List Shares Api V1 Cases  Case Id  Shares Get
-                  $ref: '#/components/schemas/app__api__v1__endpoints__a2a__DelegationOut'
                   $ref: '#/components/schemas/A2aDelegationOut'
                 title: Response List Delegations Api V1 A2A Delegations Get
         '422':
@@ -25150,16 +25283,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/cases/{case_id}/shares/{share_id}:
-    delete:
-      tags:
-      - cases
-      summary: Revoke an outside share
-      operationId: revoke_share_api_v1_cases__case_id__shares__share_id__delete
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: case_id
   /api/v1/a2a/delegations/{delegation_id}/refresh:
     post:
       tags:
@@ -25176,14 +25299,6 @@ paths:
         schema:
           type: string
           format: uuid
-          title: Case Id
-      - name: share_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Share Id
           title: Delegation Id
       responses:
         '200':
@@ -25191,75 +25306,6 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ShareOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/shared/case:
-    get:
-      tags:
-      - cases
-      summary: A shared case, as its link allows
-      operationId: read_shared_case_api_v1_shared_case_get
-      parameters:
-      - name: X-AiSOC-Share-Token
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Aisoc-Share-Token
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                title: Response Read Shared Case Api V1 Shared Case Get
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/shared/case/comments:
-    post:
-      tags:
-      - cases
-      summary: Comment on a shared case
-      operationId: comment_on_shared_case_api_v1_shared_case_comments_post
-      parameters:
-      - name: X-AiSOC-Share-Token
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Aisoc-Share-Token
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SharedCommentIn'
-      responses:
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                title: Response Comment On Shared Case Api V1 Shared Case Comments
-                  Post
-                $ref: '#/components/schemas/app__api__v1__endpoints__a2a__DelegationOut'
                 $ref: '#/components/schemas/A2aDelegationOut'
         '422':
           description: Validation Error
