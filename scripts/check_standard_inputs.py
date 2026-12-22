@@ -493,7 +493,12 @@ def _inject(tmp: Path, kind: str) -> None:
             encoding="utf-8",
         )
     elif kind == "OTLP_BLANKET_200":
-        otlp.write_text(otlp.read_text(encoding="utf-8").replace("PartialSuccess", "Unused"), encoding="utf-8")
+        # Every source in the package, not one file: the receiver spans more
+        # than one (logs and GenAI traces), and a mutation that left the
+        # contract in a sibling file would let the rule pass on the wrong one.
+        for source in (tmp / OTLP_PKG).glob("*.go"):
+            if not source.name.endswith("_test.go"):
+                source.write_text(source.read_text(encoding="utf-8").replace("PartialSuccess", "Unused"), encoding="utf-8")
     elif kind == "KAFKA_GONE":
         shutil.rmtree(tmp / KAFKA_PKG, ignore_errors=True)
     elif kind == "KAFKA_OWN_TABLE":

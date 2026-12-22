@@ -96,3 +96,88 @@ def test_a_real_deviation_is_still_scored():
     score = compute_z_score(stats, "hour_of_day", 17.0)
     assert score is not None
     assert score > 3.0
+
+
+# ── AI runtime events build ai_agent baselines ────────────────────────────
+#
+# The entity type was accepted, and nothing produced it: an AI runtime event
+# from the SDK carries the agent at `actor.process.name`, which no identity
+# field matched, so it was dropped as "no entity", and one from the OTLP span
+# path was keyed on its host. Either way no agent ever got a baseline.
+
+
+def _sdk_envelope() -> dict:
+    """The OCSF document ingest builds from an SDK event with ai-runtime.yaml."""
+    return {
+        "tenant_id": "00000000-0000-0000-0000-0000000000a1",
+        "ocsf_event": {
+            "class_uid": 6003,
+            "time": "2026-12-21T03:14:00Z",
+            "severity_id": 1,
+            "actor": {"process": {"name": "billing-agent"}, "user": {"name": "alice@example.com"}},
+            "activity_name": "read_file",
+            "status_detail": "error",
+            "duration": 250,
+            "finding": {"evidence": {"prompt_tokens": 812, "completion_tokens": 64}},
+            "src_endpoint": {"hostname": "agent-host-7"},
+            "metadata": {"product": {"name": "AI Runtime", "vendor_name": "AiSOC"}},
+            "source_type": "ai-runtime",
+        },
+    }
+
+
+def _otlp_envelope() -> dict:
+    """The same activity from the OTLP GenAI span path, raw_data carried as a string."""
+    import json
+
+    raw = {
+        "agent_id": "billing-agent",
+        "tool_name": "read_file",
+        "hostname": "agent-host-7",
+        "on_behalf_of": "alice@example.com",
+        "prompt_tokens": 812,
+        "completion_tokens": 64,
+        "latency_ms": 250,
+        "outcome": "ok",
+        "timestamp": "2026-12-21T03:14:00Z",
+    }
+    return {
+        "tenant_id": "00000000-0000-0000-0000-0000000000a1",
+        "ocsf_event": {"class_uid": 6003, "severity_id": 1, "raw_data": json.dumps(raw)},
+    }
+
+
+@pytest.mark.parametrize("envelope", [_sdk_envelope, _otlp_envelope], ids=["sdk", "otlp"])
+def test_ai_runtime_activity_is_scored_against_the_agent(envelope):
+    from app.services.feature_extraction import extract
+
+    event = extract(envelope())
+    assert event is not None
+    assert (event.entity_type, event.entity_id) == ("ai_agent", "billing-agent")
+    assert event.features["prompt_tokens"] == 812.0
+    assert event.features["completion_tokens"] == 64.0
+    assert "hour_of_day" in event.features
+
+
+def test_the_sdk_shape_reads_its_failure_outcome():
+    from app.services.feature_extraction import extract
+
+    event = extract(_sdk_envelope())
+    assert event is not None and event.features["is_failure"] == 1.0
+
+
+def test_an_ordinary_process_event_is_not_mistaken_for_an_agent():
+    from app.services.feature_extraction import extract
+
+    envelope = {
+        "tenant_id": "00000000-0000-0000-0000-0000000000a1",
+        "ocsf_event": {
+            "class_uid": 1007,
+            "time": "2026-12-21T03:14:00Z",
+            "severity_id": 2,
+            "actor": {"process": {"name": "powershell.exe"}},
+            "user": "bob",
+        },
+    }
+    event = extract(envelope)
+    assert event is not None and event.entity_type == "user"
