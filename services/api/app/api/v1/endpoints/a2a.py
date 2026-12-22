@@ -62,11 +62,15 @@ def _rpc_result(msg_id: Any, result: Any) -> JSONResponse:
     return JSONResponse({"jsonrpc": "2.0", "id": msg_id, "result": result})
 
 
-async def _report(db: TenantDBSession, run_id: uuid.UUID) -> str | None:
+async def _report(db: TenantDBSession, tenant_id: uuid.UUID, run_id: uuid.UUID) -> str | None:
     row = (
         await db.execute(
             select(InvestigationEvent.summary)
-            .where(InvestigationEvent.run_id == run_id, InvestigationEvent.kind.in_(_REPORT_KINDS))
+            .where(
+                InvestigationEvent.tenant_id == tenant_id,
+                InvestigationEvent.run_id == run_id,
+                InvestigationEvent.kind.in_(_REPORT_KINDS),
+            )
             .order_by(InvestigationEvent.seq.desc())
             .limit(1)
         )
@@ -89,7 +93,7 @@ async def _task(db: TenantDBSession, user: CurrentUser, task_id: Any) -> dict[st
         case_id=str(run.case_id),
         status=run.status,
         error=run.error,
-        report=await _report(db, run.id) if run.status == "completed" else None,
+        report=await _report(db, user.tenant_id, run.id) if run.status == "completed" else None,
         timestamp=run.completed_at or run.started_at,
     )
 
