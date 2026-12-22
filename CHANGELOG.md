@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allow, so Postgres rejected every one. Each rejection also discarded the
   sightings queued after it in the same flush. Migration 190 allows the
   value, and the recorder now writes each row independently.
+- **Restore rehearsals leave the target stores and files untouched.**
+  `scripts/restore.sh --dry-run` checks the PostgreSQL and ClickHouse
+  dumps without replaying them. It stages plugin artifacts, including
+  encrypted backups, without replacing the installed indexes or packages.
 
 ### Added
 

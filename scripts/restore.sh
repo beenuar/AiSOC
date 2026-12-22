@@ -178,8 +178,9 @@ fetch_artifact() {
   local remote_enc="${s3dir}/${base}.enc"
   local local_enc="${dest}.enc"
 
+  # shellcheck disable=SC2046
   if aws s3 ls $(s3_args) "$remote_enc" &>/dev/null; then
-    s3_download "$remote_enc" "$local_enc"
+    s3_download "$remote_enc" "$local_enc" || exit 1
     verify_artifact "$(basename "$remote_enc")" "$local_enc"
     require python3
     python3 "${SCRIPT_DIR}/backup_crypt.py" decrypt "$local_enc" --output "$dest" >/dev/null || {
@@ -190,7 +191,19 @@ fetch_artifact() {
     }
     rm -f "$local_enc"
   else
-    s3_download "${s3dir}/${base}" "$dest"
+    # Optional components call this function in an if condition, disabling
+    # errexit. Only an empty listing (aws s3 ls status 1) means absent.
+    if ! s3_download "${s3dir}/${base}" "$dest" 2>"${dest}.stderr"; then
+      local status=0
+      aws s3 ls $(s3_args) "${s3dir}/${base}" >/dev/null || status=$?
+      if [[ "$status" == 1 ]]; then
+        rm -f "$dest"
+        echo "No backup object for ${base}" >&2
+        return 1
+      fi
+      cat "${dest}.stderr" >&2
+      exit 1
+    fi
     verify_artifact "$base" "$dest"
   fi
   echo "$dest"
@@ -276,9 +289,11 @@ resolve_timestamp() {
 
 # ── pre-flight ─────────────────────────────────────────────────────────────────
 require aws
-require psql
 require gzip
-require curl
+if [[ "$DRY_RUN" != "true" ]]; then
+  require psql
+  require curl
+fi
 
 [[ -z "$BACKUP_S3_BUCKET" ]] && { echo "BACKUP_S3_BUCKET is required" >&2; exit 1; }
 
@@ -293,7 +308,7 @@ log "=== AiSOC Restore started: timestamp=${TIMESTAMP} ==="
 log "Component: ${COMPONENT}"
 
 # ── confirmation prompt ────────────────────────────────────────────────────────
-if [[ -t 0 ]]; then
+if [[ "$DRY_RUN" != "true" && -t 0 ]]; then
   echo ""
   echo "WARNING: This will OVERWRITE the target database / files."
   read -r -p "Are you sure you want to restore from ${TIMESTAMP}? [yes/N] " confirm
@@ -302,7 +317,7 @@ fi
 
 # ── 1. PostgreSQL restore ──────────────────────────────────────────────────────
 restore_postgres() {
-  [[ -z "$POSTGRES_URL" ]] && { echo "POSTGRES_URL is not set; skipping postgres restore" >&2; return; }
+  [[ "$DRY_RUN" != "true" && -z "$POSTGRES_URL" ]] && { echo "POSTGRES_URL is not set; skipping postgres restore" >&2; return; }
   log "--- PostgreSQL restore ---"
   local s3dir="${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/postgres"
   local base="postgres-${TIMESTAMP}.sql.gz"
@@ -311,6 +326,12 @@ restore_postgres() {
   log "Downloading ${s3dir}/${base}…"
   fetch_artifact "$s3dir" "$base" "$local_file" >/dev/null
   log "Download complete ($(du -sh "$local_file" | cut -f1))"
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    gzip -t "$local_file"
+    log "[dry-run] Would replay the PostgreSQL dump"
+    return
+  fi
 
   log "Restoring to ${POSTGRES_URL}…"
   # ON_ERROR_STOP, because without it psql exits 0 after a failed replay.
@@ -359,6 +380,12 @@ restore_clickhouse() {
 
     fetch_artifact "$s3dir" "$base" "$local_file" >/dev/null
 
+    if [[ "$DRY_RUN" == "true" ]]; then
+      gzip -t "$local_file"
+      log "[dry-run] Would restore ${CLICKHOUSE_DATABASE}.${table}"
+      continue
+    fi
+
     # The query goes in the URL and the data goes in the body. The previous
     # form combined --data-binary with --get, which turns the request into a
     # GET and URL-encodes the entire gzipped dump into the query string: every
@@ -379,7 +406,9 @@ restore_clickhouse() {
     log "  Table ${table} restored"
   done <<< "$tables"
 
-  log "ClickHouse restore complete"
+  if [[ "$DRY_RUN" != "true" ]]; then
+    log "ClickHouse restore complete"
+  fi
 }
 
 # ── 3. Plugin store restore ─────────────────────────────────────────────────────
@@ -391,31 +420,42 @@ restore_plugins() {
   local outdir="${RESTORE_DIR}/plugins"
   mkdir -p "$outdir"
 
-  # Download marketplace index
-  local mkt_src="${s3prefix}/marketplace-index-${TIMESTAMP}.json"
-  if aws s3 ls $(s3_args) "$mkt_src" &>/dev/null; then
-    s3_download "$mkt_src" "${outdir}/marketplace-index.json"
-    cp "${outdir}/marketplace-index.json" "${repo_root}/marketplace/index.json"
-    cp "${outdir}/marketplace-index.json" "${repo_root}/apps/web/public/marketplace/index.json"
-    log "  Marketplace index restored"
+  # Stage the same artifacts for rehearsals and live restores. backup.sh
+  # seals each file separately, so the remote names normally end in .enc.
+  local base pkg
+  for base in "marketplace-index-${TIMESTAMP}.json" "web-marketplace-index-${TIMESTAMP}.json" \
+              "detections-${TIMESTAMP}.tar.gz" "plugin-sdk-go-${TIMESTAMP}.tar.gz" "plugin-sdk-py-${TIMESTAMP}.tar.gz"; do
+    if ! fetch_artifact "$s3prefix" "$base" "${outdir}/${base}" >/dev/null; then
+      log "  Skipping ${base}: no backup at this timestamp"
+      continue
+    fi
+    if [[ "$DRY_RUN" == "true" ]]; then
+      log "[dry-run] Would restore ${base}"
+    fi
+  done
+  if [[ "$DRY_RUN" == "true" ]]; then
+    return
   fi
 
-  # Restore detections archive
-  local det_src="${s3prefix}/detections-${TIMESTAMP}.tar.gz"
-  if aws s3 ls $(s3_args) "$det_src" &>/dev/null; then
-    s3_download "$det_src" "${outdir}/detections.tar.gz"
-    log "  Extracting detections archive…"
-    tar -xzf "${outdir}/detections.tar.gz" -C "$repo_root"
+  local index="${outdir}/marketplace-index-${TIMESTAMP}.json"
+  local web_index="${outdir}/web-marketplace-index-${TIMESTAMP}.json"
+  if [[ -f "$index" ]]; then
+    cp "$index" "${repo_root}/marketplace/index.json"
+    # Older backups may only have the shared index.
+    [[ -f "$web_index" ]] || web_index="$index"
+  fi
+  if [[ -f "$web_index" ]]; then
+    cp "$web_index" "${repo_root}/apps/web/public/marketplace/index.json"
+  fi
+
+  if [[ -f "${outdir}/detections-${TIMESTAMP}.tar.gz" ]]; then
+    tar -xzf "${outdir}/detections-${TIMESTAMP}.tar.gz" -C "$repo_root"
     log "  Detections restored"
   fi
 
-  # Restore plugin SDK packages
   for pkg in plugin-sdk-go plugin-sdk-py; do
-    local pkg_src="${s3prefix}/${pkg}-${TIMESTAMP}.tar.gz"
-    if aws s3 ls $(s3_args) "$pkg_src" &>/dev/null; then
-      s3_download "$pkg_src" "${outdir}/${pkg}.tar.gz"
-      log "  Extracting ${pkg}…"
-      tar -xzf "${outdir}/${pkg}.tar.gz" -C "${repo_root}/packages"
+    if [[ -f "${outdir}/${pkg}-${TIMESTAMP}.tar.gz" ]]; then
+      tar -xzf "${outdir}/${pkg}-${TIMESTAMP}.tar.gz" -C "${repo_root}/packages"
       log "  ${pkg} restored"
     fi
   done
@@ -686,4 +726,8 @@ case "$COMPONENT" in
     ;;
 esac
 
-log "=== Restore completed successfully ==="
+if [[ "$DRY_RUN" == "true" ]]; then
+  log "=== Restore rehearsal completed without writing to targets ==="
+else
+  log "=== Restore completed successfully ==="
+fi
