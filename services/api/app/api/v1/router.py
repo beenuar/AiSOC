@@ -99,6 +99,7 @@ from app.api.v1.endpoints import (
     replay,
     report_builder,
     reports,
+    residency,
     response_schedule,
     retro_hunts,
     rule_tuning,
@@ -423,6 +424,8 @@ api_router.include_router(llm_credentials.router)
 
 # STIX/TAXII threat intelligence publishing (Tier 4)
 api_router.include_router(stix_taxii.router)
+# Per-tenant data residency: region, enforcement, destinations, refusals.
+api_router.include_router(residency.router)
 
 # Shift handoff and SOC analyst scheduling
 

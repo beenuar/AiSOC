@@ -958,6 +958,13 @@ class Settings(BaseSettings):
     # and ``.local`` / ``.internal`` / ``.lan`` hostnames are always
     # implicitly allowed.
     AISOC_AIRGAP_ALLOWLIST: list[str] = []
+    # Where this deployment keeps tenant data (Postgres, the event lake) and
+    # where its own model endpoint processes prompts, as a cloud region
+    # ("eu-west-1") or a geography ("eu"). Declarations by the operator, read
+    # by per-tenant residency (app/services/residency.py). Unset means unknown,
+    # and an unknown region satisfies no tenant that enforces residency.
+    AISOC_DATA_REGION: str = ""
+    AISOC_LLM_REGION: str = ""
 
     @field_validator("AISOC_AIRGAP_ALLOWLIST", mode="before")
     @classmethod

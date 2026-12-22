@@ -67,6 +67,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per source and with the reasons, also at
   `GET /api/v1/marketplace/executable-gap` and as the MCP tool
   `aisoc_executable_gap`.
+- **Per-tenant data residency is enforced.** A tenant's `data_region` (a
+  cloud region or a geography such as `eu`) now holds model calls, BYOK
+  endpoints and archive and portability exports in region when the tenant
+  enforces it, in the API and at the agents' model-call chokepoint. Every
+  refusal is counted in `residency_violations`. The deployment declares
+  where it stores data and runs its model (`AISOC_DATA_REGION`,
+  `AISOC_LLM_REGION`), and a tenant cannot enforce a region its storage is
+  outside. API under `/api/v1/governance/residency`, MCP tool
+  `aisoc_residency_posture`, a panel under Settings, Retention.
 
 ### Fixed
 

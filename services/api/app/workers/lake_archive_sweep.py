@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.clickhouse import execute_lake_query
 from app.db.database import AsyncSessionLocal
-from app.services import lake_archive
+from app.services import lake_archive, residency
 from app.workers._tick_failures import TickFailures
 
 logger = logging.getLogger("aisoc.lake_archive_sweep")
@@ -46,7 +46,7 @@ MAX_VERIFIES_PER_TICK = 8
 
 _ENABLED_POLICIES_SQL = text(
     """
-    SELECT tenant_id, s3_endpoint, s3_bucket, s3_access_key_enc, s3_secret_key_enc, archive_years
+    SELECT tenant_id, s3_endpoint, s3_bucket, s3_access_key_enc, s3_secret_key_enc, archive_years, s3_region
     FROM lake_archive_policies
     WHERE enabled = TRUE
     """
@@ -129,9 +129,17 @@ async def run_once(db: AsyncSession | None = None) -> SweepSummary:
     try:
         policies = (await db.execute(_ENABLED_POLICIES_SQL)).fetchall()
         exports_left = MAX_EXPORTS_PER_TICK
-        for tenant_id, endpoint, bucket, ak_enc, sk_enc, _years in policies:
+        for tenant_id, endpoint, bucket, ak_enc, sk_enc, _years, region in policies:
             if exports_left <= 0:
                 break
+            # A policy saved before the tenant enforced residency must not
+            # keep exporting out of region: the decision is taken every run.
+            decision = await residency.enforce(
+                db, tenant_id, target_region=region or None, operation="archive export", detail={"bucket": bucket}
+            )
+            if not decision.allowed:
+                summary.errors.append(f"export {tenant_id}: residency refused")
+                continue
             try:
                 dest = lake_archive.destination_from_policy(
                     {

@@ -125,7 +125,7 @@ FROM logs-*
 }
 
 
-async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
+async def _llm_translate(request: NLDetectionRequest, *, tenant_id: uuid.UUID | None = None) -> dict[str, str | None]:
     """Attempt LLM-based translation; fall back to templates on any error."""
     # The detection builder asked ``OPENAI_MODEL`` for its model and posted to a
     # hardcoded api.openai.com — so it was the one LLM consumer that could not be
@@ -164,6 +164,7 @@ async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
         # pasted log line, which is exactly what the contract refuses to
         # forward.
         body = await safe_chat_completions_request(
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -225,7 +226,7 @@ async def translate_detection(
             detail="description must not be empty",
         )
 
-    rules = await _llm_translate(payload)
+    rules = await _llm_translate(payload, tenant_id=user.tenant_id)
     model_used = rules.pop("_model", "unknown")
 
     logger.info(
@@ -281,7 +282,7 @@ async def propose_from_nl(
         severity=payload.severity,
         mitre_techniques=payload.mitre_techniques,
     )
-    rules = await _llm_translate(translate_req)
+    rules = await _llm_translate(translate_req, tenant_id=current_user.tenant_id)
     model_used = rules.pop("_model", "unknown")
     sigma = rules.get("sigma") or ""
     if not sigma.strip():

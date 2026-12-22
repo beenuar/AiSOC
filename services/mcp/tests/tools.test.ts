@@ -59,6 +59,8 @@ const EXPECTED_TOOLS = [
   "aisoc_aisoc_agents_observed",
   // Rules on disk versus rules the engine runs.
   "aisoc_executable_gap",
+  // Per-tenant data residency.
+  "aisoc_residency_posture",
 ] as const;
 
 describe("tool registry", () => {

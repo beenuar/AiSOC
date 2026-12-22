@@ -168,6 +168,11 @@ def _mock_db_with_existing(
         result.scalar_one_or_none = MagicMock(return_value=None)
         extras.append(result)
 
+    # The residency read (the tenant's data_region and whether it enforces
+    # it). A bare result reads as "not enforced": only a real boolean true
+    # enforces, see app.services.residency.tenant_policy.
+    extras.append(MagicMock())
+
     db = MagicMock()
     db.execute = AsyncMock(side_effect=[select_result, *extras])
     db.add = MagicMock()

@@ -174,6 +174,32 @@ def _cap_prompt_bytes(messages: list[Any]) -> list[Any]:
     return out
 
 
+async def _residency_gate(base_url: str | None, tenant_hint: str | None = None) -> None:
+    """Refuse a model call that would take a tenant's data out of its region.
+
+    The tenant is the one the call is made for: named by the caller, or the
+    one the active cost tracker was opened for (auto-triage, investigations).
+    The endpoint is the tenant's own when a BYOK override is bound for it,
+    carrying the region the resolver determined; otherwise it is this
+    deployment's model, whose region the operator declares. See
+    :mod:`app.security.residency`. A call with no tenant is not tenant data.
+    """
+    from app.core.cost_telemetry import current_cost_tracker  # noqa: PLC0415
+    from app.llm.factory import current_override  # noqa: PLC0415 - factory imports this module
+    from app.security import residency  # noqa: PLC0415
+
+    tracker = current_cost_tracker()
+    tenant = tenant_hint or (tracker.tenant_id if tracker is not None else None)
+    if not tenant:
+        return
+    override = current_override() or {}
+    from_tenant = bool(override.get("base_url"))
+    declared = override.get("data_region")
+    await residency.check_model_call(
+        str(tenant), base_url=base_url, from_tenant=from_tenant, settings={"data_region": declared} if declared else None
+    )
+
+
 async def safe_ainvoke(llm: Any, messages: Iterable[Any], *, cache_response: bool = True, **kwargs: Any) -> Any:
     """Validate ``messages`` against the contract, then call ``llm.ainvoke``.
 
@@ -207,6 +233,13 @@ async def safe_ainvoke(llm: Any, messages: Iterable[Any], *, cache_response: boo
         cached = _RESPONSE_CACHE.lookup(model=model, prompt=prompt, user_input=user_input)
         if cached is not None:
             return AIMessage(content=cached, response_metadata={"aisoc_response_cache_hit": True})
+
+    # Residency before anything leaves. A cached answer above never left the
+    # process, so the gate sits here, in front of the outbound call.
+    await _residency_gate(
+        getattr(llm, "base_url", None) or getattr(llm, "openai_api_base", None),
+        str(getattr(llm, "aisoc_tenant_id", "") or "") or None,
+    )
 
     # Pseudonymize before egress, restore after. Here rather than at each
     # of the sixteen call sites, because this is the one place they all
@@ -290,6 +323,10 @@ async def safe_astream(llm: Any, messages: Iterable[Any], **kwargs: Any):
     materialised = list(messages)
     LLMInputContract.validate(materialised)
     materialised = _cap_prompt_bytes(materialised)
+    await _residency_gate(
+        getattr(llm, "base_url", None) or getattr(llm, "openai_api_base", None),
+        str(getattr(llm, "aisoc_tenant_id", "") or "") or None,
+    )
     egress = egress_privacy.open_session(
         model=_model_name(llm),
         base_url=getattr(llm, "base_url", None) or getattr(llm, "openai_api_base", None),
@@ -345,6 +382,7 @@ async def safe_chat_completions_request(
     credential_settings: Mapping[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
     daybreak_blue: bool = False,
+    tenant_id: str | None = None,
     **extra_body: Any,
 ) -> dict[str, Any]:
     """Validate ``messages`` against the contract, then issue a generation request.
@@ -368,6 +406,7 @@ async def safe_chat_completions_request(
     materialised = list(messages)
     LLMInputContract.validate(materialised)
     materialised = _cap_prompt_bytes(materialised)
+    await _residency_gate(url, tenant_id)
 
     try:
         import httpx

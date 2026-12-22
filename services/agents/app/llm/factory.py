@@ -86,10 +86,19 @@ _llm_override: contextvars.ContextVar[dict[str, str] | None] = contextvars.Conte
 
 @contextlib.contextmanager
 def llm_override(
-    *, api_key: str | None = None, base_url: str | None = None, model: str | None = None, daybreak_blue: bool = False
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+    daybreak_blue: bool = False,
+    data_region: str | None = None,
 ) -> Iterator[None]:
-    """Bind a per-tenant BYOK override for the duration of the block."""
-    override = {k: v for k, v in (("api_key", api_key), ("base_url", base_url), ("model", model)) if v}
+    """Bind a per-tenant BYOK override for the duration of the block.
+
+    ``data_region`` is where the tenant's endpoint processes prompts, as the
+    resolver determined it; the model-call chokepoint reads it for residency.
+    """
+    override = {k: v for k, v in (("api_key", api_key), ("base_url", base_url), ("model", model), ("data_region", data_region)) if v}
     if daybreak_blue:
         override["access_program"] = DAYBREAK_BLUE
     token = _llm_override.set(override or None)
@@ -97,6 +106,11 @@ def llm_override(
         yield
     finally:
         _llm_override.reset(token)
+
+
+def current_override() -> dict[str, str] | None:
+    """The per-tenant override bound to this context, if any."""
+    return _llm_override.get()
 
 
 def resolve_model_alias(role: str) -> str:
