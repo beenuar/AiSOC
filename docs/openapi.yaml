@@ -15242,6 +15242,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/live-actions/cloud-matrix:
+    get:
+      tags:
+      - actions
+      summary: Cloud containment parity on AWS, Azure and GCP
+      description: 'Each response outcome with the verb that performs it on each cloud.
+
+
+        Availability comes from the actions service''s own discovery response,
+
+        so a cell is available only when that service has the executor
+
+        registered. The declaration is the actions service''s, vendored.'
+      operationId: cloud_matrix_api_v1_live_actions_cloud_matrix_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Cloud Matrix Api V1 Live Actions Cloud Matrix Get
+      security:
+      - HTTPBearer: []
   /api/v1/live-actions/by-capability/{capability}:
     get:
       tags:

@@ -31,6 +31,7 @@ from app.clients.aws_iam_client import AWSIAMClient
 from app.clients.aws_runtime_credentials import default_provider as default_runtime_provider
 from app.clients.aws_runtime_credentials import runtime_credentials_enabled
 from app.clients.aws_security_groups import AWSSecurityGroupsClient
+from app.clients.azure_arm_client import AzureARMClient
 from app.clients.azure_entra_client import AzureEntraClient
 from app.clients.cloudflare_client import CloudflareClient
 from app.clients.cortex_xdr_client import CortexXdrClient
@@ -38,6 +39,7 @@ from app.clients.crowdstrike_rtr import CrowdStrikeRTRClient
 from app.clients.defender_client import DefenderClient
 from app.clients.extrahop_client import ExtraHopClient
 from app.clients.fortigate_client import FortiGateClient
+from app.clients.gcp_compute_client import GCPComputeClient
 from app.clients.gcp_iam_client import GCPIAMClient
 from app.clients.github_client import GitHubClient
 from app.clients.gmail_client import GmailClient
@@ -342,6 +344,31 @@ def _gcp_iam_client(params: dict) -> GCPIAMClient | None:
         # mean the vendor was not reached, and raising here would turn it
         # into an executor crash. Same reasoning as _gmail_client.
         return None
+
+
+GCP_COMPUTE_CLIENT_PARAM_KEYS = ("gcp_service_account_key",)
+
+
+def _gcp_compute_client(params: dict) -> GCPComputeClient | None:
+    key = params.get("gcp_service_account_key")
+    if not key:
+        return None
+    try:
+        return GCPComputeClient(service_account_key=key)
+    except ValueError:
+        return None
+
+
+AZURE_ARM_CLIENT_PARAM_KEYS = ("azure_tenant_id", "azure_client_id", "azure_client_secret")
+
+
+def _azure_arm_client(params: dict) -> AzureARMClient | None:
+    tenant_id = params.get("azure_tenant_id")
+    client_id = params.get("azure_client_id")
+    client_secret = params.get("azure_client_secret")
+    if not (tenant_id and client_id and client_secret):
+        return None
+    return AzureARMClient(tenant_id=tenant_id, client_id=client_id, client_secret=client_secret)
 
 
 GITHUB_CLIENT_PARAM_KEYS = ("github_token",)

@@ -287,6 +287,11 @@ const navSections: NavSection[] = [
         icon: <PlaybookIcon />,
       },
       {
+        label: 'Cloud Containment',
+        href: '/response/cloud',
+        icon: <PlaybookIcon />,
+      },
+      {
         label: 'Marketplace',
         href: '/marketplace',
         icon: <MarketplaceIcon />,

@@ -9015,6 +9015,25 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+// ─── Cloud containment parity ────────────────────────────────────────────────
+
+export interface CloudMatrixCell {
+  vendor_id: string | null;
+  capability: string | null;
+  available: boolean;
+  how: string;
+  approval: string | null;
+  reversal: string | null;
+  reverse_capability: string | null;
+}
+
+export interface CloudMatrix {
+  clouds: string[];
+  outcomes: { key: string; label: string; cells: Record<string, CloudMatrixCell> }[];
+}
+
+export const cloudContainmentApi = {
+  matrix: () => request<CloudMatrix>('/api/v1/live-actions/cloud-matrix'),
 };
 
 // ── Forensic collection on a case ───────────────────────────────────────────

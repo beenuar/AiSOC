@@ -80,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lake read now leaves an explicit gap in the report and CSV. Portfolio
   totals and reconciliation no longer present incomplete counts as
   complete measurements.
+- **GCP response verbs could never reach a tenant's GCP credentials.** The
+  GCP arms are registered as vendor `gcp`, a name no connector has, and the
+  credential map had no `gcp` entry, so every GCP step answered "no
+  integration" on a tenant with GCP configured. They now resolve to the GCP
+  connectors and their stored service-account key.
 - **Three of the six compliance tiles in the console now open.** `pci_dss`
   and `nist_csf` never resolved because the framework slug normaliser
   removed hyphens but not underscores, and `dora` had no framework behind
@@ -166,6 +171,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **Cloud containment parity on AWS, Azure and GCP.** Azure and GCP can now
+  quarantine and release a VM, and all three clouds can snapshot a
+  workload's disks as evidence (`snapshot_disks`). Each quarantine refuses
+  when the isolating control would not isolate: an Azure quarantine NSG that
+  lets traffic through, or a GCP tag with no DENY firewall rule in both
+  directions. A matrix of each outcome per cloud is served at
+  `GET /api/v1/live-actions/cloud-matrix`, shown on a new Cloud Containment
+  page, published in the docs and exposed as the MCP tool
+  `aisoc_cloud_containment_matrix`. Every cell is checked against the
+  registered executors.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days
