@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { demoFallback } from '@/lib/demoFallback';
 import { useTenantId } from '@/components/layout/TenantProvider';
 import { apiFetch, apiHeaders } from '@/lib/api';
+import { ExposureDrillPanel } from '@/components/purple-team/ExposureDrillPanel';
 
 // Same-origin by default — Next.js rewrites proxy `/api/v1/purple-team/*` to
 // the purple-team service. Override with `NEXT_PUBLIC_PURPLE_TEAM_API` for
@@ -883,7 +884,7 @@ function ReportDetectionModal({
 // --------------------------------------------------------------------------
 // Page
 // --------------------------------------------------------------------------
-const TABS = ['Coverage', 'Executions', 'Tabletop'] as const
+const TABS = ['Coverage', 'Executions', 'Exposure drill', 'Tabletop'] as const
 type Tab = typeof TABS[number]
 
 export default function PurpleTeamPage() {
@@ -934,6 +935,7 @@ export default function PurpleTeamPage() {
       {tab === 'Executions' && (
         <ExecutionsTable onReportDetection={(ex) => setReportTarget(ex)} />
       )}
+      {tab === 'Exposure drill' && tenantId && <ExposureDrillPanel tenantId={tenantId} />}
       {tab === 'Tabletop' && <TabletopPanel />}
 
       {/* Detection report modal */}

@@ -216,7 +216,6 @@ ALLOWED_UNREACHABLE: dict[str, str] = {
         "is served. Reported here rather than silently, because an unmounted "
         "route module is indistinguishable from a working one in review."
     ),
-    "services/purple-team/app/adversary/__init__.py": "Package marker for the adversary modules below.",
     "services/purple-team/app/adversary/campaign.py": "Adversary campaign model. No caller.",
     "services/purple-team/app/adversary/canned.py": "Canned adversary scenarios. No caller.",
     "services/purple-team/app/adversary/dac.py": "Detection-as-code evaluation. No caller.",

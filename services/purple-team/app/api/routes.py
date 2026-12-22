@@ -8,11 +8,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.adversary.drill import Priority, plan_drill
 from app.core.config import settings
 from app.models.purple_team import (
     AtomicTest,
@@ -119,6 +120,7 @@ class ExecutionOut(BaseModel):
     technique_id: str
     test_name: str
     status: str
+    drill_id: uuid.UUID | None = None
     started_at: datetime | None
     completed_at: datetime | None
     detected: bool | None
@@ -567,3 +569,121 @@ async def complete_tabletop(session_id: uuid.UUID, principal: ScopedPrincipal) -
         await session.commit()
         await session.refresh(ts)
         return ts
+
+
+# ---------------------------------------------------------------------------
+# Exposure-aimed drills
+# ---------------------------------------------------------------------------
+
+
+class DrillPriorityIn(BaseModel):
+    technique_id: str = Field(pattern=r"^T\d{4}(?:\.\d{3})?$")
+    score: int = Field(ge=0)
+    reasons: list[str] = Field(default_factory=list, max_length=10)
+
+
+class DrillPlanRequest(BaseModel):
+    tenant_id: uuid.UUID | None = None
+    priorities: list[DrillPriorityIn] = Field(min_length=1, max_length=100)
+    platform: str = Field(default="", pattern=r"^(|windows|linux|macos)$")
+    max_steps: int = Field(default=8, ge=1, le=20)
+
+
+class DrillQueueRequest(DrillPlanRequest):
+    executed_by: str | None = Field(default=None, max_length=100)
+
+
+async def _plan(session: AsyncSession, tenant: uuid.UUID, body: DrillPlanRequest) -> dict[str, Any]:
+    wanted = [p.technique_id.upper() for p in body.priorities]
+    atomics = (
+        (await session.execute(select(AtomicTest).where(AtomicTest.tenant_id == tenant, AtomicTest.technique_id.in_(wanted))))
+        .scalars()
+        .all()
+    )
+    return plan_drill(
+        [Priority(p.technique_id.upper(), p.score, tuple(p.reasons)) for p in body.priorities],
+        atomics,
+        platform=body.platform,
+        max_steps=body.max_steps,
+    )
+
+
+@router.post("/api/v1/purple-team/drills/plan", tags=["Drills"])
+async def plan_exposure_drill(body: DrillPlanRequest, principal: ScopedPrincipal) -> dict[str, Any]:
+    """The drill these priorities make from this tenant's synced atomic tests. Executes nothing."""
+    scoped = scoped_tenant_or_403(principal, body.tenant_id)
+    async with _async_session() as session:
+        return await _plan(session, scoped, body)
+
+
+@router.post("/api/v1/purple-team/drills", status_code=status.HTTP_201_CREATED, tags=["Drills"])
+async def queue_exposure_drill(body: DrillQueueRequest, principal: ScopedPrincipal) -> dict[str, Any]:
+    """Queue the planned steps as pending executions under one ``drill_id``.
+
+    Planned again here rather than trusted from the caller, so a drill queues
+    only tests this tenant has synced. Running them is the same out-of-band
+    step as any queued atomic test.
+    """
+    scoped = scoped_tenant_or_403(principal, body.tenant_id)
+    drill_id = uuid.uuid4()
+    async with _async_session() as session:
+        plan = await _plan(session, scoped, body)
+        if not plan["steps"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="none of the prioritised techniques has a synced atomic test to run; sync atomics or widen the platform",
+            )
+        rows = [
+            TestExecution(
+                tenant_id=scoped,
+                source="atomic",
+                technique_id=step["technique_id"],
+                test_name=step["test_name"],
+                test_guid=step["test_guid"],
+                status="pending",
+                executed_by=body.executed_by,
+                drill_id=drill_id,
+            )
+            for step in plan["steps"]
+        ]
+        session.add_all(rows)
+        await session.commit()
+        for row in rows:
+            await session.refresh(row)
+    return {
+        "drill_id": str(drill_id),
+        "executions": [ExecutionOut.model_validate(r).model_dump(mode="json") for r in rows],
+        **plan,
+    }
+
+
+@router.get("/api/v1/purple-team/drills/{drill_id}", tags=["Drills"])
+async def get_exposure_drill(drill_id: uuid.UUID, principal: ScopedPrincipal, tenant_id: uuid.UUID | None = None) -> dict[str, Any]:
+    """A drill's executions and how many were run and detected."""
+    scoped = scoped_tenant_or_403(principal, tenant_id)
+    async with _async_session() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(TestExecution)
+                    .where(TestExecution.tenant_id == scoped, TestExecution.drill_id == drill_id)
+                    .order_by(TestExecution.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    if not rows:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drill not found")
+    finished = [r for r in rows if r.status == "completed"]
+    return {
+        "drill_id": str(drill_id),
+        "executions": [ExecutionOut.model_validate(r).model_dump(mode="json") for r in rows],
+        "summary": {
+            "steps": len(rows),
+            "completed": len(finished),
+            "detected": sum(1 for r in finished if r.detected),
+            # Detection is only known for a step that ran and was judged.
+            "not_judged": sum(1 for r in finished if r.detected is None),
+        },
+    }

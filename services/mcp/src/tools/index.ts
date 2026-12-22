@@ -16,6 +16,7 @@ import {
   runInvestigationTool,
 } from "./cases.js";
 import {
+  drillTargetsTool,
   getDetectionRuleTool,
   queryDetectionsTool,
 } from "./detections.js";
@@ -46,6 +47,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getAlertTool,
   getCaseTool,
   getDetectionRuleTool,
+  drillTargetsTool,
   getInvestigationTool,
   getTriageVerdictTool,
   crawlTransparencyTool,
