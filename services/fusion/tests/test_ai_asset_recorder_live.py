@@ -268,3 +268,70 @@ async def test_mcp_manifests_version_and_drift(pool):
     drift = recorder.drain_mcp_drift()
     assert len(drift) == 1
     assert drift[0]["findings"][0]["kind"] == "instruction_shaped_description"
+
+
+# ── network sightings (SWG and DNS telemetry) ─────────────────────────────
+
+
+def _umbrella_dns(domain: str) -> dict:
+    """A Cisco Umbrella DNS record as `cisco_umbrella.normalize` emits it,
+    carried the way ingest stores it: the connector's dict as JSON under
+    `raw_data`."""
+    import json
+
+    normalized = {
+        "source": "cisco_umbrella",
+        "category": "network",
+        "severity": "info",
+        "title": f"Umbrella allowed: {domain}",
+        "host": "10.0.4.17",
+        "raw_event": {"domain": domain, "verdict": "allowed", "internalIp": "10.0.4.17"},
+    }
+    return {
+        "tenant_id": str(TENANT),
+        "ocsf_event": {"class_uid": 4003, "class_name": "DNS Activity", "raw_data": json.dumps(normalized)},
+    }
+
+
+async def test_a_dns_sighting_of_an_ai_app_reaches_the_inventory(pool):
+    """Every SWG/DNS sighting used `discovery_source = 'network'`, which the
+    table's CHECK constraint did not allow, so not one was ever stored."""
+    recorder = _recorder(pool)
+    assert await recorder.observe(_umbrella_dns("api.anthropic.com")) == 1
+    await recorder.flush()
+
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT discovery_source, device, attributes FROM aisoc_ai_assets WHERE tenant_id = $1 AND external_id = 'api.anthropic.com'",
+            TENANT,
+        )
+    assert row is not None, f"the network sighting was not stored; recorder metrics {recorder._metrics}"
+    assert row["discovery_source"] == "network"
+    assert row["device"] == "10.0.4.17"
+
+
+async def test_one_rejected_row_does_not_drop_the_rest_of_the_flush(pool):
+    """The flush wrote its batch in one loop, so the first row Postgres
+    rejected raised out of it and every sighting after it was discarded."""
+    from app.services.ai_asset_recorder import _Sighting
+
+    recorder = _recorder(pool)
+    now = 1_766_000_000.0
+    bad = _Sighting(tenant_id=str(TENANT), kind="not_a_kind", external_id="rejected", device=None, first_seen=now, last_seen=now, count=1)
+    good = _Sighting(
+        tenant_id=str(TENANT),
+        kind="coding_agent",
+        external_id="after-the-rejected-one",
+        device="dev-7",
+        first_seen=now,
+        last_seen=now,
+        count=1,
+    )
+    recorder._pending[bad.identity] = bad
+    recorder._pending[good.identity] = good
+
+    written = await recorder.flush()
+
+    assert written == 1
+    assert recorder._metrics["dropped"] == 1
+    assert await _row(pool, "after-the-rejected-one") is not None

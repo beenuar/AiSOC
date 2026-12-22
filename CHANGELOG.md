@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the attack story, uses them for confidence, and then wrote the alert
   row without them: `alerts.enrichment_data` had no writer, so the narrative
   projection and the entity rail always read `{}`. The sink now writes it.
+- **Shadow AI seen on the network now reaches the AI inventory.** The
+  recorder turned gateway and DNS telemetry (Cisco Umbrella, Netskope and
+  the other network connectors) into AI app sightings with
+  `discovery_source = 'network'`, a value the table's constraint did not
+  allow, so Postgres rejected every one. Each rejection also discarded the
+  sightings queued after it in the same flush. Migration 190 allows the
+  value, and the recorder now writes each row independently.
 
 ### Added
 
