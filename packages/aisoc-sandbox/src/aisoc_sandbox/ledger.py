@@ -31,6 +31,17 @@ from typing import Any, Iterable
 SYNTHETIC_NOTICE = "synthetic offline run: no LLM, no network, nothing executed"
 
 
+def _write_human(out: Any, text: str) -> None:
+    """Keep human output readable on streams with a limited character set."""
+    encoding = getattr(out, "encoding", None)
+    if encoding:
+        try:
+            text.encode(encoding)
+        except UnicodeEncodeError:
+            text = text.encode(encoding, errors="replace").decode(encoding)
+    out.write(text)
+
+
 @dataclass(frozen=True)
 class NotComputed:
     """A value this run did not compute, carrying the reason it did not.
@@ -160,15 +171,7 @@ class Ledger:
         use_colour = bool(getattr(out, "isatty", lambda: False)())
 
         def write(text: str) -> None:
-            # Windows consoles may expose legacy encodings such as cp1252.
-            # Preserve the complete demo when a glyph cannot be represented.
-            encoding = getattr(out, "encoding", None)
-            if encoding:
-                try:
-                    text.encode(encoding)
-                except UnicodeEncodeError:
-                    text = text.encode(encoding, errors="replace").decode(encoding)
-            out.write(text)
+            _write_human(out, text)
 
         def c(code: str, text: str) -> str:
             return f"\x1b[{code}m{text}\x1b[0m" if use_colour else text
