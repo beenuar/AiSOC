@@ -310,9 +310,10 @@ It advertises 29 tools:
 - `aisoc_case_shares`
 - `aisoc_drill_targets`
 - `aisoc_executable_gap`
-
+It advertises 25 tools:
 
 - `aisoc_archive_iceberg`
+- `aisoc_case_shares`
 - `aisoc_drill_targets`
 - `aisoc_explain_step`
 - `aisoc_forensic_collection_plan`
