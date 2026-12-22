@@ -73,25 +73,31 @@ class _Lake(BaseHTTPRequestHandler):
             return {k: v[0] for k, v in parse_qs(raw).items()}
         return json.loads(raw) if raw else {}
 
+    def _athena_execution(self) -> None:
+        state = "FAILED" if FAIL["athena"] else "SUCCEEDED"
+        self._send(200, {"QueryExecution": {"QueryExecutionId": "q-1", "Status": {"State": state, "StateChangeReason": "TABLE_NOT_FOUND"}}})
+
+    def _athena_results(self) -> None:
+        cols = [{"Name": "time_dt", "Type": "timestamp"}, {"Name": "src_ip", "Type": "varchar"}]
+        rows = [
+            {"Data": [{"VarCharValue": "time_dt"}, {"VarCharValue": "src_ip"}]},
+            {"Data": [{"VarCharValue": "2026-12-22 10:00:00"}, {"VarCharValue": "203.0.113.7"}]},
+        ]
+        self._send(200, {"ResultSet": {"ResultSetMetadata": {"ColumnInfo": cols}, "Rows": rows}})
+
     def do_POST(self) -> None:  # noqa: N802 - http.server API
         path = urlsplit(self.path).path
         target = self.headers.get("X-Amz-Target", "")
         body = self._body()
         SEEN.append({"method": "POST", "path": path, "target": target, "body": body, "auth": self.headers.get("Authorization", "")})
-        if target == "AmazonAthena.StartQueryExecution":
+        # Athena speaks the JSON-target protocol in older botocore releases
+        # and rest-json in current ones; the stand-in answers both.
+        if target == "AmazonAthena.StartQueryExecution" or path == "/query-executions":
             return self._send(200, {"QueryExecutionId": "q-1"})
         if target == "AmazonAthena.GetQueryExecution":
-            state = "FAILED" if FAIL["athena"] else "SUCCEEDED"
-            return self._send(
-                200, {"QueryExecution": {"QueryExecutionId": "q-1", "Status": {"State": state, "StateChangeReason": "TABLE_NOT_FOUND"}}}
-            )
+            return self._athena_execution()
         if target == "AmazonAthena.GetQueryResults":
-            cols = [{"Name": "time_dt", "Type": "timestamp"}, {"Name": "src_ip", "Type": "varchar"}]
-            rows = [
-                {"Data": [{"VarCharValue": "time_dt"}, {"VarCharValue": "src_ip"}]},
-                {"Data": [{"VarCharValue": "2026-12-22 10:00:00"}, {"VarCharValue": "203.0.113.7"}]},
-            ]
-            return self._send(200, {"ResultSet": {"ResultSetMetadata": {"ColumnInfo": cols}, "Rows": rows}})
+            return self._athena_results()
         if path == "/api/2.0/sql/statements":
             return self._send(200, {"statement_id": "st-1", "status": {"state": "PENDING"}})
         if path == "/token":
@@ -106,6 +112,10 @@ class _Lake(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         path, query = parts.path, parse_qs(parts.query)
         SEEN.append({"method": "GET", "path": path, "query": query, "auth": self.headers.get("Authorization", "")})
+        if path == "/query-executions/q-1":
+            return self._athena_execution()
+        if path == "/query-executions/q-1/results":
+            return self._athena_results()
         if path == "/api/2.0/sql/statements/st-1":
             if FAIL["databricks"]:
                 return self._send(
@@ -206,7 +216,7 @@ async def test_athena_runs_the_query_where_the_lake_is(client: httpx.AsyncClient
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["rows"] == [{"_source": "data_lake:athena", "time_dt": "2026-12-22 10:00:00", "src_ip": "203.0.113.7"}]
-    (start,) = [s for s in SEEN if s.get("target") == "AmazonAthena.StartQueryExecution"]
+    (start,) = [s for s in SEEN if s.get("target") == "AmazonAthena.StartQueryExecution" or s.get("path") == "/query-executions"]
     sql = start["body"]["QueryString"]
     assert sql.startswith(
         "SELECT * FROM amazon_security_lake_glue_db_us_east_1.cloud_trail_mgmt WHERE time_dt >= current_timestamp - INTERVAL '3600' SECOND"
