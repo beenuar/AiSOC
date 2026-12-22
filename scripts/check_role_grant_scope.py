@@ -122,6 +122,13 @@ EFFECTIVE_KEYWORD = "granter_permissions"
 #: reverse check below notices when it stops applying.
 ALLOWED: dict[tuple[str, str], str] = {
     (
+        "case_shares.py",
+        "create_share",
+    ): (
+        "scopes name which parts of one case an outside recipient may read (a fixed list in app.services.case_shares.SCOPES), "
+        "not AiSOC permissions; the caller needs cases:write on that case, and every scope shows only what cases:read already shows"
+    ),
+    (
         "oauth.py",
         "upsert_oauth_app",
     ): "scopes are the third-party provider's OAuth scopes for a connector, not AiSOC permissions; they confer nothing here",
