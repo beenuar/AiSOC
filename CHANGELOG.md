@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A dated scale report.** Built from the committed performance results and
+  held against them in CI, it gives each deployment's highest measured ingest
+  and pipeline rates with the run behind each, steady-state p95 latency and
+  pipeline rate per container CPU. Storage cost per raw TB is shown as modeled
+  from reference list prices; compute cost per GB and the reference-hardware
+  run are reported as not measured, with the reason. A `Scale reference run`
+  workflow takes the reference run on a self-hosted runner labelled
+  `aisoc-reference`. API at `/api/v1/performance/scale-report`, MCP tool
+  `aisoc_scale_report`, a panel in Settings, Deployment.
+
 ### Fixed
 
 - **Three of the six compliance tiles in the console now open.** `pci_dss`

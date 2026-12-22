@@ -25057,6 +25057,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/performance/scale-report:
+    get:
+      tags:
+      - performance
+      summary: Get Scale Report
+      description: 'The dated scale report built from the committed performance results.
+
+
+        Not a service-level objective. Figures no run measured, including the
+
+        compute cost per GB and the reference-hardware run until one is
+
+        committed, are reported as not measured with the reason.'
+      operationId: get_scale_report_api_v1_performance_scale_report_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Scale Report Api V1 Performance Scale Report Get
+      security:
+      - HTTPBearer: []
   /auth/saml/login:
     get:
       tags:

@@ -398,3 +398,35 @@ Until then the honest statement is the one at the top of this page: these
 are measurements of specific deployments on specific hardware on specific
 dates, they are not a service-level objective, and the 5,000 events/s
 target remains an aim rather than a result.
+
+## The scale report
+
+Everything on this page is also published as one dated document, built from
+the committed result files and nothing else:
+`scripts/perf/build_scale_report.py` writes it, CI holds it against the
+results with `--check`, and the API serves it at
+`GET /api/v1/performance/scale-report` (settings:read). It is in the console
+under **Settings → Deployment** and from the MCP tool `aisoc_scale_report`.
+
+For each deployment it gives the highest ingest and pipeline rates any run
+reached, the steady-state p95 latency, and pipeline events per second per
+container CPU where the run recorded the CPU count. Every figure names the
+result file and date it came from, and the report carries the results' own
+not-a-service-level-objective label.
+
+Three figures in it are deliberately not numbers:
+
+- **Storage cost per raw TB** is **modeled**, not measured. It is taken from
+  the committed storage cost model (`docs/decisions/storage-cost-model.json`),
+  which uses reference list prices, and is labelled that way wherever it is
+  shown.
+- **Compute cost per GB ingested** is **not measured**. No run records the
+  bytes it ingested, and no run was taken on hardware with a known price.
+- **The reference-hardware run** is **not measured** until one is committed.
+  The reference profile is 8 vCPU, 32 GiB, x86_64 and SSD storage, running the
+  Compose spine on one host. The `Scale reference run` workflow
+  (`.github/workflows/scale-reference.yml`) takes the steady and saturation
+  runs on a self-hosted runner labelled `aisoc-reference`, never on a shared
+  runner, and uploads the result files for a person to review and commit
+  under `docs/perf/results/` with a dated section on this page. Once a
+  `*-reference-*.json` result is committed, the report shows the row.

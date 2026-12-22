@@ -79,6 +79,7 @@ from app.api.v1.endpoints import (
     operating_model,
     outbound_webhooks,
     passkeys,
+    performance,
     phishing,
     playbook_steps,
     playbooks,
@@ -494,3 +495,6 @@ api_router.include_router(ai_chat_compliance.router)
 # in main.py. Same story as ai_assets: #1315 shipped the module with no
 # include site, so POST /war-rooms/cases/{id} was unreachable until here.
 api_router.include_router(war_rooms.router)
+
+# The scale report, built from the committed performance results. Read-only.
+api_router.include_router(performance.router)
