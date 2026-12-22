@@ -209,6 +209,8 @@ async def _audit_use(db: DBSession, share: CaseShare, request: Request, action: 
         resource_id=str(share.id),
         changes={"case_id": str(share.case_id), **changes},
         request=request,
+        # The credential is the share link, recorded as the resource; there is no API key.
+        api_key_prefix=None,
     )
 
 
