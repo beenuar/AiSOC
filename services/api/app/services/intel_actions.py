@@ -245,7 +245,15 @@ async def act_on(
     return done
 
 
-_ALERT_COLUMNS = "id, title, rule_id, rule_name, affected_users, enrichment_data, created_at"
+# Literal statements, not composed at runtime: the column list is spelled out
+# in each so no part of the SQL text is built from a variable.
+_SWEEP_SQL = text(
+    "SELECT id, title, rule_id, rule_name, affected_users, enrichment_data, created_at FROM alerts "
+    "WHERE tenant_id = :t AND created_at > :since AND created_at <= :now ORDER BY created_at LIMIT :n"
+)
+_ONE_ALERT_SQL = text(
+    "SELECT id, title, rule_id, rule_name, affected_users, enrichment_data, created_at FROM alerts WHERE tenant_id = :t AND id = :a"
+)
 
 
 async def sweep_tenant(db: AsyncSession, tenant_id: uuid.UUID, *, now: datetime | None = None) -> int:
@@ -255,10 +263,7 @@ async def sweep_tenant(db: AsyncSession, tenant_id: uuid.UUID, *, now: datetime 
     since = datetime.fromisoformat(toggles["lastSweptAt"]) if toggles["lastSweptAt"] else now - FIRST_SWEEP_LOOKBACK
     rows = (
         await db.execute(
-            text(
-                f"SELECT {_ALERT_COLUMNS} FROM alerts WHERE tenant_id = :t AND created_at > :since AND created_at <= :now "  # noqa: S608
-                "ORDER BY created_at LIMIT :n"
-            ),
+            _SWEEP_SQL,
             {"t": tenant_id, "since": since, "now": now, "n": _BATCH},
         )
     ).all()
@@ -273,9 +278,7 @@ async def sweep_tenant(db: AsyncSession, tenant_id: uuid.UUID, *, now: datetime 
 
 
 async def evaluate_alert(db: AsyncSession, tenant_id: uuid.UUID, alert_id: uuid.UUID) -> list[dict[str, Any]] | None:
-    row = (
-        await db.execute(text(f"SELECT {_ALERT_COLUMNS} FROM alerts WHERE tenant_id = :t AND id = :a"), {"t": tenant_id, "a": alert_id})  # noqa: S608
-    ).first()
+    row = (await db.execute(_ONE_ALERT_SQL, {"t": tenant_id, "a": alert_id})).first()
     if row is None:
         return None
     return await act_on(db, tenant_id, row, await settings_for(db, tenant_id))
