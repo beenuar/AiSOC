@@ -1,0 +1,29 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.figure {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.label {
+  font-weight: 600;
+  margin-top: 0.25rem;
+}
+
+.detail {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+}

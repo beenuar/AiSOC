@@ -1,0 +1,81 @@
+---
+title: Trust
+description: What AiSOC's CI enforces on every change, the latest benchmark run, and how to verify the images and SBOMs you download, all generated from the repository.
+---
+
+import TrustFigures from '@site/src/components/TrustFigures';
+
+# Trust
+
+AiSOC runs next to the systems you protect, so you should be able to check what
+it claims rather than take its word. Every figure below is generated from the
+repository by `scripts/build_trust_page.py`, and CI fails if the committed
+figures drift from the tree.
+
+<TrustFigures />
+
+## What the figures mean
+
+- **Required checks** are the status checks branch protection demands on
+  `main`, listed in `.github/required-checks.json`. A required check that
+  reports success without having run its assertions is caught by another gate.
+- **Gate scripts** are the `scripts/check_*.py` files. They are the same
+  checks CI runs, and anyone can run them locally.
+- **Claims with a gate** come from the claim-to-gate matrix: every statement
+  the documentation makes about what AiSOC does, with the test or gate that
+  keeps it true. The number of claims with no gate can only go down.
+- **Detection rules proven to fire** counts rules replayed through their real
+  connector and the real engine. It is a statement that the rule can fire, not
+  that it catches an attack.
+- **Last benchmark run** is the newest row of the
+  [public scoreboard](./benchmark-scoreboard.mdx). A substrate run is the
+  deterministic CI gate with no model call; it is labelled so it is never read
+  as live agent performance.
+- **Open code-scanning alerts** is counted when this site is deployed. In the
+  repository the figure is empty and reads "not measured".
+
+## Verify what you run
+
+Every `ghcr.io/beenuar/*` image pushed to `main` or a release tag is signed
+with cosign (keyless, through GitHub's OIDC issuer):
+
+```bash
+cosign verify \
+  --certificate-identity-regexp 'https://github.com/beenuar/AiSOC/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/beenuar/aisoc-core-api:<version>
+```
+
+Each image carries a CycloneDX SBOM as a signed attestation:
+
+```bash
+cosign verify-attestation \
+  --type cyclonedx \
+  --certificate-identity-regexp 'https://github.com/beenuar/AiSOC/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/beenuar/aisoc-core-api:<version> \
+  | jq -r '.payload' | base64 -d | jq '.predicate'
+```
+
+Images also carry SLSA build provenance and an SPDX SBOM from the build:
+
+```bash
+docker buildx imagetools inspect ghcr.io/beenuar/aisoc-core-api:<version> --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/beenuar/aisoc-core-api:<version> --format '{{ json .SBOM }}'
+```
+
+Release source tarballs come with SHA-256 and SHA-512 checksums and an SPDX
+SBOM of the source tree:
+
+```bash
+sha256sum -c aisoc-<version>.tar.gz.sha256
+sha512sum -c aisoc-<version>.tar.gz.sha512
+```
+
+Every third-party GitHub Action is pinned to a full commit SHA, so a hijacked
+upstream tag cannot change what CI runs.
+
+## Reporting a vulnerability
+
+See the security policy in the repository (`SECURITY.md`) for how to report a
+vulnerability privately and what to expect in reply.

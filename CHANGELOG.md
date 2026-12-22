@@ -43,7 +43,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and queues the tests as pending executions under one `drill_id`
   (purple-team migration 0005). The MCP tool `aisoc_drill_targets` returns
   the ranking.
-
+- **A public trust page.** The docs site's new Trust page shows the required
+  checks on `main`, the gate scripts, how many documented claims have a gate,
+  how many detection rules are proven to fire, the latest benchmark run (and
+  whether it was a substrate or live run), and open code-scanning alerts, with
+  the commands to verify image signatures, SBOM attestations, provenance and
+  release checksums. Every figure is generated from the repository by
+  `scripts/build_trust_page.py` and checked in CI; the alert count is taken
+  from the GitHub API when the docs deploy and reads "not measured" otherwise.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

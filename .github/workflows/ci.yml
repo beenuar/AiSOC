@@ -689,6 +689,14 @@ jobs:
         run: python3 scripts/generate_corpus_stats.py --self-test
       - name: Verify detection / marketplace counts are in sync
         run: python3 scripts/generate_corpus_stats.py --check
+      # The public trust page's figures, regenerated from the files the gates
+      # above keep true; a stale page fails here rather than overstating.
+      - name: Trust page figures match the tree
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest
+          python3 -m pytest tests/test_build_trust_page.py -q
+          python3 scripts/build_trust_page.py --check
       # Rules name ATT&CK techniques; correlation and the chain grouper read
       # tactics. The committed map bridges them, and fails here when a shipped
       # rule names a technique it cannot resolve.

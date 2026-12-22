@@ -1,0 +1,31 @@
+{
+  "benchmark": {
+    "agentVersion": "v24.5.0",
+    "commit": "cb4d6ae5",
+    "date": "2026-12-22",
+    "kind": "substrate",
+    "mitreAccuracy": 0.97
+  },
+  "claims": {
+    "gated": 421,
+    "noGate": 0,
+    "partial": 8,
+    "total": 429
+  },
+  "codeScanning": {
+    "measured": false,
+    "note": "Counted from the GitHub code-scanning API when the docs are deployed; null in the repository.",
+    "openAlerts": null
+  },
+  "detections": {
+    "executable": 3368,
+    "onDisk": 7409
+  },
+  "gateScripts": 159,
+  "regenerateWith": "python3 scripts/build_trust_page.py",
+  "requiredChecks": {
+    "branch": "main",
+    "count": 31,
+    "enforcedFrom": "2026-09-29T12:00:00Z"
+  }
+}

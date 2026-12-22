@@ -304,11 +304,14 @@ jobs:
             echo "No change to append."
             exit 0
           fi
+          # The trust page names the newest scoreboard row, and CI holds
+          # trust.json to the tree, so the row and the page move together.
+          python3 scripts/build_trust_page.py
           git config user.name "aisoc-bot"
           git config user.email "bot@users.noreply.github.com"
           BRANCH="scoreboard/$(date -u +%Y-%m-%d)"
           git checkout -b "$BRANCH"
-          git add apps/docs/static/data/scoreboard.json
+          git add apps/docs/static/data/scoreboard.json apps/docs/static/data/trust.json
           git commit -m "chore(scoreboard): append substrate row for $(date -u +%Y-%m-%d)"
           git push origin "$BRANCH"
           gh pr create --base main --head "$BRANCH" \

@@ -6,12 +6,15 @@ on:
     paths:
       - "apps/docs/**"
       - ".github/workflows/deploy-docs.yml"
+      - "scripts/build_trust_page.py"
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  # Read-only: the trust page counts open code-scanning alerts at build time.
+  security-events: read
 
 concurrency:
   group: "pages"
@@ -47,6 +50,20 @@ jobs:
       # docusaurus.config.ts. These values decide the canonical <link>, the
       # sitemap and every absolute asset URL, so a silent default drift would
       # de-index the docs without failing a build.
+      # The trust page's one figure that is not in the repository. Counted here,
+      # at build time, and written into the page's data; a failed read leaves
+      # the committed null, which the page shows as "not measured".
+      - name: Count open code-scanning alerts for the trust page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if open=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?state=open&per_page=100" --jq '.[].number' | wc -l); then
+            python3 scripts/build_trust_page.py --code-scanning-open "$open"
+          else
+            echo "::warning::could not read code-scanning alerts; the trust page will say not measured"
+          fi
+
       - name: Build docs
         env:
           DOCS_URL: https://beenuar.github.io
