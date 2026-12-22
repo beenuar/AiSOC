@@ -43,9 +43,9 @@ from app.services.scim.resources import error_response as scim_error_response
 from app.workers.approval_expiry import run_forever as run_approval_expiry
 from app.workers.autonomy_drift import run_forever as run_autonomy_drift
 from app.workers.case_auto_close import run_forever as run_case_auto_close
-from app.workers.intel_actions import run_forever as run_intel_actions
 from app.workers.hunt_scheduler import run_forever as run_hunt_scheduler
 from app.workers.insider_watchlist_sweep import run_forever as run_insider_watchlist_sweep
+from app.workers.intel_actions import run_forever as run_intel_actions
 from app.workers.lake_archive_sweep import run_forever as run_lake_archive_sweep
 from app.workers.oauth_refresh import run_forever as run_oauth_refresh
 from app.workers.operating_model_sweep import run_forever as run_operating_model_sweep
