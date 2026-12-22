@@ -25215,12 +25215,6 @@ paths:
           type: string
           format: uuid
           title: Case Id
-  /api/v1/training/scenarios:
-    get:
-      tags:
-      - training
-      summary: Closed incidents with a recorded outcome, to train on
-      operationId: list_scenarios_api_v1_training_scenarios_get
       responses:
         '200':
           description: Successful Response
@@ -25318,6 +25312,40 @@ paths:
           - type: string
           - type: 'null'
           title: X-Aisoc-Share-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedCommentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Comment On Shared Case Api V1 Shared Case Comments
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/training/scenarios:
+    get:
+      tags:
+      - training
+      summary: Closed incidents with a recorded outcome, to train on
+      operationId: list_scenarios_api_v1_training_scenarios_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
                 additionalProperties: true
                 type: object
                 title: Response List Scenarios Api V1 Training Scenarios Get
@@ -25336,7 +25364,6 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SharedCommentIn'
               $ref: '#/components/schemas/AttemptIn'
       responses:
         '201':
@@ -25346,7 +25373,6 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                title: Response Comment On Shared Case Api V1 Shared Case Comments
                 title: Response Start Attempt Api V1 Training Attempts Post
         '422':
           description: Validation Error
