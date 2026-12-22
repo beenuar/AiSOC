@@ -257,9 +257,12 @@ async def read_forensic_collection(
         )
     except actions_client.ActionsServiceError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.upstream_detail or str(exc)) from exc
-    result = body.get("result") if isinstance(body.get("result"), dict) else {}
+    raw_result = body.get("result")
+    result: dict[str, Any] = raw_result if isinstance(raw_result, dict) else {}
     succeeded = result.get("status") == "succeeded"
-    snapshot = {
+    raw_details = result.get("details")
+    details: dict[str, Any] = raw_details if succeeded and isinstance(raw_details, dict) else {}
+    snapshot: dict[str, Any] = {
         "read_at": datetime.now(UTC).isoformat(),
         "action_status": status_now,
         "read_status": str(result.get("status") or "unknown"),
@@ -267,7 +270,7 @@ async def read_forensic_collection(
         # Only the executor's own projection of the collection; it carries
         # no credential, and a failed read keeps the previous page off the
         # row rather than pretending it is current.
-        "collection": result.get("details") if succeeded and isinstance(result.get("details"), dict) else {},
+        "collection": details,
         "error": "" if succeeded else str(result.get("error") or result.get("summary") or "the read did not succeed"),
     }
     row.action = {**(row.action or {}), "results": snapshot}

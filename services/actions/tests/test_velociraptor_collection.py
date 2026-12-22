@@ -73,7 +73,9 @@ class Engine:
                 }
             ]
         if "FROM source(" in vql:
-            limit = int(re.search(r"LIMIT (\d+)", vql).group(1))
+            found = re.search(r"LIMIT (\d+)", vql)
+            assert found, vql
+            limit = int(found.group(1))
             return [{"Pid": i, "Name": "x" * 5000 if i == 0 else f"proc{i}"} for i in range(min(limit, self.rows))]
         if "FROM info()" in vql:
             return [{"Hostname": "velociraptor-server"}]
@@ -106,7 +108,8 @@ async def test_a_hostname_resolves_to_exactly_one_client_over_mutual_tls() -> No
         client = await _client(server).find_client("WS-4471")
         assert client is not None and client["client_id"] == "C.1a2b3c"
         # The prefix search matched WS-4471-OLD too; the exact comparison is ours.
-        assert (await _client(server).find_client("ws-4471.corp.example"))["client_id"] == "C.1a2b3c"
+        by_fqdn = await _client(server).find_client("ws-4471.corp.example")
+        assert by_fqdn is not None and by_fqdn["client_id"] == "C.1a2b3c"
         assert await _client(server).find_client("WS-44") is None
 
 
@@ -262,6 +265,7 @@ async def test_stored_parameters_may_not_redirect_the_tenants_credentials() -> N
             )
     assert exc.value.status_code == 422
     record = await action_store.get(str(request.id), tenant_id=TENANT, authoritative=True)
+    assert record is not None
     assert record["status"] == ActionStatus.AWAITING_APPROVAL, "a refused parameter set must not strand the action as claimed"
 
 
@@ -318,6 +322,7 @@ async def test_reconcile_reads_the_collection_state(state: str, rows: int, uploa
 async def test_get_forensic_collection_reads_state_and_a_bounded_page() -> None:
     register_builtin_executors(overwrite=True)
     executor = registry.get_executor("velociraptor", "get_forensic_collection")
+    assert executor is not None
     engine = Engine(flow_state="FINISHED", rows=80)
     with VelociraptorTestServer(engine) as server:
         params = {f"velociraptor_{k}": v for k, v in server.connector_config().items()}

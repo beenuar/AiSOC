@@ -189,7 +189,8 @@ class VelociraptorConnector(BaseConnector):
         return [self.normalize(row) for row in rows if row.get("name")]
 
     def normalize(self, raw: dict[str, Any]) -> dict[str, Any]:
-        details = raw.get("event_data") if isinstance(raw.get("event_data"), dict) else {}
+        event_data = raw.get("event_data")
+        details: dict[str, Any] = event_data if isinstance(event_data, dict) else {}
         hostname = str(details.get("Hostname") or details.get("Fqdn") or details.get("hostname") or "")
         client_id = str(raw.get("client_id") or "")
         name = str(raw.get("name") or "")

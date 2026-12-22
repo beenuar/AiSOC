@@ -27,7 +27,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 pytestmark = pytest.mark.asyncio
 
-PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgVELOCIRAPTORKEY\n-----END PRIVATE KEY-----\n"
+# Not key material: the API never parses it, it only decrypts and forwards
+# it, so a marker string shows where it went without putting a key in the tree.
+PRIVATE_KEY = "velociraptor-client-private-key-for-this-test"
 CONFIG = {
     "api_connection_string": "velociraptor.corp.example:8001",
     "ca_certificate": "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n",
@@ -213,13 +215,13 @@ async def test_the_case_plans_requests_approves_and_reads_back_a_collection(api)
     submitted = actions.sent("/api/v1/actions")[0]
     assert submitted["action_type"] == "capture_forensics"
     assert submitted["parameters"]["stages"] == ["TA0003", "Command and Control"]
-    assert "credentials" not in submitted and "PRIVATE KEY" not in json.dumps(submitted)
+    assert "credentials" not in submitted and PRIVATE_KEY not in json.dumps(submitted)
 
     async with seed.connect() as conn:
         stored = (
             await conn.execute(text("SELECT action::text FROM agent_approvals WHERE id = :id"), {"id": uuid.UUID(collection["id"])})
         ).scalar_one()
-    assert "PRIVATE KEY" not in stored, "the approval row never holds the secret"
+    assert PRIVATE_KEY not in stored, "the approval row never holds the secret"
 
     listed = (await client.get(f"/api/v1/cases/{case_id}/forensics/collections")).json()["collections"]
     assert [c["id"] for c in listed] == [collection["id"]]
