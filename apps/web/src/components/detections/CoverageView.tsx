@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import useSWR from 'swr';
 import clsx from 'clsx';
 
@@ -106,9 +107,9 @@ export function CoverageView() {
           mapped MITRE technique. Sub-techniques inherit their parent tactic.
         </p>
         <p className="mt-2 text-sm">
-          <a href="/detection/coverage/ai-threats" className="text-sky-400 hover:underline">
+          <Link href="/detection/coverage/ai-threats" className="text-sky-400 hover:underline">
             AI threat coverage: MITRE ATLAS and the OWASP Top 10 for LLM Applications
-          </a>
+          </Link>
         </p>
       </header>
 

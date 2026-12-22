@@ -82,8 +82,8 @@ def _tagged_rules() -> list[dict[str, Any]]:
         if not isinstance(doc, dict):
             continue
         tags = [str(t).lower() for t in doc.get("tags") or [] if isinstance(t, str)]
-        atlas = [ATLAS_TAG.match(t).group(1).upper() for t in tags if ATLAS_TAG.match(t)]
-        owasp = [OWASP_TAG.match(t).group(1).upper() for t in tags if OWASP_TAG.match(t)]
+        atlas = [m.group(1).upper() for m in map(ATLAS_TAG.match, tags) if m]
+        owasp = [m.group(1).upper() for m in map(OWASP_TAG.match, tags) if m]
         bad = [
             t for t in tags if (t.startswith("atlas.") and not ATLAS_TAG.match(t)) or (t.startswith("owasp.") and not OWASP_TAG.match(t))
         ]
