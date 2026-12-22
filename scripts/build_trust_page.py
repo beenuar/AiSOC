@@ -36,7 +36,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gate_toolkit import repo_root, self_test_main  # noqa: E402
+
+ROOT = repo_root()
 OUT = ROOT / "apps" / "docs" / "static" / "data" / "trust.json"
 REQUIRED = ROOT / ".github" / "required-checks.json"
 MATRIX = ROOT / "docs" / "audit" / "CLAIM_TO_GATE_MATRIX.md"
@@ -67,6 +71,10 @@ def _newest_benchmark() -> dict[str, Any] | None:
         "kind": "substrate" if row.get("substrate") else "live",
         "mitreAccuracy": row.get("mitre_accuracy"),
     }
+
+
+def _missing_inputs() -> list[str]:
+    return [str(p.relative_to(ROOT)) for p in (REQUIRED, MATRIX, CORPUS, SCOREBOARD) if not p.is_file()]
 
 
 def build(code_scanning_open: int | None = None) -> dict[str, Any]:
@@ -102,7 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="fail if the committed trust.json is stale")
     parser.add_argument("--code-scanning-open", type=int, default=None, help="live open-alert count, at docs build time only")
+    parser.add_argument("--self-test", action="store_true", help="prove the --check verdict still catches a stale file")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return _self_test()
+    missing = _missing_inputs()
+    if missing:
+        print(f"build_trust_page: refusing to build from a tree without {', '.join(missing)}", file=sys.stderr)
+        return 2
     if args.check and args.code_scanning_open is not None:
         parser.error("--check compares the committed file, which never carries a live count")
     payload = build(args.code_scanning_open)
@@ -117,6 +132,19 @@ def main(argv: list[str] | None = None) -> int:
     OUT.write_text(text)
     print(f"build_trust_page: wrote {OUT}")
     return 0
+
+
+def _self_test() -> int:
+    payload = build()
+    current = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    stale = json.loads(current)
+    stale["gateScripts"] += 1
+    extra = [
+        ("the tree builds a payload with every section", all(k in payload for k in ("requiredChecks", "claims", "detections"))),
+        ("a stale gate count reads as different from the tree", json.dumps(stale, indent=2, sort_keys=True) + "\n" != current),
+        ("the committed file never carries a live code-scanning count", payload["codeScanning"]["openAlerts"] is None),
+    ]
+    return self_test_main(Path(__file__).name, ["--check"], extra)
 
 
 if __name__ == "__main__":
