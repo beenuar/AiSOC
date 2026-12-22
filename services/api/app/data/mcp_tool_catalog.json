@@ -3,6 +3,7 @@
   "tools": [
     {
       "name": "aisoc_drill_targets",
+      "name": "aisoc_case_shares",
       "read_only": true,
       "default_enabled": true
     },

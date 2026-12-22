@@ -10,6 +10,7 @@
  */
 import { listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
+import { caseSharesTool } from "./caseShares.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
 import {
   getCaseTool,
@@ -47,6 +48,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // Deep-dive
   getAlertTool,
   getCaseTool,
+  // Who outside the tenant can see a case. Read-only.
+  caseSharesTool,
   getDetectionRuleTool,
   drillTargetsTool,
   getInvestigationTool,

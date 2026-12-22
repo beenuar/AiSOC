@@ -192,6 +192,18 @@ PUBLIC_ROUTES: dict[str, str] = {
 #: Routes whose credential is verified inside the handler. ``(verifier, reason)``
 #: — the verifier must still be called or the exemption lapses.
 IN_BAND_CREDENTIAL_ROUTES: dict[str, tuple[str, str]] = {
+    "services/api/app/api/v1/endpoints/case_shares.py::read_shared_case": (
+        "resolve_share_token",
+        "the share link's token is the whole credential: resolve_share_token looks it up by SHA-256, refuses "
+        "expired and revoked grants, and answers every failure with one sentence, so the route is not an oracle "
+        "for which tokens existed. The recipient is an outside responder with no AiSOC account by design; every "
+        "use is audited under the granting tenant",
+    ),
+    "services/api/app/api/v1/endpoints/case_shares.py::comment_on_shared_case": (
+        "resolve_share_token",
+        "the same share-link token as read_shared_case, verified by resolve_share_token; commenting also needs "
+        "the grant's comment scope, and each comment is audited under the granting tenant",
+    ),
     "services/agents/app/api/playbooks.py::answer_verification": (
         "resume_verification",
         "the signed answer link is the whole credential (depth 5.4): resume_verification recomputes the HMAC over "

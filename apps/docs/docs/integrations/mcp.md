@@ -130,6 +130,7 @@ graph LR
 | `aisoc_list_cases` | Page through cases with filters (status, owner, priority). |
 | `aisoc_get_case` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | Techniques a purple-team drill should exercise first, from this tenant's own evidence. |
+| `aisoc_case_shares` | Outside responders a case is shared with, and what each grant shows. |
 | `aisoc_query_detections` | Search detection rules by name, MITRE technique, or tag. |
 | `aisoc_get_detection_rule` | Inspect a single rule (logic, fixtures, FP notes). |
 | `aisoc_list_investigations` | Page through agent investigation runs. |

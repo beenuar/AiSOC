@@ -24753,6 +24753,175 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/cases/{case_id}/shares:
+    post:
+      tags:
+      - cases
+      summary: Share a case outside the tenant
+      operationId: create_share_api_v1_cases__case_id__shares_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareCreated'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - cases
+      summary: List a case's outside shares
+      operationId: list_shares_api_v1_cases__case_id__shares_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShareOut'
+                title: Response List Shares Api V1 Cases  Case Id  Shares Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/shares/{share_id}:
+    delete:
+      tags:
+      - cases
+      summary: Revoke an outside share
+      operationId: revoke_share_api_v1_cases__case_id__shares__share_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      - name: share_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Share Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shared/case:
+    get:
+      tags:
+      - cases
+      summary: A shared case, as its link allows
+      operationId: read_shared_case_api_v1_shared_case_get
+      parameters:
+      - name: X-AiSOC-Share-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Share-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Read Shared Case Api V1 Shared Case Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shared/case/comments:
+    post:
+      tags:
+      - cases
+      summary: Comment on a shared case
+      operationId: comment_on_shared_case_api_v1_shared_case_comments_post
+      parameters:
+      - name: X-AiSOC-Share-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Share-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedCommentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Comment On Shared Case Api V1 Shared Case Comments
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/ai-chat-compliance/config:
     get:
       tags:
@@ -44814,6 +44983,173 @@ components:
       required:
       - enabled
       title: ShadowModeUpdateRequest
+    ShareCreated:
+      properties:
+        id:
+          type: string
+          title: Id
+        caseId:
+          type: string
+          title: Caseid
+        recipientEmail:
+          type: string
+          title: Recipientemail
+        recipientOrg:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recipientorg
+        scopes:
+          items:
+            type: string
+          type: array
+          title: Scopes
+        tokenPrefix:
+          type: string
+          title: Tokenprefix
+        expiresAt:
+          type: string
+          title: Expiresat
+        revokedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Revokedat
+        active:
+          type: boolean
+          title: Active
+        lastUsedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Lastusedat
+        useCount:
+          type: integer
+          title: Usecount
+        createdAt:
+          type: string
+          title: Createdat
+        url:
+          type: string
+          title: Url
+          description: The link to send. Shown once; AiSOC keeps only a hash of its
+            token.
+      type: object
+      required:
+      - id
+      - caseId
+      - recipientEmail
+      - recipientOrg
+      - scopes
+      - tokenPrefix
+      - expiresAt
+      - revokedAt
+      - active
+      - lastUsedAt
+      - useCount
+      - createdAt
+      - url
+      title: ShareCreated
+    ShareIn:
+      properties:
+        recipientEmail:
+          type: string
+          format: email
+          title: Recipientemail
+        recipientOrg:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Recipientorg
+        scopes:
+          items:
+            type: string
+          type: array
+          title: Scopes
+          description: 'Any of: alerts, iocs, comments, comment.'
+        expiresInHours:
+          type: integer
+          maximum: 720.0
+          minimum: 1.0
+          title: Expiresinhours
+          default: 72
+      type: object
+      required:
+      - recipientEmail
+      title: ShareIn
+    ShareOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        caseId:
+          type: string
+          title: Caseid
+        recipientEmail:
+          type: string
+          title: Recipientemail
+        recipientOrg:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recipientorg
+        scopes:
+          items:
+            type: string
+          type: array
+          title: Scopes
+        tokenPrefix:
+          type: string
+          title: Tokenprefix
+        expiresAt:
+          type: string
+          title: Expiresat
+        revokedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Revokedat
+        active:
+          type: boolean
+          title: Active
+        lastUsedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Lastusedat
+        useCount:
+          type: integer
+          title: Usecount
+        createdAt:
+          type: string
+          title: Createdat
+      type: object
+      required:
+      - id
+      - caseId
+      - recipientEmail
+      - recipientOrg
+      - scopes
+      - tokenPrefix
+      - expiresAt
+      - revokedAt
+      - active
+      - lastUsedAt
+      - useCount
+      - createdAt
+      title: ShareOut
+    SharedCommentIn:
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          minLength: 1
+          title: Body
+      type: object
+      required:
+      - body
+      title: SharedCommentIn
     ShiftBody:
       properties:
         name:
