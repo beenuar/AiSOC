@@ -9,7 +9,7 @@ Every cell is resolved against the registered executors when the matrix is
 served (`resolve_matrix` takes the registered `(vendor, verb)` pairs), so a
 cell is available only if an executor for that vendor and verb is
 registered. `apps/docs/docs/features/cloud-containment.md` carries the same
-table, and `tests/test_cloud_matrix.py` fails when the two disagree.
+table, and `services/actions/tests/test_cloud_matrix.py` fails when the two disagree.
 
 This module is vendored into the API (`app/_vendor/action_contracts/`) by
 `scripts/sync_vendored_action_contracts.py`, which is why it imports nothing
@@ -163,7 +163,7 @@ def matrix_gaps(registered: Iterable[tuple[str, str]]) -> list[str]:
 
 
 def render_markdown() -> str:
-    """The table `docs/response/cloud-containment.md` must carry, verb by verb."""
+    """The table `apps/docs/docs/features/cloud-containment.md` must carry, verb by verb."""
     lines = ["| Outcome | AWS | Azure | GCP |", "|---|---|---|---|"]
     for outcome in MATRIX:
         cells = []
