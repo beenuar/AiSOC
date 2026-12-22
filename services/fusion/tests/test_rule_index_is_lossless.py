@@ -95,14 +95,15 @@ def _flatten_fixture(payload) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-#: Measured on this corpus, not chosen: 1,751 of 2,511 loaded rules carry
-#: at least one required field, which is 0.6974. The floor sits just under
+#: Measured on this corpus, not chosen: 3,354 of 3,524 loaded rules carry
+#: at least one required field, which is 0.9518, now that required fields
+#: are read through ``all_of`` and ``any_of`` groups. The floor sits just under
 #: the measurement so the figure can only be ratcheted up, and so a change
 #: that moves it down has to say so in the same commit. A floor chosen
 #: comfortably below reality is a gate that can never fail, which this
 #: repository has measured the cost of on the performance workflow.
-MEASURED_INDEXED_FRACTION = 0.6974
-INDEXED_FRACTION_FLOOR = 0.69
+MEASURED_INDEXED_FRACTION = 0.9518
+INDEXED_FRACTION_FLOOR = 0.95
 
 
 def test_the_corpus_is_actually_indexed(engine):
@@ -163,13 +164,43 @@ def test_a_positive_clause_makes_its_field_required():
     [
         {"user_not_in": ["root"]},
         {"user": None},
-        {"any_of": [{"user": "root"}]},
+        # One branch can match with no `user`, so `user` is not required.
+        {"any_of": [{"user": "root"}, {"host": "db1"}]},
     ],
 )
 def test_a_clause_satisfiable_without_the_field_does_not_require_it(clause):
-    # Each of these is true of an event that has no `user` at all. Treating
-    # the field as required would drop a rule that should have fired.
-    assert required_fields(clause) == set()
+    # Each of these can be true of an event that has no `user` at all.
+    # Treating the field as required would drop a rule that should have fired.
+    assert "user" not in required_fields(clause)
+
+
+@pytest.mark.parametrize(
+    ("clause", "required", "event_without"),
+    [
+        # Every branch of an any_of needs `user`, so the group does.
+        ({"any_of": [{"user": "root"}, {"user": "admin", "host": "db1"}]}, {"user"}, {"host": "db1"}),
+        # A single-branch any_of is that branch.
+        ({"any_of": [{"user": "root"}]}, {"user"}, {}),
+        # all_of needs everything any of its parts needs.
+        ({"all_of": [{"user": "root"}, {"host": "db1"}]}, {"user", "host"}, {"host": "db1"}),
+        # Nested: the any_of inside the all_of contributes only what both branches share.
+        (
+            {
+                "all_of": [
+                    {"Image_contains": "cmd"},
+                    {"any_of": [{"CommandLine_contains": "a"}, {"CommandLine_contains": "b", "User": "x"}]},
+                ]
+            },
+            {"Image", "CommandLine"},
+            {"Image": "cmd.exe"},
+        ),
+    ],
+)
+def test_groups_require_what_the_matcher_needs(clause, required, event_without):
+    assert required_fields(clause) == required
+    # The claim, checked against the real matcher: an event lacking one of
+    # the required fields cannot match, whatever else it carries.
+    assert matches(clause, event_without) is False
 
 
 def test_neq_requires_its_field_in_this_matcher_whatever_the_name_suggests():
@@ -197,23 +228,31 @@ def test_classification_runs_the_matcher_rather_than_naming_operators():
     """
     from app.services.detection_matcher import _check, _split_op  # noqa: PLC0415
 
+    def refused_without(clause: dict, field: str) -> bool:
+        # True when the real matcher, clause by clause, cannot satisfy this
+        # clause without `field`. A rule can carry several clauses on one
+        # field - a `contains_any` and a `not_contains_any` on `TargetName`,
+        # say - and only one of them has to be the reason the field is
+        # required. Requiring all of them was this test's own bug on the
+        # first run. Groups follow the matcher: all_of fails if any part
+        # fails; any_of fails only if every branch fails.
+        for key, expected in clause.items():
+            if key == "all_of" and isinstance(expected, list):
+                if any(isinstance(sub, dict) and refused_without(sub, field) for sub in expected):
+                    return True
+            elif key == "any_of" and isinstance(expected, list):
+                if expected and all(isinstance(sub, dict) and refused_without(sub, field) for sub in expected):
+                    return True
+            elif _split_op(key)[0] == field and _check(field, _split_op(key)[1], expected, {}) is False:
+                return True
+        return False
+
     engine = DetectionEngine()
     checked = 0
     for rule in engine.rules:
         clauses = rule.get("match_when") or {}
         for field in required_fields(clauses):
-            # At least one clause on this field must refuse the empty
-            # event. A rule can carry several clauses on one field - a
-            # `contains_any` and a `not_contains_any` on `TargetName`,
-            # say - and only one of them has to be the reason the field
-            # is required. Requiring all of them was this test's own bug
-            # on the first run.
-            refusals = [
-                key
-                for key, expected in clauses.items()
-                if _split_op(key)[0] == field and _check(field, _split_op(key)[1], expected, {}) is False
-            ]
-            assert refusals, f"{rule['id']} treats {field} as required but no clause on it refuses an empty event"
+            assert refused_without(clauses, field), f"{rule['id']} treats {field} as required but no clause on it refuses an empty event"
             checked += 1
     assert checked > 100, f"only {checked} fields walked; the corpus did not load"
 
