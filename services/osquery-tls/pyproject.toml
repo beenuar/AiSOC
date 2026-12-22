@@ -14,7 +14,7 @@ python = "^3.11"
 # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's
 # "204 must not have a response body" assert at import. One range for
 # every service — see services/api/pyproject.toml for the measurement.
-fastapi = ">=0.117,<0.168"
+fastapi = ">=0.117,<0.169"
 uvicorn = { version = "^0.29.0", extras = ["standard"] }
 pydantic = ">=2.7,<2.11"
 pydantic-settings = "^2.2.1"
@@ -23,7 +23,7 @@ asyncpg = ">=0.29.0,<0.32"
 alembic = "^1.13.1"
 httpx = ">=0.27,<0.30"
 structlog = "^24.1.0"
-prometheus-client = ">=0.20,<0.26"
+prometheus-client = ">=0.20,<0.28"
 # One range across every service that touches the vault: the Fernet /
 # MultiFernet token format is a contract between the writer (api) and the
 # readers (connectors, agents, osquery-tls), and they share one

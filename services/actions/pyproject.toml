@@ -10,7 +10,7 @@ python = "^3.11"
 # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's
 # "204 must not have a response body" assert at import. One range for
 # every service — see services/api/pyproject.toml for the measurement.
-fastapi = ">=0.117,<0.168"
+fastapi = ">=0.117,<0.169"
 uvicorn = {extras = ["standard"], version = ">=0.27,<0.59"}
 pydantic = "^2.5.0"
 pydantic-settings = "^2.1.0"
@@ -23,7 +23,7 @@ aiokafka = ">=0.10,<0.16"
 python-dateutil = "^4.0.0"
 cryptography = ">=46,<52"
 # Request and executor metrics on /metrics, scraped by the bundled Prometheus.
-prometheus-client = ">=0.19,<0.27"
+prometheus-client = ">=0.19,<0.28"
 
 # Optional VAID badge plugin (beenuar/AiSOC#1739), off by default
 # (AISOC_VAID_PLUGIN_ENABLED). `app.security.vaid_verifier` imports this
@@ -37,7 +37,7 @@ prometheus-client = ">=0.19,<0.27"
 # deployment where badges one process issues the other cannot read, which
 # surfaces as "dispatch intermittently refuses" rather than as anything
 # naming a dependency.
-vaid-mint = {version = "==0.11.0", optional = true}
+vaid-mint = {version = "==0.12.0", optional = true}
 
 [tool.poetry.extras]
 vaid = ["vaid-mint"]

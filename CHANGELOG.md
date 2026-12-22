@@ -92,6 +92,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   expired, exactly the token's child tenant, the same conditions
   services/api enforces — and the revocation cache keys on the delegation
   id so delegated and direct answers never serve each other.
+- **December Python wave 2, folded and uniform** (supersedes Dependabot
+  #2459–#2471). fastapi 0.168.4 across all 13 declaring services (the shared
+  `<0.168` cap moves to `<0.169` everywhere, never per-service);
+  prometheus-client 0.27.0 across all 8, with the two `^0.19` carets and one
+  `<0.26` cap unified to `>=0.19,<0.28`; the `vaid-mint` mint/verify pair
+  moves together to `==0.12.0` (agents mints what actions verifies — the
+  dependency-pins gate exists precisely to refuse the one-sided bump, and
+  did; both suites pass on 0.12, 40 + 32 tests); pydantic-settings 2.16.4,
+  boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
+  them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
+  named packages.
 
 ### Security
 

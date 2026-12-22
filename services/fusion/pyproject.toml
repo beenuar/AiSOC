@@ -14,7 +14,7 @@ python = "^3.11"
 # Floor 0.117: below it a `-> None` handler under PEP 563 trips FastAPI's
 # "204 must not have a response body" assert at import. One range for
 # every service — see services/api/pyproject.toml for the measurement.
-fastapi = ">=0.117,<0.168"
+fastapi = ">=0.117,<0.169"
 # `>=0.29,<0.54`, the range services/api declares. It read `^0.27.0`,
 # which is disjoint from the `>=0.29.0` honeytokens and purple-team
 # declare — and all three are installed by one CI job, so no single
@@ -29,7 +29,7 @@ redis = {extras = ["hiredis"], version = "^5.0.1"}
 asyncpg = "^0.29.0"
 sqlalchemy = {extras = ["asyncio"], version = "^2.0.25"}
 structlog = "^24.1.0"
-prometheus-client = "^0.19.0"
+prometheus-client = ">=0.19,<0.28"
 # `>=0.27,<0.30`, matching api / actions / mesh / osquery-tls / slack-bot /
 # teams-bot, because the CI job that runs this service's tests also runs
 # honeytokens' and purple-team's and both of those declare `>=0.27.0`. While
