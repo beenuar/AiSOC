@@ -9016,3 +9016,51 @@ export const exposureDrillApi = {
       baseUrl: "",
     }),
 };
+
+// ─── Campaigns: the attack stories fusion links alerts into ───────────────────
+
+export interface CampaignSummary {
+  chain_id: string;
+  alerts: number;
+  open_alerts: number;
+  first_seen: string;
+  last_seen: string;
+  span_hours: number;
+  multi_day: boolean;
+  stages: string[];
+  highest_severity: string;
+}
+
+export interface CampaignAlert {
+  id: string;
+  title: string;
+  severity: string;
+  status: string;
+  observed_at: string;
+  position: number | null;
+  stage: string | null;
+  hosts: string[];
+  users: string[];
+}
+
+export interface CampaignDetail {
+  chain_id: string;
+  narrative: string;
+  disclaimer: string;
+  first_seen: string;
+  last_seen: string;
+  stages_reached: { stage: string; first_seen: string; alert_id: string }[];
+  cases: { id: string; title: string }[];
+  hosts: string[];
+  users: string[];
+  truncated: boolean;
+  alerts: CampaignAlert[];
+}
+
+export const campaignsApi = {
+  list: (days = 30) =>
+    request<{ window_days: number; campaigns: CampaignSummary[] }>("/api/v1/campaigns", {
+      params: { days: String(days) },
+    }),
+  get: (chainId: string) => request<CampaignDetail>(`/api/v1/campaigns/${encodeURIComponent(chainId)}`),
+};
