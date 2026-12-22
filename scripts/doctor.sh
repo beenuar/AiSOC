@@ -490,15 +490,19 @@ if svc_running ingest-worker; then
   esac
 fi
 
-# Fusion has no HTTP health route in every build, so it is checked by whether
-# its consumer actually joined the group — the thing that matters.
+# /health stays green when the consumer is detached. /readyz also checks
+# the subscription and required dependencies on this same deployment.
 if svc_running fusion; then
-  # Probe the service rather than grepping its log. A log line scrolls out of
-  # retention and a restart loses it, so log-grep reported a working fusion as
-  # broken. The HTTP probe answers the same question durably.
-  fusion_code="$(http_ok "${AISOC_FUSION_URL:-$(svc_base_url fusion 8003 http://localhost:8003)}/health" 6)"
+  fusion_base="${AISOC_FUSION_URL:-$(svc_base_url fusion 8003 http://localhost:8003)}"
+  fusion_code="$(http_ok "${fusion_base}/health" 6)"
   if [ "$fusion_code" = "200" ]; then
-    pass "fusion healthy"
+    fusion_ready="$(http_ok "${fusion_base}/readyz" 8)"
+    case "$fusion_ready" in
+      200) pass "fusion ready" ;;
+      503) fail "fusion is alive but NOT ready — event processing may be stalled" "curl -s ${fusion_base}/readyz   # check subscriptions and dependencies" ;;
+      404) warn "fusion has no /readyz — cannot confirm event processing" "$COMPOSE_HINT logs fusion | tail -40" ;;
+      *)   fail "cannot confirm fusion readiness at ${fusion_base}/readyz (status $fusion_ready)" "$COMPOSE_HINT logs fusion | tail -40" ;;
+    esac
   elif $COMPOSE logs fusion 2>/dev/null | grep -q 'Fusion worker started'; then
     warn "fusion started but its HTTP health route did not answer" "$COMPOSE_HINT logs fusion | tail -40"
   else
