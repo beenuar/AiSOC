@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sightings queued after it in the same flush. Migration 190 allows the
   value, and the recorder now writes each row independently.
 
+- **Fusion recovers the first events on previously idle partitions.**
+  A restart now consumes retained records on partitions without a valid
+  checkpoint. Existing checkpoints still take precedence. New groups and
+  groups whose offsets expired may process a backlog on startup.
+
 ### Added
 
 - **Purple-team drills aimed at what the tenant is exposed to.** A new
