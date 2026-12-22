@@ -140,6 +140,8 @@ def test_cli_demo_default_returns_0(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "Investigation Ledger" in out
     assert "Ready for the real stack?" in out
+    assert "make up" in out
+    assert "pnpm aisoc:demo" not in out
 
 
 def test_cli_demo_json_emits_machine_readable_payload(capsys: pytest.CaptureFixture[str]) -> None:
