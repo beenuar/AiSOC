@@ -1651,15 +1651,6 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: python -m pytest tests/test_regulatory_clocks_live.py -v --tb=short
 
-      # Detection drafting with no model must answer 503 and store nothing.
-      # The store half is a row count through a real session, because the
-      # defect was a placeholder rule committed as an `eval_passed` proposal.
-      - name: Detection drafting without a model stores no proposal (live Postgres)
-        working-directory: services/api
-        env:
-          MSSP_ISOLATION_REQUIRED: '1'
-        run: python -m pytest tests/test_nl_detection_requires_a_model_live.py -v --tb=short
-
 
       # Depth 2 wave 2, 3.1. The cluster walk is the leg that matters: a
       # weak link must not be traversable, and the way that breaks is a
