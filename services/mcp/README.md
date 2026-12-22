@@ -46,6 +46,8 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_case_shares`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step`, `aisoc_forensic_collection_plan`, `aisoc_list_forensic_collections`, `aisoc_read_forensic_collection` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_executable_gap` | `rules:read` |
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
 | `aisoc_aisoc_agents_observed` | `ai_estate:read` |
@@ -133,6 +135,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_lake_schema` | — | Discover allowlisted tables and columns in the warm tier. Call this *before* `aisoc_lake_query` so the agent does not guess column names. |
 | `aisoc_get_alert` | `alert_id` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | (none) | The dated scale report from committed performance runs; not an SLO. |
+| `aisoc_executable_gap` | `source?` | Rules on disk versus rules the engine runs, per source, with the reasons the rest cannot run. |
 | `aisoc_get_case` | `case_id` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | `limit?` | Techniques a purple-team drill should exercise first, from this tenant's incidents, alerts and external exposure. |
 | `aisoc_case_shares` | `case_id` | Outside responders the case is shared with: scopes, expiry, revocation, use count. Never a link or token. |

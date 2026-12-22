@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow takes the reference run on a self-hosted runner labelled
   `aisoc-reference`. API at `/api/v1/performance/scale-report`, MCP tool
   `aisoc_scale_report`, a panel in Settings, Deployment.
+- **156 more imported Sigma rules run.** The proof-event builder read the
+  condition tail `not 1 of filter_*` as a positive `1 of` and dropped all but
+  one selection, so 149 rules were proven against half an event and refused;
+  and `|base64offset|contains` now translates to Sigma's three encodings,
+  matched case-sensitively (7 rules). Executable rules: 3,524 of 7,409 on
+  disk. Detection, Coverage now shows rules on disk against rules that run,
+  per source and with the reasons, also at
+  `GET /api/v1/marketplace/executable-gap` and as the MCP tool
+  `aisoc_executable_gap`.
 
 ### Fixed
 

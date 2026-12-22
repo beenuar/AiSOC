@@ -222,7 +222,7 @@ Read more: https://beenuar.github.io/AiSOC/docs/connectors
 
 ## Detection content
 
-- **Executable rules: 3368.** These are the rules the detection engine
+- **Executable rules: 3524.** These are the rules the detection engine
   loads from its compiled ruleset. Only these can fire.
 - **Rule files on disk: 7409.** The remainder is imported and
   provenance-only content — community and vendor corpora kept for coverage
@@ -309,6 +309,7 @@ It advertises 28 tools:
 - `aisoc_aisoc_agents_observed`
 - `aisoc_case_shares`
 - `aisoc_drill_targets`
+- `aisoc_executable_gap`
 - `aisoc_explain_step`
 - `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`

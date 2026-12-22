@@ -1,22 +1,22 @@
 {
   "$schema": "https://aisoc.example.com/schemas/curated/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-18T01:48:53Z",
+  "generated": "2026-12-22T09:32:31Z",
   "stats": {
-    "considered": 3344,
-    "eligible": 3329,
-    "selected": 621,
+    "considered": 3500,
+    "eligible": 3485,
+    "selected": 631,
     "min_per_family": 25,
     "min_total": 300,
     "quality_floor": 0.55,
-    "unique_techniques": 125,
+    "unique_techniques": 126,
     "selected_by_tier": {
-      "imported": 118,
+      "imported": 128,
       "native": 503
     },
     "selected_by_severity": {
-      "critical": 164,
-      "high": 278,
+      "critical": 165,
+      "high": 287,
       "low": 32,
       "medium": 147
     },
@@ -24,7 +24,7 @@
       "application": 107,
       "cloud": 166,
       "data-exfil": 69,
-      "endpoint": 171,
+      "endpoint": 181,
       "identity": 100,
       "network": 8
     }
@@ -32,7 +32,7 @@
   "families": {
     "ransomware": {
       "label": "Ransomware",
-      "count": 93,
+      "count": 95,
       "rule_ids": [
         "det-application-050",
         "det-application-078",
@@ -112,11 +112,13 @@
         "sigmahq-sigma-81bcb81b-5b1f-474b-b373-52c871aaa7b1",
         "sigmahq-sigma-87df9ee1-5416-453a-8a08-e8d4a51e9ce1",
         "sigmahq-sigma-88872991-7445-4a22-90b2-a3adadb0e827",
+        "sigmahq-sigma-89f75308-5b1b-4390-b2d8-d6b2340efaf8",
         "sigmahq-sigma-9ac94dc8-9042-493c-ba45-3b5e7c86b980",
         "sigmahq-sigma-9e3cb244-bdb8-4632-8c90-6079c8f4f16d",
         "sigmahq-sigma-a136ac98-b2bc-4189-a14d-f0d0388e57a7",
         "sigmahq-sigma-a4824fca-976f-4964-b334-0621379e84c4",
         "sigmahq-sigma-add64136-62e5-48ea-807e-88638d02df1e",
+        "sigmahq-sigma-b48492dc-c5ef-4572-8dff-32bc241c15c8",
         "sigmahq-sigma-c1337eb8-921a-4b59-855b-4ba188ddcc42",
         "sigmahq-sigma-c1d867fe-8d95-4487-aab4-e53f2d339f90",
         "sigmahq-sigma-c49c5062-0966-4170-9efd-9968c913a6cf",
@@ -241,7 +243,7 @@
     },
     "lateral": {
       "label": "Lateral Movement",
-      "count": 77,
+      "count": 82,
       "rule_ids": [
         "det-endpoint-010",
         "det-endpoint-111",
@@ -261,6 +263,7 @@
         "sigmahq-sigma-055fb54c-a8f4-4aee-bd44-f74cf30a0d9d",
         "sigmahq-sigma-05a2ab7e-ce11-4b63-86db-ab32e763e11d",
         "sigmahq-sigma-098d7118-55bc-4912-a836-dc6483a8d150",
+        "sigmahq-sigma-0d5675be-bc88-4172-86d3-1e96a4476536",
         "sigmahq-sigma-214e8f95-100a-4e04-bb31-ef6cba8ce07e",
         "sigmahq-sigma-2f7979ae-f82b-45af-ac1d-2b10e93b0baa",
         "sigmahq-sigma-304afd73-55a5-4bb9-8c21-0b1fc84ea9e4",
@@ -272,8 +275,10 @@
         "sigmahq-sigma-48d91a3a-2363-43ba-a456-ca71ac3da5c2",
         "sigmahq-sigma-4b8f6d3a-9c5e-4f2a-a7d8-6b9c3e5f2a8d",
         "sigmahq-sigma-51e33403-2a37-4d66-a574-1fda1782cc31",
+        "sigmahq-sigma-52a85084-6989-40c3-8f32-091e12e13f09",
         "sigmahq-sigma-551d9c1f-816c-445b-a7a6-7a3864720d60",
         "sigmahq-sigma-586a8d6b-6bfe-4ad9-9d78-888cd2fe50c3",
+        "sigmahq-sigma-5a105d34-05fc-401e-8553-272b45c1522d",
         "sigmahq-sigma-5bb68627-3198-40ca-b458-49f973db8752",
         "sigmahq-sigma-60167e5c-84b2-4c95-a7ac-86281f27c445",
         "sigmahq-sigma-60bfeac3-0d35-4302-8efb-1dd16f715bc6",
@@ -295,6 +300,7 @@
         "sigmahq-sigma-8a3038e8-9c9d-46f8-b184-66234a160f6f",
         "sigmahq-sigma-8e5c03fa-b7f0-11ea-b242-07e0576828d9",
         "sigmahq-sigma-905d389b-b853-46d0-9d3d-dea0d3a3cd49",
+        "sigmahq-sigma-954f0af7-62dd-418f-b3df-a84bc2c7a774",
         "sigmahq-sigma-96b9f619-aa91-478f-bacb-c3e50f8df575",
         "sigmahq-sigma-991a9744-f2f0-44f2-bd33-9092eba17dc3",
         "sigmahq-sigma-9e4b7d3a-6f2c-4e9a-8d1b-3c5e7a9f2b4d",
@@ -310,6 +316,7 @@
         "sigmahq-sigma-c462f537-a1e3-41a6-b5fc-b2c2cef9bf82",
         "sigmahq-sigma-c539afac-c12a-46ed-b1bd-5a5567c9f045",
         "sigmahq-sigma-d36f87ea-c403-44d2-aa79-1a0ac7c24456",
+        "sigmahq-sigma-d7a95147-145f-4678-b85d-d1ff4a3bb3f6",
         "sigmahq-sigma-def8b624-e08f-4ae1-8612-1ba21190da6b",
         "sigmahq-sigma-efc21479-9e83-41da-8cf1-122e06ba8db3",
         "sigmahq-sigma-f117933c-980c-4f78-b384-e3d838111165",
@@ -650,7 +657,7 @@
     },
     "supply-chain": {
       "label": "Supply Chain",
-      "count": 97,
+      "count": 100,
       "rule_ids": [
         "det-application-006",
         "det-application-014",
@@ -737,17 +744,20 @@
         "sigmahq-sigma-0ee4d8a5-4e67-4faf-acfa-62a78457d1f2",
         "sigmahq-sigma-1f0489be-b496-4ddf-b3a9-5900f2044e9c",
         "sigmahq-sigma-2074e137-1b73-4e2d-88ba-5a3407dbdce0",
+        "sigmahq-sigma-39f1f9f2-9636-45de-98f6-a4046aa8e4b9",
         "sigmahq-sigma-3b8f4c92-6a51-4d7e-9c3a-8e2d1f5a7b09",
         "sigmahq-sigma-401e5d00-b944-11ea-8f9a-00163ecd60ae",
+        "sigmahq-sigma-4ebc877f-4612-45cb-b3a5-8e3834db36c9",
         "sigmahq-sigma-50a0aa3d-ab16-4594-a8aa-5145a6e6792b",
-        "sigmahq-sigma-6b269392-9eba-40b5-acb6-55c882b20ba6",
         "sigmahq-sigma-7280c9f3-a5af-45d0-916a-bc01cb4151c9",
         "sigmahq-sigma-7bd3902d-8b8b-4dd4-838a-c6862d40150d",
         "sigmahq-sigma-805c55d9-31e6-4846-9878-c34c75054fe9",
+        "sigmahq-sigma-8202070f-edeb-4d31-a010-a26c72ac5600",
         "sigmahq-sigma-869b9ca7-9ea2-4a5a-8325-e80e62f75445",
-        "sigmahq-sigma-89c42960-f244-4dad-9151-ae9b1a3287a2",
-        "sigmahq-sigma-9637e8a5-7131-4f7f-bdc7-2b05d8670c43",
+        "sigmahq-sigma-bb0e87ce-c89f-4857-84fa-095e4483e9cb",
         "sigmahq-sigma-bd1212e5-78da-431e-95fa-c58e3237a8e6",
+        "sigmahq-sigma-bed2a484-9348-4143-8a8a-b801c979301c",
+        "sigmahq-sigma-f64e5c19-879c-4bae-b471-6d84c8339677",
         "sigmahq-sigma-fa3c117a-bc0d-416e-a31b-0c0e80653efb"
       ],
       "min_target": 25,
@@ -866,17 +876,17 @@
     "T1003.001": 1,
     "T1003.006": 2,
     "T1005": 1,
-    "T1018": 2,
+    "T1018": 4,
     "T1021": 3,
-    "T1021.001": 9,
-    "T1021.002": 27,
+    "T1021.001": 11,
+    "T1021.002": 30,
     "T1021.003": 9,
     "T1021.004": 4,
     "T1021.005": 1,
     "T1021.006": 13,
     "T1027.005": 1,
     "T1027.010": 1,
-    "T1033": 1,
+    "T1033": 3,
     "T1039": 1,
     "T1040": 1,
     "T1041": 6,
@@ -888,7 +898,7 @@
     "T1059.003": 2,
     "T1059.004": 1,
     "T1059.005": 2,
-    "T1059.006": 3,
+    "T1059.006": 2,
     "T1059.007": 1,
     "T1068": 1,
     "T1070": 8,
@@ -898,7 +908,7 @@
     "T1078": 12,
     "T1078.001": 1,
     "T1078.004": 17,
-    "T1087": 2,
+    "T1087": 4,
     "T1090.003": 1,
     "T1098": 23,
     "T1098.001": 11,
@@ -912,6 +922,7 @@
     "T1110.001": 1,
     "T1110.003": 4,
     "T1110.004": 1,
+    "T1112": 1,
     "T1114.002": 2,
     "T1114.003": 1,
     "T1133": 3,
@@ -920,10 +931,10 @@
     "T1136.001": 1,
     "T1136.002": 1,
     "T1136.003": 1,
-    "T1190": 7,
+    "T1190": 6,
     "T1195": 2,
     "T1195.001": 1,
-    "T1195.002": 7,
+    "T1195.002": 8,
     "T1199": 24,
     "T1203": 1,
     "T1204.002": 1,
@@ -934,20 +945,20 @@
     "T1219": 2,
     "T1484.002": 2,
     "T1485": 51,
-    "T1486": 12,
+    "T1486": 13,
     "T1489": 11,
-    "T1490": 19,
+    "T1490": 20,
     "T1491": 1,
     "T1496": 6,
     "T1499.004": 1,
-    "T1505.003": 9,
+    "T1505.003": 12,
     "T1525": 11,
     "T1528": 20,
     "T1530": 18,
     "T1531": 9,
     "T1537": 38,
     "T1539": 2,
-    "T1543.003": 2,
+    "T1543.003": 4,
     "T1548": 3,
     "T1550": 7,
     "T1550.001": 5,
@@ -961,7 +972,7 @@
     "T1556.001": 1,
     "T1556.006": 13,
     "T1556.007": 1,
-    "T1557": 2,
+    "T1557": 3,
     "T1558.001": 2,
     "T1558.002": 1,
     "T1560.001": 3,
@@ -976,7 +987,7 @@
     "T1567": 9,
     "T1567.002": 2,
     "T1569": 1,
-    "T1569.002": 4,
+    "T1569.002": 7,
     "T1570": 5,
     "T1572": 5,
     "T1606.002": 2,
@@ -986,7 +997,7 @@
     "T1611": 24,
     "T1612": 1,
     "T1621": 1,
-    "T1685": 2
+    "T1685": 3
   },
   "items": [
     {
@@ -14125,6 +14136,32 @@
       "has_executable_body": true
     },
     {
+      "id": "sigmahq-sigma-0d5675be-bc88-4172-86d3-1e96a4476536",
+      "name": "Potential Tampering With RDP Related Registry Keys Via Reg.EXE",
+      "path": "detections/sigma-imports/_quarantine/potential-tampering-with-rdp-related-registry-keys-via-reg-exe.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1021.001",
+        "T1112"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "lateral"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:2(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "sigmahq-sigma-0e0255bf-2548-47b8-9582-c0955c9283f5",
       "name": "Suspicious Reg Add BitLocker",
       "path": "detections/sigma-imports/_quarantine/suspicious-reg-add-bitlocker.yaml",
@@ -14542,6 +14579,31 @@
       "has_executable_body": true
     },
     {
+      "id": "sigmahq-sigma-39f1f9f2-9636-45de-98f6-a4046aa8e4b9",
+      "name": "Potential Webshell Creation On Static Website",
+      "path": "detections/sigma-imports/_quarantine/potential-webshell-creation-on-static-website.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "medium",
+      "mitre_techniques": [
+        "T1505.003"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.755,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:1(+0.2)",
+        "severity:medium(+0.105)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "sigmahq-sigma-3b8f4c92-6a51-4d7e-9c3a-8e2d1f5a7b09",
       "name": "Uncommon File Created by Notepad++ Updater Gup.EXE",
       "path": "detections/sigma-imports/_quarantine/uncommon-file-created-by-notepad-updater-gup-exe.yaml",
@@ -14809,6 +14871,34 @@
       "has_executable_body": true
     },
     {
+      "id": "sigmahq-sigma-4ebc877f-4612-45cb-b3a5-8e3834db36c9",
+      "name": "Webshell Hacking Activity Patterns",
+      "path": "detections/sigma-imports/_quarantine/webshell-hacking-activity-patterns.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1505.003",
+        "T1018",
+        "T1033",
+        "T1087"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:4(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "sigmahq-sigma-50a0aa3d-ab16-4594-a8aa-5145a6e6792b",
       "name": "Python One-Liners with Base64 Decoding",
       "path": "detections/sigma-imports/_quarantine/python-one-liners-with-base64-decoding.yaml",
@@ -14853,6 +14943,32 @@
       "quality_notes": [
         "tier:imported(+0.3)",
         "mitre_techniques:1(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-52a85084-6989-40c3-8f32-091e12e13f09",
+      "name": "smbexec.py Service Installation",
+      "path": "detections/sigma-imports/_quarantine/smbexec-py-service-installation.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1021.002",
+        "T1569.002"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "lateral"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:2(+0.2)",
         "severity:high(+0.128)",
         "executable(+0.15)"
       ],
@@ -14929,6 +15045,33 @@
         "tier:imported(+0.3)",
         "mitre_techniques:1(+0.2)",
         "severity:medium(+0.105)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-5a105d34-05fc-401e-8553-272b45c1522d",
+      "name": "CobaltStrike Service Installations - System",
+      "path": "detections/sigma-imports/_quarantine/cobaltstrike-service-installations-system.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "critical",
+      "mitre_techniques": [
+        "T1021.002",
+        "T1543.003",
+        "T1569.002"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "lateral"
+      ],
+      "quality_score": 0.8,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:3(+0.2)",
+        "severity:critical(+0.150)",
         "executable(+0.15)"
       ],
       "log_source_product": "windows",
@@ -15165,32 +15308,6 @@
         "executable(+0.15)"
       ],
       "log_source_product": "aws",
-      "has_executable_body": true
-    },
-    {
-      "id": "sigmahq-sigma-6b269392-9eba-40b5-acb6-55c882b20ba6",
-      "name": "Suspicious File Drop by Exchange",
-      "path": "detections/sigma-imports/_quarantine/suspicious-file-drop-by-exchange.yaml",
-      "tier": "imported",
-      "source": "sigmahq",
-      "category": "endpoint",
-      "severity": "medium",
-      "mitre_techniques": [
-        "T1190",
-        "T1505.003"
-      ],
-      "mitre_tactics": [],
-      "families": [
-        "supply-chain"
-      ],
-      "quality_score": 0.755,
-      "quality_notes": [
-        "tier:imported(+0.3)",
-        "mitre_techniques:2(+0.2)",
-        "severity:medium(+0.105)",
-        "executable(+0.15)"
-      ],
-      "log_source_product": "windows",
       "has_executable_body": true
     },
     {
@@ -15629,6 +15746,32 @@
       "has_executable_body": true
     },
     {
+      "id": "sigmahq-sigma-8202070f-edeb-4d31-a010-a26c72ac5600",
+      "name": "Suspicious Process By Web Server Process",
+      "path": "detections/sigma-imports/_quarantine/suspicious-process-by-web-server-process.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1505.003",
+        "T1190"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:2(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "sigmahq-sigma-855bc8b5-2ae8-402e-a9ed-b889e6df1900",
       "name": "Copy From Or To Admin Share Or Sysvol Folder",
       "path": "detections/sigma-imports/_quarantine/copy-from-or-to-admin-share-or-sysvol-folder.yaml",
@@ -15784,25 +15927,24 @@
       "has_executable_body": true
     },
     {
-      "id": "sigmahq-sigma-89c42960-f244-4dad-9151-ae9b1a3287a2",
-      "name": "Suspicious File Write to Webapps Root Directory",
-      "path": "detections/sigma-imports/_quarantine/suspicious-file-write-to-webapps-root-directory.yaml",
+      "id": "sigmahq-sigma-89f75308-5b1b-4390-b2d8-d6b2340efaf8",
+      "name": "Windows Backup Deleted Via Wbadmin.EXE",
+      "path": "detections/sigma-imports/_quarantine/windows-backup-deleted-via-wbadmin-exe.yaml",
       "tier": "imported",
       "source": "sigmahq",
       "category": "endpoint",
       "severity": "medium",
       "mitre_techniques": [
-        "T1505.003",
-        "T1190"
+        "T1490"
       ],
       "mitre_tactics": [],
       "families": [
-        "supply-chain"
+        "ransomware"
       ],
       "quality_score": 0.755,
       "quality_notes": [
         "tier:imported(+0.3)",
-        "mitre_techniques:2(+0.2)",
+        "mitre_techniques:1(+0.2)",
         "severity:medium(+0.105)",
         "executable(+0.15)"
       ],
@@ -15888,19 +16030,19 @@
       "has_executable_body": true
     },
     {
-      "id": "sigmahq-sigma-9637e8a5-7131-4f7f-bdc7-2b05d8670c43",
-      "name": "Suspicious File Characteristics Due to Missing Fields",
-      "path": "detections/sigma-imports/_quarantine/suspicious-file-characteristics-due-to-missing-fields.yaml",
+      "id": "sigmahq-sigma-954f0af7-62dd-418f-b3df-a84bc2c7a774",
+      "name": "New Remote Desktop Connection Initiated Via Mstsc.EXE",
+      "path": "detections/sigma-imports/_quarantine/new-remote-desktop-connection-initiated-via-mstsc-exe.yaml",
       "tier": "imported",
       "source": "sigmahq",
       "category": "endpoint",
       "severity": "medium",
       "mitre_techniques": [
-        "T1059.006"
+        "T1021.001"
       ],
       "mitre_tactics": [],
       "families": [
-        "supply-chain"
+        "lateral"
       ],
       "quality_score": 0.755,
       "quality_notes": [
@@ -16300,6 +16442,32 @@
       "has_executable_body": true
     },
     {
+      "id": "sigmahq-sigma-b48492dc-c5ef-4572-8dff-32bc241c15c8",
+      "name": "Load Of RstrtMgr.DLL By A Suspicious Process",
+      "path": "detections/sigma-imports/_quarantine/load-of-rstrtmgr-dll-by-a-suspicious-process.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1486",
+        "T1685"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "ransomware"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:2(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "sigmahq-sigma-b94bf91e-c2bf-4047-9c43-c6810f43baad",
       "name": "AWS ECS Task Definition That Queries The Credential Endpoint",
       "path": "detections/sigma-imports/_quarantine/aws-ecs-task-definition-that-queries-the-credential-endpoint.yaml",
@@ -16323,6 +16491,32 @@
         "executable(+0.15)"
       ],
       "log_source_product": "aws",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-bb0e87ce-c89f-4857-84fa-095e4483e9cb",
+      "name": "Suspicious Child Process of Notepad++ Updater - GUP.Exe",
+      "path": "detections/sigma-imports/_quarantine/suspicious-child-process-of-notepad-updater-gup-exe.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1195.002",
+        "T1557"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:2(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
       "has_executable_body": true
     },
     {
@@ -16370,6 +16564,34 @@
       "quality_notes": [
         "tier:imported(+0.3)",
         "mitre_techniques:1(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-bed2a484-9348-4143-8a8a-b801c979301c",
+      "name": "Webshell Detection With Command Line Keywords",
+      "path": "detections/sigma-imports/_quarantine/webshell-detection-with-command-line-keywords.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1505.003",
+        "T1018",
+        "T1033",
+        "T1087"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:4(+0.2)",
         "severity:high(+0.128)",
         "executable(+0.15)"
       ],
@@ -16626,6 +16848,33 @@
         "tier:imported(+0.3)",
         "mitre_techniques:2(+0.2)",
         "severity:medium(+0.105)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-d7a95147-145f-4678-b85d-d1ff4a3bb3f6",
+      "name": "CobaltStrike Service Installations - Security",
+      "path": "detections/sigma-imports/_quarantine/cobaltstrike-service-installations-security.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1021.002",
+        "T1543.003",
+        "T1569.002"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "lateral"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:3(+0.2)",
+        "severity:high(+0.128)",
         "executable(+0.15)"
       ],
       "log_source_product": "windows",
@@ -16912,6 +17161,31 @@
         "executable(+0.15)"
       ],
       "log_source_product": "aws",
+      "has_executable_body": true
+    },
+    {
+      "id": "sigmahq-sigma-f64e5c19-879c-4bae-b471-6d84c8339677",
+      "name": "Webshell Tool Reconnaissance Activity",
+      "path": "detections/sigma-imports/_quarantine/webshell-tool-reconnaissance-activity.yaml",
+      "tier": "imported",
+      "source": "sigmahq",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1505.003"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.777,
+      "quality_notes": [
+        "tier:imported(+0.3)",
+        "mitre_techniques:1(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
       "has_executable_body": true
     },
     {

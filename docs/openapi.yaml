@@ -8535,6 +8535,37 @@ paths:
                 title: Response Mitre Coverage Api V1 Marketplace Mitre Get
       security:
       - HTTPBearer: []
+  /api/v1/marketplace/executable-gap:
+    get:
+      tags:
+      - marketplace
+      summary: Which detection rules on disk the engine runs, and why the rest do
+        not
+      description: 'Per source directory: rules on disk, rules the engine runs, and
+        the
+
+        recorded reasons the rest do not.
+
+
+        "Executable" is the index''s own flag, which ``scripts/build_marketplace.py``
+
+        sets from the rulesets the engine loads: a rule counts only when it was
+
+        compiled and, for imported rules, replayed through its connector and the
+
+        engine and watched to fire. It is not a claim that a rule detects an attack.'
+      operationId: executable_gap_api_v1_marketplace_executable_gap_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Executable Gap Api V1 Marketplace Executable Gap Get
+      security:
+      - HTTPBearer: []
   /api/v1/mcp-servers:
     get:
       tags:

@@ -13,6 +13,7 @@
     },
     {
       "name": "aisoc_drill_targets",
+      "name": "aisoc_executable_gap",
       "read_only": true,
       "default_enabled": true
     },
