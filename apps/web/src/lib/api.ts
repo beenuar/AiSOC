@@ -9044,6 +9044,8 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+};
+
 // ── Threat-informed coverage ────────────────────────────────────────────────
 
 export interface ThreatProfile {
