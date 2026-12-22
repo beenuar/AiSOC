@@ -166,6 +166,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **Custom detection rules carry their own tests, and edits are held to
+  them.** A tenant-authored rule now stores true-positive and benign
+  fixtures (migration 189). It cannot be made active without at least one
+  of each passing, and a body or language change that breaks any stored
+  fixture is refused with the fixture it broke. Enforced at the rules API,
+  the console's create, edit and bulk-toggle routes, and proposal promotion
+  (whose fixtures become the rule's own). A **Fixtures** section on the
+  rule page, three routes and the MCP tool `aisoc_get_rule_fixtures`
+  manage and show them. Refusals in the rule editor now show the reason
+  instead of "Backend unavailable".
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

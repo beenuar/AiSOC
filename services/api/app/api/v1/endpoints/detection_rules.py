@@ -11,6 +11,8 @@ from sqlalchemy import and_, or_, select, update
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.rule_exceptions import router as exceptions_router
 from app.models.detection_rule import DetectionRule
+from app.models.detection_rule import DetectionRule, DetectionRuleFixture
+from app.services import rule_fixtures
 from app.services.backtest import backtest_rule, fetch_lake_events
 from app.services.builtin_rules import builtin_by_uuid
 from app.services.detection_catalogue import (
@@ -22,6 +24,7 @@ from app.services.detection_catalogue import (
 )
 from app.services.mssp_rule_resolver import assigned_pack_rule_ids, resolve_effective_rules
 from app.services.rule_engine import execute_rule, run_hunt
+from app.services.rule_fixtures import FixtureGateRefusal, FixtureIn
 
 router = APIRouter(prefix="/rules", tags=["detection_rules"])
 router.include_router(exceptions_router)
@@ -110,6 +113,9 @@ class CreateRuleRequest(BaseModel):
     mitre_tactics: list[str] = []
     mitre_techniques: list[str] = []
     tags: list[str] = []
+    # True-positive and benign events, stored with the rule. A custom rule
+    # cannot be made active without at least one of each.
+    fixtures: list[FixtureIn] = Field(default_factory=list, max_length=rule_fixtures.MAX_FIXTURES_PER_RULE)
 
 
 class UpdateRuleRequest(BaseModel):
@@ -231,6 +237,12 @@ async def create_rule(
         created_by_id=current_user.user_id,
     )
     db.add(rule)
+    await db.flush()
+    try:
+        rule_fixtures.add(db, rule, request.fixtures, current_user.user_id)
+    except FixtureGateRefusal as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
     await db.commit()
     await db.refresh(rule)
     return DetectionRuleResponse.model_validate(rule)
@@ -294,6 +306,13 @@ async def update_rule(
             actor_id=current_user.user_id,
             actor_email=current_user.email,
         )
+
+    # A custom rule may not become active without passing fixtures, and its
+    # body may not change in a way that breaks the fixtures it has.
+    try:
+        await rule_fixtures.check_change(db, rule, status=request.status, rule_body=request.rule_body)
+    except FixtureGateRefusal as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
 
     updates: dict = {}
     for field in ["name", "description", "rule_body", "status", "severity", "confidence", "tags"]:
@@ -551,3 +570,136 @@ async def backtest_detection_rule(
         window_days=request.window_days,
         **summary,
     )
+
+
+# ── Fixtures ────────────────────────────────────────────────────────────────
+
+
+async def _owned_custom_rule(db: Any, current_user: AuthUser, rule_id: uuid.UUID) -> DetectionRule:
+    rule = (
+        await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id, DetectionRule.tenant_id == current_user.tenant_id))
+    ).scalar_one_or_none()
+    if rule is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    if not rule_fixtures.is_custom(rule):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="built-in rules are tested with the corpus they are compiled from; fixtures here are for custom rules",
+        )
+    return rule
+
+
+class FixturesResponse(BaseModel):
+    rule_id: str
+    status: str
+    fixtures: list[dict[str, Any]]
+    positive: int
+    negative: int
+    evaluation: dict[str, Any] | None
+
+
+@router.get("/{rule_id}/fixtures", response_model=FixturesResponse)
+async def list_rule_fixtures(
+    rule_id: uuid.UUID,
+    current_user: Annotated[AuthUser, Depends(require_permission("rules:read"))],
+    db: DBSession,
+) -> FixturesResponse:
+    """The rule's fixtures and how its current body does against them."""
+    rule = await _owned_custom_rule(db, current_user, rule_id)
+    rows = (
+        (
+            await db.execute(
+                select(DetectionRuleFixture)
+                .where(DetectionRuleFixture.tenant_id == current_user.tenant_id, DetectionRuleFixture.rule_id == rule.id)
+                .order_by(DetectionRuleFixture.created_at, DetectionRuleFixture.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    fx = rule_fixtures.FixtureSet(
+        positive=[r.event for r in rows if r.kind == "positive"], negative=[r.event for r in rows if r.kind == "negative"]
+    )
+    return FixturesResponse(
+        rule_id=str(rule.id),
+        status=rule.status,
+        fixtures=[rule_fixtures.view(r) for r in rows],
+        positive=len(fx.positive),
+        negative=len(fx.negative),
+        # Not measured until there is a positive to measure against.
+        evaluation=rule_fixtures.evaluate(rule.rule_language, rule.rule_body, fx) if fx.positive else None,
+    )
+
+
+@router.post("/{rule_id}/fixtures", response_model=FixturesResponse, status_code=status.HTTP_201_CREATED)
+async def add_rule_fixtures(
+    rule_id: uuid.UUID,
+    body: list[FixtureIn],
+    current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
+    db: DBSession,
+) -> FixturesResponse:
+    """Add fixtures. On an active rule, each one must already pass.
+
+    An active rule's fixtures are the record of what it has been shown to
+    do, so a fixture the running body fails is refused: adding it would
+    leave an active rule that does not pass its own tests. Take the rule out
+    of ``active`` to change what it is meant to catch.
+    """
+    if not body:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no fixtures supplied")
+    rule = await _owned_custom_rule(db, current_user, rule_id)
+    existing = await rule_fixtures.load(db, current_user.tenant_id, rule.id)
+    if len(existing.positive) + len(existing.negative) + len(body) > rule_fixtures.MAX_FIXTURES_PER_RULE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"a rule holds at most {rule_fixtures.MAX_FIXTURES_PER_RULE} fixtures",
+        )
+    combined = rule_fixtures.as_set(body, existing)
+    if rule.status == rule_fixtures.ACTIVE and combined.positive:
+        result = rule_fixtures.evaluate(rule.rule_language, rule.rule_body, combined)
+        if not result["passed"]:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "reason": "the active rule does not pass the new fixtures; take it out of active to change what it is meant to catch",
+                    "evaluation": result,
+                },
+            )
+    try:
+        rule_fixtures.add(db, rule, body, current_user.user_id)
+    except FixtureGateRefusal as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
+    await db.commit()
+    return await list_rule_fixtures(rule_id, current_user, db)
+
+
+@router.delete("/{rule_id}/fixtures/{fixture_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+async def delete_rule_fixture(
+    rule_id: uuid.UUID,
+    fixture_id: uuid.UUID,
+    current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
+    db: DBSession,
+) -> None:
+    """Delete a fixture, unless it is the last of its kind on an active rule."""
+    rule = await _owned_custom_rule(db, current_user, rule_id)
+    row = (
+        await db.execute(
+            select(DetectionRuleFixture).where(
+                DetectionRuleFixture.id == fixture_id,
+                DetectionRuleFixture.rule_id == rule.id,
+                DetectionRuleFixture.tenant_id == current_user.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fixture not found")
+    if rule.status == rule_fixtures.ACTIVE:
+        existing = await rule_fixtures.load(db, current_user.tenant_id, rule.id)
+        remaining = len(existing.positive if row.kind == "positive" else existing.negative) - 1
+        if remaining < 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"this is the active rule's last {row.kind} fixture; an active custom rule needs at least one of each",
+            )
+    await db.delete(row)
+    await db.commit()

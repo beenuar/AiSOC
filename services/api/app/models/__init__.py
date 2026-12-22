@@ -18,7 +18,7 @@ from app.models.case_root_cause import CaseRootCauseCitation, CaseRootCauseRecor
 from app.models.case_share import CaseShare
 from app.models.connector import Connector
 from app.models.detection_proposal import DetectionEvalBaseline, DetectionRuleProposal
-from app.models.detection_rule import DetectionRule
+from app.models.detection_rule import DetectionRule, DetectionRuleFixture
 from app.models.easm import ExternalAsset, ExternalAssetDrift
 from app.models.identity_graph import AlertIdentityLink, IdentityEdge, IdentityNode
 from app.models.inbox import TenantInboxToken
@@ -101,6 +101,7 @@ __all__ = [
     "CaseTimeline",
     "Connector",
     "DetectionRule",
+    "DetectionRuleFixture",
     "DetectionRuleProposal",
     "DetectionEvalBaseline",
     "IdentityEdge",

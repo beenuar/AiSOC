@@ -226,5 +226,25 @@ export const drillTargetsTool: ToolDefinition<typeof DrillTargetsSchema> = {
   schema: DrillTargetsSchema,
   async handle(ctx, args) {
     return json(await ctx.client.get<unknown>("/api/v1/exposure/drill-targets", { query: { limit: args.limit } }));
+// aisoc_get_rule_fixtures
+// ---------------------------------------------------------------------------
+
+const GetRuleFixturesSchema = z
+  .object({
+    rule_id: z.string().uuid().describe("UUID of a custom detection rule."),
+  })
+  .strict();
+
+export const getRuleFixturesTool: ToolDefinition<typeof GetRuleFixturesSchema> = {
+  metadata: {
+    name: "aisoc_get_rule_fixtures",
+    description:
+      "A custom rule's true-positive and benign fixtures and whether its saved body passes them. Needed before the rule can be enabled.",
+    inputSchema: zodToJsonSchema(GetRuleFixturesSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: GetRuleFixturesSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>(`/api/v1/rules/${args.rule_id}/fixtures`));
   },
 };

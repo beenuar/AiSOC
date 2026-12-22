@@ -57,6 +57,8 @@ const EXPECTED_TOOLS = [
   "aisoc_read_forensic_collection",
   // AiSOC's own agents, watched by the AI runtime rules.
   "aisoc_aisoc_agents_observed",
+  // A custom rule's fixtures and whether its body passes them.
+  "aisoc_get_rule_fixtures",
 ] as const;
 
 describe("tool registry", () => {

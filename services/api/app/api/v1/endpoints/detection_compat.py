@@ -35,6 +35,7 @@ from sqlalchemy import select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.models.detection_rule import DetectionRule
+from app.services import rule_fixtures
 from app.services.builtin_rules import builtin_by_uuid
 from app.services.detection_catalogue import (
     CatalogueFilters,
@@ -44,6 +45,7 @@ from app.services.detection_catalogue import (
     resolve_rule,
 )
 from app.services.rule_engine import execute_rule
+from app.services.rule_fixtures import FixtureGateRefusal, FixtureIn
 
 router = APIRouter(prefix="/detection", tags=["detection_rules"])
 
@@ -122,6 +124,10 @@ class CreateBody(BaseModel):
     mitre: list[str] = Field(default_factory=list)
     severity: str = "medium"
     category: str = "custom"
+    # Required, one of each kind at least, when ``enabled`` is true: a custom
+    # rule is not switched on until it has been shown to fire and to stay
+    # quiet.
+    fixtures: list[FixtureIn] = Field(default_factory=list, max_length=rule_fixtures.MAX_FIXTURES_PER_RULE)
 
 
 class UpdateBody(BaseModel):
@@ -333,10 +339,22 @@ async def create_rule_compat(
         mitre_tactics=[],
         mitre_techniques=list(body.mitre or []),
         tags=list(body.tags or []),
-        status="active" if body.enabled else "inactive",
+        status="inactive",
         created_by_id=current_user.user_id,
     )
+    try:
+        if body.enabled:
+            await rule_fixtures.check_change(db, rule, status="active", fixtures=rule_fixtures.as_set(body.fixtures))
+    except FixtureGateRefusal as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
+    rule.status = "active" if body.enabled else "inactive"
     db.add(rule)
+    await db.flush()
+    try:
+        rule_fixtures.add(db, rule, body.fixtures, current_user.user_id)
+    except FixtureGateRefusal as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
     await db.commit()
     await db.refresh(rule)
     return _to_frontend(rule)
@@ -422,6 +440,12 @@ async def update_rule_compat(
         updates["mitre_techniques"] = list(body.mitre)
     if body.enabled is not None:
         updates["status"] = "active" if body.enabled else "inactive"
+    try:
+        await rule_fixtures.check_change(
+            db, rule, status=updates.get("status"), rule_body=updates.get("rule_body"), rule_language=updates.get("rule_language")
+        )
+    except FixtureGateRefusal as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
     if updates:
         updates["author"] = current_user.email or str(current_user.user_id)
 
@@ -581,9 +605,17 @@ class BulkToggleBody(BaseModel):
     enabled: bool
 
 
+class BulkToggleRefusal(BaseModel):
+    id: str
+    reason: str
+
+
 class BulkToggleResponse(BaseModel):
     updated: int
     skipped: list[str]  # rule IDs that weren't found or aren't tenant-owned
+    # Custom rules that may not be enabled yet: no fixtures, or a body that
+    # fails them. Named one by one, never folded into ``updated``.
+    refused: list[BulkToggleRefusal] = Field(default_factory=list)
 
 
 class DriftEntry(BaseModel):
@@ -1149,14 +1181,27 @@ async def bulk_toggle_rules(
         )
         owned.add(rid)
 
+    refused: list[BulkToggleRefusal] = []
+    if body.enabled and owned:
+        rows = (
+            await db.execute(select(DetectionRule).where(DetectionRule.id.in_(owned), DetectionRule.tenant_id == current_user.tenant_id))
+        ).scalars()
+        for row in rows:
+            try:
+                await rule_fixtures.check_change(db, row, status="active")
+            except FixtureGateRefusal as exc:
+                refused.append(BulkToggleRefusal(id=parsed.get(row.id, str(row.id)), reason=exc.reason))
+                owned.discard(row.id)
+
     if not owned:
-        return BulkToggleResponse(updated=0, skipped=skipped)
+        await db.commit()
+        return BulkToggleResponse(updated=0, skipped=skipped, refused=refused)
 
     now = datetime.now(UTC)
     await db.execute(update(DetectionRule).where(DetectionRule.id.in_(owned)).values(status=target_status, updated_at=now, author=actor))
     await db.commit()
 
-    return BulkToggleResponse(updated=len(owned), skipped=skipped)
+    return BulkToggleResponse(updated=len(owned), skipped=skipped, refused=refused)
 
 
 @router.get("/drift", response_model=DriftResponse)
