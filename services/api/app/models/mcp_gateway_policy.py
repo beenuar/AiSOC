@@ -1,6 +1,6 @@
 """Per-agent MCP tool allow-lists, enforced by the MCP gateway.
 
-See ``migrations/190_mcp_gateway_policies.sql`` and
+See ``migrations/198_mcp_gateway_policies.sql`` and
 ``packages/aisoc-ai-sdk/aisoc_ai/mcp_gateway.py``.
 """
 
