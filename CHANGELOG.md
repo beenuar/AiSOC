@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **2026-12-22 advisory wave.** `es-toolkit` (GHSA-mc5p-3gj7-h877, reached by
+  the console through recharts) is overridden to the patched 1.53.1+ line and
+  locks at 1.54.0. `domutils` (GHSA-42h4-gpjh-8xhf) is patched only in 4.1.0,
+  a major that every consumer here pins below; all of them are docs-build or
+  test tooling, so it is recorded in `scripts/security_audit_ignores.txt` with
+  that basis and a 2027-01-31 expiry.
+
 ### Added
 
 - **A dated scale report.** Built from the committed performance results and

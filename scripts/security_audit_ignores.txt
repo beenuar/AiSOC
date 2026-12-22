@@ -263,3 +263,17 @@ python|GHSA-fhjh-xqqj-cjf5|Same finding under its GHSA id, same basis and expiry
 # this the day a fixed release ships.
 python|CVE-2026-137940|No fixed pillow release exists (13.0.0, the latest, is affected); ImageMath is never invoked anywhere in this tree|2027-01-31
 python|GHSA-rr9w-vmjp-9cg9|Same finding under its GHSA id, same basis and expiry|2027-01-31
+
+# ── 2026-12-22 domutils CPU exhaustion — the only patch is the next major ────
+# GHSA-42h4-gpjh-8xhf: deeply nested or very wide documents make domutils
+# traversal spend excessive CPU. Vulnerable range is >=1.3.0 <=4.0.2 and the
+# first patch is 4.1.0. Every copy here sits under a consumer that pins an
+# older major: 1.7.0 under htmlparser2 3.x (jest-serializer-html, a test
+# snapshot serializer), 2.8.0 under css-select 4.x (renderkid -> pretty-error
+# -> html-webpack-plugin in the Docusaurus build) and 3.2.2 under
+# cheerio-select 2.x (Docusaurus's blog plugin). All of it is docs-build or
+# test tooling parsing the repository's own HTML; nothing ships it or feeds
+# it outside input. Forcing 4.x under those consumers risks the same CJS/ESM
+# break recorded for parse5 above. Short expiry: retire when Docusaurus and
+# the serializer move to a patched domutils.
+pnpm|GHSA-42h4-gpjh-8xhf|domutils 1.x-3.x under docs-build and test tooling only (Docusaurus, jest-serializer-html); patch is a major its consumers pin below; nothing ships|2027-01-31
