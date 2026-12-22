@@ -23,6 +23,7 @@ only for the run.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import io
 import re
@@ -32,8 +33,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -112,52 +111,62 @@ def object_key(prefix: str, region: str, account_id: str, day: datetime, run_id:
 # OCSF mapping
 # ---------------------------------------------------------------------------
 
-_STR = pa.string()
-_I32 = pa.int32()
-_I64 = pa.int64()
 
-_PRODUCT = pa.struct([("name", _STR), ("vendor_name", _STR), ("version", _STR)])
-_METADATA = pa.struct([("product", _PRODUCT), ("version", _STR), ("uid", _STR), ("tenant_uid", _STR), ("log_name", _STR)])
-_ANALYTIC = pa.struct([("uid", _STR), ("name", _STR), ("type_id", _I32), ("type", _STR)])
-_ATTACK = pa.struct([("technique", pa.struct([("uid", _STR)])), ("tactic", pa.struct([("name", _STR)]))])
-_FINDING_INFO = pa.struct(
-    [
-        ("uid", _STR),
-        ("title", _STR),
-        ("desc", _STR),
-        ("created_time", _I64),
-        ("modified_time", _I64),
-        ("analytic", _ANALYTIC),
-        ("attacks", pa.list_(_ATTACK)),
-        ("types", pa.list_(_STR)),
-    ]
-)
-_OBSERVABLE = pa.struct([("name", _STR), ("type_id", _I32), ("type", _STR), ("value", _STR)])
-_RESOURCE = pa.struct([("name", _STR), ("type", _STR)])
+@functools.cache
+def ocsf_schema() -> Any:
+    """The Parquet schema of one OCSF Detection Finding record.
 
-SCHEMA = pa.schema(
-    [
-        ("activity_id", _I32),
-        ("activity_name", _STR),
-        ("category_uid", _I32),
-        ("category_name", _STR),
-        ("class_uid", _I32),
-        ("class_name", _STR),
-        ("type_uid", _I64),
-        ("type_name", _STR),
-        ("severity_id", _I32),
-        ("severity", _STR),
-        ("status_id", _I32),
-        ("status", _STR),
-        ("time", _I64),
-        ("message", _STR),
-        ("confidence_score", _I32),
-        ("metadata", _METADATA),
-        ("finding_info", _FINDING_INFO),
-        ("observables", pa.list_(_OBSERVABLE)),
-        ("resources", pa.list_(_RESOURCE)),
-    ]
-)
+    Built on first use so importing this module does not load pyarrow: the
+    API's entrypoint is imported on its declared dependency floor without it.
+    """
+    import pyarrow as pa
+
+    _STR = pa.string()
+    _I32 = pa.int32()
+    _I64 = pa.int64()
+
+    _PRODUCT = pa.struct([("name", _STR), ("vendor_name", _STR), ("version", _STR)])
+    _METADATA = pa.struct([("product", _PRODUCT), ("version", _STR), ("uid", _STR), ("tenant_uid", _STR), ("log_name", _STR)])
+    _ANALYTIC = pa.struct([("uid", _STR), ("name", _STR), ("type_id", _I32), ("type", _STR)])
+    _ATTACK = pa.struct([("technique", pa.struct([("uid", _STR)])), ("tactic", pa.struct([("name", _STR)]))])
+    _FINDING_INFO = pa.struct(
+        [
+            ("uid", _STR),
+            ("title", _STR),
+            ("desc", _STR),
+            ("created_time", _I64),
+            ("modified_time", _I64),
+            ("analytic", _ANALYTIC),
+            ("attacks", pa.list_(_ATTACK)),
+            ("types", pa.list_(_STR)),
+        ]
+    )
+    _OBSERVABLE = pa.struct([("name", _STR), ("type_id", _I32), ("type", _STR), ("value", _STR)])
+    _RESOURCE = pa.struct([("name", _STR), ("type", _STR)])
+
+    return pa.schema(
+        [
+            ("activity_id", _I32),
+            ("activity_name", _STR),
+            ("category_uid", _I32),
+            ("category_name", _STR),
+            ("class_uid", _I32),
+            ("class_name", _STR),
+            ("type_uid", _I64),
+            ("type_name", _STR),
+            ("severity_id", _I32),
+            ("severity", _STR),
+            ("status_id", _I32),
+            ("status", _STR),
+            ("time", _I64),
+            ("message", _STR),
+            ("confidence_score", _I32),
+            ("metadata", _METADATA),
+            ("finding_info", _FINDING_INFO),
+            ("observables", pa.list_(_OBSERVABLE)),
+            ("resources", pa.list_(_RESOURCE)),
+        ]
+    )
 
 
 def _ms(value: datetime | None) -> int | None:
@@ -267,8 +276,11 @@ def to_ocsf(alert: Any, tenant_id: uuid.UUID, previous_watermark: datetime | Non
 
 def to_parquet(records: list[dict[str, Any]]) -> bytes:
     """Records sorted by time, written as one Zstandard Parquet object."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     ordered = sorted(records, key=lambda r: r["time"] or 0)
-    table = pa.Table.from_pylist(ordered, schema=SCHEMA)
+    table = pa.Table.from_pylist(ordered, schema=ocsf_schema())
     buf = io.BytesIO()
     pq.write_table(table, buf, compression="zstd", data_page_size=1024 * 1024)
     return buf.getvalue()
@@ -441,7 +453,7 @@ async def deliver_tenant(
 
 
 __all__ = [
-    "SCHEMA",
+    "ocsf_schema",
     "SecurityLakeConfigError",
     "deliver_tenant",
     "object_key",
