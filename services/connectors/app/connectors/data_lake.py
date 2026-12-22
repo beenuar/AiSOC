@@ -37,13 +37,10 @@ import time
 from typing import Any
 
 import httpx
-import structlog
 
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
 from app.federated.query import QueryError, UnifiedQuery
 from app.federated.translators.lake_sql import Dialect, to_lake_sql
-
-logger = structlog.get_logger()
 
 ENGINES = ("athena", "databricks", "bigquery")
 #: How long one query may run before the source is reported as timed out.
