@@ -185,7 +185,7 @@ async def _residency_gate(base_url: str | None, tenant_hint: str | None = None) 
     :mod:`app.security.residency`. A call with no tenant is not tenant data.
     """
     from app.core.cost_telemetry import current_cost_tracker  # noqa: PLC0415
-    from app.llm.factory import current_override  # noqa: PLC0415 - factory imports this module
+    from app.llm.override_context import current_override  # noqa: PLC0415
     from app.security import residency  # noqa: PLC0415
 
     tracker = current_cost_tracker()

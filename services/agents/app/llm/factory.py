@@ -25,7 +25,6 @@ concrete pinned model (which the gateway would not define), and an explicit
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import os
 import re
 from collections.abc import Iterator
@@ -38,6 +37,7 @@ from app.core.gateway_cost import INCLUDE_HEADERS_PARAM
 from app.llm.contract import DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
 from app.llm.credential_transport import DAYBREAK_BLUE, DAYBREAK_BLUE_MODELS, OPENAI_API_BASE, is_direct_openai_base, is_openai_api
 from app.llm.model_pins import get_pin
+from app.llm.override_context import llm_override_var
 
 # The routing rule (which URL, which bearer, and when an alias has nowhere to
 # go) lives in one stdlib-only module because the BYOK resolver needs it too
@@ -81,7 +81,7 @@ __all__ = [
 # the agent LLM calls to the tenant's key/model — previously BYOK reached only
 # the explain path. A contextvar keeps it request-scoped without threading the
 # config through every agent signature.
-_llm_override: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("aisoc_llm_override", default=None)
+_llm_override = llm_override_var
 
 
 @contextlib.contextmanager
@@ -106,11 +106,6 @@ def llm_override(
         yield
     finally:
         _llm_override.reset(token)
-
-
-def current_override() -> dict[str, str] | None:
-    """The per-tenant override bound to this context, if any."""
-    return _llm_override.get()
 
 
 def resolve_model_alias(role: str) -> str:
