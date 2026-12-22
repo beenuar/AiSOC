@@ -46,6 +46,32 @@ rehydration tables. `POST /api/v1/lake/archive-partitions/run` triggers a
 single month explicitly; `POST /api/v1/lake/archive-partitions/{id}/verify`
 re-verifies one.
 
+## The archive as an Iceberg table
+
+Each verified month is also added to an **Apache Iceberg** table for the
+tenant, so the archive is a table any Iceberg engine (Athena, Trino, Spark,
+Snowflake, DuckDB) can query in place, with no AiSOC service running.
+
+- The month's Parquet object is added with Iceberg's `add_files`: it is
+  referenced where it is and never rewritten, so the bytes the manifest's
+  SHA-256 covers are the bytes the table reads.
+- Metadata is written beside the data, under
+  `aisoc-archive/iceberg/tenant=<id>/` in your bucket. Every addition is a new
+  snapshot; earlier snapshots stay readable.
+- The table's current metadata location is kept per tenant and moves only
+  after a commit lands. A failed commit is recorded with its reason and the
+  previous table stays current.
+- The table takes its schema from the first archived month (the `raw_events`
+  export schema) and is not partitioned: each month is one data file, and the
+  per-file column statistics let an engine skip months outside a time filter.
+
+`GET /api/v1/lake/iceberg` (settings:read) returns the metadata location, the
+months and row count, the last error, and ready-to-run statements to read it;
+`POST /api/v1/lake/iceberg/register` (settings:write) adds any verified month
+the table lacks. The sweep and the verify route add months automatically. The
+same view is in **Settings → Retention** and from the MCP tool
+`aisoc_archive_iceberg`.
+
 ## Rehydration
 
 `POST /api/v1/lake/rehydrations` with a time range (and optionally a

@@ -24748,6 +24748,50 @@ paths:
                   Get
       security:
       - HTTPBearer: []
+  /api/v1/lake/iceberg:
+    get:
+      tags:
+      - lake
+      summary: The tenant's archive as an Apache Iceberg table
+      description: 'Where the table''s metadata is, which months it holds, and how
+        to read it.
+
+
+        ``metadataLocation`` is null until a verified month has been added. Any
+
+        Iceberg engine can read the table from that location with read access to
+
+        the bucket; nothing in AiSOC has to be running.'
+      operationId: get_archive_iceberg_api_v1_lake_iceberg_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Archive Iceberg Api V1 Lake Iceberg Get
+      security:
+      - HTTPBearer: []
+  /api/v1/lake/iceberg/register:
+    post:
+      tags:
+      - lake
+      summary: Add every verified month the Iceberg table lacks
+      operationId: register_archive_iceberg_api_v1_lake_iceberg_register_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Register Archive Iceberg Api V1 Lake Iceberg Register
+                  Post
+      security:
+      - HTTPBearer: []
   /api/v1/waitlist/signup:
     post:
       tags:

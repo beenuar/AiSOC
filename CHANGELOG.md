@@ -67,6 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per source and with the reasons, also at
   `GET /api/v1/marketplace/executable-gap` and as the MCP tool
   `aisoc_executable_gap`.
+- **The archive is an Apache Iceberg table.** Each verified month of a
+  tenant's archive is added to an Iceberg table in the tenant's bucket with
+  `add_files`, referencing the verified Parquet object in place, so any
+  Iceberg engine can query the archive from its metadata location without
+  AiSOC. A failed commit is recorded and leaves the previous table current.
+  API at `/api/v1/lake/iceberg`, MCP tool `aisoc_archive_iceberg`, a panel in
+  Settings, Retention. Adds `pyiceberg` to the API's dependencies.
 
 ### Fixed
 

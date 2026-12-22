@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.clickhouse import execute_lake_query
 from app.db.database import AsyncSessionLocal
-from app.services import lake_archive
+from app.services import lake_archive, lake_iceberg
 from app.workers._tick_failures import TickFailures
 
 logger = logging.getLogger("aisoc.lake_archive_sweep")
@@ -160,6 +160,7 @@ async def run_once(db: AsyncSession | None = None) -> SweepSummary:
                 summary.errors.append(f"export {tenant_id}: {type(exc).__name__}")
                 logger.warning("lake_archive_sweep.export_failed tenant=%s err=%s", tenant_id, exc)
 
+        verified_tenants: set[uuid.UUID] = set()
         for pid, _tenant, manifest, endpoint, bucket, ak_enc, sk_enc in (
             await db.execute(_UNVERIFIED_SQL, {"cap": MAX_VERIFIES_PER_TICK})
         ).fetchall():
@@ -179,8 +180,17 @@ async def run_once(db: AsyncSession | None = None) -> SweepSummary:
                 else:
                     await db.execute(_MARK_VERIFIED_SQL, {"id": pid})
                     summary.verified += 1
+                    verified_tenants.add(_tenant)
             except Exception as exc:  # noqa: BLE001
                 summary.errors.append(f"verify {pid}: {type(exc).__name__}")
+
+        # A verified month joins the tenant's Iceberg table. Its failure is
+        # recorded on the tenant's Iceberg row and never undoes the archive.
+        for tenant_id in sorted(verified_tenants, key=str):
+            try:
+                await lake_iceberg.register_verified(db, tenant_id)
+            except Exception as exc:  # noqa: BLE001 — one table must not stop the fleet
+                summary.errors.append(f"iceberg {tenant_id}: {type(exc).__name__}")
 
         for rid, table_name in (await db.execute(_EXPIRED_REHYDRATIONS_SQL)).fetchall():
             try:

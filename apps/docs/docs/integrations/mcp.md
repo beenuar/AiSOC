@@ -151,6 +151,7 @@ graph LR
 | `aisoc_get_alert` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | The dated scale report from committed performance runs; not an SLO. |
 | `aisoc_executable_gap` | Rules on disk versus rules the engine runs, per source, and why. |
+| `aisoc_archive_iceberg` | The archive as an Iceberg table, and how to read it. |
 | `aisoc_list_cases` | Page through cases with filters (status, owner, priority). |
 | `aisoc_get_case` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | Techniques a purple-team drill should exercise first, from this tenant's own evidence. |

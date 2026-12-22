@@ -155,6 +155,7 @@ python3-saml = ">=1.16,<2"
 # (fixed 0.6.5).
 graphql-core = ">=3.3.1,<4"
 pyasn1 = ">=0.6.5,<0.7"
+pyiceberg = {version = ">=0.10,<0.13", extras = ["pyarrow"]}
 
 [tool.poetry.group.dev.dependencies]
 # Floored at 9.0.3 for GHSA advisory coverage; the caret pins excluded it.
