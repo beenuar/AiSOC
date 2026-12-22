@@ -9015,6 +9015,8 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+};
+
 // ─── AI-threat coverage: MITRE ATLAS and the OWASP LLM Top 10 ────────────────
 
 export type AiCoverageStatus = 'covered' | 'indirect' | 'gap';
