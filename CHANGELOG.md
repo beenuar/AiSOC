@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log), ISO/IEC 42001 (A.6.2.6, A.6.2.8, A.8.4) and the EU AI Act
   (Articles 12, 14, 15, 73) are now frameworks, and a test reads the console's tile ids so a tile
   added without a framework fails CI.
+- **`make doctor` checks whether Fusion is ready to process events.**
+  A detached consumer can still answer `/health` with HTTP 200. The
+  diagnostic now fails when `/readyz` returns 503 and points operators
+  to the subscription and dependency report on the same deployment.
 - **What fusion learns about an alert is now stored on it.** Fusion fills
   in indicator matches from the tenant's IOC store (with the feed each came
   from), external threat-intel hits, asset context, the principal's privilege
