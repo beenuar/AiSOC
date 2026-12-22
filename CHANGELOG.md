@@ -180,6 +180,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   expired, exactly the token's child tenant, the same conditions
   services/api enforces — and the revocation cache keys on the delegation
   id so delegated and direct answers never serve each other.
+- **`make smoke` follows the API and ingest ports published by Compose.**
+  When a port conflict moves either service, the smoke test reaches the
+  running deployment without sending requests to the original port.
 - **December Python wave 2, folded and uniform** (supersedes Dependabot
   #2459–#2471). fastapi 0.168.4 across all 13 declaring services (the shared
   `<0.168` cap moves to `<0.169` everywhere, never per-service);
