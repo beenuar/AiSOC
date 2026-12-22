@@ -546,7 +546,10 @@ class FusionWorker:
             *topics,
             bootstrap_servers=settings.kafka_bootstrap_servers,
             group_id=settings.kafka_consumer_group,
-            auto_offset_reset="latest",
+            # A quiet partition can receive its first event while Fusion is
+            # down. Resume valid checkpoints and read retained records from
+            # the beginning only where Kafka has no usable offset.
+            auto_offset_reset="earliest",
             # At-least-once: commit offsets only AFTER a message is fully
             # processed (see _consume_loop), not on a background timer that could
             # commit an in-flight message before processing finishes.
