@@ -7585,7 +7585,28 @@ export const feedbackApi = {
 
   /** Counts of dispositions for the FPR card on the SOC dashboard. */
   summary: () => request<OverrideSummary>("/api/v1/feedback/summary"),
+
+  /** Per month: AI-triaged alerts, how many an analyst re-decided, memory written. */
+  learningCurve: (months = 6) =>
+    request<LearningCurve>("/api/v1/feedback/learning-curve", { params: { months: String(months) } }),
 };
+
+export interface LearningCurvePoint {
+  /** First day of the month, `YYYY-MM-DD`. */
+  month: string;
+  ai_triaged: number;
+  analyst_replaced: number;
+  /** `null` below `min_triaged_for_share` triaged alerts. */
+  replaced_share: number | null;
+  context_statements_written: number;
+  overrides_remembered: number;
+}
+
+export interface LearningCurve {
+  months: LearningCurvePoint[];
+  min_triaged_for_share: number;
+  note: string;
+}
 
 // ─── Deployment & AI (air-gap + LLM provider snapshot) ───────────────────────
 //

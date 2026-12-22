@@ -20,6 +20,7 @@
  * numbers fresh when the analyst returns to the tab.
  */
 
+import { LearningCurvePanel } from '@/components/soc-insights/LearningCurvePanel';
 import { SOCInsightsView } from '@/components/soc-insights/SOCInsightsView';
 
 export const metadata = {
@@ -27,5 +28,11 @@ export const metadata = {
 };
 
 export default function SOCInsightsPage() {
-  return <SOCInsightsView />;
+  // One wrapper, so the page still has a single top-level child.
+  return (
+    <div className="space-y-6">
+      <SOCInsightsView />
+      <LearningCurvePanel />
+    </div>
+  );
 }
