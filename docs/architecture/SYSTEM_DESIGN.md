@@ -113,6 +113,7 @@ This document describes the end-to-end architecture of the AiSOC platform after 
 | `services/mcp` | Node 22 (TypeScript) | Model Context Protocol stdio server, 27 tools for IDE-side agents (Claude / Cursor / Continue / Cody) — discovery, deep-dive, action/replay, and the warm-tier lake query pair (`aisoc_lake_schema`, `aisoc_lake_query`) | n/a |
 | `services/mcp` | Node 22 (TypeScript) | Model Context Protocol stdio server, 27 tools for IDE-side agents (Claude / Cursor / Continue / Cody) — discovery, deep-dive, action/replay, and the warm-tier lake query pair (`aisoc_lake_schema`, `aisoc_lake_query`) | n/a |
 | `services/mcp` | Node 22 (TypeScript) | Model Context Protocol stdio server, 27 tools for IDE-side agents (Claude / Cursor / Continue / Cody) — discovery, deep-dive, action/replay, and the warm-tier lake query pair (`aisoc_lake_schema`, `aisoc_lake_query`) | n/a |
+| `services/mcp` | Node 22 (TypeScript) | Model Context Protocol stdio server, 25 tools for IDE-side agents (Claude / Cursor / Continue / Cody) — discovery, deep-dive, action/replay, and the warm-tier lake query pair (`aisoc_lake_schema`, `aisoc_lake_query`) | n/a |
 | `apps/web` | Next.js 14 | Server components + SWR + Responder PWA route group + benchmark scoreboard | n/a |
 
 ---

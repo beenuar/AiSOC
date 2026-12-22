@@ -65,6 +65,7 @@ Phase 0 of the world-class program (`AISOC_CURSOR_PROMPT_V2.md`). This document 
 | MCP server exposes 27 tools | `services/mcp/` | functional-untested | Yes (`ci.yml` MCP job: type-check/test/build) |
 | MCP server exposes 27 tools | `services/mcp/` | functional-untested | Yes (`ci.yml` MCP job: type-check/test/build) |
 | MCP server exposes 27 tools | `services/mcp/` | functional-untested | Yes (`ci.yml` MCP job: type-check/test/build) |
+| MCP server exposes 25 tools | `services/mcp/` | functional-untested | Yes (`ci.yml` MCP job: type-check/test/build) |
 | Plugin SDK Python/TypeScript/Go | `packages/sdk-{py,ts,go}` | functional-untested | Build/test gated; contract-drift vs `docs/openapi.yaml` NOT gated |
 
 ## Overclaims (ranked)

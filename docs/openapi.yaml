@@ -25039,27 +25039,6 @@ paths:
           - type: string
           - type: 'null'
           title: X-Aisoc-Share-Token
-  /api/v1/ai-security/aisoc-agents:
-    get:
-      tags:
-      - ai-estate
-      summary: Aisoc Agents Observed
-      description: The agents AiSOC runs, watched by the AI runtime rules it ships.
-      operationId: aisoc_agents_observed_api_v1_ai_security_aisoc_agents_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 100
-          minimum: 1
-          description: Recent alerts to return.
-          default: 20
-          title: Limit
-        description: Recent alerts to return.
       responses:
         '200':
           description: Successful Response
@@ -25106,6 +25085,39 @@ paths:
                 additionalProperties: true
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
                   Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ai-security/aisoc-agents:
+    get:
+      tags:
+      - ai-estate
+      summary: Aisoc Agents Observed
+      description: The agents AiSOC runs, watched by the AI runtime rules it ships.
+      operationId: aisoc_agents_observed_api_v1_ai_security_aisoc_agents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Recent alerts to return.
+          default: 20
+          title: Limit
+        description: Recent alerts to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
                 $ref: '#/components/schemas/AisocAgentsObserved'
         '422':
           description: Validation Error
