@@ -75,6 +75,9 @@ vi.mock('swr', () => ({
         data: [],
         error: undefined,
         isLoading: false,
+        mutate: vi.fn(async () => undefined),
+      };
+    }
     if (Array.isArray(key) && (key[0] === 'forensic-plan' || key[0] === 'forensic-collections')) {
       // The forensic collection panel: no plan yet and no collections.
       return {
