@@ -30,6 +30,7 @@ from app.api.v1.endpoints import (
     case_shares,
     cases,
     community,
+    community_precision,
     compliance,
     compliance_framework,
     connectors,
@@ -423,6 +424,8 @@ api_router.include_router(llm_credentials.router)
 
 # STIX/TAXII threat intelligence publishing (Tier 4)
 api_router.include_router(stix_taxii.router)
+# Opt-in community rule precision: tenant consent, preview, overlay, collector.
+api_router.include_router(community_precision.router)
 
 # Shift handoff and SOC analyst scheduling
 

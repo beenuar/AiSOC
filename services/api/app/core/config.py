@@ -958,6 +958,18 @@ class Settings(BaseSettings):
     # and ``.local`` / ``.internal`` / ``.lan`` hostnames are always
     # implicitly allowed.
     AISOC_AIRGAP_ALLOWLIST: list[str] = []
+    # Community rule precision (app/services/community_precision.py). The URL
+    # of the collector this deployment publishes to and reads from; empty
+    # means nothing is exchanged. COLLECTOR makes this deployment accept
+    # other deployments' contributions and publish the pooled figures.
+    AISOC_COMMUNITY_PRECISION_URL: str = ""
+    # The bearer token this deployment presents to the collector, issued by
+    # whoever runs it; and, on a collector, the tokens it accepts. A collector
+    # with none accepts nothing. Comma-separated.
+    AISOC_COMMUNITY_PRECISION_TOKEN: str = ""
+    AISOC_COMMUNITY_PRECISION_COLLECTOR: bool = False
+    AISOC_COMMUNITY_PRECISION_COLLECTOR_TOKENS: str = ""
+    AISOC_COMMUNITY_PRECISION_INTERVAL_SECONDS: int = 86400
 
     @field_validator("AISOC_AIRGAP_ALLOWLIST", mode="before")
     @classmethod

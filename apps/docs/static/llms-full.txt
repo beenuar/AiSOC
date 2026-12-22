@@ -331,6 +331,7 @@ It advertises 29 tools:
 - `aisoc_query_detections`
 - `aisoc_read_forensic_collection`
 - `aisoc_replay_decision`
+- `aisoc_rule_precision`
 - `aisoc_run_hunt`
 - `aisoc_run_investigation`
 - `aisoc_scale_report`

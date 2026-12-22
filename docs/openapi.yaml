@@ -23695,6 +23695,169 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/community/precision/sharing:
+    get:
+      tags:
+      - detections
+      summary: Whether this tenant shares rule precision, and the exchange state
+      operationId: get_sharing_api_v1_community_precision_sharing_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Sharing Api V1 Community Precision Sharing Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - detections
+      summary: Opt this tenant in or out of sharing rule precision
+      operationId: put_sharing_api_v1_community_precision_sharing_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharingIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Sharing Api V1 Community Precision Sharing Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/community/precision/preview:
+    get:
+      tags:
+      - detections
+      summary: Exactly what this tenant would add to the deployment's contribution
+      operationId: preview_api_v1_community_precision_preview_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Preview Api V1 Community Precision Preview Get
+      security:
+      - HTTPBearer: []
+  /api/v1/community/precision/rules:
+    get:
+      tags:
+      - detections
+      summary: This tenant's rule precision beside the community figure
+      operationId: rules_api_v1_community_precision_rules_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Rules Api V1 Community Precision Rules Get
+      security:
+      - HTTPBearer: []
+  /api/v1/community/precision/exchange:
+    post:
+      tags:
+      - detections
+      summary: Publish this deployment's contribution and fetch community figures
+        now
+      operationId: exchange_now_api_v1_community_precision_exchange_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Exchange Now Api V1 Community Precision Exchange Post
+      security:
+      - HTTPBearer: []
+  /api/v1/community/precision/submissions:
+    post:
+      tags:
+      - detections
+      summary: 'Collector: accept one deployment''s contribution'
+      operationId: submit_api_v1_community_precision_submissions_post
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              title: Body
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Submit Api V1 Community Precision Submissions Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/community/precision:
+    get:
+      tags:
+      - detections
+      summary: 'Collector: pooled rule precision across deployments'
+      operationId: pooled_api_v1_community_precision_get
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Pooled Api V1 Community Precision Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/deployment/config:
     get:
       tags:
@@ -45926,6 +46089,15 @@ components:
       required:
       - body
       title: SharedCommentIn
+    SharingIn:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+      type: object
+      required:
+      - enabled
+      title: SharingIn
     ShiftBody:
       properties:
         name:
