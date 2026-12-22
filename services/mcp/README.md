@@ -43,6 +43,7 @@ The scope each tool needs, as the API enforces it:
 |---|---|
 | `aisoc_list_alerts`, `aisoc_get_alert`, `aisoc_get_triage_verdict` | `alerts:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_drill_targets`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_case_shares`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
@@ -104,7 +105,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 
 ## Tools exposed
 
-The server advertises **23 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **24 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -121,6 +122,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_scale_report` | (none) | The dated scale report from committed performance runs; not an SLO. |
 | `aisoc_get_case` | `case_id` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | `limit?` | Techniques a purple-team drill should exercise first, from this tenant's incidents, alerts and external exposure. |
+| `aisoc_case_shares` | `case_id` | Outside responders the case is shared with: scopes, expiry, revocation, use count. Never a link or token. |
 | `aisoc_get_detection_rule` | `rule_id` | Inspect a single rule (logic, fixtures, false-positive notes). |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |

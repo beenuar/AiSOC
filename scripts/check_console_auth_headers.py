@@ -100,6 +100,14 @@ ALLOWED_UNCREDENTIALED: dict[tuple[str, str], str] = {
         "the surface a reader opens from a blog post, and the redaction pass in "
         "services/api/app/services/replay_redaction.py is what makes it safe to serve."
     ),
+    (
+        "components/cases/SharedCaseView.tsx",
+        "/api/v1/shared/case",
+    ): (
+        "The outside responder's view of a shared case. They hold no AiSOC session by design: the "
+        "share link's token, sent in X-AiSOC-Share-Token, is the credential, and "
+        "services/api/app/services/case_shares.py resolves it and scopes every read to its grant."
+    ),
 }
 
 

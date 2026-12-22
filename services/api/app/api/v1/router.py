@@ -26,6 +26,7 @@ from app.api.v1.endpoints import (
     business_context,
     campaigns,
     case_depth,
+    case_shares,
     cases,
     community,
     compliance,
@@ -492,6 +493,9 @@ api_router.include_router(realtime.router)
 # The module shipped in #1303 with no include site, so its three routes were
 # unreachable on that branch; mounted here by the merge train.
 api_router.include_router(ai_assets.router)
+# Sharing a case with outside responders, and the recipient's token-authenticated view.
+api_router.include_router(case_shares.router)
+api_router.include_router(case_shares.shared_router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

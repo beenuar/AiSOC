@@ -49,6 +49,8 @@ const EXPECTED_TOOLS = [
   "aisoc_drill_targets",
   // The dated scale report.
   "aisoc_scale_report",
+  // Who outside the tenant can see a case.
+  "aisoc_case_shares",
 ] as const;
 
 describe("tool registry", () => {

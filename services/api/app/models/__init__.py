@@ -15,6 +15,7 @@ from app.models.branding import OrgBrandAsset, OrgBranding
 from app.models.case import Case, CaseTask, CaseTimeline
 from app.models.case_resolution import CaseResolutionFacts, CaseResolutionPolicy
 from app.models.case_root_cause import CaseRootCauseCitation, CaseRootCauseRecord
+from app.models.case_share import CaseShare
 from app.models.connector import Connector
 from app.models.detection_proposal import DetectionEvalBaseline, DetectionRuleProposal
 from app.models.detection_rule import DetectionRule
@@ -82,6 +83,7 @@ from app.models.threat_intel import ThreatActor, ThreatIntelFeed, ThreatIntelIOC
 
 __all__ = [
     "Base",
+    "CaseShare",
     "Tenant",
     "User",
     "ApiKey",

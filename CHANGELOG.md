@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release checksums. Every figure is generated from the repository by
   `scripts/build_trust_page.py` and checked in CI; the alert count is taken
   from the GitHub API when the docs deploy and reads "not measured" otherwise.
+- **Share a case with outside responders.** From a case, an analyst can give
+  one named person (an IR firm, a partner's SOC, a regulator) a link that shows
+  the case's summary plus whatever was chosen (alerts, indicators, the comment
+  thread, the right to comment) until an expiry of up to 30 days. The link is
+  shown once and only its hash is stored; it can be revoked at any time, every
+  view and comment is audited under the granting tenant, and the recipient
+  needs no AiSOC account. The MCP tool `aisoc_case_shares` lists a case's grants.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days
