@@ -701,7 +701,9 @@ jobs:
       # from rule tags and the loaded rulesets. Stale, or a tag that names no
       # technique in the pinned frameworks, fails here.
       - name: AI threat coverage (ATLAS, OWASP LLM) is current
-        run: python3 scripts/build_ai_threat_coverage.py --check
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/build_ai_threat_coverage.py --check
       # Rules name ATT&CK techniques; correlation and the chain grouper read
       # tactics. The committed map bridges them, and fails here when a shipped
       # rule names a technique it cannot resolve.
