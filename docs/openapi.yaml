@@ -5014,6 +5014,21 @@ paths:
           minimum: 1
           default: 25
           title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/detection/coverage/ai-threats:
     get:
       tags:
@@ -5058,7 +5073,6 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
                 title: Response Get Ai Threat Coverage Api V1 Detection Coverage Ai
                   Threats Get
         '422':
