@@ -32,6 +32,7 @@ const sidebars: SidebarsConfig = {
         "concepts/windowed-detections",
         "concepts/ai-estate",
         "concepts/ai-estate-discovery",
+        "concepts/aisoc-agents-observed",
         "concepts/groundedness",
         "concepts/real-vs-synthetic",
         "concepts/live-actions",

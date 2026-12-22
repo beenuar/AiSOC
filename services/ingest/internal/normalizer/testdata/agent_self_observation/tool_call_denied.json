@@ -1,0 +1,13 @@
+{
+  "agent_id": "aisoc-agents/triage",
+  "agent_name": "aisoc-agents/triage",
+  "event_type": "ai.tool.call",
+  "latency_ms": 12.0,
+  "outcome": "denied",
+  "reason": "outside the scope of agent 'triage'",
+  "session_id": "run-fixture",
+  "severity": "info",
+  "timestamp": "2026-12-22T00:00:00+00:00",
+  "title": "aisoc-agents/triage called tool isolate_host",
+  "tool_name": "isolate_host"
+}

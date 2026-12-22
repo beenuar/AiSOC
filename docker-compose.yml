@@ -988,6 +988,12 @@ services:
       AISOC_PUBLISHED_BIND_ADDRS: ${AISOC_CONSOLE_BIND_ADDR:-${AISOC_BIND_ADDR:-127.0.0.1}},${AISOC_BIND_ADDR:-127.0.0.1}
       SECRET_KEY: ${SECRET_KEY:-}
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
+      # Self-observation: every model and tool call this service's agents make is
+      # reported to ingest as ai_runtime telemetry under the tenant it ran for,
+      # so the AI runtime rule pack watches AiSOC's own agents too. Hashes and
+      # secret kinds only, never prompt text. Set to 0 to switch it off.
+      AISOC_INGEST_BASE_URL: ${AISOC_INGEST_BASE_URL:-http://ingest-worker:8080}
+      AISOC_AGENT_SELF_OBSERVATION: ${AISOC_AGENT_SELF_OBSERVATION:-1}
       AISOC_API_SERVICE_TOKEN: ${AISOC_API_SERVICE_TOKEN:-}
       # Air-gap posture and the SSRF guard, both off by default.
       #

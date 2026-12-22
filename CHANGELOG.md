@@ -141,6 +141,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows the plan, requests a collection as an approval, and reads back a
   page of each artifact's rows; a new read verb, `get_forensic_collection`,
   and three read-only MCP tools expose the same.
+- **AiSOC's own agents are watched by AiSOC's AI runtime rules.** Every model
+  call through the agents service's LLM chokepoint and every tool call through
+  its tool registry is reported to ingest as an `ai_runtime` event for the
+  tenant the work was for: agent, tool, outcome (`denied` for a refused call),
+  model, a prompt hash and the kinds of secret in what actually left after
+  egress pseudonymisation, never prompt text. The credential-in-prompt and
+  denied-tool-call rules fire on them, each agent appears in the AI estate, and
+  the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
+  MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
+  `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

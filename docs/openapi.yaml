@@ -25039,6 +25039,27 @@ paths:
           - type: string
           - type: 'null'
           title: X-Aisoc-Share-Token
+  /api/v1/ai-security/aisoc-agents:
+    get:
+      tags:
+      - ai-estate
+      summary: Aisoc Agents Observed
+      description: The agents AiSOC runs, watched by the AI runtime rules it ships.
+      operationId: aisoc_agents_observed_api_v1_ai_security_aisoc_agents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Recent alerts to return.
+          default: 20
+          title: Limit
+        description: Recent alerts to return.
       responses:
         '200':
           description: Successful Response
@@ -25085,6 +25106,7 @@ paths:
                 additionalProperties: true
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
                   Post
+                $ref: '#/components/schemas/AisocAgentsObserved'
         '422':
           description: Validation Error
           content:
@@ -27022,6 +27044,39 @@ components:
       - threat_intel_age_hours
       - checks
       title: AirgapStatus
+    AisocAgentsObserved:
+      properties:
+        connectorId:
+          type: string
+          title: Connectorid
+        seen:
+          type: boolean
+          title: Seen
+          description: False until the first event from AiSOC's own agents has been
+            recorded for this tenant.
+        agents:
+          items:
+            $ref: '#/components/schemas/ObservedAgent'
+          type: array
+          title: Agents
+        rules:
+          items:
+            $ref: '#/components/schemas/RuleCount'
+          type: array
+          title: Rules
+        recentAlerts:
+          items:
+            $ref: '#/components/schemas/ObservedAlert'
+          type: array
+          title: Recentalerts
+      type: object
+      required:
+      - connectorId
+      - seen
+      - agents
+      - rules
+      - recentAlerts
+      title: AisocAgentsObserved
     AlertBulkCloseRequest:
       properties:
         alert_ids:
@@ -39815,6 +39870,89 @@ components:
       - kind
       - value
       title: ObservableNode
+    ObservedAgent:
+      properties:
+        agent:
+          type: string
+          title: Agent
+        externalId:
+          type: string
+          title: Externalid
+        models:
+          items:
+            type: string
+          type: array
+          title: Models
+        tools:
+          items:
+            type: string
+          type: array
+          title: Tools
+        risk:
+          type: integer
+          title: Risk
+        riskReasons:
+          items:
+            type: string
+          type: array
+          title: Riskreasons
+        firstSeen:
+          type: string
+          title: Firstseen
+        lastSeen:
+          type: string
+          title: Lastseen
+        observationCount:
+          type: integer
+          title: Observationcount
+      type: object
+      required:
+      - agent
+      - externalId
+      - risk
+      - firstSeen
+      - lastSeen
+      - observationCount
+      title: ObservedAgent
+    ObservedAlert:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        severity:
+          type: string
+          title: Severity
+        status:
+          type: string
+          title: Status
+        ruleId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ruleid
+        ruleName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Rulename
+        createdAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Createdat
+      type: object
+      required:
+      - id
+      - title
+      - severity
+      - status
+      - ruleId
+      - ruleName
+      - createdAt
+      title: ObservedAlert
     OnCallEntry:
       properties:
         user_id:
@@ -43321,6 +43459,31 @@ components:
       type: object
       title: RuleConditionWire
       description: Mirror of :class:`RuleCondition` for the wire / OpenAPI shape.
+    RuleCount:
+      properties:
+        ruleId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ruleid
+        ruleName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Rulename
+        open:
+          type: integer
+          title: Open
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - ruleId
+      - ruleName
+      - open
+      - total
+      title: RuleCount
     RuleNoiseEntry:
       properties:
         rule_id:

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -85,6 +86,22 @@ class ToolRegistry:
         return [t.openai_schema() for t in self._tools.values()]
 
     async def execute(self, name: str, args: dict[str, Any], *, identity: IdentityLike | None = None) -> Any:
+        """Run one tool for one identity, and report the call as AiSOC's own AI activity.
+
+        The outcome reported is the one the call had: ``denied`` for every
+        refusal below (no identity, unknown tool, out of scope, a badge that
+        does not stand up, arguments the tool did not publish), ``error`` for
+        a tool that raised, ``success`` otherwise. See
+        :mod:`app.core.self_observation`.
+        """
+        t0 = time.monotonic()
+        outcome = {"value": "success", "reason": ""}
+        try:
+            return await self._execute(name, args, identity=identity, outcome=outcome)
+        finally:
+            _observe_tool(identity, name, outcome, (time.monotonic() - t0) * 1000.0)
+
+    async def _execute(self, name: str, args: dict[str, Any], *, identity: IdentityLike | None, outcome: dict[str, str]) -> Any:
         """Run one tool for one identity, or refuse and say why.
 
         The refusals are structured errors rather than exceptions because
@@ -98,6 +115,7 @@ class ToolRegistry:
             # Default-deny. See the module docstring: an optional identity
             # that defaults to allow is a control that protects nothing.
             self._audit({"agent": None, "tool": name, "allowed": False, "reason": "no identity"})
+            outcome.update(value="denied", reason="no agent identity")
             return {"error": f"refusing to run {name!r}: no agent identity was supplied"}
         # Existence before scope, deliberately. A tool nothing registered
         # cannot run either way, and "unknown tool" sends a reader to the
@@ -111,12 +129,14 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             self._audit(identity.audit_row(name, allowed=False, reason="unknown tool"))
+            outcome.update(value="denied", reason="unknown tool")
             return {"error": f"unknown tool: {name}"}
 
         try:
             identity.require(name)
         except ScopeDenied as denied:
             self._audit(identity.audit_row(name, allowed=False, reason=str(denied)))
+            outcome.update(value="denied", reason=str(denied))
             return {"error": str(denied)}
 
         # Second, optional check: does whatever is calling this hold a
@@ -128,6 +148,7 @@ class ToolRegistry:
                 self.identity_verifier(identity)
             except Exception as denied:  # noqa: BLE001 — fail closed, name the reason
                 self._audit(identity.audit_row(name, allowed=False, reason=str(denied)))
+                outcome.update(value="denied", reason=str(denied))
                 return {"error": str(denied)}
 
         # Arguments are checked against the tool's own schema before the body
@@ -143,6 +164,7 @@ class ToolRegistry:
         invalid = tool.argument_error(args or {})
         if invalid is not None:
             self._audit(identity.audit_row(name, allowed=False, reason=invalid))
+            outcome.update(value="denied", reason=invalid)
             return {"error": f"refusing to run {name!r}: {invalid}"}
 
         self._audit(identity.audit_row(name, allowed=True))
@@ -152,7 +174,31 @@ class ToolRegistry:
                 result = await result
             return result
         except Exception as exc:  # noqa: BLE001 — surface tool failure to the model, don't abort
+            outcome.update(value="error", reason=type(exc).__name__)
             return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _observe_tool(identity: Any, tool: str, outcome: dict[str, str], latency_ms: float) -> None:
+    """Report one tool call to the tenant it ran for. Never raises."""
+    try:
+        from app.core import self_observation as so
+        from app.core.cost_telemetry import current_cost_tracker
+
+        tracker = current_cost_tracker()
+        agent = str(getattr(identity, "agent", "") or "unidentified")
+        so.observer().emit(
+            tracker.tenant_id if tracker else None,
+            so.tool_event(
+                agent=agent,
+                session_id=str(getattr(identity, "run_id", "") or (tracker.run_id if tracker else "")),
+                tool=tool,
+                outcome=outcome["value"],
+                latency_ms=latency_ms,
+                reason=outcome["reason"],
+            ),
+        )
+    except Exception:  # noqa: BLE001 - self-observation must never break a tool call
+        pass
 
 
 def _log_audit_row(row: dict[str, Any]) -> None:

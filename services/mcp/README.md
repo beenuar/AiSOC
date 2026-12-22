@@ -48,6 +48,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
+| `aisoc_aisoc_agents_observed` | `ai_estate:read` |
 | `aisoc_preview_action` | `actions:execute` (dry-run only) |
 | `aisoc_lake_query` | `lake:query` |
 | `aisoc_lake_schema` | `lake:read_schema` |
@@ -138,6 +139,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_forensic_collections` | `case_id` | Collections requested on the case, their approval and whether they ran. |
 | `aisoc_read_forensic_collection` | `collection_id`, `limit?` | State of an approved collection and a bounded page of each artifact's rows. |
 | `aisoc_get_detection_rule` | `rule_id` | Inspect a single rule (logic, fixtures, false-positive notes). |
+| `aisoc_aisoc_agents_observed` | `limit?` | AiSOC's own agents as its AI runtime rules see them: agents seen, models and tools called, and the alerts raised on their calls. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |
 | `aisoc_get_replay_report` | `evaluation_id` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
