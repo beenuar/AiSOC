@@ -9015,6 +9015,8 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+};
+
 // ── Forensic collection on a case ───────────────────────────────────────────
 
 export interface ForensicPlanItem {
