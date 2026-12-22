@@ -5002,6 +5002,33 @@ paths:
       description: Read-only. ``app/services/drill_targets.py`` holds the sources
         and weights.
       operationId: get_drill_targets_api_v1_exposure_drill_targets_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/threat-profile:
     get:
       tags:
@@ -5061,10 +5088,6 @@ paths:
         required: false
         schema:
           type: integer
-          maximum: 100
-          minimum: 1
-          default: 25
-          title: Limit
           maximum: 500
           minimum: 1
           default: 50
@@ -5084,7 +5107,6 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
                 title: Response Threat Informed Gaps Api V1 Detection Coverage Threat
                   Informed Get
         '422':
