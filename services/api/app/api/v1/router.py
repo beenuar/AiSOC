@@ -118,6 +118,7 @@ from app.api.v1.endpoints import (
     tenant_provision,
     tenant_skills,
     tenants,
+    threat_informed,
     threat_intel,
     translation,
     triage_questions,
@@ -178,6 +179,9 @@ api_router.include_router(detection_rules.router)
 # What a purple-team drill should exercise first, from this tenant's own
 # incidents, alerts and external exposure.
 api_router.include_router(drill_targets.router)
+# Coverage gaps ranked by the threat actors that target this tenant's
+# sectors and countries, and the profile that says which those are.
+api_router.include_router(threat_informed.router)
 # Frontend-shape facade: /api/v1/detection/rules + /api/v1/detection/test
 api_router.include_router(detection_compat.router)
 api_router.include_router(detection_proposals.router)

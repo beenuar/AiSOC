@@ -166,6 +166,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **Coverage gaps ranked by who targets you.** A tenant sets its sectors
+  and countries, and a new **Threat-Informed Gaps** page ranks the ATT&CK
+  techniques with no executable rule by how many relevant threat groups use
+  them. Groups and techniques come from MITRE ATT&CK, the sectors and
+  countries they target from the MISP galaxy, both pinned by commit. The
+  page states how many groups have no targeting data and so are never
+  ranked. Routes `GET|PUT /api/v1/threat-profile` and
+  `GET /api/v1/detection/coverage/threat-informed`, and the MCP tool
+  `aisoc_threat_informed_gaps`; CI fails when the executable rule counts
+  are stale.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

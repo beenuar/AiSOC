@@ -697,6 +697,8 @@ jobs:
           python3 -m pip install --quiet pytest
           python3 -m pytest tests/test_build_trust_page.py -q
           python3 scripts/build_trust_page.py --check
+      - name: Threat-informed coverage (executable rules per group technique) is current
+        run: python3 scripts/build_threat_informed_coverage.py --check
       # Rules name ATT&CK techniques; correlation and the chain grouper read
       # tactics. The committed map bridges them, and fails here when a shipped
       # rule names a technique it cannot resolve.

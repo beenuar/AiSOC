@@ -272,6 +272,11 @@ const navSections: NavSection[] = [
         icon: <ShieldIcon />,
       },
       {
+        label: 'Threat-Informed Gaps',
+        href: '/threat-informed',
+        icon: <ShieldIcon />,
+      },
+      {
         label: 'EASM',
         href: '/easm',
         icon: <ScanIcon />,

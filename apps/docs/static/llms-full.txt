@@ -333,6 +333,7 @@ It advertises 28 tools:
 - `aisoc_run_hunt`
 - `aisoc_run_investigation`
 - `aisoc_scale_report`
+- `aisoc_threat_informed_gaps`
 - `aisoc_vulnerability_intel`
 
 Install it from a source build — see the packaging note below:

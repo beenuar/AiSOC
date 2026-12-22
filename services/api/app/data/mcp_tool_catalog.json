@@ -133,6 +133,7 @@
     },
     {
       "name": "aisoc_scale_report",
+      "name": "aisoc_threat_informed_gaps",
       "read_only": true,
       "default_enabled": true
     },

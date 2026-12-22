@@ -9044,6 +9044,46 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+// ── Threat-informed coverage ────────────────────────────────────────────────
+
+export interface ThreatProfile {
+  sectors: string[];
+  countries: string[];
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export interface ThreatProfileResponse {
+  profile: ThreatProfile | null;
+  vocabulary: { sectors: string[]; countries: { code: string; name: string; continent: string }[] };
+}
+
+export interface ThreatInformedTechnique {
+  id: string;
+  name: string;
+  tactics: string[];
+  score: number;
+  groups: string[];
+  executable_rules: number;
+}
+
+export interface ThreatInformedGaps {
+  profile: { sectors: string[]; countries: string[] } | null;
+  groups_total: number;
+  groups_without_sector_or_country: number;
+  relevant_groups: { id: string; name: string; weight: number; sectors: string[]; countries: string[] }[];
+  summary?: { techniques_used: number; techniques_with_executable_rule: number; gaps: number; weighted_coverage: number };
+  techniques: ThreatInformedTechnique[];
+  sources: Record<string, { repository: string; commit: string; version?: string }>;
+  note: string;
+}
+
+export const threatInformedApi = {
+  profile: () => request<ThreatProfileResponse>("/api/v1/threat-profile"),
+  saveProfile: (profile: { sectors: string[]; countries: string[] }) =>
+    request<ThreatProfileResponse>("/api/v1/threat-profile", { method: "PUT", body: JSON.stringify(profile) }),
+  gaps: (limit = 100, includeCovered = false) =>
+    request<ThreatInformedGaps>(`/api/v1/detection/coverage/threat-informed?limit=${limit}&include_covered=${includeCovered}`),
 };
 
 // ── Forensic collection on a case ───────────────────────────────────────────

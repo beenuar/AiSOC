@@ -226,5 +226,33 @@ export const drillTargetsTool: ToolDefinition<typeof DrillTargetsSchema> = {
   schema: DrillTargetsSchema,
   async handle(ctx, args) {
     return json(await ctx.client.get<unknown>("/api/v1/exposure/drill-targets", { query: { limit: args.limit } }));
+// aisoc_threat_informed_gaps
+// ---------------------------------------------------------------------------
+
+const ThreatInformedGapsSchema = z
+  .object({
+    limit: z.number().int().min(1).max(200).default(25).describe("How many techniques to return."),
+    include_covered: z
+      .boolean()
+      .default(false)
+      .describe("Also return techniques that already have an executable rule, after the gaps."),
+  })
+  .strict();
+
+export const threatInformedGapsTool: ToolDefinition<typeof ThreatInformedGapsSchema> = {
+  metadata: {
+    name: "aisoc_threat_informed_gaps",
+    description:
+      "ATT&CK techniques with no executable rule, ranked by how many threat groups targeting this tenant's sectors and countries use them.",
+    inputSchema: zodToJsonSchema(ThreatInformedGapsSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: ThreatInformedGapsSchema,
+  async handle(ctx, args) {
+    return json(
+      await ctx.client.get<unknown>("/api/v1/detection/coverage/threat-informed", {
+        query: { limit: args.limit, include_covered: args.include_covered },
+      }),
+    );
   },
 };

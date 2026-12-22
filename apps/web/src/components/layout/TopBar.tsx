@@ -36,6 +36,7 @@ const routeLabels: Record<string, { title: string; description: string }> = {
   '/hunt': { title: 'Threat Hunting', description: 'Proactive threat hunts and queries' },
   '/detection': { title: 'Detection Rules', description: 'SIEM detection rules and tuning' },
   '/threat-intel': { title: 'Threat Intelligence', description: 'IOC lookup and threat feeds' },
+  '/threat-informed': { title: 'Threat-Informed Gaps', description: 'Coverage gaps ranked by who targets you' },
   '/graph': { title: 'Attack Graph', description: 'Visualize relationships across alerts and assets' },
   '/copilot': { title: 'AI Copilot', description: 'AI-assisted investigation and triage' },
   '/playbooks': { title: 'Playbooks', description: 'Automated response and SOAR workflows' },
