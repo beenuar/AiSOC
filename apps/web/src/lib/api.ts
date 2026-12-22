@@ -5979,6 +5979,7 @@ export interface DetectionRule {
    * two and the card says which.
    */
   isBuiltin?: boolean;
+  exceptionHits?: number | null;
   /** The engine's rule id (``det-cloud-063``) — what an alert carries. */
   sourceId?: string | null;
   /** Whether this tenant has stored any decision about the rule. */

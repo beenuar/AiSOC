@@ -48,12 +48,14 @@ from app.api.v1.deps import CurrentUser, get_current_user
 from app.api.v1.endpoints.detection_compat import router as compat_router
 from app.api.v1.endpoints.detection_rules import router as rules_router
 from app.db.database import Base, get_db
-from app.models.detection_rule import DetectionRule
+from app.models.alert import Alert
+from app.models.audit import AuditLog
+from app.models.detection_rule import DetectionRule, ExceptionCounter
 from app.models.mssp import MSSPRuleOverride, MSSPRulePack, MSSPRulePackAssignment, MSSPRulePackRule
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -139,6 +141,7 @@ ACTOR = uuid.UUID("bbbbbbbb-0000-0000-0000-00000000b173")
 # ── sqlite stand-ins for the Postgres column types ───────────────────────────
 
 
+@compiles(INET, "sqlite")
 @compiles(JSONB, "sqlite")
 def _jsonb_sqlite(_type_, _compiler_, **_kw_):
     return "TEXT"
@@ -166,6 +169,9 @@ async def session_factory():
             Base.metadata.create_all,
             tables=[
                 DetectionRule.__table__,
+                ExceptionCounter.__table__,
+                AuditLog.__table__,
+                Alert.__table__,
                 MSSPRulePack.__table__,
                 MSSPRuleOverride.__table__,
                 MSSPRulePackAssignment.__table__,
@@ -434,6 +440,92 @@ class TestTheConsoleReadsTheLoadedCorpus:
 
 
 # ── acting on a built-in, end to end into the engine ─────────────────────────
+
+
+class TestRuleExceptions:
+    async def test_preview_save_and_revoke(self, client, session) -> None:
+        from datetime import UTC, datetime
+
+        now = datetime.now(UTC)
+        target, target_id = _target("det-application-122")
+        url = f"/api/v1/rules/{target_id}/exceptions"
+        fields = {"actor_id": 41001, "org_id": 52001, "actor_is_bot": True}
+        body = {"name": "Build runners", "reason": "Provisioned by controller", "conditions": fields}
+        samples: list[tuple[uuid.UUID, str, dict[str, object]]] = [
+            (TENANT, target.source_id, {}),
+            (TENANT, target.source_id, {"actor_is_bot": 1}),
+            (uuid.uuid4(), target.source_id, {"private_field": "hidden"}),
+            (TENANT, "other", {"unrelated": True}),
+        ]
+        for tenant, rule, changes in samples:
+            session.add(
+                Alert(
+                    tenant_id=tenant,
+                    rule_id=rule,
+                    severity="high",
+                    title="Runner",
+                    event_time=now,
+                    first_seen=now,
+                    last_seen=now,
+                    raw_event={"raw_data": json.dumps({"raw_event": fields, **changes})},
+                )
+            )
+        await session.commit()
+        preview = await client.post(url + "/preview", json={"conditions": fields})
+        assert preview.status_code == 200, preview.text
+        assert preview.json() == {"scanned": 2, "matched": 1}
+        assert (await client.post(url + "/preview", json={**body, "name": "", "reason": ""})).json() == preview.json()
+        assert (await client.post(url, json={"conditions": fields})).status_code == 422
+        assert (await client.get(url + "/fields")).json() == {"actor_id": "Integer", "org_id": "Integer", "actor_is_bot": "Mixed"}
+        assert await session.get(DetectionRule, target_id) is None
+
+        created = await client.post(url, json=body)
+        assert created.status_code == 201, created.text
+        assert created.json()["suppressed_count"] == 0
+        assert (await client.get(url)).json() == [created.json()]
+        row = await session.get(DetectionRule, target_id)
+        assert row.status == "active"
+        overlay = _fusion_build_overlay().build_overlay(
+            str(TENANT), [{"rule_id": target.source_id, "suppression_config": row.suppression_config}]
+        )
+        assert overlay.suppresses(target.source_id, fields)
+        assert not overlay.suppresses(target.source_id, {**fields, "org_id": None})
+        for tenant, partition, count in [(TENANT, 0, 3), (TENANT, 1, 4), (uuid.uuid4(), 0, 100)]:
+            session.add(
+                ExceptionCounter(
+                    tenant_id=tenant,
+                    rule_id=target.source_id,
+                    exception_id=created.json()["id"],
+                    topic="raw",
+                    partition_id=partition,
+                    last_offset=200,
+                    hits=count,
+                )
+            )
+        await session.commit()
+        assert (await client.get(url)).json()[0]["suppressed_count"] == 7
+        page = (await client.get("/api/v1/detection/rules", params={"search": target.source_id})).json()
+        assert page["rules"][0]["exceptionHits"] == 7
+        row.suppression_config = {**row.suppression_config, "suppress_when": {"host": ["build"]}}
+        await session.commit()
+        assert (await client.delete(url + "/" + created.json()["id"])).status_code == 204
+        await session.refresh(row)
+        assert row.suppression_config == {"suppress_when": {"host": ["build"]}}
+        page = (await client.get("/api/v1/detection/rules", params={"search": target.source_id})).json()
+        assert page["rules"][0]["exceptionHits"] is None
+        assert set((await session.scalars(select(AuditLog.action))).all()) == {"detection.exception.create", "detection.exception.delete"}
+
+    async def test_invalid_and_foreign_exceptions(self, client) -> None:
+        from app.services.builtin_rules import uuid_for
+
+        _, target_id = _target("det-application-122")
+        url = f"/api/v1/rules/{target_id}/exceptions"
+        body = {"name": "Build", "reason": "Expected", "conditions": {"host": "build"}}
+        invalid: list[dict[str, object]] = [{}, {"host": None}, {"host": []}, {"": True}, {"host": " "}]
+        for bad in invalid:
+            assert (await client.post(url, json={**body, "conditions": bad})).status_code == 422
+        foreign = uuid_for("det-application-122", uuid.uuid4())
+        assert (await client.post(f"/api/v1/rules/{foreign}/exceptions", json=body)).status_code == 404
 
 
 class TestDisablingABuiltInReachesTheEngine:

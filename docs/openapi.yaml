@@ -4563,6 +4563,185 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions:
+    get:
+      tags:
+      - detection_rules
+      summary: List Exceptions
+      operationId: list_exceptions_api_v1_rules__rule_id__exceptions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Exceptions Api V1 Rules  Rule Id  Exceptions
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - detection_rules
+      summary: Create Exception
+      operationId: create_exception_api_v1_rules__rule_id__exceptions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionDraft'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Create Exception Api V1 Rules  Rule Id  Exceptions
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/{exception_id}:
+    delete:
+      tags:
+      - detection_rules
+      summary: Delete Exception
+      operationId: delete_exception_api_v1_rules__rule_id__exceptions__exception_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      - name: exception_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Exception Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/fields:
+    get:
+      tags:
+      - detection_rules
+      summary: Exception Fields
+      description: Suggest only field names and observed scalar types, never alert
+        values.
+      operationId: exception_fields_api_v1_rules__rule_id__exceptions_fields_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Exception Fields Api V1 Rules  Rule Id  Exceptions
+                  Fields Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/preview:
+    post:
+      tags:
+      - detection_rules
+      summary: Preview Exception
+      description: Count matching past alerts, not hypothetical alerts or events from
+        other tenants.
+      operationId: preview_exception_api_v1_rules__rule_id__exceptions_preview_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionPreview'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+                title: Response Preview Exception Api V1 Rules  Rule Id  Exceptions
+                  Preview Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/rules:
     get:
       tags:
@@ -33735,6 +33914,84 @@ components:
       - status
       - created_at
       title: EvidenceResponse
+    ExceptionDraft:
+      properties:
+        conditions:
+          patternProperties:
+            ^[a-zA-Z0-9_@.:-]{1,128}$:
+              anyOf:
+              - type: string
+                maxLength: 256
+                minLength: 1
+                pattern: \S
+              - type: boolean
+              - type: integer
+          type: object
+          maxProperties: 16
+          minProperties: 1
+          title: Conditions
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          pattern: \S
+          title: Name
+        reason:
+          type: string
+          maxLength: 256
+          minLength: 1
+          pattern: \S
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - conditions
+      - name
+      - reason
+      title: ExceptionDraft
+    ExceptionPreview:
+      properties:
+        conditions:
+          patternProperties:
+            ^[a-zA-Z0-9_@.:-]{1,128}$:
+              anyOf:
+              - type: string
+                maxLength: 256
+                minLength: 1
+                pattern: \S
+              - type: boolean
+              - type: integer
+          type: object
+          maxProperties: 16
+          minProperties: 1
+          title: Conditions
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        name:
+          type: string
+          title: Name
+          default: ''
+        reason:
+          type: string
+          title: Reason
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - conditions
+      title: ExceptionPreview
+      description: Only the conditions affect historical matches. Accept older clients'
+        full drafts.
     ExecuteRuleRequest:
       properties:
         events:
@@ -34561,6 +34818,11 @@ components:
           type: integer
           title: Hitcount
           default: 0
+        exceptionHits:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Exceptionhits
         isBuiltin:
           type: boolean
           title: Isbuiltin

@@ -1230,7 +1230,12 @@ class FusionWorker:
                     long_horizon=self._long_horizon,
                     api_behaviour=self._api_behaviour,
                 )
-                for hit in self._detector.evaluate(payload, overlay, _extra_fields=context):
+                suppressed: dict[str, str] = {}
+                tracked = overlay.tracking(suppressed) if overlay and overlay.overrides else overlay
+                hits = self._detector.evaluate(payload, tracked, _extra_fields=context)
+                if suppressed and self._overlays is not None and partition is not None and offset is not None:
+                    await self._overlays.record_exceptions(str(validation.tenant_id), suppressed, resolved_topic, partition, offset)
+                for hit in hits:
                     det_alert = self._detector.build_alert(payload, hit)
                     if det_alert is not None:
                         _METRICS["detected"] += 1

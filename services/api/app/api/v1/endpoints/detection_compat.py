@@ -73,6 +73,7 @@ class FrontendDetectionRule(BaseModel):
     updatedAt: str
     lastTriggeredAt: str | None = None
     hitCount: int = 0
+    exceptionHits: int | None = None
     #: True when the fusion detection engine loads this rule from the compiled
     #: corpus. A tenant's own rule is not loaded by the engine, so disabling
     #: the two means different things and the console says which is which.
@@ -190,6 +191,7 @@ def _to_frontend(rule: DetectionRule | RuleView) -> FrontendDetectionRule:
         updatedAt=rule.updated_at.isoformat() if rule.updated_at else datetime.now(UTC).isoformat(),
         lastTriggeredAt=rule.last_triggered.isoformat() if rule.last_triggered else None,
         hitCount=rule.total_hits or 0,
+        exceptionHits=getattr(rule, "exception_hits", None),
         isBuiltin=bool(rule.is_builtin),
         sourceId=str(source_id) if source_id else None,
         tuned=bool(getattr(rule, "tuned", True)),
