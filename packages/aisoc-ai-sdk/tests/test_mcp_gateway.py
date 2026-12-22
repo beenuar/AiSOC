@@ -280,3 +280,13 @@ def test_a_batch_cannot_carry_a_call_past_the_checks(backend: _Backend, tmp_path
         assert session.reached_server() == ["search_issues"]
     finally:
         session.close()
+
+
+def test_a_policy_url_that_is_not_http_is_refused() -> None:
+    """urllib would open file: and ftp: URLs; the policy fetch takes http(s) only."""
+    import pytest
+    from aisoc_ai.mcp_gateway import PolicySource, PolicyUnavailable
+
+    for url in ("file:///etc/passwd", "ftp://example.com", "not a url"):
+        with pytest.raises(PolicyUnavailable, match="must be http"):
+            PolicySource(agent_id="a", aisoc_url=url).load()

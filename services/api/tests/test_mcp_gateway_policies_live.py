@@ -135,9 +135,11 @@ async def test_write_read_back_audit_and_isolation(api) -> None:
     assert (await client.get(f"{URL}/support-bot")).status_code == 404, "another tenant's agent is not this one"
     who["tenant"] = tenant
 
-    assert (await client.delete(f"{URL}/support-bot")).status_code == 204
+    deleted = await client.delete(f"{URL}/support-bot")
+    assert deleted.status_code == 204
     assert (await client.get(f"{URL}/support-bot")).status_code == 404
-    assert (await client.delete(f"{URL}/support-bot")).status_code == 404
+    deleted_again = await client.delete(f"{URL}/support-bot")
+    assert deleted_again.status_code == 404
 
 
 async def test_bad_policies_are_refused(api) -> None:

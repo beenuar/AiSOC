@@ -39,6 +39,7 @@ to standard error.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import logging
 import os
@@ -46,9 +47,7 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -126,20 +125,34 @@ class PolicySource:
                 if isinstance(item, dict) and (item.get("agentId") or item.get("agent_id")) == self.agent_id:
                     return GatewayPolicy.from_json(item)
             return None
-        url = f"{self.aisoc_url}/api/v1/ai-security/mcp-gateway/policies/{urllib.parse.quote(self.agent_id, safe='')}"
+        # http.client rather than urllib: urllib opens any scheme it is given
+        # (file:, ftp:), and the AiSOC URL is configuration, so only http and
+        # https are accepted here and anything else is refused by name.
+        target = urllib.parse.urlsplit(self.aisoc_url)
+        if target.scheme not in ("http", "https") or not target.hostname:
+            raise PolicyUnavailable(f"the AiSOC URL must be http(s)://host[:port], got {self.aisoc_url!r}")
+        path = f"{target.path.rstrip('/')}/api/v1/ai-security/mcp-gateway/policies/{urllib.parse.quote(self.agent_id, safe='')}"
         headers = {"Accept": "application/json", "User-Agent": "aisoc-mcp-gateway"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        request = urllib.request.Request(url, headers=headers, method="GET")  # noqa: S310 — operator-configured URL
+        conn_cls = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+        conn = conn_cls(target.hostname, target.port, timeout=10)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
-                return GatewayPolicy.from_json(json.loads(response.read()))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise PolicyUnavailable(f"AiSOC answered {exc.code} for the policy of {self.agent_id!r}") from exc
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+            conn.request("GET", path, headers=headers)
+            response = conn.getresponse()
+            body = response.read()
+        except (OSError, http.client.HTTPException) as exc:
             raise PolicyUnavailable(f"could not reach AiSOC for the policy of {self.agent_id!r}: {exc}") from exc
+        finally:
+            conn.close()
+        if response.status == 404:
+            return None
+        if not 200 <= response.status < 300:
+            raise PolicyUnavailable(f"AiSOC answered {response.status} for the policy of {self.agent_id!r}")
+        try:
+            return GatewayPolicy.from_json(json.loads(body))
+        except ValueError as exc:
+            raise PolicyUnavailable(f"AiSOC returned an unreadable policy for {self.agent_id!r}: {exc}") from exc
 
 
 @dataclass
@@ -457,7 +470,9 @@ def relay(gateway: Gateway, command: list[str], *, stdin: IO[str] = sys.stdin, s
         try:
             child.stdin.close()
         except OSError:
-            pass
+            # The server already exited and closed its end; there is nothing
+            # left to flush, and the exit code below says how it ended.
+            logger.debug("aisoc-mcp-gateway: server stdin already closed")
         reader.join(timeout=5)
         code = child.wait(timeout=10)
         if gateway.telemetry is not None:
