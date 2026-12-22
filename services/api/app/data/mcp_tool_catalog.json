@@ -8,7 +8,13 @@
     },
     {
       "name": "aisoc_drill_targets",
+
       "name": "aisoc_aisoc_agents_observed",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_drill_targets",
       "read_only": true,
       "default_enabled": true
     },

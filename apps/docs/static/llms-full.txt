@@ -308,7 +308,9 @@ It advertises 27 tools:
 
 - `aisoc_case_shares`
 - `aisoc_drill_targets`
+
 - `aisoc_aisoc_agents_observed`
+- `aisoc_drill_targets`
 - `aisoc_explain_step`
 - `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`
