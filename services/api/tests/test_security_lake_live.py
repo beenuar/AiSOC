@@ -1,7 +1,7 @@
 """AiSOC findings delivered into Security Lake, on real PostgreSQL and a real S3 API.
 
-The S3 side is an S3-compatible server (moto's, run as its own process from
-the binary named by ``AISOC_TEST_MOTO_SERVER``) reached over HTTP by boto3,
+The S3 side is an S3-compatible server (moto's ``moto_server``, found on
+PATH and run as its own process) reached over HTTP by boto3,
 the same client production uses against AWS. Each object is read back from
 the bucket and opened as Parquet, so the assertions are on what Security Lake
 would ingest: the partition path, one OCSF class per object, Zstandard, rows
@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -40,12 +41,12 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def s3_endpoint():
-    binary = os.environ.get("AISOC_TEST_MOTO_SERVER", "")
+    binary = shutil.which("moto_server")
     required = os.environ.get("MSSP_ISOLATION_REQUIRED", "").lower() not in ("", "0", "false")
-    if not binary or not os.path.exists(binary):
+    if binary is None:
         if required:
-            pytest.fail("AISOC_TEST_MOTO_SERVER must name the S3-compatible server binary")
-        pytest.skip("no S3-compatible server binary")
+            pytest.fail("moto_server must be on PATH: the S3-compatible server this proof writes to")
+        pytest.skip("no S3-compatible server on PATH")
     port = _free_port()
     proc = subprocess.Popen([binary, "-H", "127.0.0.1", "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
     endpoint = f"http://127.0.0.1:{port}"

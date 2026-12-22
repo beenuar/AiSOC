@@ -913,7 +913,7 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/.venv-moto"
           "$RUNNER_TEMP/.venv-moto/bin/pip" install --quiet --disable-pip-version-check 'moto[server]==5.1.22'
-          AISOC_TEST_MOTO_SERVER="$RUNNER_TEMP/.venv-moto/bin/moto_server" \
+          PATH="$RUNNER_TEMP/.venv-moto/bin:$PATH" \
             "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_security_lake_live.py -v --tb=short
 
       # The plugin SDKs' patch_indicator called a route that did not exist,

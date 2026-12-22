@@ -335,19 +335,23 @@ def _put(dest: Destination, key: str, body: bytes) -> None:
     _s3_client(dest).put_object(Bucket=dest.bucket, Key=key, Body=body, ContentType="application/vnd.apache.parquet")
 
 
-_ALERT_COLUMNS = (
-    "id, title, description, severity, status, category, mitre_tactics, mitre_techniques, rule_id, rule_name, "
-    "confidence, ai_summary, affected_ips, affected_hosts, affected_users, affected_assets, iocs, created_at, updated_at"
+# Literal statements, not composed at runtime, so no part of the SQL text is
+# built from a variable.
+_SETTINGS_SQL = text(
+    "SELECT enabled, source_location, region, account_id, role_arn, external_id, s3_endpoint, access_key_enc, "
+    "secret_key_enc, last_exported_at FROM aisoc_security_lake_settings WHERE tenant_id = :t"
 )
-_SETTINGS_COLUMNS = (
-    "enabled, source_location, region, account_id, role_arn, external_id, s3_endpoint, access_key_enc, secret_key_enc, last_exported_at"
+_CHANGED_ALERTS_SQL = text(
+    "SELECT id, title, description, severity, status, category, mitre_tactics, mitre_techniques, rule_id, rule_name, "
+    "confidence, ai_summary, affected_ips, affected_hosts, affected_users, affected_assets, iocs, created_at, updated_at "
+    "FROM alerts WHERE tenant_id = :t AND updated_at > :since AND updated_at <= :now ORDER BY updated_at LIMIT :n"
 )
 
 
 async def settings_row(db: AsyncSession, tenant_id: uuid.UUID) -> Any:
     return (
         await db.execute(
-            text(f"SELECT {_SETTINGS_COLUMNS} FROM aisoc_security_lake_settings WHERE tenant_id = :t"),  # noqa: S608
+            _SETTINGS_SQL,
             {"t": tenant_id},
         )
     ).first()
@@ -389,10 +393,7 @@ async def deliver_tenant(
     since = previous or now - FIRST_RUN_LOOKBACK
     alerts = (
         await db.execute(
-            text(
-                f"SELECT {_ALERT_COLUMNS} FROM alerts WHERE tenant_id = :t AND updated_at > :since AND updated_at <= :now "  # noqa: S608
-                "ORDER BY updated_at LIMIT :n"
-            ),
+            _CHANGED_ALERTS_SQL,
             {"t": tenant_id, "since": since, "now": now, "n": BATCH},
         )
     ).all()
