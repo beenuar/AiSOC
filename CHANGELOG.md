@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the attack story, uses them for confidence, and then wrote the alert
   row without them: `alerts.enrichment_data` had no writer, so the narrative
   projection and the entity rail always read `{}`. The sink now writes it.
+- **The offline sandbox finishes on legacy terminal encodings.** Help,
+  scenario titles and the demo preamble now print on limited character
+  sets such as CP850. JSON output preserves the original text through
+  Unicode escapes.
 - **Shadow AI seen on the network now reaches the AI inventory.** The
   recorder turned gateway and DNS telemetry (Cisco Umbrella, Netskope and
   the other network connectors) into AI app sightings with

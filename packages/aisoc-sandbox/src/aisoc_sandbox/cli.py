@@ -30,7 +30,7 @@ from typing import Sequence
 
 from . import __version__
 from .investigation import run_investigation
-from .ledger import SYNTHETIC_NOTICE, Ledger
+from .ledger import SYNTHETIC_NOTICE, Ledger, _write_human
 from .scenarios import Scenario, available_scenarios, emit_scenario_index, load_scenario
 
 _PROG = "aisoc-sandbox"
@@ -55,7 +55,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     demo = sub.add_parser(
         "demo",
-        help="Walk one scenario through the Detect → Triage → Hunt → Respond funnel.",
+        help="Walk one scenario through the Detect -> Triage -> Hunt -> Respond funnel.",
     )
     demo.add_argument(
         "--scenario",
@@ -123,7 +123,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "ledger": ledger.to_dict(),
                 "elapsed_ms": elapsed_ms,
             }
-            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            # JSON escapes preserve every character even on legacy stdout.
+            print(json.dumps(payload, indent=2))
             return 0
 
         # Human view: brief preamble, then the rendered ledger.
@@ -151,13 +152,13 @@ def _print_preamble(scenario: Scenario) -> None:
     # and the sandbox neither verifies nor revises either one — which
     # was not obvious when they were printed as bare facts above a
     # ledger that then appeared to act on them.
-    print(f"\nScenario: {scenario.id}")
-    print(f"Title:    {scenario.title}")
+    lines = [f"\nScenario: {scenario.id}", f"Title:    {scenario.title}"]
     if scenario.narrative:
-        print(f"Narrative: {scenario.narrative}")
+        lines.append(f"Narrative: {scenario.narrative}")
     if scenario.mitre_techniques:
-        print(f"MITRE:    {', '.join(scenario.mitre_techniques)}  (declared by the input, not computed)")
-    print(f"Severity: {scenario.severity}  (declared by the input, not computed)\n")
+        lines.append(f"MITRE:    {', '.join(scenario.mitre_techniques)}  (declared by the input, not computed)")
+    lines.append(f"Severity: {scenario.severity}  (declared by the input, not computed)")
+    _write_human(sys.stdout, "\n".join(lines) + "\n\n")
 
 
 if __name__ == "__main__":  # pragma: no cover — covered by smoke test.
