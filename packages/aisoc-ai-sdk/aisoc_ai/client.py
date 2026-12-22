@@ -291,9 +291,18 @@ class AiSocAiClient:
         while not self._queue.empty() and time.monotonic() < deadline:
             time.sleep(0.05)
 
-    def close(self) -> None:
-        self.flush()
+    def close(self, timeout: float = 5.0) -> None:
+        """Send what is queued and stop the worker.
+
+        ``flush`` returns once the queue is empty, which is when the worker has
+        *taken* the last spans, not when it has posted them. A process that
+        exits straight after would lose that last batch, so this also waits for
+        the worker to finish the batch in hand.
+        """
+        self.flush(timeout)
         self._stop.set()
+        if self._worker is not None:
+            self._worker.join(timeout=_FLUSH_INTERVAL_SECONDS + self.timeout_seconds)
 
     def stats(self) -> dict[str, int]:
         """Counters, so an operator can tell a silent SDK from an idle one."""

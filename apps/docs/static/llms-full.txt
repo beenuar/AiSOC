@@ -326,6 +326,7 @@ It advertises 28 tools:
 - `aisoc_list_forensic_collections`
 - `aisoc_list_investigations`
 - `aisoc_list_replay_reports`
+- `aisoc_mcp_gateway_policies`
 - `aisoc_preview_action`
 - `aisoc_query_detections`
 - `aisoc_read_forensic_collection`

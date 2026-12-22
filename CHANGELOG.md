@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lake read now leaves an explicit gap in the report and CSV. Portfolio
   totals and reconciliation no longer present incomplete counts as
   complete measurements.
+- **The AI SDK no longer loses its last batch at exit.** `close()` returned once
+  the worker had taken the last spans, before it had posted them; it now waits
+  for the post.
 - **Three of the six compliance tiles in the console now open.** `pci_dss`
   and `nist_csf` never resolved because the framework slug normaliser
   removed hyphens but not underscores, and `dora` had no framework behind
@@ -166,6 +169,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **An MCP gateway that reports every call, enforces a per-agent tool
+  allow-list and blocks injection.** `aisoc-mcp-gateway`, in the AI SDK, runs
+  in place of an agent's MCP server command and relays the real server over
+  stdio. It reads the agent's policy from
+  `/api/v1/ai-security/mcp-gateway/policies/{agent_id}`, hides and refuses
+  tools the policy does not allow (no policy, no tools), refuses arguments and
+  withholds results that carry instruction-shaped text, and reports each call
+  (`success`, `error`, `denied`, `blocked`) and each manifest, with refusals
+  and injections raised as findings. Policies are edited on the AI estate page,
+  audited, and readable through the MCP tool `aisoc_mcp_gateway_policies`.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

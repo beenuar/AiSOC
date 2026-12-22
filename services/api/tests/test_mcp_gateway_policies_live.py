@@ -1,0 +1,153 @@
+"""MCP gateway policies, through the shipped app and real PostgreSQL.
+
+The gateway reads ``GET /api/v1/ai-security/mcp-gateway/policies/{agent}``;
+the shape it parses is checked here against the SDK's own parser, loaded from
+``packages/aisoc-ai-sdk``, so the two cannot drift apart.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+pytestmark = pytest.mark.asyncio
+REPO = Path(__file__).resolve().parents[3]
+URL = "/api/v1/ai-security/mcp-gateway/policies"
+
+
+@pytest_asyncio.fixture
+async def api():
+    dsn = os.environ.get("DATABASE_MIGRATION_URL") or os.environ.get("DATABASE_URL", "")
+    required = os.environ.get("MSSP_ISOLATION_REQUIRED", "").lower() not in ("", "0", "false")
+    if "postgres" not in dsn:
+        if required:
+            pytest.fail("the MCP gateway policy proof requires live PostgreSQL")
+        pytest.skip("requires live PostgreSQL with the API migration chain")
+    seed = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    try:
+        async with seed.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    except Exception as exc:
+        await seed.dispose()
+        if required:
+            pytest.fail(f"database did not answer: {type(exc).__name__}: {exc}")
+        pytest.skip(f"no database: {type(exc).__name__}")
+
+    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.db.database import engine as app_engine
+    from app.main import app
+
+    tenant, other, uid = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    who = {"tenant": tenant}
+    perms = {"ai_estate:read"}
+
+    def _user() -> CurrentUser:
+        return CurrentUser(
+            user_id=uid, tenant_id=who["tenant"], role="admin", email=f"t-{tenant.hex}@example.test", resolved_permissions=frozenset(perms)
+        )
+
+    async with seed.begin() as conn:
+        for t in (tenant, other):
+            await conn.execute(text("INSERT INTO tenants (id, name, slug) VALUES (:id, 'gw', :slug)"), {"id": t, "slug": "gw-" + t.hex})
+        await conn.execute(
+            text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
+            {"id": uid, "t": tenant, "e": f"t-{tenant.hex}@example.test"},
+        )
+    previous = app.dependency_overrides.get(get_current_user)
+    app.dependency_overrides[get_current_user] = _user
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            yield client, perms, seed, who, tenant, other
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_current_user, None)
+        else:
+            app.dependency_overrides[get_current_user] = previous
+        await app_engine.dispose()
+        await seed.dispose()
+
+
+def _sdk_policy(data: dict):
+    path = REPO / "packages/aisoc-ai-sdk"
+    sys.path.insert(0, str(path))
+    try:
+        spec = importlib.util.spec_from_file_location("sdk_gateway", path / "aisoc_ai/mcp_gateway.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["sdk_gateway"] = module
+        spec.loader.exec_module(module)
+        return module.GatewayPolicy.from_json(data)
+    finally:
+        sys.path.remove(str(path))
+        sys.modules.pop("sdk_gateway", None)
+
+
+async def test_no_policy_is_a_404_the_gateway_reads_as_no_tools(api) -> None:
+    client, _perms, _seed, _who, _tenant, _other = api
+    resp = await client.get(f"{URL}/support-bot")
+    assert resp.status_code == 404
+    assert "no tools" in resp.json()["detail"]
+    assert (await client.get(URL)).json() == {"items": []}
+
+
+async def test_write_read_back_audit_and_isolation(api) -> None:
+    client, perms, seed, who, tenant, other = api
+    body = {"mode": "enforce", "allowedTools": {"github": ["search_issues", "get_issue", "search_issues"]}, "blockInjection": True}
+    assert (await client.put(f"{URL}/support-bot", json=body)).status_code == 403, "writing needs ai_estate:write"
+
+    perms.add("ai_estate:write")
+    put = await client.put(f"{URL}/support-bot", json=body)
+    assert put.status_code == 200, put.text
+    assert put.json()["allowedTools"] == {"github": ["get_issue", "search_issues"]}
+
+    read = (await client.get(f"{URL}/support-bot")).json()
+    policy = _sdk_policy(read)
+    assert policy.allows("github", "get_issue") and not policy.allows("github", "delete_repo")
+    assert not policy.allows("slack", "get_issue"), "a server the policy does not name allows nothing"
+
+    updated = await client.put(f"{URL}/support-bot", json={"mode": "monitor", "allowedTools": {"github": ["*"]}, "blockInjection": False})
+    assert updated.json()["mode"] == "monitor"
+    assert _sdk_policy(updated.json()).allows("github", "anything")
+
+    async with seed.connect() as conn:
+        actions = (
+            (
+                await conn.execute(
+                    text("SELECT action FROM audit_log WHERE tenant_id = :t AND resource = 'mcp_gateway_policy' ORDER BY created_at"),
+                    {"t": tenant},
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert actions == ["mcp_gateway.policy.put", "mcp_gateway.policy.put"]
+
+    who["tenant"] = other
+    assert (await client.get(f"{URL}/support-bot")).status_code == 404, "another tenant's agent is not this one"
+    who["tenant"] = tenant
+
+    assert (await client.delete(f"{URL}/support-bot")).status_code == 204
+    assert (await client.get(f"{URL}/support-bot")).status_code == 404
+    assert (await client.delete(f"{URL}/support-bot")).status_code == 404
+
+
+async def test_bad_policies_are_refused(api) -> None:
+    client, perms, _seed, _who, _tenant, _other = api
+    perms.add("ai_estate:write")
+    for bad in (
+        {"mode": "audit"},
+        {"allowedTools": {"github": ["*", "get_issue"]}},
+        {"allowedTools": {"bad server": ["x"]}},
+        {"allowedTools": {"github": ["rm -rf"]}},
+    ):
+        assert (await client.put(f"{URL}/support-bot", json=bad)).status_code == 422, bad
+    assert (await client.put(f"{URL}/bad agent", json={})).status_code == 422

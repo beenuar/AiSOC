@@ -25005,6 +25005,12 @@ paths:
           type: string
           format: uuid
           title: Case Id
+  /api/v1/ai-security/mcp-gateway/policies:
+    get:
+      tags:
+      - ai-estate
+      summary: List Policies
+      operationId: list_policies_api_v1_ai_security_mcp_gateway_policies_get
       responses:
         '200':
           description: Successful Response
@@ -25015,6 +25021,65 @@ paths:
                 items:
                   $ref: '#/components/schemas/ShareOut'
                 title: Response List Shares Api V1 Cases  Case Id  Shares Get
+                $ref: '#/components/schemas/PolicyList'
+      security:
+      - HTTPBearer: []
+  /api/v1/ai-security/mcp-gateway/policies/{agent_id}:
+    get:
+      tags:
+      - ai-estate
+      summary: Get Policy
+      description: The policy the gateway enforces for one agent. 404 means no tools.
+      operationId: get_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Agent Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - ai-estate
+      summary: Put Policy
+      operationId: put_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Agent Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyOut'
         '422':
           description: Validation Error
           content:
@@ -25031,6 +25096,16 @@ paths:
       - HTTPBearer: []
       parameters:
       - name: case_id
+    delete:
+      tags:
+      - ai-estate
+      summary: Delete Policy
+      description: Remove an agent's policy. The gateway then allows it no tools.
+      operationId: delete_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
         in: path
         required: true
         schema:
@@ -25118,6 +25193,10 @@ paths:
                 additionalProperties: true
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
                   Post
+          title: Agent Id
+      responses:
+        '204':
+          description: Successful Response
         '422':
           description: Validation Error
           content:
@@ -40833,6 +40912,71 @@ components:
       - loaded_at
       - error
       title: PluginOut
+    PolicyIn:
+      properties:
+        mode:
+          type: string
+          title: Mode
+          description: enforce refuses what is not allowed; monitor reports it and
+            forwards it.
+          default: enforce
+        allowedTools:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+          title: Allowedtools
+          description: MCP server name to the tool names this agent may call on it.
+            ["*"] allows every tool.
+        blockInjection:
+          type: boolean
+          title: Blockinjection
+          description: Refuse a call whose arguments or result carry instruction-shaped
+            text.
+          default: true
+      type: object
+      title: PolicyIn
+    PolicyList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PolicyOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: PolicyList
+    PolicyOut:
+      properties:
+        agentId:
+          type: string
+          title: Agentid
+        mode:
+          type: string
+          title: Mode
+        allowedTools:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+          title: Allowedtools
+        blockInjection:
+          type: boolean
+          title: Blockinjection
+        updatedAt:
+          type: string
+          title: Updatedat
+      type: object
+      required:
+      - agentId
+      - mode
+      - allowedTools
+      - blockInjection
+      - updatedAt
+      title: PolicyOut
     PortabilityBody:
       properties:
         range_start:

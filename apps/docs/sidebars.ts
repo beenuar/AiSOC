@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
         "concepts/ai-estate",
         "concepts/ai-estate-discovery",
         "concepts/aisoc-agents-observed",
+        "concepts/mcp-gateway",
         "concepts/groundedness",
         "concepts/real-vs-synthetic",
         "concepts/live-actions",
