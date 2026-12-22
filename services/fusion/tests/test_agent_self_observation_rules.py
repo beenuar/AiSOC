@@ -29,7 +29,7 @@ from app.services.detection_engine import DetectionEngine
 REPO = pathlib.Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "services/ingest/internal/normalizer/testdata/agent_self_observation"
 TENANT = "11111111-1111-1111-1111-111111111111"
-SECRET_RULE = "det-application-085"
+EXPOSURE_RULE = "det-application-085"
 DENIED_RULE = "det-application-086"
 
 
@@ -60,11 +60,11 @@ def _fired(engine: DetectionEngine, name: str) -> set[str]:
 
 
 def test_a_key_sent_to_a_provider_by_an_aisoc_agent_fires_the_credential_rule(engine: DetectionEngine) -> None:
-    assert SECRET_RULE in _fired(engine, "model_call_secret_sent")
+    assert EXPOSURE_RULE in _fired(engine, "model_call_secret_sent")
 
 
 def test_a_key_masked_before_egress_does_not(engine: DetectionEngine) -> None:
-    assert SECRET_RULE not in _fired(engine, "model_call_secret_masked")
+    assert EXPOSURE_RULE not in _fired(engine, "model_call_secret_masked")
 
 
 def test_a_refused_tool_call_by_an_aisoc_agent_fires_the_denied_rule(engine: DetectionEngine) -> None:
@@ -81,7 +81,7 @@ def test_the_rules_are_still_the_ones_this_file_names() -> None:
     blob = json.loads((REPO / "services/fusion/app/data/detection_ruleset.json").read_text())
     rules = blob["rules"] if isinstance(blob, dict) else blob
     by_id = {r["id"]: r["slug"] for r in rules}
-    assert by_id[SECRET_RULE] == "ai-prompt-contained-credential"
+    assert by_id[EXPOSURE_RULE] == "ai-prompt-contained-credential"
     assert by_id[DENIED_RULE] == "ai-agent-tool-call-failed-repeatedly"
 
 
