@@ -58,6 +58,7 @@ import { useLocale } from '@/components/i18n/LocaleProvider';
 import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { useUrlTab } from '@/hooks/useUrlTab';
+import { ScaleReportPanel } from './ScaleReportPanel';
 
 import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
@@ -517,7 +518,12 @@ export function SettingsView() {
               {tab === 'delegations' && <DelegationsPanel />}
               {tab === 'notifications' && <NotificationsPanel />}
               {tab === 'appearance' && <AppearancePanel />}
-              {tab === 'deployment' && <DeploymentAIPanel />}
+              {tab === 'deployment' && (
+                <>
+                  <DeploymentAIPanel />
+                  <ScaleReportPanel />
+                </>
+              )}
               {tab === 'audit' && <AuditPanel />}
               {tab === 'about' && <AboutPanel />}
             </motion.div>

@@ -9,6 +9,7 @@
  * intuition of how to navigate the surface.
  */
 import { listActionsTool, previewActionTool } from "./actions.js";
+import { scaleReportTool } from "./scaleReport.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
 import {
   getCaseTool,
@@ -51,6 +52,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getInvestigationTool,
   getTriageVerdictTool,
   crawlTransparencyTool,
+  // The dated scale report. Read-only.
+  scaleReportTool,
   getReplayReportTool,
   // Lake query (warm tier — gated by lake:query permission server-side).
   // Listed near the bottom because it's the most expensive surface and

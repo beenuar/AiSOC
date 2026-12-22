@@ -110,6 +110,12 @@ VALID_SCOPES: frozenset[str] = frozenset(
         "threat_intel:write",
         "reports:read",
         "reports:write",
+        # Read-only posture a tenant automates through MCP or a script:
+        # data residency, Security Lake deliveries, the archive's Iceberg
+        # table and the scale report. Settings are returned without their
+        # secrets, which stay vault-encrypted, and the grant check still
+        # refuses this to a minter who does not hold it.
+        "settings:read",
         "*",
     ]
 )

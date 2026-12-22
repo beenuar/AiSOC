@@ -26,6 +26,7 @@ on:
       - 'apps/docs/docs/operations/performance.md'
       - 'scripts/storage_cost_model.py'
       - 'docs/decisions/storage-cost-model.json'
+      - 'services/api/app/data/scale_report.json'
       - '.github/workflows/perf.yml'
   pull_request:
     paths:
@@ -38,6 +39,7 @@ on:
       - 'apps/docs/docs/operations/performance.md'
       - 'scripts/storage_cost_model.py'
       - 'docs/decisions/storage-cost-model.json'
+      - 'services/api/app/data/scale_report.json'
       - '.github/workflows/perf.yml'
   schedule:
     # 04:20 UTC daily. The end-to-end job below builds and boots the whole
@@ -120,6 +122,13 @@ jobs:
       # inventory them and nothing else would notice their self-tests
       # rotting. They are cheap and they assert the two properties the
       # published figures rest on.
+      # The scale report the API serves is built from these results and the
+      # storage cost model. It must be what they generate, and nothing it
+      # reports as unmeasured may carry a value.
+      - name: The scale report is what the committed results generate
+        run: |
+          python3 scripts/perf/build_scale_report.py --self-test
+          python3 scripts/perf/build_scale_report.py --check
       - name: Self-test the load harness and the chaos test
         run: |
           python3 scripts/perf/load_harness.py --self-test

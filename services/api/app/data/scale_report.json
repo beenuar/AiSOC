@@ -1,0 +1,553 @@
+{
+  "cost": {
+    "compute_usd_per_gb_ingested": {
+      "measured": false,
+      "reason": "no run records the bytes it ingested, and no run was taken on hardware with a known price"
+    },
+    "storage_usd_per_raw_tb": {
+      "basis": "reference list prices; verify against your provider/region and negotiated rates",
+      "measured": false,
+      "modeled": true,
+      "source": "docs/decisions/storage-cost-model.json",
+      "unit": "USD per raw TB ingested, storage only",
+      "value": 30.07
+    },
+    "total_usd_per_gb_ingested": {
+      "measured": false,
+      "reason": "needs the compute cost, which is not measured"
+    }
+  },
+  "headlines": {
+    "compose": {
+      "highest_ingest_accepted_eps": {
+        "measured": true,
+        "measured_at": "2026-10-07T11:14:43+00:00",
+        "run": "docs/perf/results/2026-10-07-compose-depth-baseline.json",
+        "value": 397.64
+      },
+      "highest_pipeline_eps": {
+        "measured": true,
+        "measured_at": "2026-09-27T13:45:36+00:00",
+        "run": "docs/perf/results/2026-09-27-compose-saturation.json",
+        "value": 176.86
+      },
+      "label": "docker-compose",
+      "steady_latency_p95_ms": {
+        "measured": true,
+        "run": "docs/perf/results/2026-09-27-compose-steady.json",
+        "value": 1090.5
+      }
+    },
+    "kind": {
+      "highest_ingest_accepted_eps": {
+        "measured": true,
+        "measured_at": "2026-09-27T14:16:52+00:00",
+        "run": "docs/perf/results/2026-09-27-kind-saturation.json",
+        "value": 397.24
+      },
+      "highest_pipeline_eps": {
+        "measured": true,
+        "measured_at": "2026-09-27T14:16:52+00:00",
+        "run": "docs/perf/results/2026-09-27-kind-saturation.json",
+        "value": 214.01
+      },
+      "label": "kubernetes (kind)",
+      "steady_latency_p95_ms": {
+        "measured": true,
+        "run": "docs/perf/results/2026-09-27-kind-steady.json",
+        "value": 1317.2
+      }
+    }
+  },
+  "latest_measured_at": "2026-10-11T06:01:33+00:00",
+  "not_a_production_slo": true,
+  "reference_hardware": {
+    "measured": false,
+    "profile": {
+      "arch": "x86_64",
+      "deployment": "docker-compose spine on one host",
+      "memory_gib": 32,
+      "name": "aisoc-reference-v1",
+      "runner_label": "aisoc-reference",
+      "storage": "local SSD or provisioned SSD block storage, at least 500 GiB",
+      "vcpus": 8,
+      "workflow": ".github/workflows/scale-reference.yml"
+    },
+    "reason": "no result taken on the reference profile is committed yet; run the reference workflow on a runner labelled aisoc-reference and commit its results"
+  },
+  "runs": [
+    {
+      "date": "2026-09-27",
+      "deployment": "compose",
+      "file": "docs/perf/results/2026-09-27-compose-saturation.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 8.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-09-27T13:45:36+00:00",
+      "metrics": {
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 10759.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 397.3068495606504
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 64712.96739578247
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 30415.149688720703
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 60707.441568374634
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 63775.53939819336
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 176.85720869640932
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 22.11
+      },
+      "scenario": "saturation",
+      "shape": {}
+    },
+    {
+      "date": "2026-09-27",
+      "deployment": "compose",
+      "file": "docs/perf/results/2026-09-27-compose-steady.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 8.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-09-27T13:48:29+00:00",
+      "metrics": {
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 79.65833738106129
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1272.6917266845703
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 976.099967956543
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1090.498924255371
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1155.9815406799316
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 80.08123818883172
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 10.01
+      },
+      "scenario": "steady",
+      "shape": {}
+    },
+    {
+      "date": "2026-09-27",
+      "deployment": "kind",
+      "file": "docs/perf/results/2026-09-27-kind-saturation.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 8.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-09-27T14:16:52+00:00",
+      "metrics": {
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 3059.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 397.2432674539492
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 23570.921421051025
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 4579.069137573242
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 20033.623218536377
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 22988.31820487976
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 214.0133499546145
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 26.75
+      },
+      "scenario": "saturation",
+      "shape": {}
+    },
+    {
+      "date": "2026-09-27",
+      "deployment": "kind",
+      "file": "docs/perf/results/2026-09-27-kind-steady.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 8.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-09-27T14:18:57+00:00",
+      "metrics": {
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 79.14247112955957
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1637.831449508667
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 981.8544387817383
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1317.1584606170654
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1436.5544319152832
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 79.81947954895244
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 9.98
+      },
+      "scenario": "steady",
+      "shape": {}
+    },
+    {
+      "date": "2026-10-07",
+      "deployment": "compose",
+      "file": "docs/perf/results/2026-10-07-compose-depth-baseline.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 6.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-10-07T11:14:43+00:00",
+      "metrics": {
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 13952.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 397.6369503062293
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 105194.19479370117
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 54903.111934661865
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 100247.81155586243
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 103932.60407447815
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 130.28617931659625
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 21.71
+      },
+      "scenario": "depth-baseline",
+      "shape": {
+        "batch_size": 50,
+        "commit_sha": "1b8bc2d4afd4e970783d8cf7d2f6a68fe69e9073",
+        "hosts": 1,
+        "target_eps": 0,
+        "workers": 8
+      }
+    },
+    {
+      "date": "2026-10-11",
+      "deployment": "compose",
+      "file": "docs/perf/results/2026-10-11-compose-realistic-mix.json",
+      "hardware": {
+        "arch": "arm64",
+        "container_runtime": "docker 29.5.2",
+        "cpu": "Apple M5 Max",
+        "cpu_count": 18,
+        "os": "Darwin 25.5.0",
+        "runtime_cpus": 6.0,
+        "runtime_memory_gib": 15.6
+      },
+      "measured_at": "2026-10-11T06:01:33+00:00",
+      "metrics": {
+        "benign_alert_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "consumer_lag_drained": {
+          "measured": true,
+          "unit": "messages",
+          "value": 0.0
+        },
+        "consumer_lag_in_flight": {
+          "measured": true,
+          "unit": "messages",
+          "value": 15.0
+        },
+        "dead_letter_rate": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 0.0
+        },
+        "delivery_ratio": {
+          "measured": true,
+          "unit": "fraction",
+          "value": 1.0
+        },
+        "ingest_accepted_eps": {
+          "measured": true,
+          "unit": "events/s",
+          "value": 122.56230730953465
+        },
+        "latency_max_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1502.7973651885986
+        },
+        "latency_p50_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 946.2060928344727
+        },
+        "latency_p95_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1195.3771114349365
+        },
+        "latency_p99_ms": {
+          "measured": true,
+          "unit": "ms",
+          "value": 1502.7973651885986
+        },
+        "pipeline_eps": {
+          "measured": true,
+          "unit": "alerts/s",
+          "value": 1.2785342195121945
+        }
+      },
+      "pipeline_eps_per_cpu": {
+        "measured": true,
+        "unit": "events/s per container CPU",
+        "value": 0.21
+      },
+      "scenario": "realistic-mix",
+      "shape": {
+        "batch_size": 25,
+        "commit_sha": "6b6370a1b2d1effeddc528e2950daa26920a0f71",
+        "fusion_replicas": 1,
+        "hosts": 1,
+        "kafka_partitions": 3,
+        "target_eps": 0,
+        "workers": 6
+      }
+    }
+  ],
+  "schema": "aisoc.scale_report/v1",
+  "slo_disclaimer": "These are measurements of one deployment on the hardware named above, on the date named above. They are not a service-level objective and no support commitment is derived from them. Sustained throughput on other hardware, other storage and other event mixes will differ. The regression floors in perf.yml are set well below the measured values so they fire on a catastrophic regression rather than on runner jitter.",
+  "sources": [
+    "docs/perf/results/2026-09-27-compose-saturation.json",
+    "docs/perf/results/2026-09-27-compose-steady.json",
+    "docs/perf/results/2026-09-27-kind-saturation.json",
+    "docs/perf/results/2026-09-27-kind-steady.json",
+    "docs/perf/results/2026-10-07-compose-depth-baseline.json",
+    "docs/perf/results/2026-10-11-compose-realistic-mix.json"
+  ]
+}
