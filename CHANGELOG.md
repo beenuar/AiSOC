@@ -199,6 +199,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scored against the agent, with token counts and latency as features
   (lifted from `finding.evidence` on the OCSF-only shape) and the
   `status_detail` outcome read as a failure indicator.
+- **`make up-full` refreshes the full profile.** Moving tags now refresh
+  the enrichment and UEBA images alongside CORE. The full stack also
+  honors `UP_FLAGS=--build` and stamps the API build with the checkout
+  version.
 
 ### Security
 
