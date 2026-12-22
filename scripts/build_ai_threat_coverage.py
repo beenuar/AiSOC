@@ -43,7 +43,11 @@ from typing import Any
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gate_toolkit import repo_root, self_test_main  # noqa: E402
+
+ROOT = repo_root()
 FRAMEWORKS = ROOT / "services/api/app/data/ai_threat_frameworks.json"
 OUT = ROOT / "services/api/app/data/ai_threat_coverage.json"
 RULESETS = (
@@ -187,7 +191,14 @@ def build() -> tuple[dict[str, Any], list[str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--self-test", action="store_true", help="prove --check still catches a stale or unbuildable artefact")
     args = parser.parse_args()
+    if args.self_test:
+        return _self_test()
+    missing = [str(p.relative_to(ROOT)) for p in (FRAMEWORKS, *RULESETS[:1]) if not p.is_file()]
+    if missing:
+        print(f"ai-threat-coverage: refusing to build from a tree without {', '.join(missing)}", file=sys.stderr)
+        return 2
     artefact, errors = build()
     rendered = json.dumps(artefact, indent=1, sort_keys=False) + "\n"
     for e in errors:
@@ -211,6 +222,19 @@ def main() -> int:
     OUT.write_text(rendered, encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}")
     return 0
+
+
+def _self_test() -> int:
+    artefact, errors = build()
+    rendered = json.dumps(artefact, indent=1, sort_keys=False) + "\n"
+    stale = json.loads(rendered)
+    stale["atlas"]["summary"]["covered"] += 1
+    extra = [
+        ("the tree builds the artefact with no mapping errors", not errors),
+        ("a hand-edited coverage count reads as stale", json.dumps(stale, indent=1, sort_keys=False) + "\n" != rendered),
+        ("both frameworks are present in the artefact", {"atlas", "owasp_llm"} <= set(artefact)),
+    ]
+    return self_test_main(Path(__file__).name, ["--check"], extra)
 
 
 if __name__ == "__main__":
