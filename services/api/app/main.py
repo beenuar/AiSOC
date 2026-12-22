@@ -53,6 +53,7 @@ from app.workers.phishing_report_intake import run_forever as run_phishing_repor
 from app.workers.report_scheduler import run_forever as run_report_scheduler
 from app.workers.retention_purge import run_forever as run_retention_purge
 from app.workers.retro_hunt_consumer import run_forever as run_retro_hunt_consumer
+from app.workers.security_lake import run_forever as run_security_lake
 from app.workers.shadow_reconcile import run_forever as run_shadow_reconcile
 from app.workers.siem_content_sweep import run_forever as run_siem_content_sweep
 from app.workers.war_room_sync import run_forever as run_war_room_sync
@@ -90,6 +91,7 @@ _LAKE_ARCHIVE_LOCK_TTL_SECONDS = 3600
 _OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
+_SECURITY_LAKE_LOCK_TTL_SECONDS = 1800
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
 # is bounded by the number of templates, so a lock that outlived the
 # interval would mean a replica holding it across two ticks.
@@ -661,6 +663,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "per-tenant escalation routes will not fire. Set OPERATING_MODEL_SWEEP_ENABLED=true"
         )
 
+    security_lake_task: asyncio.Task | None = None
+    if background_workers and settings.SECURITY_LAKE_EXPORT_ENABLED:
+        try:
+            security_lake_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="security_lake_export",
+                    ttl_seconds=_SECURITY_LAKE_LOCK_TTL_SECONDS,
+                    worker=run_security_lake,
+                ),
+                name="security_lake_export_worker",
+            )
+            logger.info("security_lake_export worker started")
+        except Exception as exc:
+            logger.warning("security_lake_export worker failed to start", error=str(exc))
+    else:
+        logger.info("security_lake_export worker disabled; findings will not reach tenants' Security Lake sources")
+
     case_auto_close_task: asyncio.Task | None = None
     if background_workers and settings.CASE_AUTO_CLOSE_ENABLED:
         try:
@@ -837,6 +856,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("approval_expiry worker shutdown error", error=type(exc).__name__)
 
+    if security_lake_task is not None and not security_lake_task.done():
+        security_lake_task.cancel()
+        try:
+            await security_lake_task
+        except asyncio.CancelledError:
+            logger.debug("security_lake_export worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("security_lake_export worker shutdown error", error=type(exc).__name__)
     if case_auto_close_task is not None and not case_auto_close_task.done():
         case_auto_close_task.cancel()
         try:

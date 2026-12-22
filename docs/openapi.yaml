@@ -23695,6 +23695,101 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/security-lake/settings:
+    get:
+      tags:
+      - integrations
+      summary: Where this tenant's findings are delivered in Security Lake
+      operationId: get_settings_api_v1_security_lake_settings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Settings Api V1 Security Lake Settings Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - integrations
+      summary: Set the Security Lake custom source for this tenant
+      operationId: put_settings_api_v1_security_lake_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Settings Api V1 Security Lake Settings Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/security-lake/deliveries:
+    get:
+      tags:
+      - integrations
+      summary: Objects delivered to Security Lake, and failures
+      operationId: list_deliveries_api_v1_security_lake_deliveries_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Deliveries Api V1 Security Lake Deliveries Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/security-lake/deliveries/run:
+    post:
+      tags:
+      - integrations
+      summary: Deliver changed findings to Security Lake now
+      operationId: run_delivery_api_v1_security_lake_deliveries_run_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Run Delivery Api V1 Security Lake Deliveries Run Post
+      security:
+      - HTTPBearer: []
   /api/v1/deployment/config:
     get:
       tags:
@@ -45675,6 +45770,61 @@ components:
       - access_token
       - refresh_token
       title: SessionTokens
+    SettingsIn:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        sourceLocation:
+          type: string
+          maxLength: 1024
+          minLength: 1
+          title: Sourcelocation
+        region:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Region
+        accountId:
+          type: string
+          maxLength: 80
+          title: Accountid
+          default: external
+        roleArn:
+          type: string
+          maxLength: 2048
+          title: Rolearn
+          default: ''
+        externalId:
+          type: string
+          maxLength: 1224
+          title: Externalid
+          default: ''
+        s3Endpoint:
+          type: string
+          maxLength: 512
+          title: S3Endpoint
+          default: ''
+        accessKey:
+          type: string
+          maxLength: 256
+          title: Accesskey
+          default: ''
+        secretKey:
+          type: string
+          maxLength: 256
+          title: Secretkey
+          default: ''
+        clearKeys:
+          type: boolean
+          title: Clearkeys
+          default: false
+      type: object
+      required:
+      - enabled
+      - sourceLocation
+      - region
+      title: SettingsIn
     SetupStep:
       properties:
         key:

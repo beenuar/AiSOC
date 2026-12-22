@@ -59,6 +59,7 @@ import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { useUrlTab } from '@/hooks/useUrlTab';
 import { ScaleReportPanel } from './ScaleReportPanel';
+import { SecurityLakePanel } from './SecurityLakePanel';
 
 import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
@@ -1038,6 +1039,7 @@ function IntegrationsPanel() {
           </ul>
         )}
       </div>
+      <SecurityLakePanel />
     </div>
   );
 }

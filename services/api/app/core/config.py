@@ -580,6 +580,16 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("CASE_AUTO_CLOSE_ENABLED", "AISOC_CASE_AUTO_CLOSE_ENABLED"),
     )
+    # Findings delivered into each opted-in tenant's Amazon Security Lake as
+    # OCSF Parquet (app/services/security_lake.py). Tenants opt in through
+    # their own settings, so the worker runs by default and does nothing for
+    # a tenant that has not. Security Lake asks for objects at least five
+    # minutes apart, hence the 900s default.
+    SECURITY_LAKE_EXPORT_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("SECURITY_LAKE_EXPORT_ENABLED", "AISOC_SECURITY_LAKE_EXPORT_ENABLED"),
+    )
+    SECURITY_LAKE_EXPORT_INTERVAL_SECONDS: int = 900
     CASE_AUTO_CLOSE_AFTER_DAYS: int = 7
     CASE_AUTO_CLOSE_INTERVAL_SECONDS: int = 3600
     CASE_AUTO_CLOSE_BATCH_LIMIT: int = 500
