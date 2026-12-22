@@ -63,6 +63,11 @@ def s3_endpoint():
         proc.wait(timeout=10)
 
 
+def _ensure_bucket(s3) -> None:
+    if BUCKET not in {b["Name"] for b in s3.list_buckets().get("Buckets", [])}:
+        s3.create_bucket(Bucket=BUCKET)
+
+
 def _s3(endpoint: str):
     import boto3
 
@@ -174,10 +179,7 @@ def _read(endpoint: str, key: str):
 async def test_findings_land_as_ocsf_detection_findings_partitioned_for_security_lake(env, s3_endpoint) -> None:
     client, _perms, seed, tenant, other, add_alert = env
     s3 = _s3(s3_endpoint)
-    try:
-        s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
+    _ensure_bucket(s3)
     now = datetime.now(UTC)
     early = await add_alert(
         tenant,
@@ -270,10 +272,7 @@ async def test_a_failed_write_is_recorded_and_the_watermark_holds(env, s3_endpoi
 async def test_assumes_the_provider_role_when_one_is_given(env, s3_endpoint) -> None:
     client, _perms, _seed, tenant, _other, add_alert = env
     s3 = _s3(s3_endpoint)
-    try:
-        s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
+    _ensure_bucket(s3)
     now = datetime.now(UTC)
     await add_alert(tenant, "Role path", now - timedelta(hours=2), now - timedelta(hours=1))
     body = _settings(s3_endpoint, roleArn="arn:aws:iam::123456789012:role/AmazonSecurityLake-Provider-aisoc", externalId="aisoc-ext")
