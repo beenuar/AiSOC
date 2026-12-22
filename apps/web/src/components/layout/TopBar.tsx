@@ -41,6 +41,7 @@ const routeLabels: Record<string, { title: string; description: string }> = {
   '/playbooks': { title: 'Playbooks', description: 'Automated response and SOAR workflows' },
   '/marketplace': { title: 'Marketplace', description: 'Plugins, integrations, and content packs' },
   '/honeytokens': { title: 'Honeytokens', description: 'Deception assets and trip-wire alerts' },
+  '/a2a': { title: 'Agent-to-Agent', description: 'AiSOC as an A2A agent, and the outside agents it delegates to' },
   '/ai-estate': { title: 'AI Estate', description: 'Observed AI apps, agents, MCP servers, keys and grants' },
   '/purple-team': { title: 'Purple Team', description: 'Adversary emulation and detection coverage' },
   '/connectors': { title: 'Connectors', description: 'Security tool integrations' },

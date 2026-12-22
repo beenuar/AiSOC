@@ -307,6 +307,11 @@ const navSections: NavSection[] = [
         icon: <EyeIcon />,
       },
       {
+        label: 'Agent-to-Agent',
+        href: '/a2a',
+        icon: <EyeIcon />,
+      },
+      {
         label: 'Purple Team',
         href: '/purple-team',
         icon: <ShieldIcon />,

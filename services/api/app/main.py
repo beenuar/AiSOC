@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from app._health import install_health_routes, register_dependency
+from app.api.v1.endpoints.a2a import well_known_router as a2a_well_known_router
 from app.api.v1.endpoints.scim import ScimAuthFailed
 from app.api.v1.endpoints.scim import router as scim_router
 from app.api.v1.router import api_router
@@ -1020,6 +1021,8 @@ def create_application() -> FastAPI:
 
     # Routers
     app.include_router(api_router)
+    # The A2A Agent Card lives at a fixed path outside /api/v1.
+    app.include_router(a2a_well_known_router)
     app.include_router(saml_router)
     app.include_router(oidc_router)
     # SCIM is mounted at /scim/v2 rather than under /api/v1. An identity

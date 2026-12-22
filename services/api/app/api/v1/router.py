@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    a2a,
     access_conditions,
     access_review,
     action_undo,
@@ -506,6 +507,8 @@ api_router.include_router(case_shares.shared_router)
 # AiSOC's own agents in the AI estate, watched by the same AI runtime rules
 # (services/agents/app/core/self_observation.py).
 api_router.include_router(aisoc_agents_observed.router)
+# A2A, both ways: AiSOC's JSON-RPC endpoint and its registry of outside agents.
+api_router.include_router(a2a.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

@@ -1,6 +1,7 @@
 """ORM models package - imports all models for Alembic and SQLAlchemy."""
 
 from app.db.database import Base
+from app.models.a2a import A2aDelegation, A2aRemoteAgent
 from app.models.ai_asset import AiAsset
 from app.models.ai_chat_compliance import (
     AiChatAuditEvent,
@@ -84,6 +85,8 @@ from app.models.threat_intel import ThreatActor, ThreatIntelFeed, ThreatIntelIOC
 __all__ = [
     "Base",
     "CaseShare",
+    "A2aDelegation",
+    "A2aRemoteAgent",
     "Tenant",
     "User",
     "ApiKey",

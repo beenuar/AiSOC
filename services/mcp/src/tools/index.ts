@@ -8,6 +8,7 @@
  * tools so an agent reading the listing top-to-bottom builds an
  * intuition of how to navigate the surface.
  */
+import { a2aDelegationsTool } from "./a2a.js";
 import { listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
@@ -58,6 +59,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,
+  // Outside A2A agents and the work delegated to them. Read-only.
+  a2aDelegationsTool,
   crawlTransparencyTool,
   // The dated scale report. Read-only.
   scaleReportTool,
