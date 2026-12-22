@@ -133,6 +133,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
   them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
   named packages.
+- **`make up-full` refreshes the full profile.** Moving tags now refresh
+  the enrichment and UEBA images alongside CORE. The full stack also
+  honors `UP_FLAGS=--build` and stamps the API build with the checkout
+  version.
 
 ### Security
 
