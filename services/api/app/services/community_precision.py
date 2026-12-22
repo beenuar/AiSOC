@@ -264,9 +264,10 @@ def validate_submission(body: Any) -> tuple[uuid.UUID, int, list[dict[str, Any]]
             raise SubmissionRejected(f"{key!r} is not a shipped corpus rule; only those are pooled")
         if key in seen:
             raise SubmissionRejected(f"{key!r} appears twice")
-        if not all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
+        numbers = [c for c in counts if isinstance(c, int) and not isinstance(c, bool) and c >= 0]
+        if len(numbers) != len(counts):
             raise SubmissionRejected(f"counts for {key!r} must be non-negative integers")
-        decided, fp, valid = counts
+        decided, fp, valid = numbers
         if fp + valid > decided or decided < MIN_DECIDED_TO_SHARE:
             raise SubmissionRejected(f"counts for {key!r} are inconsistent or below the sharing floor")
         seen.add(key)
