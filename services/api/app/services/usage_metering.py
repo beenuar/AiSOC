@@ -54,8 +54,7 @@ from typing import Any, Final
 from sqlalchemy import DateTime, String, Uuid, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query
+from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError, execute_lake_query, lake_is_configured
 
 logger = logging.getLogger("aisoc.usage_metering")
 
@@ -313,16 +312,6 @@ EVENTS_INGESTED = Meter(
 _EVENTS_INGESTED_WHOLE_WINDOW: Final[str] = (
     "SELECT count() FROM aisoc.raw_events WHERE tenant_id = %(tenant_id)s AND ingest_time >= %(start)s AND ingest_time < %(end)s"
 )
-
-
-def lake_is_configured() -> bool:
-    """Whether this deployment has an event lake to count.
-
-    A separate function rather than an inline settings read so a caller can
-    distinguish "the lake is absent" from "the lake is present and errored",
-    and so the tests can drive both without a container.
-    """
-    return bool((settings.CLICKHOUSE_HOST or "").strip())
 
 
 def unmeasured() -> dict[str, str]:

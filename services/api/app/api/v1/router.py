@@ -102,6 +102,7 @@ from app.api.v1.endpoints import (
     siem_content,
     sla,
     software_inventory,
+    source_volume,
     sso_connections,
     stix_taxii,
     system,
@@ -163,6 +164,7 @@ api_router.include_router(oauth.router)
 api_router.include_router(onboarding.router, prefix="/onboarding", tags=["onboarding"])
 api_router.include_router(tenants.router)
 api_router.include_router(usage.router)
+api_router.include_router(source_volume.router)
 api_router.include_router(detection_rules.router)
 # Frontend-shape facade: /api/v1/detection/rules + /api/v1/detection/test
 api_router.include_router(detection_compat.router)

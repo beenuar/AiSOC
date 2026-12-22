@@ -521,3 +521,15 @@ async def init_lake_schema() -> None:
         )
     else:
         logger.info("ClickHouse lake schema up to date")
+
+
+def lake_is_configured() -> bool:
+    """Whether this deployment has an event lake to count.
+
+    A separate function rather than an inline settings read so a caller can
+    distinguish "the lake is absent" from "the lake is present and errored",
+    and so the tests can drive both without a container. Lives here, beside
+    the query door, so a lake-only consumer never has to import a module
+    that drags the relational stack with it.
+    """
+    return bool((settings.CLICKHOUSE_HOST or "").strip())

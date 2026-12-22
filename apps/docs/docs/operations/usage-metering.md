@@ -154,3 +154,24 @@ neither shows up in a single-day check.
 
 The same comparison runs in CI against a seeded corpus, including an alert
 placed at exactly midnight.
+
+## Ingest volume per source
+
+`GET /api/v1/usage/sources?days=30` splits the event lake by source
+(`connector_type`) so you can see which source drives volume before deciding
+what to filter at ingest.
+
+For each source it returns events and bytes over the window, its share of
+the bytes, this month's bytes so far, and a forecast for the whole month.
+
+* **Bytes** are the uncompressed size of what was stored per event: the raw
+  payload plus the normalized OCSF JSON. That is the volume a per-GB ingest
+  price is usually quoted against. It is not the size on disk, which is
+  smaller because both columns are compressed.
+* **The forecast** is month-to-date bytes divided by the days elapsed (today
+  counted as a full day) times the days in the month. It is a straight line,
+  so it is wrong for a source that has just started or stopped.
+* **No price is applied.** Multiply by your own contracted rate.
+
+Without the event lake (`full` profile), the response says `measured: false`
+with the reason, never a volume of zero.

@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked blank. It does not decide whether a duty applies. Migration 189,
   five routes, the **Regulatory reporting** panel, and
   `tests/test_regulatory_clocks_live.py` against Postgres as the runtime role.
+- **Ingest volume per source, with a month-end forecast.**
+  `GET /api/v1/usage/sources` groups the event lake by source and reports
+  events, stored bytes, share of bytes, month to date and a straight-line
+  forecast for the month. No price is applied, as with the rest of usage
+  metering. Without the lake it answers `measured: false`, never zero.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
