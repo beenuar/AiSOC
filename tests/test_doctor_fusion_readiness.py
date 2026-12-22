@@ -17,20 +17,21 @@ DOCTOR = Path(__file__).resolve().parents[1] / "scripts" / "doctor.sh"
 DOCKER = """#!/bin/sh
 case "$*" in
   "info --format {{.MemTotal}}") echo 17179869184 ;;
-  "compose port "*) echo "127.0.0.1:$PORT" ;;
-  "compose ps -q"*) echo running ;;
-  "compose exec -T postgres psql "*) echo 1 ;;
-  "compose exec -T redis redis-cli ping") echo PONG ;;
-  "compose exec -T kafka kafka-topics "*) echo aisoc.raw_events ;;
+  "$EXPECTED_COMPOSE port "*) echo "127.0.0.1:$PORT" ;;
+  "$EXPECTED_COMPOSE ps -q"*) echo running ;;
+  "$EXPECTED_COMPOSE exec -T postgres psql "*) echo 1 ;;
+  "$EXPECTED_COMPOSE exec -T redis redis-cli ping") echo PONG ;;
+  "$EXPECTED_COMPOSE exec -T kafka kafka-topics "*) echo aisoc.raw_events ;;
 esac
 """
 
 
+@pytest.mark.parametrize("overlay", [False, True], ids=["default", "remapped"])
 @pytest.mark.parametrize(
     ("ready_status", "exit_code", "message"),
     [(503, 1, "fusion is alive but NOT ready"), (200, 0, "fusion ready"), (404, 0, "fusion has no /readyz")],
 )
-def test_doctor_checks_fusion_readiness(tmp_path: Path, ready_status: int, exit_code: int, message: str) -> None:
+def test_doctor_checks_fusion_readiness(tmp_path: Path, ready_status: int, exit_code: int, message: str, overlay: bool) -> None:
     requests: list[str] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -40,6 +41,15 @@ def test_doctor_checks_fusion_readiness(tmp_path: Path, ready_status: int, exit_
             self.end_headers()
             self.wfile.write(b'{"models":["test-model"]}')
 
+    # The doctor discovers the generated port overlay relative to its own path.
+    doctor = tmp_path / "scripts" / DOCTOR.name
+    doctor.parent.mkdir()
+    doctor.write_bytes(DOCTOR.read_bytes())
+    compose = "compose"
+    if overlay:
+        (tmp_path / "docker-compose.ports.yml").write_text("services: {}\n")
+        compose += " -f docker-compose.yml -f docker-compose.ports.yml"
+
     docker = tmp_path / "docker"
     docker.write_text(DOCKER)
     docker.chmod(0o755)
@@ -48,10 +58,11 @@ def test_doctor_checks_fusion_readiness(tmp_path: Path, ready_status: int, exit_
         thread.start()
         try:
             result = subprocess.run(
-                ["bash", str(DOCTOR)],
+                ["bash", str(doctor)],
                 cwd=tmp_path,
                 env={
                     "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+                    "EXPECTED_COMPOSE": compose,
                     "PORT": str(server.server_port),
                     "AISOC_FUSION_URL": f"http://127.0.0.1:{server.server_port}/fusion",
                     "AISOC_LLM_LOCAL_MODEL": "test-model",
