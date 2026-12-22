@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import sys
 from pathlib import Path
+from typing import Any
 
 from app.services.detection_matcher import matches
 
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from sigma_compiler import base64_variants, compile_rule  # noqa: E402
 from sigma_proof_event import build_vendor_event, required_selection_keys  # noqa: E402
 
-CSVDE = {
+CSVDE: dict[str, Any] = {
     "logsource": {"product": "windows", "category": "process_creation"},
     "detection": {
         "selection_img": [{"Image|endswith": "\\csvde.exe"}, {"OriginalFileName": "csvde.exe"}],
@@ -57,7 +58,7 @@ def test_a_positive_one_of_still_needs_only_one() -> None:
     assert required_selection_keys(detection, detection["condition"]) == ["selection_a"]
 
 
-BASE64 = {
+BASE64: dict[str, Any] = {
     "logsource": {"product": "windows", "category": "process_creation"},
     "detection": {"selection": {"CommandLine|base64offset|contains": "Invoke-Mimikatz"}, "condition": "selection"},
 }
