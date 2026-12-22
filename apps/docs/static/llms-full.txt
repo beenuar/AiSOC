@@ -306,8 +306,8 @@ the API key stays on the machine running the server.
 
 It advertises 23 tools:
 
-- `aisoc_drill_targets`
 - `aisoc_case_shares`
+- `aisoc_drill_targets`
 - `aisoc_explain_step`
 - `aisoc_get_alert`
 - `aisoc_get_case`
