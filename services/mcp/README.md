@@ -56,6 +56,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_lake_schema` | `lake:read_schema` |
 | `aisoc_run_investigation` | `cases:write` |
 | `aisoc_scale_report` | `settings:read` |
+| `aisoc_federated_search` | `connectors:read` |
 
 ### Which launcher gets written
 
@@ -148,6 +149,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_get_alert` | `alert_id` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | (none) | The dated scale report from committed performance runs; not an SLO. |
 | `aisoc_executable_gap` | `source?` | Rules on disk versus rules the engine runs, per source, with the reasons the rest cannot run. |
+| `aisoc_federated_search` | `free_text?`, `indicators?`, `since_seconds?`, `limit?` | One search across the tenant's SIEMs and data lakes, queried in place, with a verdict per source. |
 | `aisoc_get_case` | `case_id` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | `limit?` | Techniques a purple-team drill should exercise first, from this tenant's incidents, alerts and external exposure. |
 | `aisoc_case_shares` | `case_id` | Outside responders the case is shared with: scopes, expiry, revocation, use count. Never a link or token. |

@@ -1,4 +1,4 @@
-"""Federated SIEM search — query Splunk / Sentinel / Elastic in one call.
+"""Federated search: query SIEMs and data lakes in place in one call.
 
 This endpoint is the API-side half of the ``w3-fed`` federated search
 capability. It accepts a single ``UnifiedQuery`` (free-text + indicator
@@ -73,6 +73,12 @@ FEDERATED_CAPABLE_TYPES: frozenset[str] = frozenset(
         # search, and naming it explicitly in `connector_ids` returned "not
         # federated-capable".
         "qradar",
+        # A Snowflake account's own security table, queried in place with the
+        # key-pair credentials its audit connector already holds.
+        "snowflake",
+        # The customer's lake queried in place: Amazon Security Lake through
+        # Athena, a Databricks SQL warehouse, or BigQuery.
+        "data_lake",
     }
 )
 

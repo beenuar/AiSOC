@@ -10,7 +10,7 @@
     "ndr": 4,
     "network": 8,
     "saas": 22,
-    "siem": 17,
+    "siem": 18,
     "vcs": 3
   },
   "generatedFrom": "services/connectors/app/connectors/__init__.py",

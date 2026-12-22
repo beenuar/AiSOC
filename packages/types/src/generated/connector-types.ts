@@ -47,6 +47,7 @@ export const CONNECTOR_TYPES = [
   "crowdstrike",           // registry
   "crowdstrike_falcon",    // profile
   "darktrace",             // registry
+  "data_lake",             // registry
   "datadog",               // registry
   "datadog_cloud_siem",    // registry
   "devo",                  // registry

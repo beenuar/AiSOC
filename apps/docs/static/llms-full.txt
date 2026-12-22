@@ -183,7 +183,7 @@ Contribution guide: https://beenuar.github.io/AiSOC/docs/contributing/guidelines
 - `ndr`: 4
 - `network`: 8
 - `saas`: 22
-- `siem`: 17
+- `siem`: 18
 - `vcs`: 3
 
 Each connector declares a schema the console renders as a setup form, so adding
@@ -312,6 +312,7 @@ It advertises 29 tools:
 - `aisoc_executable_gap`
 - `aisoc_explain_step`
 - `aisoc_forensic_collection_plan`
+- `aisoc_federated_search`
 - `aisoc_get_alert`
 - `aisoc_get_case`
 - `aisoc_get_detection_rule`

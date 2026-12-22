@@ -59,6 +59,8 @@ const EXPECTED_TOOLS = [
   "aisoc_aisoc_agents_observed",
   // Rules on disk versus rules the engine runs.
   "aisoc_executable_gap",
+  // SIEMs and data lakes searched in place.
+  "aisoc_federated_search",
 ] as const;
 
 describe("tool registry", () => {

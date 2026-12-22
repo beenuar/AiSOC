@@ -95,3 +95,12 @@ describe('pivotPathForValue', () => {
     expect(url.searchParams.get('entity')).toBe('user:CORP\\svc backup');
   });
 });
+
+describe('federated backend labels', () => {
+  it('names the data lakes queried in place', async () => {
+    const { backendLabel } = await import('./FederatedSearchView');
+    expect(backendLabel('data_lake')).toBe('Security data lake');
+    expect(backendLabel('snowflake')).toBe('Snowflake');
+    expect(backendLabel('some_future_siem')).toBe('some_future_siem');
+  });
+});
