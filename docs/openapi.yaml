@@ -2803,24 +2803,6 @@ paths:
       summary: List Regimes
       description: The regimes a clock can be started for, with what starts each one.
       operationId: list_regimes_api_v1_regulatory_regimes_get
-  /api/v1/campaigns:
-    get:
-      tags:
-      - campaigns
-      summary: Attack stories with two or more alerts, newest activity first
-      operationId: get_campaigns_api_v1_campaigns_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 365
-          minimum: 1
-          default: 30
-          title: Days
       responses:
         '200':
           description: Successful Response
@@ -2843,32 +2825,12 @@ paths:
       - HTTPBearer: []
       parameters:
       - name: case_id
-                type: object
-                additionalProperties: true
-                title: Response Get Campaigns Api V1 Campaigns Get
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/campaigns/{chain_id}:
-    get:
-      tags:
-      - campaigns
-      summary: 'One attack story: alerts in order, stages reached, cases and a narrative'
-      operationId: get_one_campaign_api_v1_campaigns__chain_id__get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: chain_id
         in: path
         required: true
         schema:
           type: string
           format: uuid
           title: Case Id
-          title: Chain Id
       responses:
         '200':
           description: Successful Response
@@ -2998,6 +2960,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DraftOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/campaigns:
+    get:
+      tags:
+      - campaigns
+      summary: Attack stories with two or more alerts, newest activity first
+      operationId: get_campaigns_api_v1_campaigns_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 30
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Campaigns Api V1 Campaigns Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/campaigns/{chain_id}:
+    get:
+      tags:
+      - campaigns
+      summary: 'One attack story: alerts in order, stages reached, cases and a narrative'
+      operationId: get_one_campaign_api_v1_campaigns__chain_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: chain_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Chain Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
                 type: object
                 additionalProperties: true
                 title: Response Get One Campaign Api V1 Campaigns  Chain Id  Get
