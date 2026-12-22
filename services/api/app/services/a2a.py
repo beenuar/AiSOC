@@ -263,19 +263,30 @@ def read_card(card: Any, *, card_url: str) -> RemoteCard:
     raise A2aClientError(f"{card_url} has neither supportedInterfaces nor a 0.3 JSON-RPC url")
 
 
-def _guard(url: str) -> None:
+def _guard(url: str) -> str:
+    """The URL as the SSRF guard approved it, or :class:`A2aClientError`.
+
+    Callers send to the returned value, not the string they were given. The
+    guard enforces the scheme allow-list, resolves the host and refuses
+    loopback, private, link-local and cloud-metadata addresses, and redirects
+    are off on every client here, so no second URL reaches the wire unseen.
+    CodeQL's ``py/full-ssrf`` does not follow this helper across the function
+    boundary and reports these calls anyway; the same finding on
+    ``services/agents/app/hunt/from_report.py`` was dismissed as a false
+    positive for that reason.
+    """
     try:
-        validate_outbound_url(url)
+        return validate_outbound_url(url)
     except SSRFError as exc:
         raise A2aClientError(f"refused to contact {url}: {exc}") from exc
 
 
 async def fetch_card(card_url: str, *, client: httpx.AsyncClient | None = None) -> RemoteCard:
-    _guard(card_url)
+    safe_card_url = _guard(card_url)
     owns = client is None
     client = client or httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     try:
-        response = await client.get(card_url, headers={"Accept": "application/json"})
+        response = await client.get(safe_card_url, headers={"Accept": "application/json"})
     except httpx.HTTPError as exc:
         raise A2aClientError(f"could not fetch {card_url}: {exc}") from exc
     finally:
@@ -378,7 +389,7 @@ async def call(
     client: httpx.AsyncClient | None = None,
 ) -> Any:
     """One JSON-RPC call to a remote agent; returns ``result`` or raises."""
-    _guard(endpoint_url)
+    safe_endpoint = _guard(endpoint_url)
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if protocol_version != "0.3":
         headers["A2A-Version"] = PROTOCOL_VERSION
@@ -388,7 +399,7 @@ async def call(
     owns = client is None
     client = client or httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     try:
-        response = await client.post(endpoint_url, json=body, headers=headers)
+        response = await client.post(safe_endpoint, json=body, headers=headers)
     except httpx.HTTPError as exc:
         raise A2aClientError(f"could not reach {endpoint_url}: {exc}") from exc
     finally:

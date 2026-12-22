@@ -229,7 +229,7 @@ class DelegationIn(BaseModel):
     contextId: str | None = Field(None, max_length=500, description="Continue an earlier exchange with this agent.")
 
 
-class DelegationOut(BaseModel):
+class A2aDelegationOut(BaseModel):
     id: str
     remoteAgentId: str
     caseId: str | None
@@ -261,8 +261,8 @@ def _agent_out(row: A2aRemoteAgent) -> RemoteAgentOut:
     )
 
 
-def _delegation_out(row: A2aDelegation) -> DelegationOut:
-    return DelegationOut(
+def _delegation_out(row: A2aDelegation) -> A2aDelegationOut:
+    return A2aDelegationOut(
         id=str(row.id),
         remoteAgentId=str(row.remote_agent_id),
         caseId=str(row.case_id) if row.case_id else None,
@@ -396,14 +396,14 @@ def _apply(row: A2aDelegation, outcome: a2a.Outcome) -> None:
     row.updated_at = datetime.now(UTC)
 
 
-@router.post("/remote-agents/{agent_id}/delegations", response_model=DelegationOut, status_code=status.HTTP_201_CREATED)
+@router.post("/remote-agents/{agent_id}/delegations", response_model=A2aDelegationOut, status_code=status.HTTP_201_CREATED)
 async def delegate(
     agent_id: uuid.UUID,
     body: DelegationIn,
     request: Request,
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("cases:write"))],
-) -> DelegationOut:
+) -> A2aDelegationOut:
     remote = await _remote(db, current_user, agent_id)
     if body.caseId is not None:
         from sqlalchemy import text as sql
@@ -460,13 +460,13 @@ async def delegate(
     return _delegation_out(row)
 
 
-@router.get("/delegations", response_model=list[DelegationOut])
+@router.get("/delegations", response_model=list[A2aDelegationOut])
 async def list_delegations(
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("cases:read"))],
     case_id: uuid.UUID | None = None,
     limit: int = 50,
-) -> list[DelegationOut]:
+) -> list[A2aDelegationOut]:
     stmt = select(A2aDelegation).where(A2aDelegation.tenant_id == current_user.tenant_id)
     if case_id is not None:
         stmt = stmt.where(A2aDelegation.case_id == case_id)
@@ -474,13 +474,13 @@ async def list_delegations(
     return [_delegation_out(r) for r in rows]
 
 
-@router.post("/delegations/{delegation_id}/refresh", response_model=DelegationOut)
+@router.post("/delegations/{delegation_id}/refresh", response_model=A2aDelegationOut)
 async def refresh_delegation(
     delegation_id: uuid.UUID,
     request: Request,
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("cases:write"))],
-) -> DelegationOut:
+) -> A2aDelegationOut:
     """Ask the remote agent where its task stands, and record the answer."""
     row = (
         await db.execute(select(A2aDelegation).where(A2aDelegation.id == delegation_id, A2aDelegation.tenant_id == current_user.tenant_id))

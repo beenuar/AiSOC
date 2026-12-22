@@ -10,7 +10,11 @@ const state: Record<string, { data?: unknown; error?: unknown }> = {};
 const mutateMock = vi.fn();
 vi.mock("swr", () => ({
   __esModule: true,
-  default: (key: string) => ({ data: state[key]?.data, error: state[key]?.error, isLoading: false }),
+  default: (key: string) => ({
+    data: state[key]?.data,
+    error: state[key]?.error,
+    isLoading: false,
+  }),
   mutate: (...args: unknown[]) => mutateMock(...args),
 }));
 const fetchMock = vi.fn();
@@ -51,9 +55,17 @@ describe("A2aView", () => {
   it("registers from a card URL and shows a refusal", async () => {
     state[REMOTE_AGENTS_URL] = { data: [] };
     state[DELEGATIONS_URL] = { data: [] };
-    fetchMock.mockResolvedValue({ ok: false, status: 422, statusText: "x", json: async () => ({ detail: "refused to contact http://10.0.0.5/card" }) });
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: "x",
+      json: async () => ({ detail: "refused to contact http://10.0.0.5/card" }),
+    });
     render(<A2aView />);
-    await userEvent.type(screen.getByPlaceholderText(/agent.example.com/), "http://10.0.0.5/card");
+    await userEvent.type(
+      screen.getByPlaceholderText("https://agent.example.com/.well-known/agent-card.json"),
+      "http://10.0.0.5/card"
+    );
     await userEvent.click(screen.getByRole("button", { name: "Register" }));
     expect(await screen.findByText(/refused to contact/)).toBeInTheDocument();
     const [url, init] = fetchMock.mock.calls[0] as [string, { method: string; body: string }];

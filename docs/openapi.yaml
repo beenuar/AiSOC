@@ -16282,7 +16282,7 @@ paths:
             application/json:
               schema:
                 items:
-                  $ref: '#/components/schemas/app__api__v1__endpoints__mssp__DelegationOut'
+                  $ref: '#/components/schemas/DelegationOut'
                 type: array
                 title: Response List Delegations Api V1 Mssp Delegations Get
       security:
@@ -16304,7 +16304,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/app__api__v1__endpoints__mssp__DelegationOut'
+                $ref: '#/components/schemas/DelegationOut'
         '422':
           description: Validation Error
           content:
@@ -25099,7 +25099,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/app__api__v1__endpoints__a2a__DelegationOut'
+                $ref: '#/components/schemas/A2aDelegationOut'
         '422':
           description: Validation Error
           content:
@@ -25142,6 +25142,7 @@ paths:
                   $ref: '#/components/schemas/ShareOut'
                 title: Response List Shares Api V1 Cases  Case Id  Shares Get
                   $ref: '#/components/schemas/app__api__v1__endpoints__a2a__DelegationOut'
+                  $ref: '#/components/schemas/A2aDelegationOut'
                 title: Response List Delegations Api V1 A2A Delegations Get
         '422':
           description: Validation Error
@@ -25259,6 +25260,7 @@ paths:
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
                   Post
                 $ref: '#/components/schemas/app__api__v1__endpoints__a2a__DelegationOut'
+                $ref: '#/components/schemas/A2aDelegationOut'
         '422':
           description: Validation Error
           content:
@@ -26573,6 +26575,63 @@ paths:
       - HTTPBearer: []
 components:
   schemas:
+    A2aDelegationOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        remoteAgentId:
+          type: string
+          title: Remoteagentid
+        caseId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Caseid
+        requestText:
+          type: string
+          title: Requesttext
+        remoteTaskId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Remotetaskid
+        contextId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contextid
+        state:
+          type: string
+          title: State
+        responseText:
+          type: string
+          title: Responsetext
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        createdAt:
+          type: string
+          title: Createdat
+        updatedAt:
+          type: string
+          title: Updatedat
+      type: object
+      required:
+      - id
+      - remoteAgentId
+      - caseId
+      - requestText
+      - remoteTaskId
+      - contextId
+      - state
+      - responseText
+      - error
+      - createdAt
+      - updatedAt
+      title: A2aDelegationOut
     AcknowledgeRequest:
       properties:
         note:
@@ -32939,6 +32998,55 @@ components:
       required:
       - text
       title: DelegationIn
+    DelegationOut:
+      properties:
+        child_tenant_id:
+          type: string
+          format: uuid
+          title: Child Tenant Id
+        granted_role:
+          type: string
+          title: Granted Role
+          default: soc_analyst
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        id:
+          type: string
+          format: uuid
+          title: Id
+        parent_tenant_id:
+          type: string
+          format: uuid
+          title: Parent Tenant Id
+        granted_by_user:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Granted By User
+        revoked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Revoked At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - child_tenant_id
+      - id
+      - parent_tenant_id
+      - granted_by_user
+      - revoked_at
+      - created_at
+      title: DelegationOut
     DeliveryOut:
       properties:
         id:
@@ -50356,63 +50464,6 @@ components:
       required:
       - service
       title: WorkloadIn
-    app__api__v1__endpoints__a2a__DelegationOut:
-      properties:
-        id:
-          type: string
-          title: Id
-        remoteAgentId:
-          type: string
-          title: Remoteagentid
-        caseId:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Caseid
-        requestText:
-          type: string
-          title: Requesttext
-        remoteTaskId:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Remotetaskid
-        contextId:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Contextid
-        state:
-          type: string
-          title: State
-        responseText:
-          type: string
-          title: Responsetext
-        error:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Error
-        createdAt:
-          type: string
-          title: Createdat
-        updatedAt:
-          type: string
-          title: Updatedat
-      type: object
-      required:
-      - id
-      - remoteAgentId
-      - caseId
-      - requestText
-      - remoteTaskId
-      - contextId
-      - state
-      - responseText
-      - error
-      - createdAt
-      - updatedAt
-      title: DelegationOut
     app__api__v1__endpoints__business_context__UpdateRuleRequest:
       properties:
         yaml:
@@ -50746,55 +50797,6 @@ components:
         wall-clock span from first to last event. ``attempt_count`` counts unique
 
         retry attempts inferred from ``agent_start`` events.'
-    app__api__v1__endpoints__mssp__DelegationOut:
-      properties:
-        child_tenant_id:
-          type: string
-          format: uuid
-          title: Child Tenant Id
-        granted_role:
-          type: string
-          title: Granted Role
-          default: soc_analyst
-        expires_at:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: Expires At
-        id:
-          type: string
-          format: uuid
-          title: Id
-        parent_tenant_id:
-          type: string
-          format: uuid
-          title: Parent Tenant Id
-        granted_by_user:
-          anyOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-          title: Granted By User
-        revoked_at:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: Revoked At
-        created_at:
-          type: string
-          format: date-time
-          title: Created At
-      type: object
-      required:
-      - child_tenant_id
-      - id
-      - parent_tenant_id
-      - granted_by_user
-      - revoked_at
-      - created_at
-      title: DelegationOut
   securitySchemes:
     HTTPBearer:
       type: http

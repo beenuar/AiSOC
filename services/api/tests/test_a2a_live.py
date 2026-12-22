@@ -352,9 +352,11 @@ async def test_aisoc_delegates_to_outside_agents(api, monkeypatch: pytest.Monkey
         assert broken["state"] == "TASK_STATE_FAILED" and "could not reach" in broken["error"], "a failed delegation is recorded, not lost"
 
         perms.discard("settings:write")
-        assert (await client.delete(f"/api/v1/a2a/remote-agents/{agent['id']}")).status_code == 403
+        refused = await client.delete(f"/api/v1/a2a/remote-agents/{agent['id']}")
+        assert refused.status_code == 403
         perms.add("settings:write")
-        assert (await client.delete(f"/api/v1/a2a/remote-agents/{agent['id']}")).status_code == 204
+        removed = await client.delete(f"/api/v1/a2a/remote-agents/{agent['id']}")
+        assert removed.status_code == 204
         assert [a["id"] for a in (await client.get("/api/v1/a2a/remote-agents")).json()] == [legacy["id"]]
     finally:
         v1.close()
