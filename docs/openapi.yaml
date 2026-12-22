@@ -25215,6 +25215,34 @@ paths:
           type: string
           format: uuid
           title: Case Id
+  /api/v1/intel-actions/settings:
+    get:
+      tags:
+      - threat-intel
+      summary: Which intel-driven responses are on for this tenant
+      operationId: get_settings_api_v1_intel_actions_settings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Settings Api V1 Intel Actions Settings Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - threat-intel
+      summary: Switch the intel-driven responses
+      operationId: put_settings_api_v1_intel_actions_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsIn'
+        required: true
       responses:
         '200':
           description: Successful Response
@@ -25225,6 +25253,9 @@ paths:
                 items:
                   $ref: '#/components/schemas/ShareOut'
                 title: Response List Shares Api V1 Cases  Case Id  Shares Get
+                additionalProperties: true
+                type: object
+                title: Response Put Settings Api V1 Intel Actions Settings Put
         '422':
           description: Validation Error
           content:
@@ -25282,6 +25313,26 @@ paths:
           - type: string
           - type: 'null'
           title: X-Aisoc-Share-Token
+      security:
+      - HTTPBearer: []
+  /api/v1/intel-actions:
+    get:
+      tags:
+      - threat-intel
+      summary: What threat intelligence led to
+      operationId: list_actions_api_v1_intel_actions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
       responses:
         '200':
           description: Successful Response
@@ -25291,6 +25342,7 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Read Shared Case Api V1 Shared Case Get
+                title: Response List Actions Api V1 Intel Actions Get
         '422':
           description: Validation Error
           content:
@@ -25320,6 +25372,24 @@ paths:
               $ref: '#/components/schemas/SharedCommentIn'
       responses:
         '201':
+  /api/v1/intel-actions/evaluate/{alert_id}:
+    post:
+      tags:
+      - threat-intel
+      summary: Act on one alert's intelligence now
+      operationId: evaluate_api_v1_intel_actions_evaluate__alert_id__post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
           description: Successful Response
           content:
             application/json:
@@ -25328,6 +25398,7 @@ paths:
                 additionalProperties: true
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
                   Post
+                title: Response Evaluate Api V1 Intel Actions Evaluate  Alert Id  Post
         '422':
           description: Validation Error
           content:
@@ -45675,6 +45746,19 @@ components:
       - access_token
       - refresh_token
       title: SessionTokens
+    SettingsIn:
+      properties:
+        leakedCredentials:
+          type: boolean
+          title: Leakedcredentials
+        brandImpersonation:
+          type: boolean
+          title: Brandimpersonation
+      type: object
+      required:
+      - leakedCredentials
+      - brandImpersonation
+      title: SettingsIn
     SetupStep:
       properties:
         key:

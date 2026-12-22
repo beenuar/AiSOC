@@ -63,6 +63,7 @@ from app.api.v1.endpoints import (
     insider_threat,
     insights,
     intel_feed_value,
+    intel_actions,
     investigations,
     kill_switch,
     knowledge_base,
@@ -506,6 +507,8 @@ api_router.include_router(case_shares.shared_router)
 # AiSOC's own agents in the AI estate, watched by the same AI runtime rules
 # (services/agents/app/core/self_observation.py).
 api_router.include_router(aisoc_agents_observed.router)
+# Threat intelligence turned into governed action: leaked credentials, brand impersonation.
+api_router.include_router(intel_actions.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

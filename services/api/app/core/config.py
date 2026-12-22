@@ -580,6 +580,16 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("CASE_AUTO_CLOSE_ENABLED", "AISOC_CASE_AUTO_CLOSE_ENABLED"),
     )
+    # Threat intelligence turned into action (app/services/intel_actions.py):
+    # proposes password resets for leaked credentials and opens takedown cases
+    # for brand impersonation. On by default because every outcome waits for a
+    # person: a proposal is an approval, a case is work to do. Each tenant can
+    # switch either response off in the console.
+    INTEL_ACTIONS_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("INTEL_ACTIONS_ENABLED", "AISOC_INTEL_ACTIONS_ENABLED"),
+    )
+    INTEL_ACTIONS_INTERVAL_SECONDS: int = 300
     CASE_AUTO_CLOSE_AFTER_DAYS: int = 7
     CASE_AUTO_CLOSE_INTERVAL_SECONDS: int = 3600
     CASE_AUTO_CLOSE_BATCH_LIMIT: int = 500

@@ -43,6 +43,7 @@ from app.services.scim.resources import error_response as scim_error_response
 from app.workers.approval_expiry import run_forever as run_approval_expiry
 from app.workers.autonomy_drift import run_forever as run_autonomy_drift
 from app.workers.case_auto_close import run_forever as run_case_auto_close
+from app.workers.intel_actions import run_forever as run_intel_actions
 from app.workers.hunt_scheduler import run_forever as run_hunt_scheduler
 from app.workers.insider_watchlist_sweep import run_forever as run_insider_watchlist_sweep
 from app.workers.lake_archive_sweep import run_forever as run_lake_archive_sweep
@@ -90,6 +91,7 @@ _LAKE_ARCHIVE_LOCK_TTL_SECONDS = 3600
 _OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
+_INTEL_ACTIONS_LOCK_TTL_SECONDS = 900
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
 # is bounded by the number of templates, so a lock that outlived the
 # interval would mean a replica holding it across two ticks.
@@ -661,6 +663,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "per-tenant escalation routes will not fire. Set OPERATING_MODEL_SWEEP_ENABLED=true"
         )
 
+    intel_actions_task: asyncio.Task | None = None
+    if background_workers and settings.INTEL_ACTIONS_ENABLED:
+        try:
+            intel_actions_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="intel_actions",
+                    ttl_seconds=_INTEL_ACTIONS_LOCK_TTL_SECONDS,
+                    worker=run_intel_actions,
+                ),
+                name="intel_actions_worker",
+            )
+            logger.info("intel_actions worker started")
+        except Exception as exc:
+            logger.warning("intel_actions worker failed to start", error=str(exc))
+    else:
+        logger.info("intel_actions worker disabled; leaked-credential and brand intelligence will not raise proposals or cases")
+
     case_auto_close_task: asyncio.Task | None = None
     if background_workers and settings.CASE_AUTO_CLOSE_ENABLED:
         try:
@@ -836,6 +855,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.debug("approval_expiry worker cancelled during shutdown")
         except Exception as exc:
             logger.warning("approval_expiry worker shutdown error", error=type(exc).__name__)
+
+    if intel_actions_task is not None and not intel_actions_task.done():
+        intel_actions_task.cancel()
+        try:
+            await intel_actions_task
+        except asyncio.CancelledError:
+            logger.debug("intel_actions worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("intel_actions worker shutdown error", error=type(exc).__name__)
 
     if case_auto_close_task is not None and not case_auto_close_task.done():
         case_auto_close_task.cancel()

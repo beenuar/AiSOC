@@ -62,6 +62,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_intel_actions",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_intel_crawl_transparency",
       "read_only": true,
       "default_enabled": true

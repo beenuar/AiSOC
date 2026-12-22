@@ -318,6 +318,7 @@ It advertises 29 tools:
 - `aisoc_get_investigation`
 - `aisoc_get_replay_report`
 - `aisoc_get_triage_verdict`
+- `aisoc_intel_actions`
 - `aisoc_intel_crawl_transparency`
 - `aisoc_lake_query`
 - `aisoc_lake_schema`
