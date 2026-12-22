@@ -52,7 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finished); the action record turned that into `failed` with "the executor
   reported no outcome". It now stays `running` with the vendor's job id, and
   reconcile reads it to completion.
-
+- **Usage reports flag missing ingest measurements.** A failed event
+  lake read now leaves an explicit gap in the report and CSV. Portfolio
+  totals and reconciliation no longer present incomplete counts as
+  complete measurements.
 - **Three of the six compliance tiles in the console now open.** `pci_dss`
   and `nist_csf` never resolved because the framework slug normaliser
   removed hyphens but not underscores, and `dora` had no framework behind

@@ -46,7 +46,7 @@ import csv
 import io
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
@@ -314,13 +314,17 @@ _EVENTS_INGESTED_WHOLE_WINDOW: Final[str] = (
 )
 
 
-def unmeasured() -> dict[str, str]:
-    """The meters this deployment cannot take, with the reason for each.
+def unmeasured(measured: Container[str] | None = None) -> dict[str, str]:
+    """Name gaps in this report, or in the deployment when no report is supplied.
 
-    Empty on a deployment where everything is measurable. The API renders
-    whatever is in here as "not measured" and never as ``0``.
+    An event lake can be configured and still fail during a read. Check the
+    keys actually returned so a measured zero remains a valid result.
     """
-    return {} if lake_is_configured() else dict(UNMEASURABLE_WITHOUT)
+    if not lake_is_configured():
+        return dict(UNMEASURABLE_WITHOUT)
+    if measured is not None and EVENTS_INGESTED.key not in measured:
+        return {EVENTS_INGESTED.key: "The event lake did not answer every query needed for this report."}
+    return {}
 
 
 async def measure_events_ingested(tenant_id: uuid.UUID, start: date, end: date) -> dict[date, int] | None:
@@ -505,12 +509,9 @@ def totals(days: Sequence[DailyUsage]) -> dict[str, float | int]:
     recomputed over the whole range instead, and none is.
     """
     summed: dict[str, float | int] = {}
-    # `events_ingested` is summed only when it was measured, so a total of
-    # `0` is never printed for a meter nobody took.
-    metered = [*METERS, EVENTS_INGESTED] if any(EVENTS_INGESTED.key in day.values for day in days) else list(METERS)
-    for meter in metered:
-        values = [day.values.get(meter.key, 0) for day in days]
-        summed[meter.key] = round(sum(float(v) for v in values), 6) if meter.key.endswith("_usd") else sum(int(v) for v in values)
+    for key in _columns(days):
+        values = [day.values.get(key, 0) for day in days]
+        summed[key] = round(sum(float(v) for v in values), 6) if key.endswith("_usd") else sum(int(v) for v in values)
     return summed
 
 
@@ -547,7 +548,9 @@ async def reconcile(db: AsyncSession, tenant_id: uuid.UUID, start: date, end: da
     whole_window = await count_events_ingested(tenant_id, start, end)
     if whole_window is not None:
         series = await measure_events_ingested(tenant_id, start, end)
-        per_day_events = sum((series or {}).values())
+        if series is None:
+            return report
+        per_day_events = sum(series.values())
         report[EVENTS_INGESTED.key] = {
             "source": EVENTS_INGESTED.source,
             "per_day_total": per_day_events,
@@ -565,7 +568,9 @@ def _columns(days: Sequence[DailyUsage]) -> list[str]:
     exists to prevent, and it would be worse inside a grid than beside it.
     """
     columns = [m.key for m in METERS]
-    if any(EVENTS_INGESTED.key in day.values for day in days):
+    # A portfolio can contain both successful and failed tenant reads.
+    # Only publish a total when every included day was measured.
+    if days and all(EVENTS_INGESTED.key in day.values for day in days):
         columns.append(EVENTS_INGESTED.key)
     return columns
 
@@ -605,7 +610,7 @@ def to_csv(
     writer.writerow(["# tenant", str(tenant_id)])
     writer.writerow(["# organisation", org_name or "(none)"])
     writer.writerow(["# generated", datetime.now(UTC).isoformat()])
-    for key, reason in unmeasured().items():
+    for key, reason in unmeasured(_columns(days) if days else None).items():
         writer.writerow([f"# not measured: {key}", reason])
     writer.writerow([])
 
@@ -689,19 +694,22 @@ def organization_to_csv(*, org_name: str | None, sections: Sequence[TenantSectio
     writer.writerow(["# organisation", org_name or "(none)"])
     writer.writerow(["# tenants", len(sections)])
     writer.writerow(["# generated", datetime.now(UTC).isoformat()])
-    for key, reason in unmeasured().items():
+    rolled = [day for section in sections for day in section.days]
+    columns = _columns(rolled)
+    for key, reason in unmeasured(columns if rolled else None).items():
         writer.writerow([f"# not measured: {key}", reason])
     writer.writerow([])
 
     for section in sections:
         writer.writerow(["# tenant", str(section.tenant_id), section.tenant_name or ""])
+        if section.days and lake_is_configured():
+            for key, reason in unmeasured(_columns(section.days)).items():
+                writer.writerow([f"# not measured: {key}", reason])
         _grid(writer, section.days, total_label="total")
         for meter in POINT_IN_TIME_METERS:
             writer.writerow([meter.key, section.point_in_time.get(meter.key, 0)])
         writer.writerow([])
 
-    rolled: list[DailyUsage] = [day for section in sections for day in section.days]
-    columns = _columns(rolled)
     summed = totals(rolled)
     writer.writerow(["# portfolio"])
     writer.writerow(["scope", *columns])
