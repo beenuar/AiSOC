@@ -41,7 +41,7 @@ import structlog
 
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
 from app.federated.query import QueryError, UnifiedQuery
-from app.federated.translators.lake_sql import to_lake_sql
+from app.federated.translators.lake_sql import Dialect, to_lake_sql
 
 logger = structlog.get_logger()
 
@@ -158,7 +158,8 @@ class DataLakeConnector(BaseConnector):
         absent = [name for name, value in missing if not value]
         if absent:
             raise ValueError(f"engine {engine!r} needs {', '.join(absent)}")
-        self._engine = engine
+        # Checked against the engines above, so it is one of the SQL dialects.
+        self._engine: Dialect = engine  # type: ignore[assignment]
         self._table = table
         self._time_column = time_column or "time_dt"
         self._text_column = text_column or "raw_data"
