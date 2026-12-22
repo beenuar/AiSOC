@@ -2796,6 +2796,176 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/regulatory-regimes:
+    get:
+      tags:
+      - regulatory_clocks
+      summary: List Regimes
+      description: The regimes a clock can be started for, with what starts each one.
+      operationId: list_regimes_api_v1_regulatory_regimes_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RegimeOut'
+                type: array
+                title: Response List Regimes Api V1 Regulatory Regimes Get
+      security:
+      - HTTPBearer: []
+  /api/v1/cases/{case_id}/regulatory-clocks:
+    get:
+      tags:
+      - regulatory_clocks
+      summary: Get Clocks
+      operationId: get_clocks_api_v1_cases__case_id__regulatory_clocks_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClockOut'
+                title: Response Get Clocks Api V1 Cases  Case Id  Regulatory Clocks
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - regulatory_clocks
+      summary: Start
+      operationId: start_api_v1_cases__case_id__regulatory_clocks_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartClocksRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClockOut'
+                title: Response Start Api V1 Cases  Case Id  Regulatory Clocks Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/regulatory-clocks/{clock_id}/close:
+    post:
+      tags:
+      - regulatory_clocks
+      summary: Close
+      operationId: close_api_v1_cases__case_id__regulatory_clocks__clock_id__close_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      - name: clock_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Clock Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseClockRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClockOut'
+                title: Response Close Api V1 Cases  Case Id  Regulatory Clocks  Clock
+                  Id  Close Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/regulatory-clocks/{regime}/draft:
+    get:
+      tags:
+      - regulatory_clocks
+      summary: Get Draft
+      operationId: get_draft_api_v1_cases__case_id__regulatory_clocks__regime__draft_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Case Id
+      - name: regime
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Regime
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -29237,6 +29407,129 @@ components:
       - mssp_role
       - created_at
       title: ChildTenantOut
+    ClockOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        regime:
+          type: string
+          title: Regime
+        label:
+          type: string
+          title: Label
+        authority:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authority
+        starts_from:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Starts From
+        rule_note:
+          type: string
+          title: Rule Note
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        due_at:
+          type: string
+          format: date-time
+          title: Due At
+        status:
+          type: string
+          title: Status
+        state:
+          type: string
+          enum:
+          - open
+          - overdue
+          - filed_on_time
+          - filed_late
+          - not_required
+          title: State
+        seconds_remaining:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Seconds Remaining
+        filed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Filed At
+        filed_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Filed By
+        reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reference
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - id
+      - regime
+      - label
+      - authority
+      - starts_from
+      - rule_note
+      - started_at
+      - due_at
+      - status
+      - state
+      - seconds_remaining
+      - filed_at
+      - filed_by
+      - reference
+      - note
+      title: ClockOut
+    CloseClockRequest:
+      properties:
+        status:
+          type: string
+          enum:
+          - filed
+          - not_required
+          title: Status
+        reference:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Reference
+          description: The authority's reference or submission id, when filed.
+        note:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Note
+          description: Why the report was not required, or anything the filing needs
+            to carry.
+        filed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Filed At
+      type: object
+      required:
+      - status
+      title: CloseClockRequest
     CloseRequest:
       properties:
         analyst_note:
@@ -32259,6 +32552,19 @@ components:
       - executed
       title: DlqReplayResponse
       description: What the replay found, and what it did about it.
+    DraftOut:
+      properties:
+        regime:
+          type: string
+          title: Regime
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - regime
+      - text
+      title: DraftOut
     DriftEntry:
       properties:
         ruleId:
@@ -41242,6 +41548,31 @@ components:
       required:
       - refresh_token
       title: RefreshRequest
+    RegimeOut:
+      properties:
+        key:
+          type: string
+          title: Key
+        label:
+          type: string
+          title: Label
+        authority:
+          type: string
+          title: Authority
+        starts_from:
+          type: string
+          title: Starts From
+        note:
+          type: string
+          title: Note
+      type: object
+      required:
+      - key
+      - label
+      - authority
+      - starts_from
+      - note
+      title: RegimeOut
     RegisterBeginRequest:
       properties:
         device_name:
@@ -44866,6 +45197,27 @@ components:
       - created_at
       - updated_at
       title: SsoConnectionOut
+    StartClocksRequest:
+      properties:
+        regimes:
+          items:
+            type: string
+          type: array
+          minItems: 1
+          title: Regimes
+          description: 'Any of: cert_in, nis2_early_warning, nis2_notification, nis2_final_report,
+            gdpr_art33, sec_8k_item_105'
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+          description: 'When the clock starts: awareness of the incident, or for SEC
+            Item 1.05 the materiality determination. Must carry a timezone.'
+      type: object
+      required:
+      - regimes
+      - started_at
+      title: StartClocksRequest
     StartReplayRequest:
       properties:
         connector_id:

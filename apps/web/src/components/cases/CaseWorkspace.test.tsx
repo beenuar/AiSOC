@@ -68,6 +68,16 @@ vi.mock('swr', () => ({
         mutate: vi.fn(async () => undefined),
       };
     }
+    if (Array.isArray(key) && (key[0] === 'case:regulatory-clocks' || key[0] === 'regulatory-regimes')) {
+      // The regulatory panel reads two lists; empty ones render its empty
+      // state without the panel swallowing the case fetch below.
+      return {
+        data: [],
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(async () => undefined),
+      };
+    }
     if (Array.isArray(key) && key[0] === 'case:related') {
       return {
         data: { related: [], limit: 20, has_more: false },

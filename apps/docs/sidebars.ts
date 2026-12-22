@@ -23,6 +23,7 @@ const sidebars: SidebarsConfig = {
         "concepts/capabilities",
         "concepts/multi-tenancy",
         "concepts/cases",
+        "concepts/regulatory-clocks",
         "concepts/playbooks",
         "concepts/detections",
         "concepts/python-detections",

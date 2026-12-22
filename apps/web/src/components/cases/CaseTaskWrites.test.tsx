@@ -16,6 +16,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("./InvestigationLedger", () => ({ InvestigationLedger: () => null }));
 vi.mock("./RelatedCasesPanel", () => ({ RelatedCasesPanel: () => null }));
 vi.mock("./WarRoomPanel", () => ({ WarRoomPanel: () => null }));
+vi.mock("./RegulatoryClocksPanel", () => ({ RegulatoryClocksPanel: () => null }));
 vi.mock("@/components/copilot/ContextualActions", () => ({ ContextualActions: () => null }));
 
 const ID = "00000000-0000-4000-8200-000000000043";

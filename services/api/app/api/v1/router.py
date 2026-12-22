@@ -86,6 +86,7 @@ from app.api.v1.endpoints import (
     push,
     rbac,
     realtime,
+    regulatory_clocks,
     remediation,
     replay,
     report_builder,
@@ -137,6 +138,7 @@ api_router.include_router(alert_explain.router)
 # Dry-run by default; AISOC_SIEM_WRITEBACK_EXECUTE opts in to the vendor call.
 api_router.include_router(alert_writeback.router)
 api_router.include_router(cases.router)
+api_router.include_router(regulatory_clocks.router)
 # Depth 9.3 (parity 5.6 remainder): alert and case merge, bulk triage,
 # tenant custom fields and per-analyst workload. Its own prefix rather
 # than hanging off /alerts and /cases, because a path parameter compiles

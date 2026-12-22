@@ -25,6 +25,7 @@ vi.mock("./IncidentTimeline", () => ({ IncidentTimelineView: () => null }));
 vi.mock("./InvestigationLedger", () => ({ InvestigationLedger: () => null }));
 vi.mock("./RelatedCasesPanel", () => ({ RelatedCasesPanel: () => null }));
 vi.mock("./WarRoomPanel", () => ({ WarRoomPanel: () => null }));
+vi.mock("./RegulatoryClocksPanel", () => ({ RegulatoryClocksPanel: () => null }));
 vi.mock("@/components/copilot/ContextualActions", () => ({ ContextualActions: () => null }));
 
 const date = "2026-12-16T04:00:00Z";

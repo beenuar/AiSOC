@@ -44,6 +44,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   younger than two windows gets a `comparison_note` and no deltas rather
   than a comparison against an overlapping window. The console's SOC
   Insights page has a **vs previous / vs first window** selector.
+- **Regulatory reporting clocks on a case.** A reporting officer starts the
+  clocks that apply (CERT-In 6 hours; NIS2 early warning 24 hours,
+  notification 72 hours, final report one month; GDPR Article 33 72 hours;
+  SEC Form 8-K Item 1.05 four business days) from the awareness or
+  determination time. AiSOC computes each deadline in UTC, always taking the
+  earlier reading where a rule is ambiguous, shows open and overdue clocks
+  on the case page, records the filing with the authority's reference (or
+  that it was not required, with a reason), and drafts the report from the
+  case and its linked alerts with every fact it does not hold left as a
+  marked blank. It does not decide whether a duty applies. Migration 189,
+  five routes, the **Regulatory reporting** panel, and
+  `tests/test_regulatory_clocks_live.py` against Postgres as the runtime role.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
