@@ -103,6 +103,17 @@ for the full list.
 - **Model Context Protocol** — `@aisoc/mcp` exposes 28 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
 - **Model Context Protocol** — `@aisoc/mcp` exposes 28 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
 - **Model Context Protocol** — `@aisoc/mcp` exposes 28 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 27 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
+- **Model Context Protocol** — `@aisoc/mcp` exposes 25 tools to Claude, Cursor, Continue, and Cody so analysts can replay agent decisions and run governed warm-tier SELECTs from inside their IDE ([MCP integration](./integrations/mcp)).
 
 ## Architecture Overview
 
