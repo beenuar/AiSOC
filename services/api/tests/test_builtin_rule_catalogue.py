@@ -76,7 +76,10 @@ ARTEFACTS: dict[str, int] = {
     # 1830 -> 2171 when negated equality, prefix and suffix filters gained an
     # exact complement (`not_pattern_match_any`): 341 of the 496 rules refused
     # for unfaithful negation now compile and fire on their own proof event.
-    "detection_ruleset_imported.json": 2171,
+    # 2171 -> 2327 when the proof event stopped demanding every selection a
+    # positive `1 of <prefix>*` names (149 rules) and `|base64` /
+    # `|base64offset|contains` gained a faithful translation (7 rules).
+    "detection_ruleset_imported.json": 2327,
     # 76 -> 79 with the three authored AI-session rules.
     # 79 -> 90 with eleven authored Sigma correlations: multi-stage chains
     # across the four log sources `EMITTERS` covers (windows, cloudtrail,
@@ -130,7 +133,9 @@ PYTHON_RESIDENT_WINDOWED = 3
 # 3120 -> 3461 with the 341 imported Sigma rules the exact-complement
 # negation operator made expressible (see the imported artefact's note above);
 # each one fired on its own proof event before shipping.
-FUSION_LOADED_TOTAL = 3461
+# 3461 -> 3617 with the 156 imported Sigma rules noted on the imported
+# artefact above, each again firing on its own proof event before shipping.
+FUSION_LOADED_TOTAL = 3617
 
 TENANT = uuid.UUID("aaaaaaaa-0000-0000-0000-00000000a173")
 ACTOR = uuid.UUID("bbbbbbbb-0000-0000-0000-00000000b173")
