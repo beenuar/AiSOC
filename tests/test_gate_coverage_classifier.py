@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -51,6 +52,26 @@ def _named_like_a_check(name: str) -> bool:
 @pytest.fixture(scope="module")
 def inventory() -> dict[str, dict[str, str]]:
     return cgc.load(REPO_ROOT)["checks"]
+
+
+def test_reference_matching_strips_prose_once_per_reached_source(tmp_path: Path) -> None:
+    """Adding scripts must not multiply the number of passes over each source."""
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("jobs:\n  check:\n    steps:\n      - run: python scripts/first.py\n")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "first.py").write_text('"""See scripts/unused.py"""\nimport scripts.second\n')
+    (scripts / "second.py").write_text("# python scripts/unused.py\n")
+    (scripts / "unused.py").write_text("pass\n")
+
+    with patch.object(cgc, "_without_prose", wraps=cgc._without_prose) as strip:
+        routes, _, corpus = cgc.resolve(tmp_path, cgc.Surface(tmp_path))
+
+    assert routes["first.py"] == ["workflow:ci.yml"]
+    assert routes["second.py"] == ["script:scripts/first.py"]
+    assert routes["unused.py"] == []
+    assert strip.call_count <= corpus["reachable_nodes"]
 
 
 # --------------------------------------------------------------------------
