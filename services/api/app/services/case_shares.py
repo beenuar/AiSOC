@@ -78,7 +78,9 @@ async def issue(
         raise ValueError(f"unknown scope(s): {', '.join(unknown)}; known: {', '.join(SCOPES)}")
     if not 1 <= hours <= MAX_HOURS:
         raise ValueError(f"a share lasts between 1 and {MAX_HOURS} hours")
-    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    # The tenant is part of the token so the lookup that resolves it is scoped
+    # by tenant like every other read; the random half is the secret.
+    token = f"{TOKEN_PREFIX}{tenant_id.hex}.{secrets.token_urlsafe(32)}"
     share = CaseShare(
         tenant_id=tenant_id,
         case_id=case_id,
@@ -86,7 +88,7 @@ async def issue(
         recipient_org=(recipient_org or "").strip() or None,
         scopes=sorted(set(scopes)),
         token_sha256=_digest(token),
-        token_prefix=token[: len(TOKEN_PREFIX) + 6],
+        token_prefix=token[: len(TOKEN_PREFIX) + 8],
         expires_at=datetime.now(UTC) + timedelta(hours=hours),
         created_by=created_by,
     )
@@ -108,7 +110,16 @@ async def resolve_share_token(db: AsyncSession, raw: str | None) -> CaseShare:
         token = token[7:].strip()
     if not token.startswith(TOKEN_PREFIX) or len(token) > 200:
         raise ShareUnavailable
-    share = (await db.execute(select(CaseShare).where(CaseShare.token_sha256 == _digest(token)))).scalar_one_or_none()
+    tenant_hex, _, secret = token[len(TOKEN_PREFIX) :].partition(".")
+    try:
+        tenant_id = uuid.UUID(hex=tenant_hex)
+    except ValueError as exc:
+        raise ShareUnavailable from exc
+    if not secret:
+        raise ShareUnavailable
+    share = (
+        await db.execute(select(CaseShare).where(CaseShare.tenant_id == tenant_id, CaseShare.token_sha256 == _digest(token)))
+    ).scalar_one_or_none()
     if share is None or not is_active(share):
         raise ShareUnavailable
     return share
