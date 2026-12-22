@@ -46,6 +46,8 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_case_shares`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step`, `aisoc_forensic_collection_plan`, `aisoc_list_forensic_collections`, `aisoc_read_forensic_collection` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_ai_threat_coverage` | `rules:read` |
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
 | `aisoc_aisoc_agents_observed` | `ai_estate:read` |
@@ -127,6 +129,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_alerts` | — | Page through alerts with filters (severity, status, time range). |
 | `aisoc_list_cases` | — | Page through cases with filters (status, owner, priority). |
 | `aisoc_query_detections` | — | Search detection rules by name, MITRE technique, or tag. |
+| `aisoc_ai_threat_coverage` | — | MITRE ATLAS and OWASP LLM Top 10 coverage by loaded rules, with gaps; ATT&CK-only coverage reported apart. |
 | `aisoc_list_investigations` | — | Page through agent investigation runs. |
 | `aisoc_list_replay_reports` | — | Replay evaluations: runs that graded AiSOC triage against this tenant's own analysts' past decisions. |
 | `aisoc_list_actions` | — | Response actions this deployment can perform, and the vendor behind each. Listing one neither performs nor schedules it. |

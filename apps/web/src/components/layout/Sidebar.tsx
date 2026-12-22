@@ -237,6 +237,11 @@ const navSections: NavSection[] = [
         icon: <ChartBarIcon />,
       },
       {
+        label: 'AI Threat Coverage',
+        href: '/detection/coverage/ai-threats',
+        icon: <ChartBarIcon />,
+      },
+      {
         label: 'Detection Tuning',
         href: '/detection/tuning',
         icon: <ChartBarIcon />,
@@ -386,6 +391,19 @@ const navSections: NavSection[] = [
   },
 ];
 
+/** The nav link the path belongs to: the longest href it equals or sits under. */
+export function activeNavHref(pathname: string): string | null {
+  let best: string | null = null;
+  for (const section of navSections) {
+    for (const item of section.items) {
+      const href = item.href;
+      const under = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+      if (under && (best === null || href.length > best.length)) best = href;
+    }
+  }
+  return best;
+}
+
 export function Sidebar() {
   // Resolved server-side from the organisation this tenant belongs to. An
   // unbranded deployment gets the platform defaults from the same call, so
@@ -417,10 +435,11 @@ export function Sidebar() {
   }, []);
   const isAdmin = meRole === 'admin';
 
-  const isActive = (href: string) => {
-    if (href === '/dashboard') return pathname === '/dashboard';
-    return pathname.startsWith(href);
-  };
+  // One active item: the link that matches the most of the path, on a
+  // segment boundary. A bare prefix test lit up "Detection Rules" and "MITRE
+  // Coverage" together on `/detection/coverage/ai-threats`.
+  const activeHref = activeNavHref(pathname);
+  const isActive = (href: string) => href === activeHref;
 
   return (
     <>

@@ -9015,6 +9015,34 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+// ─── AI-threat coverage: MITRE ATLAS and the OWASP LLM Top 10 ────────────────
+
+export type AiCoverageStatus = 'covered' | 'indirect' | 'gap';
+
+export interface AiCoverageItem {
+  id: string;
+  name: string;
+  status: AiCoverageStatus;
+  rules: { id: string; name: string }[];
+  not_loaded: { id: string; name: string }[];
+  via_attack?: { attack_id: string; loaded_rules: number } | null;
+  tactics?: string[];
+  parent?: string | null;
+}
+
+export interface AiCoverageFramework {
+  name: string;
+  version: string;
+  source: string;
+  summary: { total: number; covered: number; indirect: number; gap: number };
+  tactics?: { id: string; name: string }[];
+  techniques?: AiCoverageItem[];
+  risks?: AiCoverageItem[];
+}
+
+export const aiThreatCoverageApi = {
+  get: () =>
+    request<{ atlas: AiCoverageFramework; owasp_llm: AiCoverageFramework }>('/api/v1/detection/coverage/ai-threats'),
 };
 
 // ── Forensic collection on a case ───────────────────────────────────────────

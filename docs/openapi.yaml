@@ -5014,6 +5014,42 @@ paths:
           minimum: 1
           default: 25
           title: Limit
+  /api/v1/detection/coverage/ai-threats:
+    get:
+      tags:
+      - detection
+      summary: MITRE ATLAS and OWASP Top 10 for LLM Applications coverage
+      operationId: get_ai_threat_coverage_api_v1_detection_coverage_ai_threats_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: framework
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - atlas
+            - owasp_llm
+            type: string
+          - type: 'null'
+          description: One framework; both when omitted.
+          title: Framework
+        description: One framework; both when omitted.
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - covered
+            - indirect
+            - gap
+            type: string
+          - type: 'null'
+          description: Only items with this status.
+          title: Status
+        description: Only items with this status.
       responses:
         '200':
           description: Successful Response
@@ -5023,6 +5059,8 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
+                title: Response Get Ai Threat Coverage Api V1 Detection Coverage Ai
+                  Threats Get
         '422':
           description: Validation Error
           content:

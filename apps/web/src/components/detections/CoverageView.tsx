@@ -105,6 +105,11 @@ export function CoverageView() {
           Counts reflect detection rules and playbooks with at least one
           mapped MITRE technique. Sub-techniques inherit their parent tactic.
         </p>
+        <p className="mt-2 text-sm">
+          <a href="/detection/coverage/ai-threats" className="text-sky-400 hover:underline">
+            AI threat coverage: MITRE ATLAS and the OWASP Top 10 for LLM Applications
+          </a>
+        </p>
       </header>
 
       <Summary
