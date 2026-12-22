@@ -18,9 +18,9 @@ Two things use this integration:
   this integration performs them.
 
 Every query keeps its inputs in the gRPC request's ``env`` rather than in the
-VQL text, and every field name below is Velociraptor's own
-(``services/alerts.go``: ``client_id``, ``name``, ``timestamp``,
-``event_data``, ``artifact``, ``artifact_type``, ``flow_id``).
+VQL text, and every field name below is the one Velociraptor's own alert
+service emits: ``client_id``, ``name``, ``timestamp``, ``event_data``,
+``artifact``, ``artifact_type``, ``flow_id``.
 """
 
 from __future__ import annotations
