@@ -76,6 +76,7 @@ async def get_usage(
     # deliberately raised, which is the opposite of what the row says.
     tenant_limits = await db.scalar(select(Tenant.limits).where(Tenant.id == current_user.tenant_id))
 
+    totals = usage_metering.totals(days)
     return {
         "tenant_id": str(current_user.tenant_id),
         "start": start_day.isoformat(),
@@ -85,12 +86,12 @@ async def get_usage(
             for m in (*usage_metering.METERS, usage_metering.EVENTS_INGESTED, *usage_metering.POINT_IN_TIME_METERS)
         ],
         "daily": [day.as_dict() for day in days],
-        "totals": usage_metering.totals(days),
+        "totals": totals,
         "point_in_time": point_in_time,
         # Named with the reason rather than omitted. A missing key reads as
         # zero to anyone charting it, and zero is a measurement. Empty on a
         # deployment that can take every meter.
-        "not_measured": usage_metering.unmeasured(),
+        "not_measured": usage_metering.unmeasured(totals),
         # The limits these counts run against, so a usage screen and a quota
         # screen cannot disagree about the same rows.
         "entitlements": [h.as_dict() for h in await headroom_for_tenant(db, current_user.tenant_id, tenant_limits)],
@@ -122,6 +123,7 @@ async def get_reconciliation(
         "start": start_day.isoformat(),
         "end": end_day.isoformat(),
         "meters": report,
+        "not_measured": usage_metering.unmeasured(report),
         "all_agree": all(entry["agrees"] for entry in report.values()),
     }
 
