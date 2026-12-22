@@ -45,7 +45,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gate_toolkit import repo_root, self_test_main  # noqa: E402
+
+ROOT = repo_root()
 DATA = ROOT / "services/api/app/data"
 PROFILES = DATA / "threat_actor_profiles.json"
 COVERAGE = DATA / "threat_informed_coverage.json"
@@ -238,7 +242,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--refresh-sources", type=Path, help="directory holding enterprise-attack.json, threat-actor.json, country.json")
     parser.add_argument("--attack-commit", default="")
     parser.add_argument("--misp-commit", default="")
+    parser.add_argument("--self-test", action="store_true", help="prove --check still catches a stale or unbuildable artefact")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return _self_test()
+    if not args.refresh_sources:
+        missing = [str(p.relative_to(ROOT)) for p in (PROFILES, RULESETS[0]) if not p.is_file()]
+        if missing:
+            print(f"threat-informed coverage: refusing to build from a tree without {', '.join(missing)}", file=sys.stderr)
+            return 2
 
     if args.refresh_sources:
         if not (args.attack_commit and args.misp_commit):
@@ -264,6 +276,19 @@ def main(argv: list[str] | None = None) -> int:
     COVERAGE.write_text(rendered, encoding="utf-8")
     print(f"wrote {COVERAGE.relative_to(ROOT)}")
     return 0
+
+
+def _self_test() -> int:
+    rendered = _dump(build_coverage(_load_json(PROFILES)))
+    stale = json.loads(rendered)
+    first = next(iter(stale["executable_rules"]), None)
+    if first is not None:
+        stale["executable_rules"][first] = not stale["executable_rules"][first]
+    extra = [
+        ("the tree builds coverage for every profiled technique", bool(json.loads(rendered)["executable_rules"])),
+        ("a flipped technique reads as stale", first is not None and _dump(stale) != rendered),
+    ]
+    return self_test_main(Path(__file__).name, ["--check"], extra)
 
 
 if __name__ == "__main__":
