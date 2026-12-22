@@ -12,7 +12,6 @@
       "default_enabled": true
     },
     {
-      "name": "aisoc_drill_targets",
       "name": "aisoc_archive_iceberg",
       "read_only": true,
       "default_enabled": true
@@ -144,6 +143,11 @@
     },
     {
       "name": "aisoc_vulnerability_intel",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_drill_targets",
       "read_only": true,
       "default_enabled": true
     }
