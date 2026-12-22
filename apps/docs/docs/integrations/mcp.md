@@ -163,6 +163,7 @@ graph LR
 | `aisoc_aisoc_agents_observed` | AiSOC's own agents as its AI runtime rules see them, with the alerts raised on their calls. |
 | `aisoc_list_investigations` | Page through agent investigation runs. |
 | `aisoc_get_investigation` | Run summary (status, duration, agents involved, cost). |
+| `aisoc_training_scores` | Training-mode scenarios, and attempts with their scores. |
 | `aisoc_get_triage_verdict` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged the alert yet, because an absent verdict is not a benign one. |
 | `aisoc_list_replay_reports` | Replay evaluations: runs that graded AiSOC triage against this tenant's own analysts' past decisions. |
 | `aisoc_get_replay_report` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |

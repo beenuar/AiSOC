@@ -80,10 +80,12 @@ from app.models.saved_view import SavedView
 from app.models.scim import ScimGroup, ScimGroupMember, ScimToken, ScimUser
 from app.models.tenant import ApiKey, Tenant, User
 from app.models.threat_intel import ThreatActor, ThreatIntelFeed, ThreatIntelIOC
+from app.models.training_attempt import TrainingAttempt
 
 __all__ = [
     "Base",
     "CaseShare",
+    "TrainingAttempt",
     "Tenant",
     "User",
     "ApiKey",

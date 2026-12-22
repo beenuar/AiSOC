@@ -45,6 +45,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_drill_targets`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_case_shares`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step`, `aisoc_forensic_collection_plan`, `aisoc_list_forensic_collections`, `aisoc_read_forensic_collection` | `cases:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_training_scores`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_executable_gap` | `rules:read` |
@@ -157,6 +158,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_get_detection_rule` | `rule_id` | Inspect a single rule (logic, fixtures, false-positive notes). |
 | `aisoc_aisoc_agents_observed` | `limit?` | AiSOC's own agents as its AI runtime rules see them: agents seen, models and tools called, and the alerts raised on their calls. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
+| `aisoc_training_scores` | `scope?` | Training-mode scenarios and attempts with scores and breakdowns; answers only once submitted. |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |
 | `aisoc_get_replay_report` | `evaluation_id` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
 | `aisoc_lake_query` | `sql` | Read-only SELECT against the warm tier. Per-tenant RLS, row caps, and the `lake:query` permission are enforced server-side. |

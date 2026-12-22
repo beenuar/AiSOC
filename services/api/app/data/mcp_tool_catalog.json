@@ -138,6 +138,7 @@
     },
     {
       "name": "aisoc_scale_report",
+      "name": "aisoc_training_scores",
       "read_only": true,
       "default_enabled": true
     },

@@ -25215,6 +25215,12 @@ paths:
           type: string
           format: uuid
           title: Case Id
+  /api/v1/training/scenarios:
+    get:
+      tags:
+      - training
+      summary: Closed incidents with a recorded outcome, to train on
+      operationId: list_scenarios_api_v1_training_scenarios_get
       responses:
         '200':
           description: Successful Response
@@ -25312,12 +25318,26 @@ paths:
           - type: string
           - type: 'null'
           title: X-Aisoc-Share-Token
+                additionalProperties: true
+                type: object
+                title: Response List Scenarios Api V1 Training Scenarios Get
+      security:
+      - HTTPBearer: []
+  /api/v1/training/attempts:
+    post:
+      tags:
+      - training
+      summary: Start a blind re-run of a closed incident
+      operationId: start_attempt_api_v1_training_attempts_post
+      security:
+      - HTTPBearer: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SharedCommentIn'
+              $ref: '#/components/schemas/AttemptIn'
       responses:
         '201':
           description: Successful Response
@@ -25327,6 +25347,117 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Comment On Shared Case Api V1 Shared Case Comments
+                title: Response Start Attempt Api V1 Training Attempts Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - training
+      summary: 'Training attempts: yours, or the team''s'
+      operationId: list_attempts_api_v1_training_attempts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: scope
+        in: query
+        required: false
+        schema:
+          enum:
+          - mine
+          - team
+          type: string
+          default: mine
+          title: Scope
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Attempts Api V1 Training Attempts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/training/attempts/{attempt_id}:
+    get:
+      tags:
+      - training
+      summary: One of your attempts, with its scenario
+      operationId: get_attempt_api_v1_training_attempts__attempt_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attempt Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Attempt Api V1 Training Attempts  Attempt Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/training/attempts/{attempt_id}/submit:
+    post:
+      tags:
+      - training
+      summary: Submit your answers and see how they compare
+      operationId: submit_attempt_api_v1_training_attempts__attempt_id__submit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attempt Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswersIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Submit Attempt Api V1 Training Attempts  Attempt Id  Submit
                   Post
         '422':
           description: Validation Error
@@ -28228,6 +28359,46 @@ components:
       additionalProperties: false
       type: object
       title: AlertUpdateRequest
+    AnswersIn:
+      properties:
+        verdict:
+          type: string
+          enum:
+          - true_positive
+          - false_positive
+          title: Verdict
+        severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Severity
+        techniques:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Techniques
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Actions
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 5000
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - verdict
+      - severity
+      title: AnswersIn
     ApiKeyOut:
       properties:
         id:
@@ -29102,6 +29273,16 @@ components:
       - node_count
       - edge_count
       title: AttackPathResponse
+    AttemptIn:
+      properties:
+        caseId:
+          type: string
+          format: uuid
+          title: Caseid
+      type: object
+      required:
+      - caseId
+      title: AttemptIn
     AuditEventListResponse:
       properties:
         items:
