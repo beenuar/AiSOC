@@ -86,6 +86,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   events, stored bytes, share of bytes, month to date and a straight-line
   forecast for the month. No price is applied, as with the rest of usage
   metering. Without the lake it answers `measured: false`, never zero.
+- **Each tenant can see whether its feedback is changing the agent.**
+  `GET /api/v1/feedback/learning-curve` and a panel on SOC Insights show,
+  per month, the alerts the agent triaged, how many of those an analyst
+  re-decided, and the organisation memory analysts' feedback wrote. The
+  share is withheld below 20 triaged alerts, and the response says it is an
+  upper bound on the agent's error rate because it includes alerts the agent
+  declined to decide.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by

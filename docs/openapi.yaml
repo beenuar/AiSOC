@@ -17751,6 +17751,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/feedback/learning-curve:
+    get:
+      tags:
+      - feedback
+      summary: Analyst-replaced verdicts and memory written, per month
+      operationId: get_learning_curve_api_v1_feedback_learning_curve_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: months
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 24
+          minimum: 2
+          description: Calendar months to show, the current one included.
+          default: 6
+          title: Months
+        description: Calendar months to show, the current one included.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningCurveOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/autonomy-policy:
     get:
       tags:
@@ -36823,6 +36856,25 @@ components:
         the first event to land. Keeping the shape minimal avoids paying
 
         the full ``ConnectorResponse`` cost on every poll tick.'
+    LearningCurveOut:
+      properties:
+        months:
+          items:
+            $ref: '#/components/schemas/MonthPointOut'
+          type: array
+          title: Months
+        min_triaged_for_share:
+          type: integer
+          title: Min Triaged For Share
+        note:
+          type: string
+          title: Note
+      type: object
+      required:
+      - months
+      - min_triaged_for_share
+      - note
+      title: LearningCurveOut
     LimitHeadroomOut:
       properties:
         key:
@@ -38698,6 +38750,37 @@ components:
         agents service). Lets operators audit which model drove spend on a
 
         given investigation.'
+    MonthPointOut:
+      properties:
+        month:
+          type: string
+          title: Month
+        ai_triaged:
+          type: integer
+          title: Ai Triaged
+        analyst_replaced:
+          type: integer
+          title: Analyst Replaced
+        replaced_share:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Replaced Share
+        context_statements_written:
+          type: integer
+          title: Context Statements Written
+        overrides_remembered:
+          type: integer
+          title: Overrides Remembered
+      type: object
+      required:
+      - month
+      - ai_triaged
+      - analyst_replaced
+      - replaced_share
+      - context_statements_written
+      - overrides_remembered
+      title: MonthPointOut
     NLDetectionRequest:
       properties:
         description:

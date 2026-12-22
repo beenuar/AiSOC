@@ -62,6 +62,7 @@ from app.api.v1.endpoints import (
     kill_switch,
     knowledge_base,
     lake,
+    learning_curve,
     live_actions,
     llm_credentials,
     llm_status,
@@ -320,6 +321,7 @@ api_router.include_router(data_lifecycle.router)
 
 # Analyst feedback loop
 api_router.include_router(feedback.router)
+api_router.include_router(learning_curve.router)
 
 # Configurable autonomy guardrails — three-tier per-action confidence (Tier 1.3)
 api_router.include_router(autonomy_policy.router)
