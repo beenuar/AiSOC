@@ -37,6 +37,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An approved action now runs with the tenant's integration.** An
+  approval decided in the console submitted the action with only its stored
+  parameters, so every credentialed executor took its simulation branch and
+  an action an analyst had approved, against a tenant whose integration was
+  configured, recorded "Simulation mode". The decision now resolves the
+  tenant's enabled connector for the verb (or the vendor the request pinned)
+  from the vault and passes it for that one execution; nothing secret is
+  stored on the approval or the action record. A credential that will not
+  decrypt, or a registry that cannot say who performs the verb, stops the
+  action before it is submitted.
+- **An evidence collection under way is no longer recorded as failed.** The
+  Defender forensic package and AV scan report `RUNNING` (accepted, not yet
+  finished); the action record turned that into `failed` with "the executor
+  reported no outcome". It now stays `running` with the vendor's job id, and
+  reconcile reads it to completion.
+
 - **Three of the six compliance tiles in the console now open.** `pci_dss`
   and `nist_csf` never resolved because the framework slug normaliser
   removed hyphens but not underscores, and `dora` had no framework behind
@@ -86,6 +102,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown once and only its hash is stored; it can be revoked at any time, every
   view and comment is audited under the granting tenant, and the recipient
   needs no AiSOC account. The MCP tool `aisoc_case_shares` lists a case's grants.
+- **Forensic collection with Velociraptor, planned from the investigation.**
+  A new Velociraptor connector ingests the server's alert stream and backs
+  `capture_forensics`: the investigator proposes a collection with the
+  stages it found, and the artifacts are chosen from those stages and the
+  host's OS (scheduled tasks and Run keys for persistence, connections and
+  the DNS cache for command and control), from an allow-list of artifacts
+  that only read host state. Cases get a **Forensic collection** panel that
+  shows the plan, requests a collection as an approval, and reads back a
+  page of each artifact's rows; a new read verb, `get_forensic_collection`,
+  and three read-only MCP tools expose the same.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days

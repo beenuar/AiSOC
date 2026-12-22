@@ -1,0 +1,35 @@
+id: velociraptor
+name: Velociraptor Connector
+version: "1.0.0"
+plugin_type: connector
+tier: stable
+description: >
+  Velociraptor endpoint forensics. Ingests the server's alert stream
+  (Server.Internal.Alerts) and runs the forensic collections an investigation
+  plans, over the gRPC API with mutual TLS. Collections are limited to an
+  allow-list of artifacts that read host state.
+author: AiSOC Core Team
+tags: [edr, velociraptor, forensics, dfir, endpoint, open-source]
+homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/velociraptor.py
+license: AGPL-3.0-only
+min_aisoc_version: "4.0.0"
+config_schema:
+  type: object
+  required: [api_connection_string, ca_certificate, client_cert, client_private_key]
+  properties:
+    api_connection_string:
+      type: string
+      description: "api_connection_string from the api_client config (host:port of the gRPC API)."
+    ca_certificate:
+      type: string
+      description: "ca_certificate from the api_client config (PEM)."
+    client_cert:
+      type: string
+      description: "client_cert from the api_client config (PEM)."
+    client_private_key:
+      type: string
+      description: "client_private_key from the api_client config (PEM)."
+      secret: true
+    org_id:
+      type: string
+      description: "Velociraptor org to act in, for multi-org servers. Leave empty for the root org."

@@ -172,11 +172,11 @@ Contribution guide: https://beenuar.github.io/AiSOC/docs/contributing/guidelines
 
 ## Connectors
 
-98 first-party connectors ship in the repository, by category:
+99 first-party connectors ship in the repository, by category:
 
 - `ai`: 1
 - `cloud`: 18
-- `edr`: 15
+- `edr`: 16
 - `hr`: 2
 - `iam`: 7
 - `mdm`: 1
@@ -304,11 +304,15 @@ AiSOC to MCP-aware assistants including Claude Desktop, Cursor, Continue.dev and
 Cody. It speaks stdio JSON-RPC and translates tool calls into AiSOC REST calls;
 the API key stays on the machine running the server.
 
+
+It advertises 23 tools:
+It advertises 22 tools:
 It advertises 24 tools:
 
 - `aisoc_case_shares`
 - `aisoc_drill_targets`
 - `aisoc_explain_step`
+- `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`
 - `aisoc_get_case`
 - `aisoc_get_detection_rule`
@@ -321,10 +325,12 @@ It advertises 24 tools:
 - `aisoc_list_actions`
 - `aisoc_list_alerts`
 - `aisoc_list_cases`
+- `aisoc_list_forensic_collections`
 - `aisoc_list_investigations`
 - `aisoc_list_replay_reports`
 - `aisoc_preview_action`
 - `aisoc_query_detections`
+- `aisoc_read_forensic_collection`
 - `aisoc_replay_decision`
 - `aisoc_run_hunt`
 - `aisoc_run_investigation`

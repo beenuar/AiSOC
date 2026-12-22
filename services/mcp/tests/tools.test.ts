@@ -51,6 +51,10 @@ const EXPECTED_TOOLS = [
   "aisoc_scale_report",
   // Who outside the tenant can see a case.
   "aisoc_case_shares",
+  // Forensic collection, read side only.
+  "aisoc_forensic_collection_plan",
+  "aisoc_list_forensic_collections",
+  "aisoc_read_forensic_collection",
 ] as const;
 
 describe("tool registry", () => {

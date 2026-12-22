@@ -4,10 +4,10 @@
 // Every `connector_type` the ingest normalizer resolves, derived from the
 // registry that decides what the platform can ingest:
 //
-//    98  connector ids declared in services/connectors (_CONNECTOR_CLASSES)
+//    99  connector ids declared in services/connectors (_CONNECTOR_CLASSES)
 //     7  connectorProfiles keys no connector declares under that spelling
 //     5  alternate spellings connectorTypeCanonical folds onto a declared id
-//   110  total
+//   111  total
 //
 // The union used to be written by hand, which is how ten members came to name
 // nothing: `ibm_qradar` reached no profile and no connector, so strict mode
@@ -120,6 +120,7 @@ export const CONNECTOR_TYPES = [
   "trend_vision_one",      // registry
   "vault",                 // registry
   "vectra_ai",             // registry
+  "velociraptor",          // registry
   "wazuh",                 // registry
   "windows_event",         // registry
   "withsecure_elements",   // registry

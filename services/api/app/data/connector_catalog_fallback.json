@@ -4001,6 +4001,56 @@
   {
     "capabilities": [
       "pull_alerts",
+      "capture_forensics",
+      "get_forensic_collection"
+    ],
+    "category": "edr",
+    "connector_id": "velociraptor",
+    "connector_name": "Velociraptor",
+    "description": "Velociraptor endpoint forensics. Ingests the server's alert stream and runs forensic collections an investigation plans, over the gRPC API with mutual TLS.",
+    "docs_url": "/docs/connectors/velociraptor",
+    "fields": [
+      {
+        "help_text": "api_connection_string from the api_client config (host:port of the gRPC API).",
+        "label": "API address",
+        "name": "api_connection_string",
+        "placeholder": "velociraptor.example.com:8001",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "help_text": "ca_certificate from the api_client config (PEM).",
+        "label": "CA certificate",
+        "name": "ca_certificate",
+        "required": true,
+        "type": "textarea"
+      },
+      {
+        "help_text": "client_cert from the api_client config (PEM).",
+        "label": "Client certificate",
+        "name": "client_cert",
+        "required": true,
+        "type": "textarea"
+      },
+      {
+        "help_text": "client_private_key from the api_client config (PEM). Line breaks may be lost when pasting; they are restored.",
+        "label": "Client private key",
+        "name": "client_private_key",
+        "required": true,
+        "type": "secret"
+      },
+      {
+        "help_text": "Velociraptor org to act in, for multi-org servers. Leave empty for the root org.",
+        "label": "Org ID",
+        "name": "org_id",
+        "required": false,
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "capabilities": [
+      "pull_alerts",
       "pull_vulnerabilities",
       "query_logs",
       "search_siem",

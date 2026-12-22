@@ -12,6 +12,7 @@ import { listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
+import { forensicPlanTool, listForensicCollectionsTool, readForensicCollectionTool } from "./forensics.js";
 import {
   getCaseTool,
   listCasesTool,
@@ -58,6 +59,12 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // The dated scale report. Read-only.
   scaleReportTool,
   getReplayReportTool,
+  // Forensic collection: the plan, the collections on a case, and what one
+  // found. Reads only; a collection is started by an approved
+  // `capture_forensics`, never from here.
+  forensicPlanTool,
+  listForensicCollectionsTool,
+  readForensicCollectionTool,
   // Lake query (warm tier — gated by lake:query permission server-side).
   // Listed near the bottom because it's the most expensive surface and
   // the schema tool above is the recommended discovery path; agents that

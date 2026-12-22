@@ -45,6 +45,7 @@ from app.db.rls import TenantDBSession
 from app.models.responder import AgentApproval
 from app.services import action_undo
 from app.services import responsibility as responsibility_svc
+from app.services.action_credentials import CredentialsUnavailable, resolve_action_credentials
 from app.services.actions_client import ActionsServiceError, decide_action, submit_action
 from app.services.approval_delivery import deliver_approval
 from app.services.branding.resolver import resolve_branding
@@ -635,6 +636,25 @@ async def _dispatch_decision(
     if not isinstance(requester, dict) or not requester.get("user_id"):
         requester = None
 
+    # The tenant's integration for this verb, resolved now and never stored
+    # on the row: an approval queue holds no secret while it waits.
+    credentials: dict[str, Any] | None = None
+    if approve and db is not None:
+        try:
+            credentials = await resolve_action_credentials(
+                db,
+                tenant_id=row.tenant_id,
+                capability=action_type.strip(),
+                pinned_vendor=str(action.get("vendor_id") or ""),
+            )
+        except CredentialsUnavailable as exc:
+            return {"state": _DISPATCH_FAILED, "stage": "credentials", "action_id": action_id, "detail": str(exc)}
+        except ActionsServiceError as exc:
+            # The registry could not say which vendors perform this verb, so
+            # running it now would run it without credentials and record a
+            # simulation as the outcome of an approval.
+            return {"state": _DISPATCH_FAILED, "stage": "credentials", "action_id": action_id, "detail": str(exc)}
+
     try:
         await submit_action(
             action_id=action_id,
@@ -665,7 +685,7 @@ async def _dispatch_decision(
         return {"state": state, "stage": "submit", "detail": str(exc)}
 
     try:
-        result = await decide_action(action_id=action_id, approve=approve, approver=principal)
+        result = await decide_action(action_id=action_id, approve=approve, approver=principal, credentials=credentials)
     except ActionsServiceError as exc:
         logger.warning(
             "Approval dispatch: decision not confirmed",
@@ -679,6 +699,9 @@ async def _dispatch_decision(
         "action_id": action_id,
         "action_status": result.get("status"),
         "blast_radius": result.get("blast_radius"),
+        # Which integration it ran against, or that none was configured. The
+        # secret itself is never on the row.
+        "vendor_id": (credentials or {}).get("vendor_id") or "",
     }
 
 

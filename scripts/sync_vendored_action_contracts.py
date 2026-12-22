@@ -65,6 +65,19 @@ SYNCED_FILES: tuple[str, ...] = ("contract.py", "capability_contracts.py", "appr
 #: dispatcher, so it cannot be mirrored.
 VENDORED_ONLY: tuple[str, ...] = ("__init__.py", "VENDORED.md")
 
+#: Modules vendored from outside ``live_actions/``, by vendored name. The
+#: forensic collection allow-list lives with the Velociraptor client (the
+#: executor imports it, and ``live_actions/__init__`` imports the executors),
+#: and the API needs the same list to validate and preview a collection.
+#: Standard library only, like the three above.
+EXTRA_SOURCES: dict[str, Path] = {
+    "velociraptor_artifacts.py": REPO_ROOT / "services" / "actions" / "app" / "clients" / "velociraptor_artifacts.py",
+}
+
+
+def _sources() -> list[tuple[str, Path]]:
+    return [(name, SOURCE_DIR / name) for name in SYNCED_FILES] + list(EXTRA_SOURCES.items())
+
 
 def _drift() -> list[str]:
     problems: list[str] = []
@@ -74,8 +87,7 @@ def _drift() -> list[str]:
     if not VENDORED_DIR.is_dir():
         return [f"  - vendored directory missing: {VENDORED_DIR}"]
 
-    for name in SYNCED_FILES:
-        src = SOURCE_DIR / name
+    for name, src in _sources():
         dst = VENDORED_DIR / name
         if not src.is_file():
             problems.append(f"  - missing in source tree: {name}")
@@ -93,7 +105,7 @@ def _drift() -> list[str]:
     # A stray module in the vendored tree is the drift that runs the other
     # way: something copied in once and then diverged with nothing comparing
     # it. Named rather than ignored.
-    declared = set(SYNCED_FILES) | set(VENDORED_ONLY)
+    declared = set(SYNCED_FILES) | set(EXTRA_SOURCES) | set(VENDORED_ONLY)
     for path in sorted(VENDORED_DIR.iterdir()):
         if path.is_file() and path.suffix == ".py" and path.name not in declared:
             problems.append(f"  - unexpected file in vendored tree: {path.name}")
@@ -114,7 +126,7 @@ def _check() -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"OK: vendored action contracts match source ({len(SYNCED_FILES)} modules).")
+    print(f"OK: vendored action contracts match source ({len(_sources())} modules).")
     return 0
 
 
@@ -124,8 +136,7 @@ def _sync() -> int:
         return 1
 
     VENDORED_DIR.mkdir(parents=True, exist_ok=True)
-    for name in SYNCED_FILES:
-        src = SOURCE_DIR / name
+    for name, src in _sources():
         if not src.is_file():
             print(f"FAIL: source file missing: {src}", file=sys.stderr)
             return 1

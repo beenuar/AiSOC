@@ -17,6 +17,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_forensic_collection_plan",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_get_alert",
       "read_only": true,
       "default_enabled": true
@@ -77,6 +82,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_list_forensic_collections",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_list_investigations",
       "read_only": true,
       "default_enabled": true
@@ -93,6 +103,11 @@
     },
     {
       "name": "aisoc_query_detections",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_read_forensic_collection",
       "read_only": true,
       "default_enabled": true
     },

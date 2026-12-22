@@ -30,7 +30,7 @@ from typing import Any
 
 import structlog
 
-from app.clients.factories import _entra_client, _gmail_client, _m365_mail_client, _mde_client, _okta_client
+from app.clients.factories import _entra_client, _gmail_client, _m365_mail_client, _mde_client, _okta_client, _velociraptor_client
 from app.clients.fileshare_clients import (
     BoxShareClient,
     DropboxShareClient,
@@ -258,6 +258,10 @@ async def _probe_capture_forensics(target: str, params: dict[str, Any]) -> bool 
     window. That ambiguity is narrow but real, so the action id is not
     swallowed: it is logged, and a caller who needs certainty passes it in.
     """
+    velo = _velociraptor_client(params)
+    if velo is not None:
+        return await _probe_velociraptor_collection(velo, params)
+
     mde = _mde_client(params)
     if mde is None:
         return None
@@ -291,6 +295,29 @@ async def _probe_capture_forensics(target: str, params: dict[str, Any]) -> bool 
     # Succeeded. Now the part that makes this a check rather than a restatement
     # of the vendor's own optimism: ask for the artefact.
     return bool(await mde.get_investigation_package_uri(str(action_id)))
+
+
+async def _probe_velociraptor_collection(velo: Any, params: dict[str, Any]) -> bool | None:
+    """The Velociraptor half of the rule above: finished, and with something in it.
+
+    ``FINISHED`` with no rows and no uploads is a collection that ran and
+    preserved nothing, which is a failure for an evidence verb. ``ERROR`` is a
+    failure. Every other state (scheduled, waiting for the client, running,
+    client unresponsive) is not finished, which is not the same fact as not
+    happening. Without the flow id there is nothing exact to read, and this
+    probe does not guess at "the newest flow on that client".
+    """
+    client_id = str(params.get("velociraptor_client_id") or "")
+    flow_id = str(params.get("velociraptor_flow_id") or "")
+    if not (client_id and flow_id):
+        return None
+    flow = await velo.flow(client_id, flow_id)
+    logger.info("verification.capture_forensics.velociraptor", client_id=client_id, flow_id=flow_id, state=flow.state)
+    if flow.failed:
+        return False
+    if not flow.finished:
+        return None
+    return bool(flow.total_collected_rows or flow.total_uploaded_files)
 
 
 async def _probe_run_av_scan(target: str, params: dict[str, Any]) -> bool | None:

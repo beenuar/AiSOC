@@ -89,6 +89,8 @@ KNOWN_CAPABILITIES: frozenset[str] = frozenset(
         "run_script",
         "get_host",
         "get_detections",
+        # A forensic collection's state and results, read back.
+        "get_forensic_collection",
         "get_user_activity",
         "search_siem",
         # Gap-closure Phase 4.2: a cloud control-plane audit lookup and an

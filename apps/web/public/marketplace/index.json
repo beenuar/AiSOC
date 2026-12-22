@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-18T01:49:13Z",
+  "generated": "2026-12-22T03:43:12Z",
   "categories": [
     {
       "id": "playbooks",
@@ -20,29 +20,29 @@
     }
   ],
   "stats": {
-    "total": 7590,
+    "total": 7591,
     "playbooks": 89,
     "playbook_packs": 64,
     "detections": 7409,
-    "plugins": 92,
-    "verified": 1468,
+    "plugins": 93,
+    "verified": 1469,
     "community": 2,
     "by_tier": {
       "beta": 7,
       "community": 2,
       "imported": 6113,
-      "stable": 1468
+      "stable": 1469
     },
     "detections_by_tier": {
       "community": 2,
       "imported": 6113,
       "stable": 1294
     },
-    "executable": 3549,
+    "executable": 3550,
     "quarantined": 4041,
     "executable_detections": 3368,
     "reference_only_detections": 4041,
-    "not_a_detection": 181
+    "not_a_detection": 182
   },
   "mitre_coverage": {
     "unique_techniques": 401,
@@ -255934,6 +255934,33 @@
       "tier": "stable",
       "path": "plugins/vectra-ai/plugin.yaml",
       "sha256": "e03b50e697066f943294cad85f9ef09f4643c15035f9553ca23cece416fac980"
+    },
+    {
+      "id": "velociraptor",
+      "type": "plugin",
+      "name": "Velociraptor Connector",
+      "description": "Velociraptor endpoint forensics. Ingests the server's alert stream (Server.Internal.Alerts) and runs the forensic collections an investigation plans, over the gRPC API with mutual TLS. Collections are limited to an allow-list of artifacts that read host state.",
+      "version": "1.0.0",
+      "author": "AiSOC Core Team",
+      "tags": [
+        "edr",
+        "velociraptor",
+        "forensics",
+        "dfir",
+        "endpoint",
+        "open-source"
+      ],
+      "plugin_type": "connector",
+      "license": "AGPL-3.0-only",
+      "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/velociraptor.py",
+      "min_aisoc_version": "4.0.0",
+      "sdks": [],
+      "mitre_techniques": [],
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "path": "plugins/velociraptor/plugin.yaml",
+      "sha256": "86331cb49f4feee31bb1c764023c4a790dae1f70e8e4c99c4159d0ed74adb493"
     },
     {
       "id": "wazuh",

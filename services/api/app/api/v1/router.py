@@ -47,6 +47,7 @@ from app.api.v1.endpoints import (
     execution_switches,
     federated,
     feedback,
+    forensics,
     fusion,
     graph,
     graph_ws,
@@ -293,6 +294,9 @@ api_router.include_router(siem_content.router)
 api_router.include_router(execution_switches.router)
 api_router.include_router(operating_model.router)
 api_router.include_router(approvals.router)
+# Forensic collection on a case: the plan, the request (an approval), and the
+# read-back of what the collection found.
+api_router.include_router(forensics.router)
 api_router.include_router(outbound_webhooks.router)
 api_router.include_router(passkeys.router)
 

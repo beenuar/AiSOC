@@ -9015,6 +9015,70 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+// ── Forensic collection on a case ───────────────────────────────────────────
+
+export interface ForensicPlanItem {
+  artifact: string;
+  reason: string;
+}
+
+export interface ForensicPlan {
+  case_id: string;
+  stages: string[];
+  os: string | null;
+  plan: ForensicPlanItem[];
+  note: string;
+}
+
+export interface ForensicArtifactRows {
+  artifact: string;
+  rows: Record<string, unknown>[];
+  truncated: boolean;
+}
+
+export interface ForensicCollectionResults {
+  read_at: string;
+  action_status: string;
+  read_status: string;
+  summary: string;
+  error: string;
+  collection: {
+    state?: string;
+    total_collected_rows?: number;
+    total_uploaded_files?: number;
+    artifacts?: ForensicArtifactRows[];
+    artifacts_omitted?: number;
+  };
+}
+
+export interface ForensicCollection {
+  id: string;
+  hostname: string;
+  status: string;
+  requested_at: string | null;
+  decided_at: string | null;
+  plan: ForensicPlanItem[];
+  stages: string[];
+  dispatch_state: string | null;
+  action_id: string | null;
+  action_status: string | null;
+  vendor_id: string | null;
+  results: ForensicCollectionResults | null;
+  error?: string;
+}
+
+export const forensicsApi = {
+  plan: (caseId: string, os: string) =>
+    request<ForensicPlan>(`/api/v1/cases/${encodeURIComponent(caseId)}/forensics/plan${os ? `?os=${encodeURIComponent(os)}` : ""}`),
+  list: (caseId: string) =>
+    request<{ collections: ForensicCollection[] }>(`/api/v1/cases/${encodeURIComponent(caseId)}/forensics/collections`),
+  request: (caseId: string, body: { hostname: string; os?: string; reason?: string }) =>
+    request<ForensicCollection>(`/api/v1/cases/${encodeURIComponent(caseId)}/forensics/collections`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  read: (collectionId: string) =>
+    request<ForensicCollection>(`/api/v1/forensics/collections/${encodeURIComponent(collectionId)}`),
 };
 
 // ─── Campaigns: the attack stories fusion links alerts into ───────────────────

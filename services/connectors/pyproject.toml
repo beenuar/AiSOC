@@ -44,6 +44,10 @@ asyncpg = "^0.29.0"
 # CVE-2024-12797 because agents already required 46 and CI was installing
 # `>=41,<46` — a range disjoint from what the image shipped.
 cryptography = ">=46,<52"
+# Velociraptor's own API client (gRPC + its generated stubs). Pinned exactly:
+# the stubs are generated against one protobuf runtime, and the API server
+# is reached with mutual TLS from the api_client config it issues.
+pyvelociraptor = "0.1.14"
 
 [tool.poetry.group.dev.dependencies]
 # Floored at 9.0.3 for GHSA advisory coverage; the caret pins excluded it.

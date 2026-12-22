@@ -91,7 +91,9 @@ def test_register_builtin_executors_returns_full_count() -> None:
     # Plus 2: the org-level gateway block pair, `block_sender_org` /
     # `unblock_sender_org` on Mimecast — the one connected mail vendor
     # publishing a tenant-wide blocked-senders verb.
-    assert count == 174
+    # Plus 2: Velociraptor's `capture_forensics` arm and the read that goes
+    # with it, `get_forensic_collection`.
+    assert count == 176
 
 
 def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
@@ -157,6 +159,8 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("defender", "ack_alert"),
         ("defender", "block_ioc"),
         ("defender", "capture_forensics"),
+        ("velociraptor", "capture_forensics"),
+        ("velociraptor", "get_forensic_collection"),
         ("defender", "get_detections"),
         ("defender", "get_host"),
         ("defender", "isolate_host"),
@@ -310,7 +314,7 @@ def test_register_builtin_executors_is_idempotent_with_overwrite() -> None:
     register_builtin_executors()
     # Second call without overwrite would raise — confirm overwrite works.
     count = register_builtin_executors(overwrite=True)
-    assert count == 174
+    assert count == 176
 
 
 def test_register_builtin_twice_without_overwrite_raises() -> None:

@@ -64,6 +64,17 @@ CAPABILITY_CONTRACTS: dict[str, CapabilityContract] = {
         required_permission=_INVESTIGATE,
         note="Device record from the EDR: OS, agent version, last seen, containment state.",
     ),
+    "get_forensic_collection": CapabilityContract(
+        impact=ActionImpact.READ_ONLY,
+        approval=ApprovalRequirement.AUTOMATIC,
+        reversal=Reversal.NOT_APPLICABLE,
+        required_permission=_INVESTIGATE,
+        note=(
+            "State and a bounded page of results of a forensic collection "
+            "capture_forensics started. The collection was the governed step; "
+            "reading what it found changes nothing on the host."
+        ),
+    ),
     "get_detections": CapabilityContract(
         impact=ActionImpact.READ_ONLY,
         approval=ApprovalRequirement.AUTOMATIC,
