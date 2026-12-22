@@ -1811,11 +1811,13 @@ jobs:
 
       # The drill routes read and write the purple-team tables the chain just
       # created, through the service's own app and its locked dependencies.
+      # As the runtime role, which the chain's 0004 grants DML and the RLS
+      # policies apply to, not the owner that applied the chain.
       - name: Exposure-aimed purple-team drills (live Postgres)
         working-directory: services/purple-team
         env:
           MSSP_ISOLATION_REQUIRED: '1'
-          PURPLE_TEAM_TEST_DATABASE_URL: postgresql+asyncpg://aisoc:aisoc_ci_secret@localhost:5432/purple_team_ci
+          PURPLE_TEAM_TEST_DATABASE_URL: postgresql+asyncpg://aisoc_app:aisoc_app_ci_secret@localhost:5432/purple_team_ci
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/.venv-purple"
