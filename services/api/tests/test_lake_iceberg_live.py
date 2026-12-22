@@ -49,11 +49,14 @@ def s3_endpoint():
         if required:
             pytest.fail("moto_server must be on PATH: the S3 API this proof writes to")
         pytest.skip("no S3-compatible server on PATH")
+    # The archive refuses loopback, so the stand-in listens on this host's
+    # private address, and only there.
+    host = _private_address()
     with socket.socket() as s:
-        s.bind(("0.0.0.0", 0))  # noqa: S104 - the archive refuses loopback, so the stand-in listens on the private address
+        s.bind((host, 0))
         port = s.getsockname()[1]
-    proc = subprocess.Popen([binary, "-H", "0.0.0.0", "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603,S104
-    endpoint = f"http://{_private_address()}:{port}"
+    proc = subprocess.Popen([binary, "-H", host, "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    endpoint = f"http://{host}:{port}"
     for _ in range(100):
         try:
             httpx.get(endpoint, timeout=0.5)
@@ -124,10 +127,9 @@ async def env(s3_endpoint, monkeypatch):
 
     monkeypatch.setattr(settings, "ARCHIVE_ALLOW_PRIVATE_ENDPOINTS", True)
     s3 = _s3(s3_endpoint)
-    try:
+    existing = {b["Name"] for b in s3.list_buckets().get("Buckets", [])}
+    if BUCKET not in existing:
         s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
 
     tenant, other, uid = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     who = {"tenant": tenant}
