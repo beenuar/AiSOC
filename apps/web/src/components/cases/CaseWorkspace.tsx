@@ -1116,14 +1116,14 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
           {/* Depth 9.4 — one action opens a Slack or Teams channel for this case
               and mirrors its timeline into it. Above the three columns because
               it is an action on the case, not a facet of it. */}
-          <WarRoomPanel caseId={caseId} />
+          <WarRoomPanel caseId={caseRecord.id || caseId} />
 
           {/* Scoped, expiring, audited links for responders outside the tenant. */}
-          {!useFallback && <CaseSharesPanel caseId={caseId} />}
+          {!useFallback && <CaseSharesPanel caseId={caseRecord.id || caseId} />}
 
           {!useFallback && <RelatedCasesPanel caseId={caseId} />}
 
-          {!useFallback && <RegulatoryClocksPanel caseId={caseId} />}
+          {!useFallback && <RegulatoryClocksPanel caseId={caseRecord.id || caseId} />}
           {/* Evidence from the host, planned from the case's tactics. A
               request is an approval; the collection runs once approved. */}
           {!useFallback && <ForensicCollectionPanel caseId={caseRecord.id || caseId} />}
