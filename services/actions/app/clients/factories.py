@@ -51,6 +51,7 @@ from app.clients.sentinelone_client import SentinelOneClient
 from app.clients.slack_admin_client import SlackAdminClient
 from app.clients.snowflake_client import SnowflakeClient
 from app.clients.swg_clients import NetskopeClient, ZscalerClient
+from app.clients.velociraptor_client import VelociraptorClient
 
 
 def _aws_client(params: dict) -> AWSSecurityGroupsClient | None:
@@ -185,6 +186,22 @@ def _mde_client(params: dict) -> DefenderClient | None:
     if not (tenant_id and client_id and client_secret):
         return None
     return DefenderClient(tenant_id=tenant_id, client_id=client_id, client_secret=client_secret)
+
+
+#: Executor parameter keys for the four api_client config fields.
+VELOCIRAPTOR_PARAM_KEYS = {
+    "api_connection_string": "velociraptor_api_connection_string",
+    "ca_certificate": "velociraptor_ca_certificate",
+    "client_cert": "velociraptor_client_cert",
+    "client_private_key": "velociraptor_client_private_key",
+}
+
+
+def _velociraptor_client(params: dict) -> VelociraptorClient | None:
+    config = {field: str(params.get(key) or "") for field, key in VELOCIRAPTOR_PARAM_KEYS.items()}
+    if not all(config.values()):
+        return None
+    return VelociraptorClient(config, org_id=str(params.get("velociraptor_org_id") or ""))
 
 
 def _okta_client(params: dict) -> OktaClient | None:
@@ -426,6 +443,7 @@ __all__ = [
     "SALESFORCE_CLIENT_PARAM_KEYS",
     "SLACK_ADMIN_CLIENT_PARAM_KEYS",
     "SNOWFLAKE_CLIENT_PARAM_KEYS",
+    "VELOCIRAPTOR_PARAM_KEYS",
     "ZSCALER_CLIENT_PARAM_KEYS",
     "_ai_gateway_client",
     "_anthropic_admin_client",
@@ -439,6 +457,7 @@ __all__ = [
     "_salesforce_client",
     "_slack_admin_client",
     "_snowflake_client",
+    "_velociraptor_client",
     "_zscaler_client",
     "_cloudflare_client",
     "_cloudtrail_client",

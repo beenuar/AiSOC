@@ -56,6 +56,7 @@ const sidebars: SidebarsConfig = {
         "features/connector-health",
         "features/data-pipeline",
         "features/attack-path-agent",
+        "features/forensic-collection",
       ],
     },
     {
@@ -192,6 +193,7 @@ const sidebars: SidebarsConfig = {
         "connectors/trend-vision-one",
         "connectors/vault",
         "connectors/vectra-ai",
+        "connectors/velociraptor",
         "connectors/wazuh",
         "connectors/windows_event",
         "connectors/withsecure-elements",

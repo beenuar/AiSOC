@@ -40,6 +40,7 @@ from app.services import action_store, undo
 from app.services.action_store import ActionIntentConflict, ActionStoreUnavailable, ClaimOutcome
 from app.services.approval_gate import apply_matrix
 from app.services.blast_radius import BlastRadiusGate
+from app.services.credential_resolver import ProtectedParameterOverride, resolve_params
 from app.services.executor_registry import EXECUTOR_REGISTRY
 from app.services.timeline_client import TimelineClientError, post_timeline_event
 from app.services.verification import PostActionVerifier, VerificationOutcome
@@ -145,6 +146,19 @@ async def _apply_outcome(
         record.pop("error", None)
         return
 
+    if result is not None and result.status == ActionStatus.RUNNING and not result.error:
+        # Accepted by the vendor and still going: a forensic collection, an AV
+        # scan. The executor says so with RUNNING, and the record keeps it,
+        # with the output that names the vendor's own job id so reconcile can
+        # read it later. Recording it as FAILED told the analyst an evidence
+        # collection that was under way had not happened.
+        record["status"] = ActionStatus.RUNNING
+        record["output"] = result.output
+        record["rollback_data"] = result.rollback_data
+        record["awaiting_completion"] = True
+        record.pop("error", None)
+        return
+
     reported = error or (result.error if result is not None else None) or "the executor reported no outcome"
     if result is not None and result.output:
         record["output"] = result.output
@@ -195,7 +209,7 @@ async def _dispatch_claimed(record: dict[str, Any], request: ActionRequest) -> d
             logger.error("Action execution failed", action_id=str(request.id), error=str(exc), exc_info=True)
             await _apply_outcome(record, request, None, f"execution failed ({type(exc).__name__})")
         else:
-            record_dispatch(executor, failed=result is None or result.status != ActionStatus.COMPLETED)
+            record_dispatch(executor, failed=result is None or result.status not in (ActionStatus.COMPLETED, ActionStatus.RUNNING))
             await _apply_outcome(record, request, result, None)
 
     dispatch = dict(record.get("dispatch") or {})
@@ -427,11 +441,41 @@ async def _load_for_decision(action_id: str, tenant_id: str | None) -> dict[str,
     return record
 
 
+class DispatchCredentials(BaseModel):
+    """A tenant's stored integration, resolved by the API at decision time.
+
+    ``auth_config`` is in connector schema field names and is translated here
+    by :func:`resolve_params`, the same boundary every live dispatch crosses.
+    It reaches the executor for this one call and is never written to the
+    action record: the approval queue holds no secret while it waits.
+    """
+
+    vendor_id: str = Field(min_length=1, max_length=100)
+    auth_config: dict[str, Any] = Field(default_factory=dict)
+
+
+def _with_credentials(parameters: dict[str, Any], credentials: DispatchCredentials | None) -> dict[str, Any]:
+    """The stored parameters plus the resolved credentials, for one call.
+
+    The stored parameters may not name a connection or credential key: they
+    came from whoever proposed the action, and letting them win over the
+    tenant's saved integration would send the tenant's secret where the
+    proposer chose. That is a refusal (422), not a silent drop.
+    """
+    if credentials is None:
+        return dict(parameters)
+    try:
+        return resolve_params(credentials.vendor_id, credentials.auth_config, extra=dict(parameters))
+    except ProtectedParameterOverride as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("/actions/{action_id}/approve")
 async def approve_action(
     action_id: str,
     approver: ActionPrincipal | None = None,
     chatops_approver: ChatOpsApprover | None = None,
+    credentials: DispatchCredentials | None = None,
     _auth: None = Depends(require_service_auth),
 ):
     """Approve a pending action (human-in-the-loop gate).
@@ -463,6 +507,10 @@ async def approve_action(
     if record["status"] != ActionStatus.AWAITING_APPROVAL:
         raise HTTPException(status_code=400, detail=f"Action is not awaiting approval (current: {record['status']})")
 
+    # Resolved before the claim, so a refused parameter set leaves the action
+    # awaiting approval rather than claimed with nothing to run.
+    run_parameters = _with_credentials(dict(record.get("parameters") or {}), credentials)
+
     claim = await action_store.claim_for_execution(
         action_id,
         tenant_id=str(record["tenant_id"]),
@@ -491,7 +539,7 @@ async def approve_action(
         action_type=ActionType(claimed["action_type"]),
         target=claimed["target"],
         rationale=claimed.get("rationale") or "",
-        parameters=dict(claimed.get("parameters") or {}),
+        parameters=run_parameters,
         # The bound approver, not the original requester: the executor's
         # authorization has to evaluate the identity that authorised this run.
         principal=bound,
@@ -646,6 +694,7 @@ class ReconcileRequest(BaseModel):
     """
 
     parameters: dict[str, Any] = Field(default_factory=dict)
+    credentials: DispatchCredentials | None = None
 
 
 @router.post("/actions/{action_id}/reconcile")
@@ -683,7 +732,10 @@ async def reconcile_action(
             detail=f"only a claimed or unresolved action can be reconciled (current: {current})",
         )
 
-    parameters = {**(record.get("parameters") or {}), **((body.parameters if body else None) or {})}
+    parameters = _with_credentials(
+        {**(record.get("parameters") or {}), **((body.parameters if body else None) or {})},
+        body.credentials if body else None,
+    )
     probe_request = ActionRequest(
         id=UUID(action_id),
         incident_id=UUID(record["incident_id"]),

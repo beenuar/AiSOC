@@ -63,6 +63,11 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_get_alert": "alerts:read",
     "aisoc_get_triage_verdict": "alerts:read",
     "aisoc_list_cases": "cases:read",
+    # Forensic collection, read side. Starting one is an approved
+    # `capture_forensics` and has no MCP tool.
+    "aisoc_forensic_collection_plan": "cases:read",
+    "aisoc_list_forensic_collections": "cases:read",
+    "aisoc_read_forensic_collection": "cases:read",
     "aisoc_get_case": "cases:read",
     "aisoc_drill_targets": "cases:read",
     "aisoc_run_investigation": "cases:write",

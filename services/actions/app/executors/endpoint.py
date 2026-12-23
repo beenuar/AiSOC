@@ -45,7 +45,10 @@ from app.clients.factories import (  # noqa: F401
     _cs_client,
     _mde_client,
     _s1_client,
+    _velociraptor_client,
 )
+from app.clients.velociraptor_artifacts import plan_collection, refused_artifacts
+from app.clients.velociraptor_client import VelociraptorClient, VelociraptorError
 from app.executors.base import _SIM_FUNNEL_CTA, BaseExecutor
 from app.models.action import ActionRequest, ActionResult, ActionStatus, ActionType, BlastRadius
 from app.services.rollback import reverse_via_rollback_service
@@ -573,6 +576,10 @@ class CaptureForensicsExecutor(BaseExecutor):
         hostname = request.target
         logger.info("Executing capture_forensics", hostname=hostname)
 
+        velo = _velociraptor_client(request.parameters)
+        if velo is not None:
+            return await self._velociraptor(request, velo)
+
         mde = _mde_client(request.parameters)
         if mde:
             try:
@@ -628,6 +635,85 @@ class CaptureForensicsExecutor(BaseExecutor):
             },
             rollback_data={},
             completed_at=datetime.utcnow(),
+        )
+
+    async def _velociraptor(self, request: ActionRequest, velo: VelociraptorClient) -> ActionResult:
+        """Collect named Velociraptor artifacts, or the ones the stages call for.
+
+        The artifacts come from ``parameters.artifacts`` when the requester
+        named them, and are refused whole if any is off the allow-list. A
+        partial collection with one artifact silently dropped is a collection
+        the analyst believes was complete. With none named, the plan is built
+        from ``parameters.stages`` (what the investigation found) and the OS
+        the client record reports, and each choice keeps its reason.
+        """
+        hostname = request.target
+        params = request.parameters or {}
+
+        def failed(error: str) -> ActionResult:
+            logger.warning("capture_forensics.velociraptor.failed", hostname=hostname, error=error[:300])
+            return ActionResult(
+                action_id=request.id,
+                status=ActionStatus.FAILED,
+                blast_radius=BlastRadius.LOW,
+                error=error,
+                output={"executed": False, "package_ready": False, "vendor": "velociraptor"},
+                completed_at=datetime.utcnow(),
+            )
+
+        named = params.get("artifacts")
+        if named is not None and (not isinstance(named, list) or not all(isinstance(a, str) for a in named)):
+            return failed("parameters.artifacts must be a list of artifact names")
+        if named:
+            refused = refused_artifacts(named)
+            if refused:
+                return failed(
+                    f"not on the forensic collection allow-list: {', '.join(refused)}. "
+                    "capture_forensics only schedules artifacts that read host state."
+                )
+
+        try:
+            client_id = str(params.get("velociraptor_client_id") or "")
+            os_name = str(params.get("os") or "")
+            if not client_id:
+                client = await velo.find_client(hostname)
+                if client is None:
+                    return failed(f"{hostname} is not enrolled in Velociraptor, so nothing was collected")
+                client_id = str(client["client_id"])
+                os_name = str(client.get("os") or os_name)
+            if named:
+                plan = [{"artifact": a, "reason": "Named by the requester."} for a in named]
+            else:
+                stages = params.get("stages") or []
+                plan = plan_collection([str(s) for s in stages] if isinstance(stages, list) else [], os_name)
+            artifacts = [p["artifact"] for p in plan]
+            flow_id = await velo.collect(client_id, artifacts)
+        except VelociraptorError as exc:
+            return failed(str(exc))
+        except Exception as exc:  # noqa: BLE001 — transport failures are the vendor's answer, not a crash
+            return failed(f"Velociraptor could not be reached: {exc}")
+
+        return ActionResult(
+            action_id=request.id,
+            status=ActionStatus.RUNNING,
+            blast_radius=BlastRadius.LOW,
+            output={
+                "executed": True,
+                "package_ready": False,
+                "vendor": "velociraptor",
+                "hostname": hostname,
+                "velociraptor_client_id": client_id,
+                "velociraptor_flow_id": flow_id,
+                "os": os_name,
+                "artifacts": artifacts,
+                "plan": plan,
+            },
+            rollback_data={
+                "hostname": hostname,
+                "vendor": "velociraptor",
+                "velociraptor_client_id": client_id,
+                "velociraptor_flow_id": flow_id,
+            },
         )
 
 

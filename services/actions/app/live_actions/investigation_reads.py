@@ -43,6 +43,7 @@ from app.clients.factories import (
     _mde_client,
     _okta_client,
     _s1_client,
+    _velociraptor_client,
 )
 from app.live_actions.capability_contracts import apply_contract
 from app.live_actions.executor import LiveActionExecutor
@@ -1119,5 +1120,85 @@ class ExtraHopLookupNetworkDevice(LiveActionExecutor):
                 # Surfaced rather than buried in the list: a device the
                 # appliance flags critical changes what an analyst does next.
                 "any_critical": any(d.get("critical") for d in devices),
+            },
+        )
+
+
+#: Bounds on what one read hands back. A collection can hold millions of rows
+#: (an Amcache dump, a full process listing across a busy host); the console
+#: and a model both need a page of each artifact, and the rest stays on the
+#: Velociraptor server where the chain of custody is.
+_FORENSIC_MAX_ARTIFACTS = 25
+_FORENSIC_MAX_ROWS = 200
+_FORENSIC_MAX_CELL = 2_000
+
+
+def _clip(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > _FORENSIC_MAX_CELL:
+        return value[:_FORENSIC_MAX_CELL] + "…"
+    if isinstance(value, dict):
+        return {k: _clip(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clip(v) for v in value[:50]]
+    return value
+
+
+@apply_contract
+class VelociraptorGetForensicCollection(LiveActionExecutor):
+    """Read a Velociraptor collection's state and a page of each artifact's rows.
+
+    The read half of ``capture_forensics``: the write schedules the
+    collection, and this is how anyone, analyst or agent, finds out what it
+    found. The state is Velociraptor's own word; rows are read only for the
+    artifacts the server reports as having produced results.
+    """
+
+    vendor_id = "velociraptor"
+    capability = "get_forensic_collection"
+    description = "Read a Velociraptor collection's state and a bounded page of its results."
+    requires_credentials = True
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        params: dict[str, Any] = request.params or {}
+        client_id = str(params.get("velociraptor_client_id") or "")
+        flow_id = str(params.get("velociraptor_flow_id") or request.target or "")
+        if request.dry_run:
+            return _preview(self, request, flow_id, "Velociraptor")
+        if not (client_id and flow_id):
+            return _result(
+                self,
+                request,
+                LiveActionStatus.FAILED,
+                "no collection named",
+                error="velociraptor_client_id and velociraptor_flow_id are both required to read a collection",
+            )
+        client = _velociraptor_client(params)
+        if client is None:
+            return _missing_credentials(self, request, "Velociraptor")
+        try:
+            limit = max(1, min(int(params.get("limit") or 25), _FORENSIC_MAX_ROWS))
+        except (TypeError, ValueError):
+            limit = 25
+        try:
+            flow = await client.flow(client_id, flow_id)
+            artifacts = []
+            for name in flow.artifacts_with_results[:_FORENSIC_MAX_ARTIFACTS]:
+                rows = await client.results(client_id, flow_id, name, limit=limit)
+                artifacts.append({"artifact": name, "rows": [_clip(r) for r in rows], "truncated": len(rows) >= limit})
+        except Exception as exc:  # noqa: BLE001 - a vendor error is FAILED, never empty
+            logger.warning("get_forensic_collection.failed", vendor="velociraptor", error=str(exc)[:300])
+            return _result(self, request, LiveActionStatus.FAILED, "Velociraptor read failed", error=f"Velociraptor read failed: {exc}")
+        return _result(
+            self,
+            request,
+            LiveActionStatus.SUCCEEDED,
+            (
+                f"{flow.state}: {flow.total_collected_rows:,} rows and {flow.total_uploaded_files:,} files "
+                f"across {len(flow.artifacts_with_results)} artifacts"
+            ),
+            details={
+                **flow.as_dict(),
+                "artifacts": artifacts,
+                "artifacts_omitted": max(0, len(flow.artifacts_with_results) - _FORENSIC_MAX_ARTIFACTS),
             },
         )

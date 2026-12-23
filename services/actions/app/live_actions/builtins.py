@@ -40,6 +40,7 @@ from uuid import uuid4
 
 import structlog
 
+from app.clients.factories import VELOCIRAPTOR_PARAM_KEYS
 from app.executors import siem
 from app.executors.base import BaseExecutor
 from app.executors.chatops import ChatOpsVerifyExecutor
@@ -115,6 +116,7 @@ from .investigation_reads import (
     OktaGetUserActivity,
     SentinelOneGetDetections,
     SentinelOneGetHost,
+    VelociraptorGetForensicCollection,
 )
 from .models import LiveActionRequest, LiveActionResult, LiveActionStatus
 from .notify_arms import NOTIFY_ARMS
@@ -394,6 +396,36 @@ class DefenderCaptureForensics(_LegacyExecutorAdapter):
         # Naming the machine action matters: it is what a later verification
         # pass reads, and without it the analyst has nothing to follow up.
         return f"Forensic acquisition queued on {host} (machine action {action_id}); package not yet available".strip()
+
+
+@apply_contract
+class VelociraptorCaptureForensics(_LegacyExecutorAdapter):
+    """A forensic collection the investigation chose, on Velociraptor.
+
+    The same verb as Defender's package, collected differently: named
+    artifacts from an allow-list of reads (``app.clients.velociraptor_artifacts``), chosen
+    from the stages the investigation found unless the requester names them.
+    Completion is read by the same probe, by flow state rather than machine
+    action.
+    """
+
+    vendor_id = "velociraptor"
+    capability = "capture_forensics"
+    description = "Collect forensic artifacts from a host with Velociraptor, chosen from what the investigation found."
+    requires_credentials = True
+    _legacy_executor = CaptureForensicsExecutor()
+    _legacy_action_type = ActionType.CAPTURE_FORENSICS
+    _credential_keys = (*VELOCIRAPTOR_PARAM_KEYS.values(), "velociraptor_org_id")
+
+    def _summarise(self, output: dict[str, Any], status: LiveActionStatus) -> str:
+        host = output.get("hostname") or ""
+        if status == LiveActionStatus.FAILED:
+            return f"Velociraptor collection did not start on {host}".strip()
+        if status == LiveActionStatus.SIMULATED:
+            return f"Simulated Velociraptor collection on {host}".strip()
+        count = len(output.get("artifacts") or [])
+        flow = output.get("velociraptor_flow_id") or ""
+        return f"Velociraptor collection {flow} started on {host}: {count} artifacts; results not yet read".strip()
 
 
 # ---------------------------------------------------------------------------
@@ -1290,6 +1322,7 @@ _BUILTIN_ADAPTERS: tuple[type[LiveActionExecutor], ...] = (
     CrowdStrikeGetDetections,
     DefenderGetHost,
     OktaGetUserActivity,
+    VelociraptorGetForensicCollection,
     # Gap-closure Phase 4.2. Three read verbs with one vendor arm each is a
     # CrowdStrike-and-Okta surface, not a vendor-read surface: a tenant on
     # SentinelOne and Entra ID had the same investigation reach as a tenant
@@ -1334,6 +1367,7 @@ _BUILTIN_ADAPTERS: tuple[type[LiveActionExecutor], ...] = (
     # Evidence acquisition: an ActionType the agent proposes on the C2 /
     # exfiltration path, which had no executor anywhere.
     DefenderCaptureForensics,
+    VelociraptorCaptureForensics,
     # Identity (Okta)
     OktaDisableUser,
     OktaResetPassword,

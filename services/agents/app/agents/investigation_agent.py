@@ -155,10 +155,16 @@ async def run_investigation(state: InvestigationState) -> InvestigationState:
         state.proposed_actions.append(
             ProposedAction(
                 action_type="capture_forensics",
-                description="Initiate memory and disk forensic acquisition",
+                description="Collect forensic evidence from the host",
                 risk_level=ActionRisk.LOW,
                 target=state.raw_alert.get("hostname", "unknown"),
                 requires_approval=True,
+                # The stages are what a Velociraptor collection is planned
+                # from (persistence wants scheduled tasks and Run keys; C2
+                # wants connections and the DNS cache), so the evidence
+                # collected follows what this investigation found rather than
+                # a fixed package. A Defender package ignores them.
+                parameters={"stages": sorted(s for s in attack_stages if s and s != "Unknown")},
                 rationale="Exfiltration/C2 stage detected — preserve evidence",
             )
         )

@@ -10,8 +10,8 @@
     "aliases": 2,
     "canonical-fold": 5,
     "profile": 7,
-    "registry": 98,
-    "total": 110
+    "registry": 99,
+    "total": 111
   },
   "generatedFrom": [
     "services/connectors/app/connectors/__init__.py",
@@ -122,6 +122,7 @@
     "trend_vision_one",
     "vault",
     "vectra_ai",
+    "velociraptor",
     "wazuh",
     "windows_event",
     "withsecure_elements",
@@ -234,6 +235,7 @@
     "trend_vision_one": "registry",
     "vault": "registry",
     "vectra_ai": "registry",
+    "velociraptor": "registry",
     "wazuh": "registry",
     "windows_event": "registry",
     "withsecure_elements": "registry",

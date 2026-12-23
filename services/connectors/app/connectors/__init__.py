@@ -109,6 +109,7 @@ from app.connectors.trellix_helix import TrellixHelixConnector
 from app.connectors.trend_vision_one import TrendVisionOneConnector
 from app.connectors.vault import VaultConnector
 from app.connectors.vectra_ai import VectraAIConnector
+from app.connectors.velociraptor import VelociraptorConnector
 from app.connectors.wazuh import WazuhConnector
 from app.connectors.windows_event import WindowsEventConnector
 from app.connectors.withsecure_elements import WithSecureElementsConnector
@@ -188,6 +189,7 @@ _CONNECTOR_CLASSES: tuple[type[BaseConnector], ...] = (
     OpsgenieConnector,
     OrcaConnector,
     OsctrlConnector,
+    VelociraptorConnector,
     PagerDutyConnector,
     PrismaCloudConnector,
     ProofpointConnector,
@@ -318,6 +320,7 @@ __all__ = [
     "OpsgenieConnector",
     "OrcaConnector",
     "OsctrlConnector",
+    "VelociraptorConnector",
     "PagerDutyConnector",
     "PrismaCloudConnector",
     "ProofpointConnector",

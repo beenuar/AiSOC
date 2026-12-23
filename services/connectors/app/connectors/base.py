@@ -192,6 +192,7 @@ class Capability(str, Enum):
     # missing enum member.
     GET_HOST = "get_host"
     GET_DETECTIONS = "get_detections"
+    GET_FORENSIC_COLLECTION = "get_forensic_collection"
     GET_USER_ACTIVITY = "get_user_activity"
     # A distributed osquery query across a fleet, through osctrl, FleetDM or
     # AiSOC's own TLS endpoint. Narrower than it looks: the caller names one

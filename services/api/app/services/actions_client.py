@@ -258,11 +258,16 @@ async def decide_action(
     approve: bool,
     approver: dict[str, Any] | None = None,
     chatops_approver: dict[str, Any] | None = None,
+    credentials: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Approve or reject a pending action, carrying the deciding identity.
 
     An approval with no resolvable identity is refused upstream by default,
     because separation of duties cannot be evaluated against nobody.
+
+    ``credentials`` is ``{"vendor_id", "auth_config"}`` for the tenant's
+    integration, resolved at decision time; the actions service translates
+    it for this one execution and stores none of it. Sent only on approve.
     """
     verb = "approve" if approve else "reject"
     body: dict[str, Any] = {}
@@ -270,7 +275,30 @@ async def decide_action(
         body["approver"] = approver
     if chatops_approver is not None:
         body["chatops_approver"] = chatops_approver
+    if approve and credentials is not None:
+        body["credentials"] = credentials
     return await _post(f"/api/v1/actions/{action_id}/{verb}", body or None)
+
+
+async def reconcile_action(
+    *,
+    action_id: str,
+    tenant_id: str,
+    parameters: dict[str, Any] | None = None,
+    credentials: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Ask the actions service to read back an action that is still running.
+
+    The probe never re-executes; it reads the vendor and moves the record to
+    completed, failed, or leaves it for a human. ``parameters`` names the
+    vendor's own job (a Velociraptor flow id), which lives in the action's
+    output rather than its stored parameters.
+    """
+    safe_id = _action_id_segment(action_id)
+    body: dict[str, Any] = {"parameters": parameters or {}}
+    if credentials is not None:
+        body["credentials"] = credentials
+    return await _post(f"/api/v1/actions/{safe_id}/reconcile", body, extra_headers={"X-Tenant-ID": tenant_id})
 
 
 async def get_action(*, action_id: str, tenant_id: str) -> dict[str, Any]:
