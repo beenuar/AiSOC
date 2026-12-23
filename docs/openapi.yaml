@@ -14017,6 +14017,47 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/settings/notifications/slack:
+    get:
+      tags:
+      - notifications
+      summary: Get Slack Settings
+      operationId: get_slack_settings_api_v1_settings_notifications_slack_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Slack Settings
+      operationId: put_slack_settings_api_v1_settings_notifications_slack_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlackSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/operating-model/shifts:
     get:
       tags:
@@ -45975,6 +46016,54 @@ components:
       title: SkillVersionModel
       description: One immutable version, which is what a recorded ``skill@vN`` resolves
         to.
+    SlackSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: high
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+      type: object
+      title: SlackSettings
+    SlackSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: SlackSettingsUpdate
     SourceLinkResponse:
       properties:
         vendor:
