@@ -356,11 +356,13 @@ fi
 # ── 4. Datastores — probed, not just 'running' ──────────────────────────────
 head2 "Datastores"
 
+schema_present=0
 if svc_running postgres; then
   if dc_exec postgres pg_isready -U aisoc -d aisoc >/dev/null; then
     pass "postgres accepting connections"
     tables="$(dc_exec postgres psql -U aisoc -d aisoc -tAc "select count(*) from information_schema.tables where table_schema='public'" | tr -d '[:space:]')"
     if [ "${tables:-0}" -gt 0 ] 2>/dev/null; then
+      schema_present=1
       pass "postgres schema present (${tables} tables)"
     else
       fail "postgres has no tables — migrations did not run" "$COMPOSE_HINT logs api | grep -i migrat"
@@ -625,12 +627,17 @@ fi
 
 # ── 6. Pipeline ─────────────────────────────────────────────────────────────
 head2 "Pipeline"
-alerts="$(dc_exec postgres psql -U aisoc -d aisoc -tAc 'select count(*) from alerts' | tr -d '[:space:]')"
-if [ -n "${alerts:-}" ]; then
-  if [ "${alerts:-0}" -gt 0 ] 2>/dev/null; then
-    pass "alerts table has ${alerts} row(s)"
-  else
+if [ "$schema_present" = "1" ]; then
+  # A partial migration can leave other public tables in place but no alerts.
+  # Repeat the query without dc_exec's stderr redirection in the diagnostic hint.
+  alert_query='select count(*) from alerts'
+  if ! alerts="$(dc_exec postgres psql -U aisoc -d aisoc -tAc "$alert_query")" || [[ ! "$alerts" =~ ^[0-9]+$ ]]; then
+    fail "postgres could not count alerts — pipeline state unknown" \
+         "$COMPOSE_HINT exec -T postgres psql -U aisoc -d aisoc -c '$alert_query'"
+  elif [ "$alerts" = "0" ]; then
     warn "no alerts yet — the pipeline has not produced one" "prove it end to end: make smoke"
+  else
+    pass "alerts table has ${alerts} row(s)"
   fi
 fi
 
