@@ -1,8 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-22T03:43:12Z",
-  "generated": "2026-12-22T09:32:19Z",
+  "generated": "2026-12-23T12:52:28Z",
   "categories": [
     {
       "id": "playbooks",
@@ -39,16 +38,11 @@
       "imported": 6113,
       "stable": 1294
     },
-    "executable": 3550,
-    "quarantined": 4041,
-    "executable_detections": 3368,
-    "reference_only_detections": 4041,
-    "not_a_detection": 182
-    "executable": 3705,
+    "executable": 3706,
     "quarantined": 3885,
     "executable_detections": 3524,
     "reference_only_detections": 3885,
-    "not_a_detection": 181
+    "not_a_detection": 182
   },
   "mitre_coverage": {
     "unique_techniques": 404,
