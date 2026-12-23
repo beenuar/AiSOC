@@ -277,3 +277,26 @@ vulnerabilities:
     paths:
       - "pnpm-lock.yaml"
     expired_at: 2027-01-31
+  # domutils: the only patch is 4.1.0, and every copy sits under a consumer
+  # that pins an older major — css-select 4.x (html-webpack-plugin's
+  # pretty-error) and cheerio-select 2.x (the blog plugin), both in the
+  # Docusaurus build, plus htmlparser2 3.x under jest-serializer-html. All of
+  # it is docs-build or test tooling parsing the repository's own HTML;
+  # nothing ships, and nothing here parses feeds. Same basis and expiry as
+  # the two entries in scripts/security_audit_ignores.txt.
+  - id: GHSA-42h4-gpjh-8xhf
+    paths:
+      - "pnpm-lock.yaml"
+    expired_at: 2027-01-31
+  - id: CVE-2026-145165 # alias of GHSA-42h4-gpjh-8xhf
+    paths:
+      - "pnpm-lock.yaml"
+    expired_at: 2027-01-31
+  - id: GHSA-67qx-9g9r-35qr
+    paths:
+      - "pnpm-lock.yaml"
+    expired_at: 2027-01-31
+  - id: CVE-2026-145164 # alias of GHSA-67qx-9g9r-35qr
+    paths:
+      - "pnpm-lock.yaml"
+    expired_at: 2027-01-31
