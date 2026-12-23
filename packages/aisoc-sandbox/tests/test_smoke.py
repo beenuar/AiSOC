@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -150,6 +153,37 @@ def test_cli_demo_json_emits_machine_readable_payload(capsys: pytest.CaptureFixt
     assert parsed["scenario"]["id"] == "github-token-theft"
     assert len(parsed["ledger"]) == 4
     assert "elapsed_ms" in parsed
+
+
+def _legacy_stdout(*args: str) -> bytes:
+    # The default title contains an em dash, which cp850 cannot represent.
+    result = subprocess.run(
+        [sys.executable, "-m", "aisoc_sandbox.cli", *args],
+        env={**os.environ, "PYTHONIOENCODING": "cp850:strict"},
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_cli_help_on_legacy_stdout() -> None:
+    assert b"demo" in _legacy_stdout("--help")
+
+
+def test_cli_scenarios_on_legacy_stdout() -> None:
+    output = _legacy_stdout("scenarios")
+    assert all(sid.encode() in output for sid in available_scenarios())
+
+
+def test_cli_demo_on_legacy_stdout() -> None:
+    assert b"RESPOND" in _legacy_stdout("demo")
+
+
+def test_cli_demo_json_preserves_unicode_on_legacy_stdout() -> None:
+    payload = json.loads(_legacy_stdout("demo", "--json"))
+    assert payload["scenario"]["title"] == load_scenario().title
+    assert len(payload["ledger"]) == 4
 
 
 def test_cli_scenarios_lists_all_five(capsys: pytest.CaptureFixture[str]) -> None:

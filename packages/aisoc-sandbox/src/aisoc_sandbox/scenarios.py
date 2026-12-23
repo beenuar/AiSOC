@@ -23,6 +23,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .ledger import _write_human
+
 
 @dataclass
 class Scenario:
@@ -123,4 +125,4 @@ def emit_scenario_index(*, out: Any = None) -> None:
     out.write("Bundled scenarios (use --scenario <id>):\n")
     for sid in available_scenarios():
         sc = load_scenario(sid)
-        out.write(f"  {sid:<35}  {sc.title}\n")
+        _write_human(out, f"  {sid:<35}  {sc.title}\n")
