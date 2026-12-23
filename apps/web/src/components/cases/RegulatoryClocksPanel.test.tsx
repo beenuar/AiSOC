@@ -69,10 +69,18 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.localStorage.clear();
 });
 
 describe('RegulatoryClocksPanel', () => {
+  it('shows the UTC deadline even when the local date is still the previous day', async () => {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    route([clock({ started_at: '2026-12-21T19:30:00Z', due_at: '2026-12-22T01:30:00Z' })]);
+    renderPanel();
+    expect(await screen.findByText(/^Due /)).toHaveTextContent('Due 2026-12-22 01:30 UTC to CERT-In');
+  });
+
   it('shows an overdue clock as overdue and offers only regimes not yet started', async () => {
     route([clock()]);
     renderPanel();
