@@ -14,12 +14,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
 from app.services import regulatory_clocks as clocks
+from app.services.audit import emit_audit
 
 router = APIRouter(tags=["regulatory_clocks"])
 
@@ -89,7 +90,9 @@ async def get_clocks(case_id: uuid.UUID, user: CaseReader, db: TenantDBSession) 
 
 
 @router.post("/cases/{case_id}/regulatory-clocks", response_model=list[ClockOut], status_code=status.HTTP_201_CREATED)
-async def start(case_id: uuid.UUID, body: StartClocksRequest, user: CaseWriter, db: TenantDBSession) -> list[dict[str, Any]]:
+async def start(
+    case_id: uuid.UUID, body: StartClocksRequest, user: CaseWriter, db: TenantDBSession, request: Request
+) -> list[dict[str, Any]]:
     if body.started_at.tzinfo is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "started_at must carry a timezone; a deadline from an ambiguous time is wrong somewhere"
@@ -99,18 +102,31 @@ async def start(case_id: uuid.UUID, body: StartClocksRequest, user: CaseWriter, 
             status.HTTP_422_UNPROCESSABLE_ENTITY, "started_at is in the future; a clock starts when awareness happened, not later"
         )
     try:
-        return await clocks.start_clocks(
+        started = await clocks.start_clocks(
             db, tenant_id=user.tenant_id, case_id=case_id, regimes=body.regimes, started_at=body.started_at, user_id=user.user_id
         )
     except clocks.UnknownRegime as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     except clocks.CaseNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "case not found") from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="case.regulatory_clock.start" if started else "case.regulatory_clock.unchanged",
+        resource="case",
+        resource_id=str(case_id),
+        changes={"started": started},
+        request=request,
+    )
+    return await clocks.list_clocks(db, tenant_id=user.tenant_id, case_id=case_id)
 
 
 @router.post("/cases/{case_id}/regulatory-clocks/{clock_id}/close", response_model=list[ClockOut])
 async def close(
-    case_id: uuid.UUID, clock_id: uuid.UUID, body: CloseClockRequest, user: CaseWriter, db: TenantDBSession
+    case_id: uuid.UUID, clock_id: uuid.UUID, body: CloseClockRequest, user: CaseWriter, db: TenantDBSession, request: Request
 ) -> list[dict[str, Any]]:
     if body.status == "not_required" and not (body.note or "").strip():
         raise HTTPException(
@@ -129,6 +145,18 @@ async def close(
     )
     if not changed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "clock not found on this case")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="case.regulatory_clock.close",
+        resource="case",
+        resource_id=str(case_id),
+        changes={"clock_id": str(clock_id), "status": body.status},
+        request=request,
+    )
     return await clocks.list_clocks(db, tenant_id=user.tenant_id, case_id=case_id)
 
 

@@ -173,25 +173,30 @@ async def start_clocks(
     regimes: list[str],
     started_at: datetime,
     user_id: uuid.UUID | None,
-) -> list[dict[str, Any]]:
-    """Start one clock per regime. A regime already started on the case keeps its original start."""
+) -> dict[str, str]:
+    """Return the new clock IDs by regime. An existing clock keeps its original start."""
     unknown = [r for r in regimes if r not in RULES]
     if unknown:
         raise UnknownRegime(f"unknown regime(s): {', '.join(unknown)}; known: {', '.join(RULES)}")
     if not await _case_exists(db, tenant_id, case_id):
         raise CaseNotFound(str(case_id))
+    started: dict[str, str] = {}
     for regime in dict.fromkeys(regimes):
-        await db.execute(
+        result = await db.execute(
             text(
                 """
                 INSERT INTO case_regulatory_clocks (tenant_id, case_id, regime, started_at, due_at, created_by)
                 VALUES (:t, :c, :r, :s, :d, :u)
                 ON CONFLICT (tenant_id, case_id, regime) DO NOTHING
+                RETURNING id
                 """
             ),
             {"t": tenant_id, "c": case_id, "r": regime, "s": started_at, "d": due_at(regime, started_at), "u": user_id},
         )
-    return await list_clocks(db, tenant_id=tenant_id, case_id=case_id)
+        clock_id = result.scalar_one_or_none()
+        if clock_id is not None:
+            started[regime] = str(clock_id)
+    return started
 
 
 def _state(status: str, due: datetime, filed_at: datetime | None, now: datetime) -> str:
