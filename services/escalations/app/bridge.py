@@ -13,7 +13,7 @@ generic JSON webhook):
     (first tick at or after that hour), with a one-line pipeline health
     summary (failed investigations / dead-letters in the last 24h).
 
-Dedup and nag state live in a JSON file so restarts never double-send.
+Dedup and nag state live in a JSON file across restarts.
 
 Two deliberate semantics, stated so nobody infers better ones:
 
@@ -40,6 +40,7 @@ import os
 import re
 import time
 import urllib.request
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -257,7 +258,10 @@ def pipeline_health(cur) -> str:
 # --- main loop ---------------------------------------------------------------
 def tick(state: dict) -> None:
     now = datetime.now(UTC)
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+    with ExitStack() as on_exit, psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+        # Save once per tick, even when a later webhook fails. Only successful
+        # sends advance the counters, so the failed page remains due.
+        on_exit.callback(save_state, state)
         cur = conn.cursor()
         sends = 0
         # No query limit: cases that used up their nags stay unacknowledged, and
@@ -284,7 +288,6 @@ def tick(state: dict) -> None:
                 code = post_counted("digest", TEAMS_URL, digest_payload(highs, pipeline_health(cur), now))
                 log(f"daily digest HTTP {code} highs={len(highs)}")
             state["digest_last"] = now.strftime("%Y-%m-%d")
-    save_state(state)
 
 
 def main() -> None:
