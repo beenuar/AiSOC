@@ -127,6 +127,10 @@ One grid per managed tenant, then a `portfolio total` row computed from
 those grids rather than asserted beside them — a tenant missing from the
 grids is missing from the total, and the two cannot disagree.
 
+If a lake query fails for one tenant, the CSV marks that tenant's
+`events_ingested` as **not measured** and omits the incomplete portfolio
+total for this meter. Other tenants keep their measured counts.
+
 The tenant list is the same portfolio scope the rest of the MSSP API uses,
 so an organisation member scoped to three of forty tenants exports three. A
 principal who belongs to no operator organisation is refused with a `403`
@@ -151,6 +155,10 @@ This runs each meter twice, once per day and summed, and once as a single
 query over the whole window, and reports both figures with whether they
 agree. Day boundaries are where a row gets dropped or counted twice, and
 neither shows up in a single-day check.
+
+`all_agree` covers only the meters compared. Check `not_measured` for gaps.
+If the lake is absent or either lake read fails, reconciliation lists
+`events_ingested` there and omits it from the comparison.
 
 The same comparison runs in CI against a seeded corpus, including an alert
 placed at exactly midnight.

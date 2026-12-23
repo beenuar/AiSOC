@@ -39,18 +39,23 @@ producer so the fixtures here cannot quietly stop resembling production.
 from __future__ import annotations
 
 import ast
+import csv
 import pathlib
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
+import httpx
 import pytest
 import pytest_asyncio
+from app.api.v1.deps import CurrentUser, get_current_user
 from app.api.v1.endpoints.usage import get_usage
-from app.db.database import Base
+from app.db.clickhouse import LakeQueryError
+from app.db.database import Base, get_db
 from app.models.alert import Alert
 from app.models.connector import Connector
 from app.models.investigation import InvestigationRun
+from app.models.organization import Organization, OrganizationMember, OrganizationTenant
 from app.models.tenant import Tenant, User
 from app.services import usage_metering
 from app.services.entitlements import headroom_for_tenant, measure_usage
@@ -698,6 +703,126 @@ class TestEventsIngestedIsMeasuredWhereTheLakeExists:
     async def test_an_absent_lake_is_not_measured_rather_than_zero(self, monkeypatch):
         monkeypatch.setattr(usage_metering, "lake_is_configured", lambda: False)
         assert await usage_metering.measure_events_ingested(TENANT, DAY_ONE, DAY_ONE) is None
+
+
+@pytest_asyncio.fixture
+async def usage_client(seeded, monkeypatch):
+    """Use the shipped routes, including portfolio resolution, over the seeded database."""
+    from app.main import app
+
+    async with seeded() as db:
+        conn = await db.connection()
+        await conn.run_sync(
+            Base.metadata.create_all,
+            tables=[Organization.__table__, OrganizationMember.__table__, OrganizationTenant.__table__],
+        )
+        await db.execute(text("CREATE TABLE aisoc_tenant_entitlement_enforcement (tenant_id TEXT, limit_key TEXT, enforce BOOLEAN)"))
+        user_id = await db.scalar(select(User.id).where(User.email == "a@example.com"))
+        org_id = uuid.uuid4()
+        db.add(Organization(id=org_id, name="Acme", slug="acme"))
+        db.add(OrganizationMember(org_id=org_id, user_id=user_id, org_role="owner"))
+        for tenant in (TENANT, OTHER_TENANT):
+            db.add(Tenant(id=tenant, name=str(tenant), slug=tenant.hex))
+            db.add(OrganizationTenant(org_id=org_id, tenant_id=tenant))
+        await db.commit()
+
+    async def session():
+        async with seeded() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, session)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: CurrentUser(user_id, TENANT, "tenant_admin", "a@example.com"))
+    monkeypatch.setattr(usage_metering, "lake_is_configured", lambda: True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://testserver") as client:
+        yield client
+
+
+class TestConfiguredLake:
+    @pytest.mark.parametrize("unavailable", [True, False])
+    async def test_the_api_names_an_unavailable_meter_but_preserves_a_measured_zero(self, usage_client, monkeypatch, unavailable):
+        async def lake(*args, **kwargs):
+            if unavailable:
+                raise LakeQueryError("connection refused")
+            return _LakeRows([])
+
+        monkeypatch.setattr(usage_metering, "execute_lake_query", lake)
+        response = await usage_client.get("/api/v1/usage", params={"start": DAY_ONE, "end": DAY_ONE})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["totals"]["alerts"] == 3
+        if unavailable:
+            assert body["not_measured"]["events_ingested"]
+            assert "events_ingested" not in body["totals"]
+        else:
+            assert body["not_measured"] == {}
+            assert body["totals"]["events_ingested"] == 0
+
+    async def test_an_unavailable_meter_is_named_in_the_download(self, usage_client, monkeypatch):
+        async def lake(*args, **kwargs):
+            raise LakeQueryError("connection refused")
+
+        monkeypatch.setattr(usage_metering, "execute_lake_query", lake)
+        response = await usage_client.get("/api/v1/usage/export.csv?month=2026-03")
+        assert response.status_code == 200, response.text
+        assert "# not measured: events_ingested" in response.text
+        assert "events_ingested" not in next(line for line in response.text.splitlines() if line.startswith("day,"))
+
+    @pytest.mark.parametrize("failure", ["daily", "whole", "unconfigured", "mismatch", None])
+    async def test_reconciling_a_zero_count_requires_both_reads(self, usage_client, monkeypatch, failure):
+        async def lake(sql, **kwargs):
+            read = "daily" if "GROUP BY" in sql else "whole"
+            if read == failure:
+                raise LakeQueryError("connection refused")
+            if read == "daily":
+                return _LakeRows([[DAY_ONE, 1]] if failure == "mismatch" else [])
+            return _LakeRows([[0]])
+
+        monkeypatch.setattr(usage_metering, "execute_lake_query", lake)
+        if failure == "unconfigured":
+            monkeypatch.setattr(usage_metering, "lake_is_configured", lambda: False)
+        response = await usage_client.get("/api/v1/usage/reconciliation", params={"start": DAY_ONE, "end": DAY_ONE})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        if failure in ("daily", "whole", "unconfigured"):
+            assert "events_ingested" not in body["meters"]
+            assert body["all_agree"]
+            assert body["not_measured"]["events_ingested"]
+        else:
+            assert body["meters"]["events_ingested"]["agrees"] == (failure is None)
+            assert body["all_agree"] == (failure is None)
+            assert body["not_measured"] == {}
+
+    def test_an_empty_portfolio_does_not_report_a_failed_read(self, monkeypatch):
+        monkeypatch.setattr(usage_metering, "lake_is_configured", lambda: True)
+        assert "# not measured" not in usage_metering.organization_to_csv(org_name="Acme", sections=[])
+
+    @pytest.mark.parametrize("partial", [True, False])
+    async def test_the_portfolio_total_requires_every_tenant(self, usage_client, monkeypatch, partial):
+        async def lake(sql, *, params):
+            if params["tenant_id"] == str(OTHER_TENANT):
+                if partial:
+                    raise LakeQueryError("connection refused")
+                return _LakeRows([[DAY_ONE, 2]])
+            return _LakeRows([[DAY_ONE, 7]])
+
+        monkeypatch.setattr(usage_metering, "execute_lake_query", lake)
+        response = await usage_client.get("/api/v1/usage/organization/export.csv?month=2026-03")
+        assert response.status_code == 200, response.text
+        rows = list(csv.reader(response.text.splitlines()))
+        first, second = [row for row in rows if row and row[0] == "total"]
+        assert first[-1] == "7"
+        columns = next(row for row in rows if row and row[0] == "scope")
+        portfolio = next(row for row in rows if row and row[0] == "portfolio total")
+        assert portfolio[columns.index("alerts")] == "10"
+        if partial:
+            assert "events_ingested" not in columns
+            tenant_rows = [i for i, row in enumerate(rows) if row and row[0] == "# tenant"]
+            assert rows[tenant_rows[0] + 1][0] == "day"
+            assert rows[tenant_rows[1] + 1][0] == "# not measured: events_ingested"
+        else:
+            assert "# not measured" not in response.text
+            assert second[-1] == "2"
+            assert portfolio[columns.index("events_ingested")] == "9"
 
 
 class TestTheQuotaAndTheUsageScreenCountTheSameThing:
