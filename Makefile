@@ -640,6 +640,11 @@ ingest-token:
 api-token:
 	@$(COMPOSE) run --rm -T api python -m app.scripts.mint_api_token $(ARGS)
 
+# Use the published port of this deployment. The canonical port may belong
+# to another service. Compose reports host:port or [IPv6]:port.
+smoke_origin = binding=$$($(COMPOSE) $(PROFILE_ARG) port $(1) $(2) 2>/dev/null) && \
+  printf '%s\n' "$$binding" | awk -F: 'NF > 1 && $$NF ~ /^[0-9]+$$/ && $$NF > 0 && $$NF <= 65535 {print "http://localhost:" $$NF; exit}'
+
 # The golden pipeline. One real event, through the real spine, observed from
 # outside. This is the only claim of "it works" the project makes.
 #
@@ -647,7 +652,13 @@ api-token:
 # takes a credential that carries its own tenant rather than a header
 # naming one. Minting here keeps `make smoke` a single command.
 smoke: _anonymous_write_is_refused
-	@token="$$($(COMPOSE) run --rm -T api python -m app.scripts.mint_ingest_token --quiet)" || { \
+	@api_url="$${AISOC_API_URL:-$$($(call smoke_origin,api,8000))}"; \
+	ingest_url="$${AISOC_INGEST_URL:-$$($(call smoke_origin,ingest-worker,8080))}"; \
+	if [ -z "$$api_url" ] || [ -z "$$ingest_url" ]; then \
+	  echo "Could not resolve the published API and ingest ports. Try 'make doctor'."; \
+	  exit 1; \
+	fi; \
+	token="$$($(COMPOSE) run --rm -T api python -m app.scripts.mint_ingest_token --quiet)" || { \
 	  echo "Could not mint an ingest token — is the stack up? Try 'make doctor'."; \
 	  exit 1; \
 	}; \
@@ -655,6 +666,7 @@ smoke: _anonymous_write_is_refused
 	  echo "Could not mint an API token — has 'make bootstrap' run? Try 'make doctor'."; \
 	  exit 1; \
 	}; \
+	AISOC_API_URL="$$api_url" AISOC_INGEST_URL="$$ingest_url" \
 	AISOC_INGEST_TOKEN="$$token" AISOC_API_TOKEN="$$api" $(PYTHON) tests/e2e/golden_pipeline/run_golden_pipeline.py
 
 # Both surfaces, because they are different doors and only one of them was
@@ -677,7 +689,9 @@ _anonymous_write_is_refused:
 	@# neither branch and fell through to FAIL — reporting an unreachable
 	@# port as "an uncredentialed caller was served", which is the most
 	@# alarming thing this script can say and was not true.
-	@for target in "http://localhost:8000/api/v1/cases" "$(console_url)/api/v1/cases"; do \
+	@local_api="$$($(call smoke_origin,api,8000))"; \
+	[ -n "$$local_api" ] || echo "  SKIP  no published API port"; \
+	for target in $${local_api:+"$$local_api/api/v1/cases"} "$(console_url)/api/v1/cases"; do \
 	  code=$$(curl -s -o /dev/null -w '%{http_code}' -X POST "$$target" \
 	    -H 'Content-Type: application/json' -d '{"title":"anonymous write probe"}' \
 	    --max-time 10 2>/dev/null); \
