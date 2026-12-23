@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 
@@ -118,17 +117,34 @@ class TestTheRefreshDecision:
         assert "compose pull" not in out, f"AISOC_PULL_POLICY=never still pulled:\n{out}"
 
 
-class TestUpCannotSkipTheRefresh:
-    """`_refresh` existing is worth nothing if `up` does not depend on it —
-    which is the same shape as the defect: a mechanism present and uncalled.
-    """
-
-    @pytest.mark.parametrize("target", ["up", "up-full"])
-    def test_the_target_depends_on_it(self, target: str) -> None:
-        text = (REPO / "Makefile").read_text(encoding="utf-8")
-        match = re.search(rf"^{re.escape(target)}:(.*)$", text, re.M)
-        assert match, f"no `{target}:` target in the Makefile"
-        assert "_refresh" in match.group(1), f"`{target}` does not depend on _refresh: {match.group(1)!r}"
+@pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
+@pytest.mark.parametrize(("target", "profile"), [("up", ""), ("up-full", "--profile full ")], ids=["core", "full"])
+def test_startup_refreshes_and_builds_the_same_profile(tmp_path: pathlib.Path, target: str, profile: str) -> None:
+    """Run both recipes, skipping host setup, the database guard and nested make calls."""
+    (tmp_path / "VERSION").write_text("1.2.3\n")
+    (tmp_path / "compose").write_text('echo "$*|$AISOC_BUILD_VERSION" >> calls\n')
+    subprocess.run(
+        [
+            "make",
+            "-s",
+            "-f",
+            str(REPO / "Makefile"),
+            "--old-file=env",
+            "--old-file=_ports",
+            "--old-file=_schema_guard",
+            "COMPOSE=sh compose",
+            "MAKE=true",
+            "UP_FLAGS=--build",
+            target,
+        ],
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "AISOC_VERSION": "latest", "AISOC_PULL_POLICY": "missing"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls == [f"{profile}pull --quiet|", f"{profile}up -d --build|1.2.3"]
 
 
 class TestTheUpgradePathIsDocumented:

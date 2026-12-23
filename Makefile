@@ -209,8 +209,10 @@ up-dev: env _ports _refresh
 	@echo ""
 	@$(MAKE) --no-print-directory bootstrap
 
+# The prerequisite that pulls moving tags must see the same profile as up.
+up-full: PROFILE_ARG := --profile full
 up-full: env _ports _refresh _schema_guard
-	AISOC_LAKE_WRITER_ENABLED=true AISOC_GRAPH_ENABLED=true $(COMPOSE) --profile full up -d
+	AISOC_BUILD_VERSION=$$(cat VERSION 2>/dev/null) AISOC_LAKE_WRITER_ENABLED=true AISOC_GRAPH_ENABLED=true $(COMPOSE) $(PROFILE_ARG) up -d $(UP_FLAGS)
 	@$(MAKE) --no-print-directory _wait PROFILE=full
 	@echo ""
 	@echo "  Console:  $(console_url)"
