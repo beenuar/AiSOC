@@ -72,6 +72,7 @@ ACK_GRACE_MINUTES = int(os.environ.get("ESC_CRITICAL_GRACE_MINUTES", "30"))
 CRIT_NAG_HOURS = int(os.environ.get("ESC_CRITICAL_NAG_HOURS", "4"))
 CRIT_MAX_NAGS = int(os.environ.get("ESC_CRITICAL_MAX_NAGS", "3"))
 DIGEST_HOUR_UTC = int(os.environ.get("ESC_DIGEST_HOUR_UTC", "8"))
+DIGEST_PREVIEW_SIZE = 8
 # Most critical pages one tick will send; the rest go on later ticks.
 CRIT_MAX_SENDS_PER_TICK = 50
 STATE_FILE = os.environ.get("ESC_STATE_FILE", "/data/escalation-state.json")
@@ -145,14 +146,15 @@ def crit_payload(case: Case, age_minutes: float, nag_number: int) -> dict:
     }
 
 
-def digest_payload(cases: list[Case], health: str, now: datetime) -> dict:
-    listed = "\n".join(f"- {c.ref}: {c.title}" for c in cases[:8])
-    more = f"\n…and {len(cases) - 8} more" if len(cases) > 8 else ""
+def digest_payload(cases: list[Case], health: str, now: datetime, *, total: int) -> dict:
+    preview = cases[:DIGEST_PREVIEW_SIZE]
+    listed = "\n".join(f"- {c.ref}: {c.title}" for c in preview)
+    more = f"\n…and {total - len(preview)} more" if total > len(preview) else ""
     return {
         "severity": "DIGEST",
-        "title": f"AiSOC daily digest — {len(cases)} HIGH unacked",
+        "title": f"AiSOC daily digest — {total} HIGH unacked",
         "summary": f"{listed}{more}\n\nPipeline health: {health}",
-        "case_id": f"{len(cases)} HIGH open",
+        "case_id": f"{total} HIGH open",
         "opened_at": now.strftime("%Y-%m-%d %H:%M UTC"),
         "url": f"{CONSOLE_URL}/cases",
     }
@@ -217,9 +219,10 @@ def require_https_webhook(url: str) -> str:
     return url
 
 
-def fetch_unacked(cur, severity: str, limit: int | None = 50) -> list[Case]:
+def fetch_unacked(cur, severity: str, limit: int | None) -> tuple[list[Case], int]:
+    # Count before LIMIT so the preview and the backlog size share one snapshot.
     rows = cur.execute(
-        "SELECT id, case_number, title, severity, opened_at FROM aisoc_cases "
+        "SELECT id, case_number, title, severity, opened_at, count(*) OVER () AS total FROM aisoc_cases "
         "WHERE acknowledged_at IS NULL AND lower(severity) = %s AND status = ANY(%s) "
         "ORDER BY opened_at ASC LIMIT %s",  # a NULL limit means no limit
         (severity, list(OPEN_STATUSES), limit),
@@ -230,7 +233,7 @@ def fetch_unacked(cur, severity: str, limit: int | None = 50) -> list[Case]:
         if opened.tzinfo is None:
             opened = opened.replace(tzinfo=UTC)
         out.append(Case(str(r["id"]), r["case_number"] or "", r["title"] or "", r["severity"], opened))
-    return out
+    return out, rows[0]["total"] if rows else 0
 
 
 def pipeline_health(cur) -> str:
@@ -262,7 +265,8 @@ def tick(state: dict) -> None:
         sends = 0
         # No query limit: cases that used up their nags stay unacknowledged, and
         # a limit would let them crowd newer critical cases out of the result.
-        for case in fetch_unacked(cur, "critical", limit=None):
+        criticals, _ = fetch_unacked(cur, "critical", limit=None)
+        for case in criticals:
             if sends >= CRIT_MAX_SENDS_PER_TICK:
                 break
             nag_d = state["escalations"].get(case.id)
@@ -279,10 +283,10 @@ def tick(state: dict) -> None:
             state["escalations"][case.id] = nag.__dict__
 
         if should_send_digest(state.get("digest_last", ""), now):
-            highs = fetch_unacked(cur, "high")
+            highs, total = fetch_unacked(cur, "high", limit=DIGEST_PREVIEW_SIZE)
             if highs:
-                code = post_counted("digest", TEAMS_URL, digest_payload(highs, pipeline_health(cur), now))
-                log(f"daily digest HTTP {code} highs={len(highs)}")
+                code = post_counted("digest", TEAMS_URL, digest_payload(highs, pipeline_health(cur), now, total=total))
+                log(f"daily digest HTTP {code} highs={total}")
             state["digest_last"] = now.strftime("%Y-%m-%d")
     save_state(state)
 

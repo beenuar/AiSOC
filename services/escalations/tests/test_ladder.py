@@ -80,6 +80,6 @@ class TestPayloads:
 
     def test_digest_truncates_list(self):
         cases = [_case(i) for i in range(10, 20)]
-        p = digest_payload(cases, "dead-letters 24h: 0", NOW)
+        p = digest_payload(cases, "dead-letters 24h: 0", NOW, total=len(cases))
         assert p["severity"] == "DIGEST"
         assert "…and 2 more" in p["summary"]
