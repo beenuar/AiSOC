@@ -202,6 +202,16 @@ class AuditMiddleware(BaseHTTPMiddleware):
                     meta["request_id"] = rid
                 meta["status_code"] = response.status_code
 
+                # Match emit_audit's attribution on routes that rely on this
+                # fallback. A workload can also carry a prefix of its own.
+                principal = request.state.aisoc_authenticated_principal
+                auth_method = getattr(principal, "auth_method", None)
+                if callable(auth_method):
+                    meta["auth_method"] = auth_method()
+                    prefix = getattr(principal, "api_key_prefix", None)
+                    if meta["auth_method"] == "api_key" and prefix:
+                        meta["api_key_prefix"] = _truncate(prefix, 32)
+
                 created_at = datetime.now(UTC)
                 event = AuditLog(
                     id=uuid.uuid4(),
