@@ -88,7 +88,7 @@ jobs:
           for i in $(seq 1 60); do
             api=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8000/health || echo 000)
             ing=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8081/health || echo 000)
-            fus=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8003/health || echo 000)
+            fus=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8003/readyz || echo 000)
             echo "attempt $i: api=$api ingest=$ing fusion=$fus"
             [ "$api$ing$fus" = "200200200" ] && exit 0
             sleep 5
