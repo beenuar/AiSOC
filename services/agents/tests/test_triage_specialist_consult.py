@@ -69,6 +69,20 @@ async def test_uncertain_phishing_alert_consults_the_phishing_specialist(monkeyp
     assert any("consulted the phishing specialist" in f for f in result["findings"])
 
 
+@pytest.mark.parametrize("specialist_verdict", ["benign", "false_positive"])
+async def test_a_benign_specialist_does_not_clear_needs_review(monkeypatch, specialist_verdict):
+    """A specialist with nothing to report in its domain has not answered triage's question."""
+    calls: list[str] = []
+    monkeypatch.setattr(worker_mod, "run_auto_triage", _llm("needs_review", 0.65))
+    monkeypatch.setattr(router_module, "_resolve_runner", _specialist(calls, specialist_verdict, 0.95))
+    message = _fused(title="User reported phishing email", username=None, src_ip=None, hostname=None)
+    result = await _worker().triage(message)
+    assert calls == ["phishing"]
+    assert result["verdict"] == "needs_review"
+    assert result["confidence"] == 0.65
+    assert any("consulted the phishing specialist" in f for f in result["findings"])
+
+
 async def test_confident_verdict_costs_no_extra_call(monkeypatch):
     calls: list[str] = []
     monkeypatch.setattr(worker_mod, "run_auto_triage", _llm("true_positive", 0.92))
