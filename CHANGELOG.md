@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **domutils `getFeed()` (GHSA-67qx-9g9r-35qr).** A second domutils advisory
+  published on 2026-12-22, patched only in 4.1.0 like the first. The same
+  docs-build consumers pin below it and nothing in this tree parses feeds, so
+  it is recorded beside the first entry with the same 2027-01-31 expiry.
+
+### Security
+
 - **2026-12-22 advisory wave.** `es-toolkit` (GHSA-mc5p-3gj7-h877, reached by
   the console through recharts) is overridden to the patched 1.53.1+ line and
   locks at 1.54.0. `domutils` (GHSA-42h4-gpjh-8xhf) is patched only in 4.1.0,
