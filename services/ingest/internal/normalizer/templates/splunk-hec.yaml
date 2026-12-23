@@ -53,7 +53,8 @@ severity_map:
   "4": 4
   "5": 5
 time_field: time
-message_field: event.message
+# The field map handles structured events first. Fall back to a plain string event.
+message_field: event
 constants:
   source_type: splunk-hec
   metadata.product.vendor_name: Splunk
