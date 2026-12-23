@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from app.api.v1.deps import CurrentUser
+from fastapi import Request
 
 # ────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -263,8 +264,9 @@ class TestComplianceTenantIsolation:
         user = _user()
         db = _mk_db([None])  # UPDATE returns no row
         body = ReviewEvidenceRequest(decision="accepted")
+        request = Request({"type": "http", "headers": []})
         with pytest.raises(HTTPException) as exc:
-            await review_evidence(evidence_id=uuid.uuid4(), body=body, db=db, user=user)
+            await review_evidence(evidence_id=uuid.uuid4(), body=body, request=request, db=db, user=user)
         assert exc.value.status_code == 404
         _assert_tenant_scoped(db.executed, user.tenant_id, "aisoc_compliance_evidence")
 
@@ -280,8 +282,15 @@ class TestComplianceTenantIsolation:
         from app.api.v1.endpoints.compliance import ReviewEvidenceRequest, review_evidence
 
         user = _user()
-        db = _mk_db([_evidence_row(user.tenant_id)])
-        await review_evidence(evidence_id=uuid.uuid4(), body=ReviewEvidenceRequest(decision="accepted"), db=db, user=user)
+        row = _evidence_row(user.tenant_id, status="accepted")
+        db = _mk_db([row])
+        request = Request({"type": "http", "headers": []})
+        await review_evidence(evidence_id=row.id, body=ReviewEvidenceRequest(decision="accepted"), request=request, db=db, user=user)
+
+        db.add.assert_called_once()
+        event = db.add.call_args.args[0]
+        assert event.resource_id == str(row.id)
+        assert event.changes == {"status": "accepted"}
 
         params = _bound(db.executed, "update aisoc_compliance_evidence")
         assert params["reviewer"] == "analyst@example.com", f"reviewed_by must name the reviewer, got {params['reviewer']!r}"
