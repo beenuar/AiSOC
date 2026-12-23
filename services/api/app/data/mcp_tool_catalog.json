@@ -8,13 +8,12 @@
     },
     {
       "name": "aisoc_case_shares",
+      "name": "aisoc_agent_delegations",
       "read_only": true,
       "default_enabled": true
     },
     {
-      "name": "aisoc_drill_targets",
-
-      "name": "aisoc_agent_delegations",
+      "name": "aisoc_case_shares",
       "read_only": true,
       "default_enabled": true
     },
