@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **hono 4.13.28 and postcss-selector-parser 7.2.1** (alerts #307, #305):
+  the two overnight advisories with same-major patches, landed by scoped
+  pnpm overrides capped below the next major, integrity verified against
+  the registry's own records. The domutils pair and the no-fix
+  lightgbm/pillow findings stay suppressed with recorded bases and short
+  expiries; their Dependabot alerts are dismissed with the same reasons.
+
+### Security
+
 - **domutils `getFeed()` (GHSA-67qx-9g9r-35qr).** A second domutils advisory
   published on 2026-12-22, patched only in 4.1.0 like the first. The same
   docs-build consumers pin below it and nothing in this tree parses feeds, so
