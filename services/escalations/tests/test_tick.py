@@ -1,7 +1,10 @@
+import os
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
 from app import bridge
+from psycopg.rows import dict_row
 
 
 class _Cursor:
@@ -68,6 +71,21 @@ def test_sends_per_tick_are_capped(run_tick):
     rows = [_row(i, 2) for i in range(bridge.CRIT_MAX_SENDS_PER_TICK + 5)]
 
     assert len(run_tick(rows, {})) == bridge.CRIT_MAX_SENDS_PER_TICK
+
+
+def test_digest_counts_only_recent_dead_letters():
+    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN")
+    if not dsn:
+        pytest.skip("requires a migrated test Postgres database")
+
+    with psycopg.connect(dsn, row_factory=dict_row) as conn, conn.transaction(force_rollback=True):
+        cur = conn.cursor()
+        before = cur.execute("SELECT count(*) AS n FROM aisoc_dead_letters WHERE occurred_at > now() - interval '24 hours'").fetchone()
+        cur.execute(
+            "INSERT INTO aisoc_dead_letters (topic, reason, occurred_at) VALUES "
+            "('test', 'recent', now() - interval '1 hour'), ('test', 'old', now() - interval '25 hours')"
+        )
+        assert bridge.pipeline_health(cur).endswith(f"dead-letters 24h: {before['n'] + 1}")
 
 
 def test_a_shared_asyncpg_dsn_is_usable_here() -> None:

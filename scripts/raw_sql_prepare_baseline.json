@@ -36,12 +36,6 @@
       "statement": "0c79114fb765068b",
       "sqlstate": "42804",
       "reason": "fixed in #2301: the CASE-bound actor needs a uuid cast"
-    },
-    {
-      "path": "services/escalations/app/bridge.py",
-      "statement": "5fb19fa3d5efe973",
-      "sqlstate": "42703",
-      "reason": "not yet fixed: aisoc_dead_letters records occurred_at, so the digest's dead-letter count always reads n/a"
     }
   ]
 }
