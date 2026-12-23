@@ -19,6 +19,7 @@ import {
 } from '@/lib/api';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
+import { Copy } from 'lucide-react';
 import { ContextualActions } from '@/components/copilot/ContextualActions';
 import { ExplainDrawer } from '@/components/alerts/ExplainDrawer';
 import { CreateCaseModal, alertSeverityToCaseSeverity } from '@/components/alerts/CreateCaseModal';
@@ -142,13 +143,25 @@ const MOCK_ALERT: Alert = {
 
 // ─── Sections ─────────────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl p-5">
-      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">{title}</h3>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{title}</h3>
+        {action}
+      </div>
       {children}
     </div>
   );
+}
+
+async function copyRawEvent(json: string) {
+  try {
+    await navigator.clipboard.writeText(json);
+    toast.success('Raw event data copied');
+  } catch {
+    toast.error('Could not copy raw event data. Select and copy the JSON manually.');
+  }
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -1050,6 +1063,9 @@ function AlertDetailContent({ alertId }: { alertId: string }) {
 
   const sevCfg = SEVERITY_CONFIG[alert.severity];
   const stsCfg = STATUS_CONFIG[alert.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.new;
+  const rawEventJson = activeTab === 'raw' && alert.rawEvent
+    ? JSON.stringify(alert.rawEvent, null, 2)
+    : undefined;
 
   return (
     <div className="space-y-5 max-w-6xl">
@@ -1306,7 +1322,20 @@ function AlertDetailContent({ alertId }: { alertId: string }) {
       )}
 
       {activeTab === 'raw' && (
-        <Section title="Raw Event Data">
+        <Section
+          title="Raw Event Data"
+          action={rawEventJson !== undefined && (
+            <button
+              type="button"
+              aria-label="Copy raw event data"
+              title="Copy raw event data"
+              onClick={() => void copyRawEvent(rawEventJson)}
+              className="shrink-0 rounded-md p-2 text-gray-400 hover:bg-gray-800 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-blue-400"
+            >
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        >
           {alert.wazuhLocator && Object.keys(alert.wazuhLocator).length > 0 && (
               <div className="mb-3 rounded-md border border-border bg-muted/40 p-3 text-xs">
                 <div className="mb-2 font-semibold text-foreground">
@@ -1332,8 +1361,8 @@ function AlertDetailContent({ alertId }: { alertId: string }) {
                 )}
               </div>
             )}
-            <pre className="text-xs text-gray-400 font-mono bg-gray-950/60 rounded-lg p-4 overflow-x-auto">
-            {JSON.stringify(alert.rawEvent || { message: 'Raw event data not available for this alert.' }, null, 2)}
+          <pre className="text-xs text-gray-400 font-mono bg-gray-950/60 rounded-lg p-4 overflow-x-auto">
+            {rawEventJson ?? JSON.stringify({ message: 'Raw event data not available for this alert.' }, null, 2)}
           </pre>
         </Section>
       )}
