@@ -277,3 +277,9 @@ python|GHSA-rr9w-vmjp-9cg9|Same finding under its GHSA id, same basis and expiry
 # break recorded for parse5 above. Short expiry: retire when Docusaurus and
 # the serializer move to a patched domutils.
 pnpm|GHSA-42h4-gpjh-8xhf|domutils 1.x-3.x under docs-build and test tooling only (Docusaurus, jest-serializer-html); patch is a major its consumers pin below; nothing ships|2027-01-31
+# GHSA-67qx-9g9r-35qr, published later the same day: nested feed items
+# multiply media objects in domutils' getFeed(). Range >=2.8.0 <=4.0.2, first
+# patch 4.1.0 again, under the same two docs-build consumers (css-select 4.x
+# and cheerio-select 2.x). Nothing in this tree parses RSS or Atom feeds, so
+# getFeed() is never reached. Same basis and expiry as the entry above.
+pnpm|GHSA-67qx-9g9r-35qr|domutils 2.x-3.x getFeed() under Docusaurus build tooling only; no feed parsing anywhere in this tree; patch is a major its consumers pin below|2027-01-31
