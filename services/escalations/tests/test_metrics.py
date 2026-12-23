@@ -23,7 +23,8 @@ class _Cursor:
         self.result = []
 
     def execute(self, _sql, params):
-        self.result = [r for r in self.rows if r["severity"] == params[0]]
+        matches = [r for r in self.rows if r["severity"] == params[0]]
+        self.result = [dict(row, total=len(matches)) for row in matches[: params[2]]]
         return self
 
     def fetchall(self):

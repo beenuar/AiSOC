@@ -12,7 +12,8 @@ class _Cursor:
     def execute(self, _sql, params):
         severity = params[0]
         limit = params[2] if len(params) > 2 else 50  # the old query hardcoded 50
-        self.result = [r for r in self.rows if r["severity"] == severity][:limit]
+        matches = [r for r in self.rows if r["severity"] == severity]
+        self.result = [dict(row, total=len(matches)) for row in matches[:limit]]
         return self
 
     def fetchall(self):
@@ -62,6 +63,31 @@ def test_exhausted_cases_do_not_hide_a_new_critical_case(run_tick):
     exhausted = {r["id"]: {"count": bridge.CRIT_MAX_NAGS, "last": last} for r in old}
 
     assert run_tick([*old, _row(99, 1)], exhausted) == ["C-99"]
+
+
+@pytest.mark.parametrize("count", [0, 8, 9, 50, 73])
+def test_daily_digest_counts_every_high_case_and_lists_only_eight(monkeypatch, tmp_path, count):
+    rows = [dict(_row(i, 100 - i), severity="high") for i in range(count)]
+    sent = []
+    monkeypatch.setattr(bridge.psycopg, "connect", lambda *_a, **_k: _Connection(rows))
+    monkeypatch.setattr(bridge, "post", lambda _url, payload: sent.append(payload) or 200)
+    monkeypatch.setattr(bridge, "pipeline_health", lambda _cur: "ok")
+    monkeypatch.setattr(bridge, "DIGEST_HOUR_UTC", 0)
+    monkeypatch.setattr(bridge, "STATE_FILE", str(tmp_path / "state.json"))
+
+    bridge.tick(bridge.load_state())
+    bridge.tick(bridge.load_state())
+
+    if not count:
+        assert sent == []
+        return
+    (digest,) = sent
+    assert digest["title"] == f"AiSOC daily digest — {count} HIGH unacked"
+    assert digest["case_id"] == f"{count} HIGH open"
+    lines = [f"- C-{i}: t" for i in range(min(count, 8))]
+    if count > 8:
+        lines.append(f"…and {count - 8} more")
+    assert digest["summary"].split("\n\n")[0].splitlines() == lines
 
 
 def test_sends_per_tick_are_capped(run_tick):
