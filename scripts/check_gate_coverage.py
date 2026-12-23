@@ -535,9 +535,11 @@ def _without_prose(text: str) -> str:
 
 
 def _references(script: str, text: str) -> bool:
-    """Whether `text` invokes or imports `script` (a bare filename)."""
-    text = _without_prose(text)
+    """Match a bare filename against source with prose already removed."""
     stem = script[:-3] if script.endswith(".py") else script
+    # Every pattern below requires this literal, including dotted imports.
+    if stem not in text:
+        return False
     return any(
         re.search(pattern, text)
         for pattern in (
@@ -633,6 +635,10 @@ def resolve(root: Path, surface: Surface) -> tuple[dict[str, list[str]], dict[st
             if key not in reached:
                 reached[key] = test.read_text(encoding="utf-8", errors="replace")
 
+    # Each origin is compared with every script, often on several passes.
+    # Strip prose once after assembling each workflow and before matching.
+    reached = {origin: _without_prose(text) for origin, text in reached.items()}
+
     # Transitive closure over scripts: a reachable script that shells out to
     # or imports another makes that one reachable too.
     script_sources = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in (root / SCRIPTS_REL).glob("*.py")}
@@ -644,7 +650,7 @@ def resolve(root: Path, surface: Surface) -> tuple[dict[str, list[str]], dict[st
             if key in reached:
                 continue
             if any(_references(name, text) for text in reached.values()):
-                reached[key] = source
+                reached[key] = _without_prose(source)
                 changed = True
 
     routes: dict[str, list[str]] = {}
