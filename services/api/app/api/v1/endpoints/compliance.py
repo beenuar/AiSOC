@@ -49,11 +49,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.services.audit import emit_audit
 
 logger = logging.getLogger(__name__)
 
@@ -407,6 +408,7 @@ async def get_evidence(evidence_id: uuid.UUID, db: DBSession, user: AuthUser) ->
 async def review_evidence(
     evidence_id: uuid.UUID,
     body: ReviewEvidenceRequest,
+    request: Request,
     db: DBSession,
     user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
 ) -> EvidenceResponse:
@@ -420,8 +422,21 @@ async def review_evidence(
         row = (await db.execute(q)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Evidence item not found.")
+        evidence = _row_to_evidence(row)
+        await emit_audit(
+            db=db,
+            tenant_id=user.tenant_id,
+            actor_id=user.user_id,
+            actor_email=user.email,
+            api_key_prefix=user.api_key_prefix,
+            action="compliance:review_evidence",
+            resource="compliance_evidence",
+            resource_id=str(evidence.id),
+            changes={"status": evidence.status},
+            request=request,
+        )
         await db.commit()
-        return _row_to_evidence(row)
+        return evidence
     except HTTPException:
         raise
     except Exception as exc:
