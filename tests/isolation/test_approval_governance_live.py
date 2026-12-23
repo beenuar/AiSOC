@@ -242,6 +242,62 @@ async def test_somebody_else_can_still_decide_it(env):
     assert response.json()["decided_by_id"] == str(env["ids"]["approver"])
 
 
+@pytest.mark.parametrize(("decision", "verdict"), [("approve", "approved"), ("deny", "denied")])
+async def test_decision_audit_identifies_the_verdict_once(env, decision, verdict):
+    from sqlalchemy import text
+
+    approval = await _raise(env, summary="Private request contents")
+    response = await _decide(env, approval["id"], by="approver", decision=decision)
+    assert response.status_code == 200, response.text
+
+    async def history():
+        async with env["admin"].connect() as conn:
+            return (
+                await conn.execute(
+                    text(
+                        "SELECT action, resource, actor_id, changes, entry_hash FROM audit_log "
+                        "WHERE tenant_id = :tenant AND resource_id = :approval"
+                    ),
+                    {"tenant": env["tenant"], "approval": approval["id"]},
+                )
+            ).all()
+
+    # The decision and the generic HTTP writer must not both append a row.
+    (event,) = await history()
+    assert event.action == "approvals:decide"
+    assert event.resource == "approval"
+    assert event.actor_id == env["ids"]["approver"]
+    assert event.changes == {"status": {"before": "pending", "after": verdict}}
+    assert event.entry_hash
+
+    retry = await _decide(env, approval["id"], by="approver", decision=decision)
+    assert retry.status_code == 200
+    assert [row for row in await history() if row.action == "approvals:decide"] == [event]
+
+
+async def test_dispatch_retry_is_distinct_from_the_recorded_decision(env, monkeypatch):
+    from app.api.v1.endpoints import approvals
+    from sqlalchemy import text
+
+    outcomes = iter([{"state": "unknown", "detail": "timeout"}, {"state": "executed"}])
+
+    async def dispatch(*args, **kwargs):
+        return next(outcomes)
+
+    monkeypatch.setattr(approvals, "_dispatch_decision", dispatch)
+    approval = await _raise(env)
+    first = await _decide(env, approval["id"], by="approver")
+    assert first.status_code == 504
+    retry = await _decide(env, approval["id"], by="approver")
+    assert retry.status_code == 200
+    async with env["admin"].connect() as conn:
+        events = await conn.execute(
+            text("SELECT action FROM audit_log WHERE tenant_id = :tenant AND resource_id = :approval ORDER BY chain_index"),
+            {"tenant": env["tenant"], "approval": approval["id"]},
+        )
+        assert events.scalars().all() == ["approvals:decide", "approvals:redispatch"]
+
+
 # ── F09 — the named approver ─────────────────────────────────────────────────
 
 
