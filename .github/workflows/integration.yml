@@ -1936,10 +1936,27 @@ jobs:
           python3 scripts/service_requirements.py fusion --locked > /tmp/fusion.lock.txt
           $RUNNER_TEMP/.venv-fusion/bin/pip install --quiet --disable-pip-version-check --no-deps -r /tmp/fusion.lock.txt
 
+      # The partition-start suite drives the real consumer group mechanics —
+      # mixed checkpoints across partitions — which no Redis double can
+      # stage. Same disposable Redpanda incantation as isolation-live.yml.
+      - name: Start a disposable Kafka (Redpanda)
+        run: |
+          set -euo pipefail
+          docker run -d --name fus-redpanda -p 9092:9092 \
+            docker.redpanda.com/redpandadata/redpanda:v24.2.7 \
+            redpanda start --mode dev-container --smp 1 \
+            --kafka-addr PLAINTEXT://0.0.0.0:9092 \
+            --advertise-kafka-addr PLAINTEXT://127.0.0.1:9092
+          for i in $(seq 1 30); do
+            docker exec fus-redpanda rpk cluster health 2>/dev/null | grep -q "Healthy:.*true" && { echo "redpanda ready (${i}s)"; break; }
+            sleep 2
+          done
+
       - name: Correlator + windowed claims against the real server
         working-directory: services/fusion
         env:
           AISOC_TEST_REDIS: redis://127.0.0.1:6379/0
+          AISOC_TEST_KAFKA: 127.0.0.1:9092
         run: |
           set -euo pipefail
           $RUNNER_TEMP/.venv-fusion/bin/python -m pytest tests/integration/ -q -p no:cacheprovider 2>&1 | tee /tmp/fusion-live.log

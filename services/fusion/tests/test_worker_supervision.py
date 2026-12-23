@@ -119,10 +119,11 @@ def fast_backoff(monkeypatch):
 @pytest.fixture
 def kafka_doubles(monkeypatch):
     """Patch the two client constructors and record everything they build."""
-    built: dict[str, list] = {"consumers": [], "producers": []}
+    built: dict[str, list] = {"consumers": [], "producers": [], "consumer_options": []}
     script: dict[str, object] = {"consumers": []}
 
     def fake_consumer(*_topics, **_kwargs):
+        built["consumer_options"].append(_kwargs)
         queued = script["consumers"]
         spec = queued.pop(0) if queued else {}
         made = ScriptedConsumer(**spec)
@@ -291,6 +292,22 @@ async def test_a_fault_that_tears_out_the_running_loop_is_also_retried(fast_back
 # --------------------------------------------------------------------------
 # Positive control. A supervisor stuck retrying reads as working caution.
 # --------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_restart_recovers_uncommitted_partitions(fast_backoff, kafka_doubles):
+    built, script = kafka_doubles
+    script["consumers"] = [{"start_error": KafkaConnectionError("unavailable")}, {}]
+    worker = make_worker()
+    task = asyncio.create_task(worker.start())
+    try:
+        assert await run_until(lambda: worker.attached)
+        assert len(built["consumer_options"]) == 2
+        for options in built["consumer_options"]:
+            assert options["auto_offset_reset"] == "earliest"
+            assert options["enable_auto_commit"] is False
+    finally:
+        await shut_down(worker, task)
 
 
 @pytest.mark.asyncio

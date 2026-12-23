@@ -96,6 +96,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dumps without replaying them. It stages plugin artifacts, including
   encrypted backups, without replacing the installed indexes or packages.
 
+- **Fusion recovers the first events on previously idle partitions.**
+  A restart now consumes retained records on partitions without a valid
+  checkpoint. Existing checkpoints still take precedence. New groups and
+  groups whose offsets expired may process a backlog on startup.
+
 ### Added
 
 - **Purple-team drills aimed at what the tenant is exposed to.** A new
