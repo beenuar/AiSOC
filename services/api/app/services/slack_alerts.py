@@ -26,19 +26,21 @@ _MAX_ENTITIES = 6
 
 def related_entity_fields(entities: object, **affected: object) -> list[tuple[str, str]]:
     """Summarize recorded entity fields without exporting raw event data."""
-    recorded = [(item.get("type"), item.get("value")) for item in entities if isinstance(item, dict)] if isinstance(entities, list) else []
+    recorded: list[tuple[object, object]] = (
+        [(item.get("type"), item.get("value")) for item in entities if isinstance(item, dict)] if isinstance(entities, list) else []
+    )
     for kind, values in affected.items():
         if isinstance(values, list):
             recorded.extend((kind, value) for value in values)
 
-    fields = []
-    seen = set()
-    for kind, value in recorded:
-        if not isinstance(kind, str) or not isinstance(value, str):
+    fields: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw_kind, raw_value in recorded:
+        if not isinstance(raw_kind, str) or not isinstance(raw_value, str):
             continue
-        kind = " ".join(kind.split()).lower()
+        kind = " ".join(raw_kind.split()).lower()
         kind = _ENTITY_KIND.get(kind, kind)
-        value = " ".join(value.split())
+        value = " ".join(raw_value.split())
         key = (kind, value.casefold())
         if not all(key) or key in seen:
             continue

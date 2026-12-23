@@ -24,7 +24,7 @@ async def _process_one(transport: httpx.AsyncBaseTransport) -> bool:
             (
                 await db.execute(
                     text("""
-                    SELECT d.alert_id, d.severity, d.attempts, s.webhook_url_enc,
+                    SELECT d.alert_id, d.tenant_id, d.severity, d.attempts, s.webhook_url_enc,
                         a.title, a.status, a.entities, a.affected_hosts, a.affected_users, a.affected_ips, a.affected_assets
                     FROM slack_alert_deliveries d
                     JOIN alerts a ON a.id = d.alert_id AND a.tenant_id = d.tenant_id
@@ -66,12 +66,15 @@ async def _process_one(transport: httpx.AsyncBaseTransport) -> bool:
                 text("""
                     UPDATE slack_alert_deliveries SET attempts = attempts + 1,
                         next_attempt_at = now() + make_interval(secs => :delay)
-                    WHERE alert_id = :id
+                    WHERE alert_id = :id AND tenant_id = :tenant
                 """),
-                {"delay": _RETRY_SECONDS[row.attempts], "id": row.alert_id},
+                {"delay": _RETRY_SECONDS[row.attempts], "id": row.alert_id, "tenant": row.tenant_id},
             )
         else:
-            await db.execute(text("DELETE FROM slack_alert_deliveries WHERE alert_id = :id"), {"id": row.alert_id})
+            await db.execute(
+                text("DELETE FROM slack_alert_deliveries WHERE alert_id = :id AND tenant_id = :tenant"),
+                {"id": row.alert_id, "tenant": row.tenant_id},
+            )
         return True
 
 
