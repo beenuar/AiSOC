@@ -22,7 +22,13 @@ KEY = secrets.token_hex(32)
 AWS = """#!/bin/sh
 src="$PWD/bucket/${3#s3://test/p/}"
 case "$2" in
-    ls) if [ "$3" = "s3://test/p/clickhouse/" ]; then echo 'PRE events/'; else test -f "$src"; fi ;;
+    ls) case "$3" in
+            s3://test/p/clickhouse/) echo 'PRE events/' ;;
+            s3://test/p/qdrant/)
+                [ -f "$src/list.error" ] && exit 255
+                test -d "$src" && echo 'PRE actors/' ;;
+            *) test -f "$src" ;;
+        esac ;;
     cp) [ -e "$src.error" ] && exit 1; cp "$src" "$4" || exit 1; basename "$src" >> downloads ;;
     *) exit 1 ;;
 esac
@@ -65,6 +71,7 @@ def restore(checkout: Path, component: str, *flags: str, success: bool = True) -
             "BACKUP_S3_BUCKET": "s3://test",
             "BACKUP_S3_PREFIX": "p",
             "POSTGRES_URL": "" if component == "all" else "test",
+            "QDRANT_URL": "test",
             "BACKUP_ENCRYPTION_KEY": KEY,
         },
         stdin=subprocess.DEVNULL,
@@ -138,3 +145,55 @@ def test_present_but_unreadable_optional_artifact_is_a_failure(checkout: Path) -
     artifact.touch()
     artifact.with_suffix(".rdb.error").touch()
     restore(checkout, "redis", "--dry-run", success=False)
+
+
+@pytest.mark.parametrize("prefix", ["qdrant-", ""])
+def test_qdrant_rehearsal_and_replay_use_the_uploaded_snapshot(checkout: Path, prefix: str) -> None:
+    # backup.sh includes the store name in the key. Keep accepting the
+    # shorter spelling that restore.sh originally looked for as well.
+    snapshot = checkout / f"bucket/qdrant/actors/{prefix}actors-{TS}.snapshot"
+    snapshot.parent.mkdir(parents=True)
+    data = b"collection snapshot"
+    snapshot.write_bytes(data)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts/backup_crypt.py"), "encrypt", str(snapshot)],
+        env={"BACKUP_ENCRYPTION_KEY": KEY},
+        check=True,
+    )
+    snapshot.unlink()
+    # Capture the file passed to curl's multipart upload.
+    (checkout / "scripts/curl").write_text("""#!/bin/sh
+for arg do
+    case "$arg" in
+        snapshot=@*) cat "${arg#snapshot=@}" > writes; exit $? ;;
+    esac
+done
+exit 1
+""")
+
+    (checkout / "downloads").touch()
+    restore(checkout, "qdrant", "--dry-run")
+    assert (checkout / "downloads").read_text().splitlines() == [snapshot.name + ".enc"]
+    assert not (checkout / "writes").exists()
+
+    restore(checkout, "qdrant")
+    assert (checkout / "writes").read_bytes() == data
+
+
+def test_qdrant_skips_other_dates_but_fails_on_an_unreadable_snapshot(checkout: Path) -> None:
+    directory = checkout / "bucket/qdrant/actors"
+    directory.mkdir(parents=True)
+    (directory / "qdrant-actors-20261221T120000Z.snapshot").touch()
+    restore(checkout, "qdrant", "--dry-run")
+
+    snapshot = directory / f"qdrant-actors-{TS}.snapshot"
+    snapshot.touch()
+    snapshot.with_suffix(".snapshot.error").touch()
+    restore(checkout, "qdrant", "--dry-run", success=False)
+
+
+def test_qdrant_listing_failure_is_not_an_empty_backup(checkout: Path) -> None:
+    directory = checkout / "bucket/qdrant"
+    directory.mkdir()
+    (directory / "list.error").touch()
+    restore(checkout, "qdrant", "--dry-run", success=False)
