@@ -27,15 +27,59 @@ import ast
 import inspect
 import pathlib
 import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from app.api.v1.deps import CurrentUser
+from app.api.v1.deps import CurrentUser, _record_authenticated_principal
 from app.core.security import ROLE_PERMISSIONS
+from app.middleware import audit_middleware
+from fastapi import FastAPI, Request
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 SERVICE_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class TestTheCredentialIsRecorded:
+    @pytest.mark.parametrize("method", ["session", "delegated_session", "api_key"])
+    async def test_middleware_attributes_routes_without_a_handler_event(self, monkeypatch: pytest.MonkeyPatch, method: str) -> None:
+        prefix = "fixture-prefix-" * 3
+        principal = CurrentUser(
+            user_id=uuid.uuid4(),
+            tenant_id=uuid.uuid4(),
+            role="soc_analyst",
+            email="analyst@example.test",
+            scopes=["cases:write"] if method == "api_key" else None,
+            api_key_prefix=prefix if method == "api_key" else None,
+            delegation_id=uuid.uuid4() if method == "delegated_session" else None,
+        )
+        app = FastAPI()
+        app.add_middleware(audit_middleware.AuditMiddleware)
+
+        @app.post("/api/v1/cases", status_code=201)
+        async def create_case(request: Request) -> dict:
+            _record_authenticated_principal(request, principal)
+            return {"ok": True}
+
+        db = MagicMock(spec=AsyncSession)
+        db.__aenter__.return_value = db
+        monkeypatch.setattr(audit_middleware, "AsyncSessionLocal", lambda: db)
+        monkeypatch.setattr(audit_middleware, "_append_to_chain", AsyncMock())
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            response = await client.post("/api/v1/cases", headers={"x-request-id": "case-test"})
+
+        assert response.status_code == 201
+        db.add.assert_called_once()
+        event = db.add.call_args.args[0]
+        assert event.actor_id == principal.user_id
+        assert event.metadata_["request_id"] == "case-test"
+        assert event.metadata_["status_code"] == 201
+        assert event.metadata_["auth_method"] == method
+        if method == "api_key":
+            assert event.metadata_["api_key_prefix"] == prefix[:32]
+        else:
+            assert "api_key_prefix" not in event.metadata_
+
     def test_a_session_principal_carries_no_key_prefix(self) -> None:
         user = CurrentUser(user_id=uuid.uuid4(), tenant_id=uuid.uuid4(), role="soc_analyst", email="a@example.com")
         assert user.api_key_prefix is None
