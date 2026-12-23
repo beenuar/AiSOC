@@ -17,11 +17,12 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from app.api.v1.deps import CurrentUser, get_current_user
+from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
 from app.api.v1.endpoints import regulatory_clocks as routes
 from app.db import rls
+from app.middleware import audit_middleware
 from app.services.regulatory_clocks import BLANK, due_at
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -30,6 +31,7 @@ DSN = os.environ.get("DATABASE_URL", "")
 REQUIRED = os.environ.get("MSSP_ISOLATION_REQUIRED", "").strip() not in ("", "0", "false")
 TENANT = uuid.UUID("0e7c0000-0000-0000-0000-0000000009a1")
 OTHER = uuid.UUID("0e7c0000-0000-0000-0000-0000000009a2")
+ANALYST = uuid.UUID("0e7c0000-0000-0000-0000-0000000009a3")
 
 
 def _cert_in_now() -> dict[str, Any]:
@@ -91,7 +93,13 @@ async def engine() -> AsyncIterator[Any]:
 
 def _app(engine: Any, tenant: uuid.UUID, role: str = "soc_lead") -> FastAPI:
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    user = CurrentUser(user_id=uuid.uuid4(), tenant_id=tenant, role=role, email=f"{role}@tenant.example")
+    analyst = tenant == TENANT and role == "soc_lead"
+    user = CurrentUser(
+        user_id=ANALYST if analyst else uuid.uuid4(),
+        tenant_id=tenant,
+        role=role,
+        email="clock-analyst@example.test" if analyst else f"{role}@tenant.example",
+    )
 
     async def tenant_db() -> AsyncIterator[AsyncSession]:
         async with factory() as session:
@@ -116,6 +124,13 @@ async def _seed_case(engine: Any) -> uuid.UUID:
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as s:
         await s.execute(text("SELECT set_config('app.current_tenant_id', :t, TRUE)"), {"t": str(TENANT)})
+        await s.execute(
+            text(
+                "INSERT INTO users (id, tenant_id, email, username, hashed_password, role) "
+                "VALUES (:id, :t, 'clock-analyst@example.test', 'clock-analyst', 'x', 'soc_lead') ON CONFLICT (id) DO NOTHING"
+            ),
+            {"id": ANALYST, "t": TENANT},
+        )
         await s.execute(
             text(
                 "INSERT INTO aisoc_cases (id, tenant_id, case_number, title, description, severity, status) "
@@ -165,6 +180,67 @@ async def test_start_list_close_and_draft(engine: Any) -> None:
     assert "Ransomware on the finance file server" in text_draft
     assert "FS-01" in text_draft and "T1486" in text_draft
     assert f"Persons or records affected: {BLANK}" in text_draft, "an impact the case does not hold must be a blank, not a guess"
+
+
+@pytest.mark.asyncio
+async def test_clock_actions_record_only_the_changes_made(engine: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    case_id = await _seed_case(engine)
+    app = _app(engine, TENANT)
+    actor = CurrentUser(
+        user_id=ANALYST,
+        tenant_id=TENANT,
+        role="soc_lead",
+        email="clock-analyst@example.test",
+        scopes=["cases:write"],
+        api_key_prefix="clock-fixture",
+    )
+
+    async def principal(request: Request) -> CurrentUser:
+        return _record_authenticated_principal(request, actor)
+
+    app.dependency_overrides[get_current_user] = principal
+    app.add_middleware(audit_middleware.AuditMiddleware)
+    monkeypatch.setattr(audit_middleware, "AsyncSessionLocal", async_sessionmaker(engine))
+    base = f"/api/v1/cases/{case_id}/regulatory-clocks"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        initial = await client.post(base, json=_cert_in_now())
+        assert initial.status_code == 201
+        mixed = await client.post(base, json={**_cert_in_now(), "regimes": ["cert_in", "gdpr_art33", "gdpr_art33"]})
+        assert mixed.status_code == 201
+        ids = {c["regime"]: c["id"] for c in mixed.json()}
+        assert (await client.post(base, json=_cert_in_now())).status_code == 201
+        waived = await client.post(f"{base}/{ids['gdpr_art33']}/close", json={"status": "not_required", "note": "example reason"})
+        assert waived.status_code == 200
+        closed = await client.post(
+            f"{base}/{ids['cert_in']}/close",
+            json={"status": "filed", "reference": "example reference", "note": "example note"},
+            headers={"x-request-id": "clock-close"},
+        )
+        assert closed.status_code == 200
+
+    # The middleware uses the last UUID in the path. Count both possible
+    # resource IDs so a duplicate fallback row on a close would be visible.
+    async with AsyncSession(engine) as session:
+        await rls.set_rls_context(session, TENANT)
+        result = await session.execute(
+            text(
+                "SELECT action, resource, resource_id, actor_id, actor_email, changes, metadata FROM audit_log "
+                "WHERE tenant_id = :t AND resource_id IN (:case, :cert, :gdpr) ORDER BY chain_index"
+            ),
+            {"t": TENANT, "case": str(case_id), "cert": ids["cert_in"], "gdpr": ids["gdpr_art33"]},
+        )
+        rows = result.mappings().all()
+    assert [(row["action"], row["changes"]) for row in rows] == [
+        ("case.regulatory_clock.start", {"started": {"cert_in": ids["cert_in"]}}),
+        ("case.regulatory_clock.start", {"started": {"gdpr_art33": ids["gdpr_art33"]}}),
+        ("case.regulatory_clock.unchanged", {"started": {}}),
+        ("case.regulatory_clock.close", {"clock_id": ids["gdpr_art33"], "status": "not_required"}),
+        ("case.regulatory_clock.close", {"clock_id": ids["cert_in"], "status": "filed"}),
+    ]
+    assert all(r["resource"] == "case" and r["resource_id"] == str(case_id) for r in rows)
+    assert all(r["actor_id"] == ANALYST and r["actor_email"] == actor.email for r in rows)
+    assert all(r["metadata"]["api_key_prefix"] == actor.api_key_prefix for r in rows)
+    assert rows[-1]["metadata"]["request_id"] == "clock-close"
 
 
 @pytest.mark.asyncio
