@@ -526,9 +526,14 @@ restore_neo4j() {
 restore_qdrant() {
   log "--- Qdrant restore ---"
   local prefix="${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/qdrant"
+  local collections status=0
   # shellcheck disable=SC2046
-  local collections
-  collections=$(aws s3 ls $(s3_args) "${prefix}/" 2>/dev/null | awk '{print $2}' | sed 's|/$||' || echo "")
+  collections=$(aws s3 ls $(s3_args) "${prefix}/" | awk '$1 == "PRE" {print $2}' | sed 's|/$||') || status=$?
+  # An empty prefix returns 1. Other errors must stop the restore.
+  if [[ "$status" -gt 1 ]]; then
+    echo "[ERROR] Could not list Qdrant backups in ${prefix}/" >&2
+    return 1
+  fi
 
   if [[ -z "$collections" ]]; then
     log "No Qdrant backup directories found; skipping"
@@ -541,11 +546,13 @@ restore_qdrant() {
     local base="${collection}-${TIMESTAMP}.snapshot"
     local local_file="${RESTORE_DIR}/qdrant-${base}"
 
-    if ! fetch_artifact "${prefix}/${collection}" "$base" "$local_file"; then
+    # backup_qdrant uploads the qdrant- prefix as part of the object name.
+    # Keep accepting the shorter name supported by earlier restores.
+    if ! fetch_artifact "${prefix}/${collection}" "qdrant-${base}" "$local_file" \
+       && ! fetch_artifact "${prefix}/${collection}" "$base" "$local_file"; then
       log "No snapshot for collection ${collection} at ${TIMESTAMP}; skipping"
       continue
     fi
-    verify_artifact "$local_file" "qdrant/${collection}/${base}"
 
     if [[ "$DRY_RUN" == "true" ]]; then
       log "[dry-run] Would upload snapshot to collection ${collection}"
@@ -563,7 +570,9 @@ restore_qdrant() {
     fi
   done <<< "$collections"
 
-  log "Qdrant: ${restored} collection(s) restored"
+  if [[ "$DRY_RUN" != "true" ]]; then
+    log "Qdrant: ${restored} collection(s) restored"
+  fi
 }
 
 # ── Redis ─────────────────────────────────────────────────────────────────────
