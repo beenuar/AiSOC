@@ -325,7 +325,8 @@ def _join_states(base: InvestigationState, branch_states: list[InvestigationStat
     * **Findings** are concatenated in capability order so the audit log
       reads like the sequential path would.
     * **MITRE mappings** are de-duplicated while preserving first-seen order.
-    * **Verdict** takes the worst of {benign < false_positive < true_positive}
+    * **Verdict** takes the worst of
+      {benign < false_positive < needs_review < true_positive}
       across branches; a single sub-agent flagging ``true_positive`` wins.
     * **Confidence** is the max of the per-branch confidences for the
       winning verdict (mirrors the policy decision in
@@ -336,7 +337,10 @@ def _join_states(base: InvestigationState, branch_states: list[InvestigationStat
     the shared slots untouched, so we re-derive everything from the
     incoming branch list.
     """
-    verdict_rank = {None: -1, "benign": 0, "false_positive": 1, "true_positive": 2}
+    # ``needs_review`` outranks the benign verdicts. A specialist that finds
+    # nothing in its own domain has not settled what triage left open, so only
+    # a ``true_positive`` may replace it.
+    verdict_rank = {None: -1, "benign": 0, "false_positive": 1, "needs_review": 2, "true_positive": 3}
     merged_findings: list[str] = list(base.findings)
     merged_mitre: list[str] = list(base.mitre_mappings)
     merged_actions: list[Any] = list(base.proposed_actions)
