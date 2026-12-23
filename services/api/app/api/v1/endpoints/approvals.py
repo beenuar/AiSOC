@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,7 @@ from app.services import responsibility as responsibility_svc
 from app.services.action_credentials import CredentialsUnavailable, resolve_action_credentials
 from app.services.actions_client import ActionsServiceError, decide_action, submit_action
 from app.services.approval_delivery import deliver_approval
+from app.services.audit import emit_audit
 from app.services.branding.resolver import resolve_branding
 
 logger = logging.getLogger(__name__)
@@ -419,6 +420,7 @@ async def create_approval(
 async def decide_approval(
     approval_id: uuid.UUID,
     body: ApprovalDecisionRequest,
+    request: Request,
     user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
     db: TenantDBSession,
 ) -> ApprovalResponse:
@@ -493,6 +495,7 @@ async def decide_approval(
         enforce_window=row.status not in {"approved", "denied"},
     )
 
+    previous_status = row.status
     row.status = new_status
     row.decided_by_id = user.user_id
     row.decided_at = datetime.now(UTC)
@@ -519,6 +522,20 @@ async def decide_approval(
         _SOD_KEY: sod,
         "dispatch": {"state": _DISPATCH_IN_FLIGHT, "started_at": datetime.now(UTC).isoformat()},
     }
+    # Commit the verdict with the approval, before the separate dispatch attempt.
+    # Retrying an unresolved dispatch does not constitute another decision.
+    await emit_audit(
+        db=db,
+        tenant_id=row.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="approvals:redispatch" if previous_status == new_status else "approvals:decide",
+        resource="approval",
+        resource_id=str(row.id),
+        changes={"status": {"before": previous_status, "after": new_status}},
+    )
     await db.commit()
 
     dispatch = await _dispatch_decision(row, user, approve=body.decision == "approve", db=db)
