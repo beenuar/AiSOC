@@ -217,6 +217,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preserved. Minors and patches only; no engines floor moves.
 ### Fixed
 
+- **The sandbox now points evaluators to `make up`.** The previous
+  command launched the seeded console preview, which skips ingestion
+  and Fusion and disables Kafka.
 - **Delegated MSSP sessions reach the agents service** (#2485, by
   @vebrako). A delegated session names the child tenant while the user row
   lives in the delegation's parent tenant, so the agents service's

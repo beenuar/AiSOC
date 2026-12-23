@@ -146,6 +146,8 @@ ONRAMP_SURFACES = (
     "install.ps1",
     ".devcontainer/devcontainer.json",
     "packages/aisoc-sandbox/README.md",
+    "packages/aisoc-sandbox/src/aisoc_sandbox/__init__.py",
+    "packages/aisoc-sandbox/src/aisoc_sandbox/cli.py",
     "apps/docs/docs/quickstart.md",
     "apps/docs/docs/installation.md",
     "docs/QUICK_INSTALL.md",

@@ -25,7 +25,7 @@ and the answer follows the events) or an explicit
 work out and why. It emits no confidence score, no automation tier and
 no verdict, because it has no basis for any of the three.
 
-When you're ready to run the real stack: `pnpm aisoc:demo`.
+To start the real stack, run `make up` from the repository root.
 
 Public entry points:
 

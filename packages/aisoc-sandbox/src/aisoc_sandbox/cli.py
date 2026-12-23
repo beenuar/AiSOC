@@ -132,7 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ledger.render_human()
         print(
             f"Ran {len(ledger)} steps in {elapsed_ms} ms. {SYNTHETIC_NOTICE}.\n"
-            "Ready for the real stack? `pnpm aisoc:demo` from a fresh clone of\n"
+            "Ready for the real stack? Run `make up` from a fresh clone of\n"
             "  https://github.com/beenuar/AiSOC\n"
         )
         return 0
