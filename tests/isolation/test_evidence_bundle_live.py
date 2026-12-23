@@ -24,9 +24,13 @@ import json
 import os
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
+
+if TYPE_CHECKING:
+    import httpx
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="module"),
@@ -166,6 +170,55 @@ class TestTheRouteExportsAVerifiableBundle:
         first = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
         second = await client.get(f"/api/v1/investigations/{seeded[TENANT_A]}/bundle", headers=_auth(users, TENANT_A))
         assert first.content == second.content
+
+
+async def test_export_audit_records_each_generated_file(client: httpx.AsyncClient, users: dict[uuid.UUID, uuid.UUID]) -> None:
+    """A summary becomes available on close. Only generated files belong in the audit log."""
+    asyncpg = pytest.importorskip("asyncpg")
+    conn = await asyncpg.connect(_dsn().replace("postgresql+asyncpg://", "postgresql://"))
+    run_id = uuid.uuid4()
+    url = f"/api/v1/investigations/{run_id}"
+    headers = _auth(users, TENANT_A)
+    try:
+        await conn.execute(
+            "INSERT INTO investigation_runs (id, tenant_id, case_id, alert_summary, raw_alert, model_used, status, started_at) "
+            "VALUES ($1,$2,'CASE-export','export run','{}'::jsonb,'llama3.2:3b-instruct-q4_K_M','completed',$3)",
+            run_id,
+            TENANT_A,
+            WHEN,
+        )
+        missing = await client.get(f"{url}/summary.pdf", headers=headers)
+        assert missing.status_code == 404
+        closed = await client.post(f"{url}/close", json={"analyst_note": "Internal note"}, headers=headers)
+        assert closed.status_code == 200
+
+        formats = {"summary.pdf": "summary.pdf", "bundle": "bundle.json"}
+        for path in formats:
+            response = await client.get(f"{url}/{path}", headers={**headers, "X-Request-ID": f"export-{path}"})
+            assert response.status_code == 200
+            assert "attachment" in response.headers["content-disposition"]
+            if path == "summary.pdf":
+                assert response.content.startswith(b"%PDF-")
+            else:
+                assert response.json()["payload"]["run"]["id"] == str(run_id)
+
+        rows = await conn.fetch(
+            "SELECT actor_id, actor_email, resource, changes, metadata FROM audit_log "
+            "WHERE tenant_id = $1 AND resource_id = $2 AND action = 'investigation.export' ORDER BY chain_index",
+            TENANT_A,
+            str(run_id),
+        )
+        assert len(rows) == 2
+        for row, (path, kind) in zip(rows, formats.items(), strict=True):
+            assert row["actor_id"] == users[TENANT_A]
+            assert row["actor_email"] == f"bundle-{users[TENANT_A].hex[:8]}@example.com"
+            assert row["resource"] == "investigation_run"
+            assert json.loads(row["changes"]) == {"format": kind}
+            metadata = json.loads(row["metadata"])
+            assert metadata["auth_method"] == "session"
+            assert metadata["request_id"] == f"export-{path}"
+    finally:
+        await conn.close()
 
 
 class TestItIsTenantScoped:
