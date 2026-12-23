@@ -11,10 +11,10 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,7 @@ from app.api.v1.deps import CurrentUser, require_permission
 from app.db.rls import TenantDBSession
 from app.models.outbound_webhook import OutboundDelivery, OutboundWebhook
 from app.security.credential_vault import get_vault
+from app.services.audit import emit_audit
 from app.services.outbound_webhooks import attempt_delivery
 
 logger = structlog.get_logger(__name__)
@@ -124,13 +125,46 @@ class DeliveryOut(BaseModel):
     delivered_at: datetime | None
 
 
-async def _owned(db: AsyncSession, webhook_id: uuid.UUID, tenant_id: uuid.UUID) -> OutboundWebhook:
-    row = (
-        await db.execute(select(OutboundWebhook).where(OutboundWebhook.id == webhook_id).where(OutboundWebhook.tenant_id == tenant_id))
-    ).scalar_one_or_none()
+async def _owned(db: AsyncSession, webhook_id: uuid.UUID, tenant_id: uuid.UUID, *, for_update: bool = False) -> OutboundWebhook:
+    query = select(OutboundWebhook).where(OutboundWebhook.id == webhook_id, OutboundWebhook.tenant_id == tenant_id)
+    if for_update:
+        # Compare settings against the last saved version even when two operators edit at once.
+        query = query.with_for_update()
+    row = (await db.execute(query)).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="webhook not found")
     return row
+
+
+async def _audit_settings(
+    db: AsyncSession,
+    user: CurrentUser,
+    request: Request,
+    row: OutboundWebhook,
+    action: Literal["outbound_webhook.create", "outbound_webhook.update", "outbound_webhook.rotate_secret", "outbound_webhook.delete"],
+    *,
+    changed_fields: list[str] | None = None,
+) -> None:
+    """Record configuration flags only. Deletion captures the last saved settings."""
+    changes: dict[str, Any] = {
+        "enabled": row.enabled,
+        "event_type_count": len(row.event_types),
+        "all_events": not row.event_types,
+    }
+    if changed_fields is not None:
+        changes["changed_fields"] = changed_fields
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action=action,
+        resource="outbound_webhook",
+        resource_id=str(row.id),
+        changes=changes,
+        request=request,
+    )
 
 
 @router.get("", response_model=list[WebhookOut])
@@ -149,6 +183,7 @@ async def list_webhooks(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_webhook(
     body: WebhookCreate,
+    request: Request,
     user: Annotated[CurrentUser, Depends(require_permission("integrations:write"))],
     db: TenantDBSession,
 ) -> dict[str, Any]:
@@ -170,6 +205,8 @@ async def create_webhook(
         created_by=str(user.user_id),
     )
     db.add(row)
+    await db.flush()
+    await _audit_settings(db, user, request, row, "outbound_webhook.create")
     await db.commit()
     await db.refresh(row)
     return {
@@ -185,15 +222,19 @@ async def create_webhook(
 async def update_webhook(
     webhook_id: uuid.UUID,
     body: WebhookUpdate,
+    request: Request,
     user: Annotated[CurrentUser, Depends(require_permission("integrations:write"))],
     db: TenantDBSession,
 ) -> WebhookOut:
-    row = await _owned(db, webhook_id, user.tenant_id)
+    row = await _owned(db, webhook_id, user.tenant_id, for_update=True)
+    changed_fields = []
     for field_name in ("name", "url", "event_types", "enabled"):
         value = getattr(body, field_name)
-        if value is not None:
+        if value is not None and value != getattr(row, field_name):
+            changed_fields.append(field_name)
             setattr(row, field_name, value)
     row.updated_at = datetime.now(UTC)
+    await _audit_settings(db, user, request, row, "outbound_webhook.update", changed_fields=changed_fields)
     await db.commit()
     await db.refresh(row)
     return WebhookOut.of(row)
@@ -202,24 +243,28 @@ async def update_webhook(
 @router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_webhook(
     webhook_id: uuid.UUID,
+    request: Request,
     user: Annotated[CurrentUser, Depends(require_permission("integrations:write"))],
     db: TenantDBSession,
 ) -> None:
-    row = await _owned(db, webhook_id, user.tenant_id)
+    row = await _owned(db, webhook_id, user.tenant_id, for_update=True)
     await db.delete(row)
+    await _audit_settings(db, user, request, row, "outbound_webhook.delete")
     await db.commit()
 
 
 @router.post("/{webhook_id}/rotate-secret")
 async def rotate_secret(
     webhook_id: uuid.UUID,
+    request: Request,
     user: Annotated[CurrentUser, Depends(require_permission("integrations:write"))],
     db: TenantDBSession,
 ) -> dict[str, Any]:
-    row = await _owned(db, webhook_id, user.tenant_id)
+    row = await _owned(db, webhook_id, user.tenant_id, for_update=True)
     plaintext = secrets.token_urlsafe(32)
     row.secret = get_vault().encrypt_dict({"secret": plaintext})["secret"]
     row.updated_at = datetime.now(UTC)
+    await _audit_settings(db, user, request, row, "outbound_webhook.rotate_secret")
     await db.commit()
     return {"id": str(row.id), "secret": plaintext, "note": "Shown once. Deliveries signed with the previous secret will now fail."}
 
