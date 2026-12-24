@@ -7,10 +7,10 @@
     "mitreAccuracy": 0.97
   },
   "claims": {
-    "gated": 422,
+    "gated": 424,
     "noGate": 0,
     "partial": 8,
-    "total": 430
+    "total": 432
   },
   "codeScanning": {
     "measured": false,
