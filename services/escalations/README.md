@@ -11,8 +11,11 @@ Watches the platform's own ack clock (`aisoc_cases.acknowledged_at`):
 - **HIGH** unacknowledged -> one digest per day (08:00 UTC) plus a pipeline
   health line (failed investigations / dead-letters, last 24 h).
 
-Dedup + nag state persists in the `escalation-state` volume; restarts never
-double-send. All thresholds are env-tunable (`ESC_*`, see docker-compose.yml).
+The bridge saves delivery counts in the `escalation-state` volume when a
+tick ends, even if a later webhook fails. After a restart, failed pages
+remain due and successful ones follow the nag interval. An interruption
+between delivery and the state write can still cause a repeat.
+All thresholds are env-tunable (`ESC_*`, see docker-compose.yml).
 
 Two semantics to know before enabling it:
 
