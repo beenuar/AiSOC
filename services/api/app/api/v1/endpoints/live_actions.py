@@ -109,6 +109,22 @@ async def discover(
     return await _get("", params or None)
 
 
+@router.get("/cloud-matrix", summary="Cloud containment parity on AWS, Azure and GCP")
+async def cloud_matrix(
+    user: Annotated[AuthUser, Depends(require_permission("actions:read"))],
+) -> Any:
+    """Each response outcome with the verb that performs it on each cloud.
+
+    Availability comes from the actions service's own discovery response,
+    so a cell is available only when that service has the executor
+    registered. The declaration is the actions service's, vendored."""
+    from app._vendor.action_contracts.cloud_matrix import resolve_matrix  # noqa: PLC0415
+
+    discovery = await _get("")
+    executors = discovery.get("executors", []) if isinstance(discovery, dict) else []
+    return resolve_matrix((str(e.get("vendor_id")), str(e.get("capability"))) for e in executors if isinstance(e, dict))
+
+
 @router.get("/by-capability/{capability}", summary="Vendors implementing a capability")
 async def vendors_for_capability(
     capability: str,

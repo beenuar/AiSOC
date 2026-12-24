@@ -5319,6 +5319,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/detection/coverage/ai-threats:
+    get:
+      tags:
+      - detection
+      summary: MITRE ATLAS and OWASP Top 10 for LLM Applications coverage
+      operationId: get_ai_threat_coverage_api_v1_detection_coverage_ai_threats_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: framework
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - atlas
+            - owasp_llm
+            type: string
+          - type: 'null'
+          description: One framework; both when omitted.
+          title: Framework
+        description: One framework; both when omitted.
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - covered
+            - indirect
+            - gap
+            type: string
+          - type: 'null'
+          description: Only items with this status.
+          title: Status
+        description: Only items with this status.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Ai Threat Coverage Api V1 Detection Coverage Ai
+                  Threats Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/detection/rules:
     get:
       tags:
@@ -8823,6 +8875,37 @@ paths:
                 additionalProperties: true
                 type: object
                 title: Response Mitre Coverage Api V1 Marketplace Mitre Get
+      security:
+      - HTTPBearer: []
+  /api/v1/marketplace/executable-gap:
+    get:
+      tags:
+      - marketplace
+      summary: Which detection rules on disk the engine runs, and why the rest do
+        not
+      description: 'Per source directory: rules on disk, rules the engine runs, and
+        the
+
+        recorded reasons the rest do not.
+
+
+        "Executable" is the index''s own flag, which ``scripts/build_marketplace.py``
+
+        sets from the rulesets the engine loads: a rule counts only when it was
+
+        compiled and, for imported rules, replayed through its connector and the
+
+        engine and watched to fire. It is not a claim that a rule detects an attack.'
+      operationId: executable_gap_api_v1_marketplace_executable_gap_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Executable Gap Api V1 Marketplace Executable Gap Get
       security:
       - HTTPBearer: []
   /api/v1/mcp-servers:
@@ -14307,6 +14390,47 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/settings/notifications/slack:
+    get:
+      tags:
+      - notifications
+      summary: Get Slack Settings
+      operationId: get_slack_settings_api_v1_settings_notifications_slack_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Slack Settings
+      operationId: put_slack_settings_api_v1_settings_notifications_slack_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlackSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/operating-model/shifts:
     get:
       tags:
@@ -15532,6 +15656,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/live-actions/cloud-matrix:
+    get:
+      tags:
+      - actions
+      summary: Cloud containment parity on AWS, Azure and GCP
+      description: 'Each response outcome with the verb that performs it on each cloud.
+
+
+        Availability comes from the actions service''s own discovery response,
+
+        so a cell is available only when that service has the executor
+
+        registered. The declaration is the actions service''s, vendored.'
+      operationId: cloud_matrix_api_v1_live_actions_cloud_matrix_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Cloud Matrix Api V1 Live Actions Cloud Matrix Get
+      security:
+      - HTTPBearer: []
   /api/v1/live-actions/by-capability/{capability}:
     get:
       tags:
@@ -46437,6 +46584,54 @@ components:
       title: SkillVersionModel
       description: One immutable version, which is what a recorded ``skill@vN`` resolves
         to.
+    SlackSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: high
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+      type: object
+      title: SlackSettings
+    SlackSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: SlackSettingsUpdate
     SourceLinkResponse:
       properties:
         vendor:
@@ -48044,7 +48239,8 @@ components:
             maxLength: 500
           - type: 'null'
           title: Reason
-          description: Free-text justification — surfaced in the audit log.
+          description: Free-text justification for the policy. The audit event omits
+            this text.
       type: object
       required:
       - auto

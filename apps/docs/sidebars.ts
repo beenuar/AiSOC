@@ -59,6 +59,7 @@ const sidebars: SidebarsConfig = {
         "features/data-pipeline",
         "features/attack-path-agent",
         "features/forensic-collection",
+        "features/cloud-containment",
       ],
     },
     {
@@ -212,7 +213,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Detections",
-      items: ["detections/coverage", "detections/custom-rule-fixtures", "detections/hello-hunt"],
+      items: ["detections/coverage", "detections/ai-threat-coverage", "detections/custom-rule-fixtures", "detections/hello-hunt"],
     },
     {
       type: "category",

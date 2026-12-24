@@ -343,6 +343,7 @@ class TestApiKeyScopes:
 
         with pytest.raises(HTTPException) as exc:
             await api_keys_mod.create_api_key(
+                request=_http_request(path="/api/v1/api-keys"),
                 body=api_keys_mod.CreateApiKeyRequest(name="exfil", scopes=["alerts:write", "cases:write"]),
                 current_user=caller,
                 db=db,
@@ -351,11 +352,14 @@ class TestApiKeyScopes:
         assert exc.value.status_code == 403
         assert not _wrote(db), "the refused request still persisted a key"
 
-    async def test_a_key_within_the_effective_set_is_still_minted(self) -> None:
+    async def test_a_key_within_the_effective_set_is_still_minted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(api_keys_mod, "generate_api_key", lambda: ("fixture", "target", "fixture-record"))
+        monkeypatch.setattr(api_keys_mod, "emit_audit", AsyncMock())
         caller = _restricted("users:write", "alerts:read")
         db = _key_db()
 
         out = await api_keys_mod.create_api_key(
+            request=_http_request(path="/api/v1/api-keys"),
             body=api_keys_mod.CreateApiKeyRequest(name="reader", scopes=["alerts:read"]),
             current_user=caller,
             db=db,

@@ -8,6 +8,8 @@ version: 1.0.0
 severity: medium
 tags:
 - mitre.attack.t1530
+- atlas.aml.t0036
+- owasp.llm02
 - tlp.white
 category: application
 log_source:

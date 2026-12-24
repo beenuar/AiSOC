@@ -294,7 +294,9 @@ class TestApiKeyScopes:
         body = api_keys_mod.CreateApiKeyRequest(name="backdoor-key", scopes=["*"])
 
         with pytest.raises(HTTPException) as exc:
-            await api_keys_mod.create_api_key(body=body, db=db, current_user=_principal("tenant_admin"))
+            await api_keys_mod.create_api_key(
+                body=body, request=_http_request(path="/api/v1/api-keys"), db=db, current_user=_principal("tenant_admin")
+            )
 
         assert exc.value.status_code == 403
         assert not _wrote(db)
@@ -307,25 +309,35 @@ class TestApiKeyScopes:
         body = api_keys_mod.CreateApiKeyRequest(name="plugin-key", scopes=["plugins:admin"])
 
         with pytest.raises(HTTPException) as exc:
-            await api_keys_mod.create_api_key(body=body, db=db, current_user=_principal("tenant_admin"))
+            await api_keys_mod.create_api_key(
+                body=body, request=_http_request(path="/api/v1/api-keys"), db=db, current_user=_principal("tenant_admin")
+            )
 
         assert exc.value.status_code == 403
         assert not _wrote(db)
 
-    async def test_a_wildcard_principal_may_still_mint_a_wildcard_key(self) -> None:
+    async def test_a_wildcard_principal_may_still_mint_a_wildcard_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """It confers nothing the caller does not already hold."""
+        monkeypatch.setattr(api_keys_mod, "generate_api_key", lambda: ("fixture", "target", "fixture-record"))
+        monkeypatch.setattr(api_keys_mod, "emit_audit", AsyncMock())
         db = _db()
         body = api_keys_mod.CreateApiKeyRequest(name="ops-key", scopes=["*"])
 
-        out = await api_keys_mod.create_api_key(body=body, db=db, current_user=_principal("platform_admin"))
+        out = await api_keys_mod.create_api_key(
+            body=body, request=_http_request(path="/api/v1/api-keys"), db=db, current_user=_principal("platform_admin")
+        )
 
         assert out.scopes == ["*"]
 
-    async def test_a_tenant_admin_may_still_mint_a_key_within_its_own_authority(self) -> None:
+    async def test_a_tenant_admin_may_still_mint_a_key_within_its_own_authority(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(api_keys_mod, "generate_api_key", lambda: ("fixture", "target", "fixture-record"))
+        monkeypatch.setattr(api_keys_mod, "emit_audit", AsyncMock())
         db = _db()
         body = api_keys_mod.CreateApiKeyRequest(name="reporting-key", scopes=["alerts:read", "cases:write"])
 
-        out = await api_keys_mod.create_api_key(body=body, db=db, current_user=_principal("tenant_admin"))
+        out = await api_keys_mod.create_api_key(
+            body=body, request=_http_request(path="/api/v1/api-keys"), db=db, current_user=_principal("tenant_admin")
+        )
 
         assert sorted(out.scopes) == ["alerts:read", "cases:write"]
 
@@ -345,6 +357,7 @@ class TestApiKeyScopes:
         with pytest.raises(HTTPException) as exc:
             await api_keys_mod.update_api_key(
                 key_id=key.id,
+                request=_http_request("PATCH", f"/api/v1/api-keys/{key.id}"),
                 body=api_keys_mod.UpdateApiKeyRequest(name="renamed", scopes=["*"]),
                 db=db,
                 current_user=_principal("tenant_admin"),

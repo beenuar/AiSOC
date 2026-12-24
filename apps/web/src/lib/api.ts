@@ -1210,6 +1210,26 @@ export interface Branding {
   is_white_labelled: boolean;
 }
 
+export interface SlackNotificationSettings {
+  enabled: boolean;
+  minimum_severity: AlertSeverity;
+  webhook_configured: boolean;
+}
+
+type SlackNotificationUpdate = Omit<SlackNotificationSettings, "webhook_configured"> & {
+  webhook_url?: string | null;
+};
+
+const SLACK_NOTIFICATIONS_PATH = "/api/v1/settings/notifications/slack";
+
+export const slackNotificationsApi = {
+  get: (signal?: AbortSignal) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, { signal }),
+  save: (body: SlackNotificationUpdate) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }),
+};
+
 export const brandingApi = {
   /** Readable by any authenticated member; the console calls it per page load. */
   async get(): Promise<Branding> {
@@ -9051,6 +9071,57 @@ export const exposureDrillApi = {
       body: JSON.stringify(body),
       baseUrl: "",
     }),
+};
+
+// ─── AI-threat coverage: MITRE ATLAS and the OWASP LLM Top 10 ────────────────
+
+export type AiCoverageStatus = 'covered' | 'indirect' | 'gap';
+
+export interface AiCoverageItem {
+  id: string;
+  name: string;
+  status: AiCoverageStatus;
+  rules: { id: string; name: string }[];
+  not_loaded: { id: string; name: string }[];
+  via_attack?: { attack_id: string; loaded_rules: number } | null;
+  tactics?: string[];
+  parent?: string | null;
+}
+
+export interface AiCoverageFramework {
+  name: string;
+  version: string;
+  source: string;
+  summary: { total: number; covered: number; indirect: number; gap: number };
+  tactics?: { id: string; name: string }[];
+  techniques?: AiCoverageItem[];
+  risks?: AiCoverageItem[];
+}
+
+export const aiThreatCoverageApi = {
+  get: () =>
+    request<{ atlas: AiCoverageFramework; owasp_llm: AiCoverageFramework }>('/api/v1/detection/coverage/ai-threats'),
+};
+
+// ─── Cloud containment parity ────────────────────────────────────────────────
+
+export interface CloudMatrixCell {
+  vendor_id: string | null;
+  capability: string | null;
+  available: boolean;
+  how: string;
+  approval: string | null;
+  reversal: string | null;
+  reverse_capability: string | null;
+}
+
+export interface CloudMatrix {
+  clouds: string[];
+  outcomes: { key: string; label: string; cells: Record<string, CloudMatrixCell> }[];
+}
+
+export const cloudContainmentApi = {
+  matrix: () => request<CloudMatrix>('/api/v1/live-actions/cloud-matrix'),
 };
 
 // ── Forensic collection on a case ───────────────────────────────────────────
