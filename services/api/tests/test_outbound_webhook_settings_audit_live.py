@@ -17,7 +17,7 @@ from app.models.audit import AuditLog
 from app.models.outbound_webhook import OutboundWebhook
 from app.models.tenant import Tenant, User
 from fastapi import Request
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -41,6 +41,14 @@ async def test_destination_changes_have_one_audit_row_per_request(monkeypatch: p
     monkeypatch.setattr(outbound_webhooks, "get_vault", lambda: vault)
     url, args = database._normalize_async_pg_url(dsn)
     engine = create_async_engine(url, connect_args=args)
+    try:
+        async with engine.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001 - any connect failure means no database here
+        await engine.dispose()
+        if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
+            pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
+        pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
     try:
         async with engine.connect() as conn:
             await conn.execute(insert(Tenant).values(id=tenant, name="Webhook test", slug=f"hooks-{tenant.hex}"))
