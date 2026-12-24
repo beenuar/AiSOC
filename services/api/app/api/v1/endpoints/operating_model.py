@@ -238,6 +238,9 @@ async def replace_rules(
     existing = await db.execute(select(ResponsibilityRule).where(ResponsibilityRule.tenant_id == current_user.tenant_id))
     for row in existing.scalars().all():
         await db.delete(row)
+    # A replacement can reuse a rule's unique key. Flush the deletes first
+    # so SQLAlchemy cannot insert the replacement ahead of the old row's removal.
+    await db.flush()
     out: list[ResponsibilityRule] = []
     for rule in body:
         record = ResponsibilityRule(
