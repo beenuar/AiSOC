@@ -33,9 +33,11 @@ from __future__ import annotations
 
 import os
 import uuid
+from urllib.parse import urlencode
 
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -126,11 +128,16 @@ async def _list(db, tenant: uuid.UUID, **overrides):
     """
     from app.api.v1.endpoints.alerts import list_alerts
 
+    query_string = urlencode(overrides).encode("ascii")
     kwargs = {
+        "http_request": Request({"type": "http", "method": "GET", "path": "/api/v1/alerts", "query_string": query_string}),
         "page": 1,
         "page_size": 25,
+        "limit": None,
         "severity": None,
         "status": None,
+        "unresolved_only": False,
+        "disposition": None,
         "category": None,
         "assigned_to_me": False,
         "search": None,

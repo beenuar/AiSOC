@@ -31,6 +31,7 @@ place rather than being re-implemented on each side of the call.
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -38,6 +39,8 @@ from typing import Any
 import httpx
 import pytest
 from app.services.replay_evaluation import job as job_module
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
 
@@ -220,6 +223,36 @@ def _session() -> _ContextSession:
 
 @pytest.mark.asyncio
 class TestTheReplayCarriesProductionContext:
+    async def test_outcome_priors_from_migrated_postgres(self, monkeypatch: pytest.MonkeyPatch, recording_store: _RecordingStore) -> None:
+        dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+        if not dsn:
+            pytest.skip("requires a migrated test Postgres database")
+
+        async def load_connector(db: AsyncSession, request: job_module.ReplayRequest) -> tuple[str, dict[str, Any]]:
+            return request.connector_type, {}
+
+        monkeypatch.setattr(job_module, "_load_connector", load_connector)
+        sent: dict[str, Any] = {}
+        _capture_replay_payload(monkeypatch, sent)
+        tenant = uuid.uuid4()
+        engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+        try:
+            async with AsyncSession(engine) as db:
+                await db.execute(
+                    text("INSERT INTO aisoc_institutional_memory (tenant_id, key, value) VALUES (:tenant, :key, :value)"),
+                    [
+                        {"tenant": str(tenant), "key": "outcome:backup", "value": '{"author":"human"}'},
+                        {"tenant": str(tenant), "key": "note:other", "value": "{}"},
+                        {"tenant": str(uuid.uuid4()), "key": "outcome:other", "value": "{}"},
+                    ],
+                )
+                await job_module.run_evaluation(db, _request(tenant_id=tenant))
+        finally:
+            await engine.dispose()
+
+        assert recording_store.failure is None
+        assert sent["context"]["priors"] == {"backup": {"author": "human"}}
+
     async def test_organisation_memory_is_sent(
         self, monkeypatch: pytest.MonkeyPatch, recording_store: _RecordingStore, no_vault: None
     ) -> None:

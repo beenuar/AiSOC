@@ -459,10 +459,8 @@ _wait_postgres:
 #
 # Two preflight invocations, with different jobs. The first checks the
 # credential key before any work happens, so a deployment that cannot survive
-# a restore is stopped at the start. The second runs after the dump and
-# includes the backup arm, so it is verifying that the dump actually produced
-# something rather than repeating the first check — a pg_dump that writes an
-# empty file exits 0.
+# a restore is stopped at the start. After the dump succeeds, the second
+# also checks that a recent backup is present.
 upgrade:
 	@echo "==> Preflight"
 	@$(PYTHON) scripts/preflight_upgrade.py --skip-backup-check
@@ -505,21 +503,21 @@ llm-reload:
 # for all six stores. Keeping them separate means an operator with no S3
 # bucket still gets the protection that matters for the operation they are
 # about to perform.
+#
+# Let pg_dump compress the SQL itself. Piping to gzip hides a failed dump
+# under /bin/sh, and even an empty input produces a gzip header.
 _upgrade_backup:
 	@mkdir -p backups
 	@$(COMPOSE) up -d postgres >/dev/null 2>&1 || true
 	@$(MAKE) --no-print-directory _wait_postgres
-	@out="backups/pre-upgrade-$$(date -u +%Y%m%dT%H%M%SZ).sql.gz"; \
-	if $(COMPOSE) exec -T postgres pg_dump -U aisoc -d aisoc 2>backups/.pg_dump.err | gzip > "$$out"; then \
-	  if [ ! -s "$$out" ]; then \
-	    echo "pg_dump produced an empty file; refusing to call that a backup." >&2; \
-	    cat backups/.pg_dump.err >&2; rm -f "$$out"; exit 1; \
-	  fi; \
-	  rm -f backups/.pg_dump.err; \
-	  echo "  Wrote $$out ($$(du -h "$$out" | cut -f1))"; \
-	else \
-	  echo "pg_dump failed:" >&2; cat backups/.pg_dump.err >&2; rm -f "$$out"; exit 1; \
-	fi
+	@set -e; \
+	out="backups/pre-upgrade-$$(date -u +%Y%m%dT%H%M%SZ).sql.gz"; \
+	tmp=$$(mktemp "$$out.XXXXXX"); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(COMPOSE) exec -T postgres pg_dump -U aisoc -d aisoc --compress=6 > "$$tmp"; \
+	gzip -t < "$$tmp"; \
+	mv "$$tmp" "$$out"; \
+	echo "  Wrote $$out ($$(du -h "$$out" | cut -f1))"
 
 # A successful runner only proves that the files it found were applied.
 # An image published before this checkout's newest SQL can find no pending

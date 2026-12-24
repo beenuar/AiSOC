@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backup retention actually prunes, and never silently** (#2565, reported
+  with a three-way reproduction). The pruner's nonrecursive listing answered
+  `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
+  layouts — so nothing under them was ever pruned while the log claimed a
+  cutoff — and the age test compared `LastModified` as text, which inverts
+  under the CLI's v1 wire format. Listing is now paginated structured JSON,
+  instants compare as UTC epochs, only recognized backup basenames are ever
+  candidates, and a failed listing aborts loudly instead of exiting 0. First
+  runs on existing installations report the accumulated backlog and delete
+  nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
+  must not spend years of recovery points on its first scheduled pass.
+  Pinned by a six-test suite the pre-fix script fails 4 of 6.
+
 ### Security
 
 - **hono 4.13.28 and postcss-selector-parser 7.2.1** (alerts #307, #305):

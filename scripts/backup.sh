@@ -160,6 +160,27 @@ s3_upload() {
   aws s3 cp ${args[@]+"${args[@]}"} "$src" "$dest"
 }
 
+# Retention pruning. The first shape of this function had two silent failure
+# modes a user reproduced and reported (#2565): a NONRECURSIVE `aws s3 ls`
+# answers `PRE <dir>/` for the nested qdrant/<collection>/ and
+# clickhouse/<table>/ layouts — whose fourth field is empty, so nothing under
+# them was ever listed, head-object 404ed against the directory name and the
+# error went to /dev/null — and the age test compared LastModified as TEXT
+# against an ISO cutoff, which inverts the moment the CLI renders the v1 wire
+# format (`Wed, 18 Nov 2026 … GMT`). Exit stayed 0 both ways, so operators
+# paid for an unbounded history while the log claimed a pruning cutoff.
+#
+# Now: paginated `s3api list-objects-v2` (structured JSON — recursive by
+# definition), instants compared as UTC epochs in python3, and only
+# recognized backup basenames are ever candidates, so an unrelated object
+# sharing the prefix cannot be deleted by a retention pass. A failed listing
+# is a loud failure, not an empty loop.
+#
+# Rollout guard, as the reporter proposed: a deployment that upgrades onto
+# years of never-pruned snapshots must not lose them to the first scheduled
+# run. BACKUP_PRUNE_BACKLOG=report (the default) logs every expired object
+# and deletes nothing; the operator opts into deletion with
+# BACKUP_PRUNE_BACKLOG=delete after reviewing the report.
 s3_delete_old() {
   local prefix="$1"
   if [[ "$DRY_RUN" == "true" ]]; then
@@ -168,23 +189,72 @@ s3_delete_old() {
   fi
   local args=()
   [[ -n "${AWS_ENDPOINT_URL:-}" ]] && args+=(--endpoint-url "$AWS_ENDPOINT_URL")
-  local cutoff
-  cutoff=$(date -u -d "${BACKUP_RETENTION_DAYS} days ago" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null \
-           || date -u -v"-${BACKUP_RETENTION_DAYS}d" +"%Y-%m-%dT%H:%M:%SZ")
-  log "Pruning backups older than $cutoff in $prefix"
-  aws s3 ls ${args[@]+"${args[@]}"} "$prefix/" \
-    | awk '{print $4}' \
-    | while read -r key; do
-        local ts
-        ts=$(aws s3api head-object ${args[@]+"${args[@]}"} \
-          --bucket "${BACKUP_S3_BUCKET#s3://}" \
-          --key "${prefix#"${BACKUP_S3_BUCKET}/"}/${key}" \
-          --query 'LastModified' --output text 2>/dev/null || echo "")
-        if [[ -n "$ts" ]] && [[ "$ts" < "$cutoff" ]]; then
-          aws s3 rm ${args[@]+"${args[@]}"} "${prefix}/${key}"
-          log "Deleted old backup: $key"
+  local bucket="${BACKUP_S3_BUCKET#s3://}"
+  local keyprefix="${prefix#"${BACKUP_S3_BUCKET}/"}"
+  local mode="${BACKUP_PRUNE_BACKLOG:-report}"
+  local cutoff_epoch
+  cutoff_epoch=$(date -u -d "${BACKUP_RETENTION_DAYS} days ago" +%s 2>/dev/null \
+                 || date -u -v"-${BACKUP_RETENTION_DAYS}d" +%s)
+  log "Pruning backups older than ${BACKUP_RETENTION_DAYS}d in $prefix (mode: $mode)"
+  local token="" page expired=0 removed=0
+  while :; do
+    page=$(aws s3api list-objects-v2 ${args[@]+"${args[@]}"} \
+             --bucket "$bucket" --prefix "${keyprefix}/" --output json \
+             ${token:+--continuation-token "$token"}) \
+      || { log "ERROR: listing $prefix failed — retention pass aborted, nothing pruned"; return 1; }
+    local lines
+    lines=$(printf '%s' "$page" | python3 -c '
+import json, re, sys
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+RECOGNIZED = re.compile(
+    r"^(?:"
+    r"(?:postgres|neo4j|redis|credential-key)-\d{8}T\d{6}Z\.[A-Za-z0-9.]+"
+    r"|qdrant-[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.snapshot(?:\.enc)?"
+    r"|[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.tsv\.gz(?:\.enc)?"
+    r"|[A-Za-z0-9_.-]+\.(?:tar\.gz|tgz|zip)(?:\.enc)?"
+    r")(?:\.sha256|\.meta)?$"
+)
+
+def instant(value):
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return parsedate_to_datetime(str(value))
+
+doc = json.load(sys.stdin)
+for obj in doc.get("Contents") or []:
+    key = obj.get("Key") or ""
+    base = key.rsplit("/", 1)[-1]
+    if not base or not RECOGNIZED.match(base):
+        continue
+    when = instant(obj["LastModified"]).astimezone(timezone.utc)
+    print(f"{int(when.timestamp())}\t{key}")
+print("NEXT\t" + (doc.get("NextContinuationToken") or ""))
+') || { log "ERROR: could not parse the listing for $prefix — retention pass aborted"; return 1; }
+    token=""
+    while IFS=$'\t' read -r epoch key; do
+      if [[ "$epoch" == "NEXT" ]]; then token="$key"; continue; fi
+      [[ -z "$key" ]] && continue
+      if (( epoch < cutoff_epoch )); then
+        expired=$((expired + 1))
+        if [[ "$mode" == "delete" ]]; then
+          aws s3 rm ${args[@]+"${args[@]}"} "${BACKUP_S3_BUCKET}/${key}" >/dev/null \
+            && { removed=$((removed + 1)); log "Deleted old backup: $key"; } \
+            || log "WARNING: could not delete expired backup: $key"
+        else
+          log "RETENTION CANDIDATE (kept): $key"
         fi
-      done
+      fi
+    done <<< "$lines"
+    [[ -z "$token" ]] && break
+  done
+  if [[ "$mode" != "delete" && "$expired" -gt 0 ]]; then
+    log "Retention found ${expired} expired object(s) under $prefix and deleted none — set BACKUP_PRUNE_BACKLOG=delete after reviewing the candidates above"
+  elif [[ "$mode" == "delete" ]]; then
+    log "Retention pass complete under $prefix: ${removed} of ${expired} expired object(s) removed"
+  fi
 }
 
 notify_slack() {

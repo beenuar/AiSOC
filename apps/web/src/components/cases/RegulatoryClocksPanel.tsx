@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { clsx } from 'clsx';
-import { format, formatDistanceStrict } from 'date-fns';
+import { formatDistanceStrict } from 'date-fns';
 
 import {
   apiErrorDetail,
@@ -58,7 +58,7 @@ function ClockRow({ caseId, clock, onChanged }: { caseId: string; clock: Regulat
         <span className={clsx('rounded px-2 py-0.5 text-xs', STATE_STYLE[clock.state])}>{STATE_LABEL[clock.state]}</span>
       </div>
       <p className="mt-1 text-xs text-slate-400">
-        Due {format(due, 'yyyy-MM-dd HH:mm')} UTC to {clock.authority ?? 'the authority'}
+        Due {due.toISOString().slice(0, 16).replace('T', ' ')} UTC to {clock.authority ?? 'the authority'}
         {clock.state === 'open' && ` (${formatDistanceStrict(due, new Date())} left)`}
         {clock.state === 'overdue' && ` (${formatDistanceStrict(new Date(), due)} past due)`}
       </p>
