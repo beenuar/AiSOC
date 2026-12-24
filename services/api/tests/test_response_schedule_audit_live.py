@@ -62,7 +62,8 @@ async def test_schedule_audits_effective_settings_and_whether_a_clear_removed_a_
                     assert saved.json()["freeze_active"] is active
                     assert len(saved.json()["windows"]) == len(hours)
                 for _ in range(2):
-                    assert (await client.delete(path)).status_code == 204
+                    result = await client.delete(path)
+                    assert result.status_code == 204
 
             async with sessions() as db:
                 rows = (await db.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index))).all()
