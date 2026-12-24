@@ -27,6 +27,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 DSN = os.environ.get("DATABASE_URL", "")
+# The app's own engine uses asyncpg; a bare postgresql:// URL would pick psycopg.
+ASYNC_DSN = DSN.replace("postgresql://", "postgresql+asyncpg://", 1)
 REQUIRED = os.environ.get("MSSP_ISOLATION_REQUIRED", "").strip() not in ("", "0", "false")
 
 
@@ -35,7 +37,7 @@ async def fresh_processes():
     """Yield a cleaner that rebinds the store's engine, simulating a restart."""
     if "postgres" not in DSN and not REQUIRED:
         pytest.skip("needs a live Postgres with the migration chain applied (integration.yml)")
-    probe_engine = create_async_engine(DSN)
+    probe_engine = create_async_engine(ASYNC_DSN)
     ok = None
     try:
         async with probe_engine.connect() as probe:
@@ -62,7 +64,7 @@ async def fresh_processes():
     await restart()
 
     yield restart
-    cleanup = create_async_engine(DSN)
+    cleanup = create_async_engine(ASYNC_DSN)
     async with cleanup.begin() as db:
         await db.execute(
             text("DELETE FROM community_submissions WHERE payload->>'title' LIKE 'live-2579-%' OR payload->>'name' LIKE 'live-2579-%'")
