@@ -3,14 +3,23 @@
 Authorization
 -------------
 Both writes require ``settings:write``, which is what they are: ``PUT /config``
-edits the deployment's own configuration and ``POST /airgap/bundle`` triggers
-an offline update bundle. Nothing about either was ever analyst work, and the
+edits the deployment's own configuration and ``POST /airgap/bundle`` was the
+offline-update trigger. Nothing about either was ever analyst work, and the
 config route mutates process-wide state — a module-level ``_config`` — so on
 the pre-fix tree one ``viewer`` request changed the answer every other caller
 got.
+
+Offline bundle creation
+-----------------------
+``POST /airgap/bundle`` used to answer 202 with a freshly generated job ID and
+a queued status, while no store, background task or queue ever received the
+ID or the work. There is still no bundle producer in this release, so the
+route now refuses explicitly with 501 and creates no job. It returns a job ID
+only if a real producer accepts the work; until then operators are told the
+feature is unavailable rather than left waiting for an artifact nothing will
+build.
 """
 
-import uuid
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Annotated, Literal
@@ -77,14 +86,6 @@ class AirgapStatus(BaseModel):
     detection_rules_count: int
     threat_intel_age_hours: int | None
     checks: list[dict]
-
-
-class BundleJob(BaseModel):
-    job_id: str
-    status: str
-    created_at: str
-    estimated_size_mb: int
-    includes: list[str]
 
 
 # ── Process-local configuration ──────────────────────────────────────────────
@@ -198,19 +199,26 @@ async def get_airgap_status(user: AuthUser) -> AirgapStatus:
     )
 
 
-@router.post("/airgap/bundle", response_model=BundleJob, status_code=status.HTTP_202_ACCEPTED)
-async def create_airgap_bundle(user: Annotated[AuthUser, Depends(require_permission("settings:write"))]) -> BundleJob:
-    """Trigger creation of an offline update bundle for air-gapped deployments."""
-    return BundleJob(
-        job_id=str(uuid.uuid4()),
-        status="queued",
-        created_at=datetime.now(UTC).isoformat(),
-        estimated_size_mb=340,
-        includes=[
-            "detection_rules",
-            "threat_intel_feed",
-            "llm_model_weights",
-            "platform_update",
-            "connector_plugins",
-        ],
+@router.post(
+    "/airgap/bundle",
+    status_code=status.HTTP_501_NOT_IMPLEMENTED,
+    response_model=None,
+    responses={
+        status.HTTP_501_NOT_IMPLEMENTED: {
+            "description": ("Offline bundle creation is unavailable: this release has no bundle producer, so no job was created or queued.")
+        }
+    },
+)
+async def create_airgap_bundle(user: Annotated[AuthUser, Depends(require_permission("settings:write"))]) -> None:
+    """Refuse offline bundle creation until a component accepts the work.
+
+    This route previously returned 202 with a generated job ID and
+    ``status="queued"``, but no store, worker or queue ever received the work
+    and there is no job lookup to correlate against. Returning 202 here would
+    promise an artifact nothing can produce, so the request fails explicitly
+    until a real producer exists.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail=("Offline update bundle creation is not implemented in this release; no bundle job was created."),
     )
