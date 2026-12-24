@@ -24103,6 +24103,85 @@ paths:
                 title: Response Run Delivery Api V1 Security Lake Deliveries Run Post
       security:
       - HTTPBearer: []
+  /api/v1/governance/residency:
+    get:
+      tags:
+      - governance
+      summary: This tenant's data region and where its data can go
+      operationId: get_residency_api_v1_governance_residency_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Residency Api V1 Governance Residency Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - governance
+      summary: Set this tenant's data region and switch enforcement
+      operationId: put_residency_api_v1_governance_residency_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResidencyIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Residency Api V1 Governance Residency Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/governance/residency/violations:
+    get:
+      tags:
+      - governance
+      summary: Refusals made to keep this tenant's data in region
+      operationId: list_violations_api_v1_governance_residency_violations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Violations Api V1 Governance Residency Violations
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/deployment/config:
     get:
       tags:
@@ -42131,6 +42210,10 @@ components:
           type: string
           minLength: 3
           title: Reason
+        s3_region:
+          type: string
+          title: S3 Region
+          default: ''
       type: object
       required:
       - range_start
@@ -44135,6 +44218,19 @@ components:
       required:
       - reason
       title: ResetRequest
+    ResidencyIn:
+      properties:
+        dataRegion:
+          type: string
+          maxLength: 40
+          title: Dataregion
+          default: ''
+        enforced:
+          type: boolean
+          title: Enforced
+          default: false
+      type: object
+      title: ResidencyIn
     ResolutionFactsIn:
       properties:
         containment_state:
