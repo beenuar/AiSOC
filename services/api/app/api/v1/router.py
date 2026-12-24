@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     agents,
     ai_assets,
     ai_chat_compliance,
+    ai_threat_coverage,
     airgap,
     aisoc_agents_observed,
     alert_explain,
@@ -30,6 +31,7 @@ from app.api.v1.endpoints import (
     case_shares,
     cases,
     community,
+    community_precision,
     compliance,
     compliance_framework,
     connectors,
@@ -62,6 +64,7 @@ from app.api.v1.endpoints import (
     inbox_itsm,
     insider_threat,
     insights,
+    intel_actions,
     intel_feed_value,
     investigations,
     kill_switch,
@@ -73,6 +76,7 @@ from app.api.v1.endpoints import (
     llm_status,
     marketplace,
     mcp_access,
+    mcp_gateway,
     mcp_servers,
     metrics,
     mfa,
@@ -99,6 +103,7 @@ from app.api.v1.endpoints import (
     replay,
     report_builder,
     reports,
+    residency,
     response_schedule,
     retro_hunts,
     rule_tuning,
@@ -106,9 +111,11 @@ from app.api.v1.endpoints import (
     saved_hunts,
     saved_views,
     scim_tokens,
+    security_lake,
     semantic_memory,
     siem_content,
     sla,
+    slack_notifications,
     software_inventory,
     source_volume,
     sso_connections,
@@ -118,7 +125,9 @@ from app.api.v1.endpoints import (
     tenant_provision,
     tenant_skills,
     tenants,
+    threat_informed,
     threat_intel,
+    training,
     translation,
     triage_questions,
     usage,
@@ -178,6 +187,10 @@ api_router.include_router(detection_rules.router)
 # What a purple-team drill should exercise first, from this tenant's own
 # incidents, alerts and external exposure.
 api_router.include_router(drill_targets.router)
+api_router.include_router(ai_threat_coverage.router)
+# Coverage gaps ranked by the threat actors that target this tenant's
+# sectors and countries, and the profile that says which those are.
+api_router.include_router(threat_informed.router)
 # Frontend-shape facade: /api/v1/detection/rules + /api/v1/detection/test
 api_router.include_router(detection_compat.router)
 api_router.include_router(detection_proposals.router)
@@ -294,6 +307,7 @@ api_router.include_router(push.router)
 api_router.include_router(oncall.router)
 api_router.include_router(siem_content.router)
 api_router.include_router(execution_switches.router)
+api_router.include_router(slack_notifications.router)
 api_router.include_router(operating_model.router)
 api_router.include_router(approvals.router)
 # Forensic collection on a case: the plan, the request (an approval), and the
@@ -423,6 +437,12 @@ api_router.include_router(llm_credentials.router)
 
 # STIX/TAXII threat intelligence publishing (Tier 4)
 api_router.include_router(stix_taxii.router)
+# AiSOC findings delivered into the tenant's Amazon Security Lake source.
+api_router.include_router(security_lake.router)
+# Per-tenant data residency: region, enforcement, destinations, refusals.
+api_router.include_router(residency.router)
+# Opt-in community rule precision: tenant consent, preview, overlay, collector.
+api_router.include_router(community_precision.router)
 
 # Shift handoff and SOC analyst scheduling
 
@@ -506,6 +526,12 @@ api_router.include_router(case_shares.shared_router)
 # AiSOC's own agents in the AI estate, watched by the same AI runtime rules
 # (services/agents/app/core/self_observation.py).
 api_router.include_router(aisoc_agents_observed.router)
+# Per-agent MCP tool allow-lists the MCP gateway in packages/aisoc-ai-sdk enforces.
+api_router.include_router(mcp_gateway.router)
+# Training mode: blind re-runs of closed incidents, scored against what happened.
+api_router.include_router(training.router)
+# Threat intelligence turned into governed action: leaked credentials, brand impersonation.
+api_router.include_router(intel_actions.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

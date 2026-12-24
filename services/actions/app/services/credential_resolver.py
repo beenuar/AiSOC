@@ -90,6 +90,22 @@ VENDOR_CREDENTIAL_MAP: dict[str, dict[str, str]] = {
         "secret_key": "aws_secret_access_key",
         "region": "aws_region",
     },
+    # The GCP arms (service-account disable, key revoke, compute quarantine
+    # and snapshot) are registered as `gcp` and served by whichever GCP
+    # connector the tenant saved. With no entry here the saved key was
+    # dropped and every GCP verb ended "credentials not configured".
+    "gcp": {
+        "service_account_json": "gcp_service_account_key",
+        "project_id": "project_id",
+    },
+    # Workload arms on Azure Resource Manager (VM quarantine, disk snapshot).
+    # The same app registration as Entra, with an RBAC role on the
+    # subscription; served by `azure_activity` or `azure_entra`.
+    "azure": {
+        "tenant_id": "azure_tenant_id",
+        "client_id": "azure_client_id",
+        "client_secret": "azure_client_secret",
+    },
     "aws_security_groups": {
         "access_key": "aws_access_key_id",
         "secret_key": "aws_secret_access_key",
@@ -214,6 +230,7 @@ CONNECTION_OR_CREDENTIAL_FIELDS: frozenset[str] = frozenset(
         # scope locators: which tenant/subscription/zone the credential acts on
         "tenant_id",
         "subscription_id",
+        "project_id",
         "resource_group",
         "workspace_name",
         "region",

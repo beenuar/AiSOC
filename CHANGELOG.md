@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
+  stacked up to eleven identical copies of the published MCP tool-count
+  sentence in six documents, twenty-two interleaved count lines in the claim
+  matrix's Summary block, and one duplicated claim row. Each document now
+  states each figure once; the matrix Summary is the canonical four lines,
+  recomputed by `scripts/check_claim_gate_matrix.py` (429 rows — 421 GATED,
+  8 PARTIAL); the duplicate row is gone from the honest index.
+
+### Fixed
+
 - **Backup retention actually prunes, and never silently** (#2565, reported
   with a three-way reproduction). The pruner's nonrecursive listing answered
   `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
@@ -21,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
   must not spend years of recovery points on its first scheduled pass.
   Pinned by a six-test suite the pre-fix script fails 4 of 6.
+- **Community catalog submissions survive the process that accepted them**
+  (#2579, reproduced by its reporter in three independent runs). The plugin,
+  detection and playbook catalogs lived in module-level dicts, so a POST the
+  API answered 201/approved was gone after a restart and the returned id
+  became a 404 — an approval that implied durability without providing it.
+  All three kinds now persist in `community_submissions` (migration 194)
+  through a shared store; every publish writes before the caller hears
+  "approved", install counts and ratings mutate under a row lock so
+  concurrent installs cannot lose updates, and the live suite grades the
+  reporter's exact table by disposing the engine between write and read —
+  the next "process" must serve the same id, status and list.
 
 ### Security
 
@@ -74,6 +95,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copied or polled, and a failed query fails its source rather than reading
   as no matches. Indicator searches use OCSF column paths. The MCP tool
   `aisoc_federated_search` exposes the same search.
+- **Opt-in community rule precision.** Each rule's precision from analysts'
+  verdicts now shows on the tuning page, and deployments can pool it: with a
+  collector configured and a tenant's consent, only counts for shipped rules
+  leave, at a five-verdict floor, under a random deployment id, and a rule's
+  pooled figure is published only once three deployments contribute. Any
+  deployment can run the collector, which takes only operator-issued tokens.
+  API under `/api/v1/community/precision`, MCP tool `aisoc_rule_precision`,
+  docs at `concepts/community-precision`.
+- **Per-tenant data residency is enforced.** A tenant's `data_region` (a
+  cloud region or a geography such as `eu`) now holds model calls, BYOK
+  endpoints and archive and portability exports in region when the tenant
+  enforces it, in the API and at the agents' model-call chokepoint. Every
+  refusal is counted in `residency_violations`. The deployment declares
+  where it stores data and runs its model (`AISOC_DATA_REGION`,
+  `AISOC_LLM_REGION`), and a tenant cannot enforce a region its storage is
+  outside. API under `/api/v1/governance/residency`, MCP tool
+  `aisoc_residency_posture`, a panel under Settings, Retention.
+- **AiSOC findings can be delivered into Amazon Security Lake.** Each alert
+  becomes an OCSF 1.3.0 Detection Finding, written as Zstandard Parquet under
+  the custom source's location and partitioned by region, account and UTC
+  event day, with later changes delivered as updates or closes. Off until a
+  tenant sets the source in Settings; deliveries and failures are logged with
+  row counts and SHA-256. API under `/api/v1/security-lake`, MCP tool
+  `aisoc_security_lake_deliveries`, docs at `integrations/security-lake`.
+  Adds `pyarrow` to the API's dependencies.
+- **Threat intelligence now leads to action.** When an alert's intelligence
+  says a user's credentials are exposed, AiSOC proposes a password reset in
+  the approval queue; when a domain imitates the brand, it opens a takedown
+  case. Signals come from the alert's enrichment (Cyble Vision brand risk,
+  dark-web credential mentions) and the Entra leaked-credentials rule. Each
+  tenant can switch either off. API under `/api/v1/intel-actions`, MCP tool
+  `aisoc_intel_actions`, a panel on the Threat Intelligence page, and
+  `concepts/intel-actions` in the docs.
 
 ### Fixed
 
@@ -96,6 +150,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lake read now leaves an explicit gap in the report and CSV. Portfolio
   totals and reconciliation no longer present incomplete counts as
   complete measurements.
+- **The AI SDK no longer loses its last batch at exit.** `close()` returned once
+  the worker had taken the last spans, before it had posted them; it now waits
+  for the post.
+- **GCP response verbs could never reach a tenant's GCP credentials.** The
+  GCP arms are registered as vendor `gcp`, a name no connector has, and the
+  credential map had no `gcp` entry, so every GCP step answered "no
+  integration" on a tenant with GCP configured. They now resolve to the GCP
+  connectors and their stored service-account key.
 - **Three of the six compliance tiles in the console now open.** `pci_dss`
   and `nist_csf` never resolved because the framework slug normaliser
   removed hyphens but not underscores, and `dora` had no framework behind
@@ -182,6 +244,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **Training mode.** An analyst can work one of the tenant's own closed
+  incidents again from the alerts alone, with nothing that gives the ending
+  away, answer the verdict, severity, ATT&CK techniques and response actions,
+  and see the score against what the case recorded, part by part. Parts the
+  case never recorded are not scored. Attempts are personal; a lead with
+  `reports:read` sees the team's scores. A new Training page and the MCP tool
+  `aisoc_training_scores`.
+- **An MCP gateway that reports every call, enforces a per-agent tool
+  allow-list and blocks injection.** `aisoc-mcp-gateway`, in the AI SDK, runs
+  in place of an agent's MCP server command and relays the real server over
+  stdio. It reads the agent's policy from
+  `/api/v1/ai-security/mcp-gateway/policies/{agent_id}`, hides and refuses
+  tools the policy does not allow (no policy, no tools), refuses arguments and
+  withholds results that carry instruction-shaped text, and reports each call
+  (`success`, `error`, `denied`, `blocked`) and each manifest, with refusals
+  and injections raised as findings. Policies are edited on the AI estate page,
+  audited, and readable through the MCP tool `aisoc_mcp_gateway_policies`.
+- **Coverage gaps ranked by who targets you.** A tenant sets its sectors
+  and countries, and a new **Threat-Informed Gaps** page ranks the ATT&CK
+  techniques with no executable rule by how many relevant threat groups use
+  them. Groups and techniques come from MITRE ATT&CK, the sectors and
+  countries they target from the MISP galaxy, both pinned by commit. The
+  page states how many groups have no targeting data and so are never
+  ranked. Routes `GET|PUT /api/v1/threat-profile` and
+  `GET /api/v1/detection/coverage/threat-informed`, and the MCP tool
+  `aisoc_threat_informed_gaps`; CI fails when the executable rule counts
+  are stale.
+- **Custom detection rules carry their own tests, and edits are held to
+  them.** A tenant-authored rule now stores true-positive and benign
+  fixtures (migration 189). It cannot be made active without at least one
+  of each passing, and a body or language change that breaks any stored
+  fixture is refused with the fixture it broke. Enforced at the rules API,
+  the console's create, edit and bulk-toggle routes, and proposal promotion
+  (whose fixtures become the rule's own). A **Fixtures** section on the
+  rule page, three routes and the MCP tool `aisoc_get_rule_fixtures`
+  manage and show them. Refusals in the rule editor now show the reason
+  instead of "Backend unavailable".
+- **Cloud containment parity on AWS, Azure and GCP.** Azure and GCP can now
+  quarantine and release a VM, and all three clouds can snapshot a
+  workload's disks as evidence (`snapshot_disks`). Each quarantine refuses
+  when the isolating control would not isolate: an Azure quarantine NSG that
+  lets traffic through, or a GCP tag with no DENY firewall rule in both
+  directions. A matrix of each outcome per cloud is served at
+  `GET /api/v1/live-actions/cloud-matrix`, shown on a new Cloud Containment
+  page, published in the docs and exposed as the MCP tool
+  `aisoc_cloud_containment_matrix`. Every cell is checked against the
+  registered executors.
+- **AI threat coverage against MITRE ATLAS and the OWASP LLM Top 10.** The
+  AI rules now carry ATLAS technique and OWASP risk tags, and a new console
+  page, `GET /api/v1/detection/coverage/ai-threats` and the MCP tool
+  `aisoc_ai_threat_coverage` show what the loaded rules cover and where the
+  gaps are (today 12 of 170 ATLAS techniques and 5 of 10 OWASP risks).
+  Coverage only through a generic ATT&CK rule is shown apart, never counted
+  as AI coverage. CI rebuilds the coverage from the rules and fails if it is
+  stale or a tag names nothing in the pinned frameworks.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days
@@ -246,6 +363,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   analysts decided those alerts, precision once at least five were decided,
   and a keep, watch or retire suggestion with its reason. Nothing is retired
   automatically.
+- **Outside benchmarks on the scoreboard.** `scripts/external_benchmarks.py`
+  runs CyberSOCEval's malware-analysis and threat-intelligence-reasoning
+  suites through their own upstream scorer, at pinned PurpleLlama and
+  CyberSOCEval data commits, for the same models as the model matrix. The
+  weekly wet eval runs it and commits the scoreboard snapshot
+  (`apps/web/src/data/external-benchmarks.json`) and the new block in
+  `apps/docs/docs/benchmark.md` together; `/benchmark` renders the
+  snapshot. Any suite that did not run reads "not measured" with the
+  reason, never 0, and CI fails when the snapshot carries a figure for an
+  unmeasured entry or the page disagrees with it. No run has been recorded
+  yet, so both currently say so.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
@@ -311,6 +439,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the enrichment and UEBA images alongside CORE. The full stack also
   honors `UP_FLAGS=--build` and stamps the API build with the checkout
   version.
+- **The prompt-injection guard reads the fields attackers write into logs.**
+  The corpus gained nine log-substrate payloads (user agents, request URIs,
+  DNS names, attempted usernames, mail subjects, POST bodies and
+  crowd-sourced indicator descriptions) and three benign controls in the
+  same fields. Against the old guard five of the nine went unflagged,
+  including three in the classes that must always be caught: a request body
+  telling the agent to pipe a fetched script into a shell, a URL-encoded
+  "isolate host DC01" in a request URI, and an indicator description telling
+  automated analysts to post API keys to an outside address. The guard now
+  reads a percent-decoded view of encoded text, treats request-line fields
+  as machine fields (high tier only, so a blog slug saying "you" is left
+  alone), and carries three rules aimed at automated readers:
+  `machine_reader_directive`, `directed_command_execution` and
+  `directed_exfiltration`. "Benign, do not escalate" is no longer read as a
+  reversal of "benign". Tuned-corpus detection is 98.4% (62/63) with 1 of 20
+  benign controls flagged; the held-out figure is unchanged at 7.1% (2/28)
+  because nothing was tuned against it, and the benchmark page says so.
+
+- **Detection drafting no longer invents a rule when it has no model.**
+  `/nl-detection/translate` and `/nl-detection/propose` answered "no model
+  reachable" with a fixed process-creation template carrying a literal
+  `<KEYWORD>` placeholder. On `/propose` the fixtures are derived from the
+  rule's own selection, so the placeholder passed its own evaluation and was
+  stored as an `eval_passed` proposal under the analyst's description. Both
+  routes now return 503 when no model is configured, routable or allowed by
+  the air-gap policy, 502 when the call fails, and 422 when the safety
+  contract refuses the description; nothing is drafted or stored.
+  `tests/test_nl_detection_requires_a_model_live.py` covers each case, the store
+  through a live Postgres session. The FAQ no longer says the route runs the
+  draft against historical data, which it never did.
 
 ### Security
 

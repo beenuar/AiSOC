@@ -80,3 +80,32 @@ class TestWhatIsProxied:
             assert dependencies is not None, route.path
             # Each handler takes an AuthUser produced by require_permission.
             assert route.dependant.dependencies, f"{route.path} has no auth dependency"
+
+
+class TestCloudMatrixProxy:
+    """`GET /live-actions/cloud-matrix` resolves availability from the actions
+    service's discovery response, and needs `actions:read`."""
+
+    pytestmark = pytest.mark.asyncio
+
+    async def test_availability_comes_from_what_the_actions_service_registered(self, monkeypatch):
+        from app.api.v1.endpoints import live_actions
+
+        seen: list[str] = []
+
+        async def fake_get(path, params=None):
+            seen.append(path)
+            return {
+                "executors": [
+                    {"vendor_id": "aws", "capability": "snapshot_disks"},
+                    {"vendor_id": "gcp", "capability": "quarantine_instance"},
+                ]
+            }
+
+        monkeypatch.setattr(live_actions, "_get", fake_get)
+        body = await live_actions.cloud_matrix(user=object())
+        assert seen == [""], "the matrix must come from discovery, not a route of its own"
+        rows = {r["key"]: r["cells"] for r in body["outcomes"]}
+        assert rows["snapshot_disks"]["aws"]["available"] is True
+        assert rows["snapshot_disks"]["azure"]["available"] is False, "a verb the actions service did not register was shown available"
+        assert rows["isolate_workload"]["gcp"]["available"] is True

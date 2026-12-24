@@ -42,8 +42,10 @@ import pytest
 import respx
 from app.clients import factories
 from app.clients.aws_iam_client import REVOKE_POLICY_NAME, AWSIAMClient
+from app.clients.azure_arm_client import AzureARMClient
 from app.clients.azure_entra_client import AzureEntraClient
 from app.clients.cloudflare_client import CloudflareClient
+from app.clients.gcp_compute_client import GCPComputeClient
 from app.clients.gcp_iam_client import GCPIAMClient
 from app.clients.github_client import GitHubClient
 from app.clients.google_workspace_client import GoogleWorkspaceClient
@@ -79,6 +81,18 @@ EXPECTED: dict[str, tuple[str, type, tuple[str, ...], dict[str, Any]]] = {
         {"quarantine_security_group_id": "sg-quarantine"},
     ),
     "AwsReleaseInstance": ("_aws_iam_client", AWSIAMClient, ("set_instance_security_groups",), {"security_group_ids": ["sg-web"]}),
+    "AwsSnapshotDisks": ("_aws_iam_client", AWSIAMClient, ("describe_instance_volumes", "create_snapshot"), {}),
+    "GcpQuarantineInstance": ("_gcp_compute_client", GCPComputeClient, ("quarantine",), {}),
+    "GcpReleaseInstance": ("_gcp_compute_client", GCPComputeClient, ("release",), {"previous_tags": ["web"]}),
+    "GcpSnapshotDisks": ("_gcp_compute_client", GCPComputeClient, ("snapshot_disks",), {}),
+    "AzureQuarantineInstance": (
+        "_azure_arm_client",
+        AzureARMClient,
+        ("quarantine",),
+        {"quarantine_nsg_id": "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/networkSecurityGroups/q"},
+    ),
+    "AzureReleaseInstance": ("_azure_arm_client", AzureARMClient, ("release",), {"previous_network_security_groups": {"/nic": None}}),
+    "AzureSnapshotDisks": ("_azure_arm_client", AzureARMClient, ("snapshot_disks",), {}),
     "AwsDisableUser": ("_aws_iam_client", AWSIAMClient, ("attach_deny_all",), {}),
     "AwsEnableUser": ("_aws_iam_client", AWSIAMClient, ("detach_deny_all",), {}),
     "AwsGetCloudIdentity": ("_aws_iam_client", AWSIAMClient, ("list_access_keys", "list_attached_user_policies"), {}),
@@ -197,9 +211,16 @@ FULL_CREDENTIALS: dict[str, Any] = {
 #: Factories whose declared key tuple is re-derived from their source.
 #: ``_github_revocation_client`` is deliberately absent: it takes no
 #: credentials, which is the point of that arm.
+#: Methods whose real return is a list the arm iterates; `{}` would be read
+#: as "nothing attached" and fail the arm for a reason unrelated to the
+#: signature under test.
+LIST_RETURNS: dict[str, Any] = {"describe_instance_volumes": ["vol-0a1b"]}
+
 FACTORY_KEY_TUPLES = {
     "_aws_iam_client": factories.AWS_IAM_CLIENT_PARAM_KEYS,
     "_gcp_iam_client": factories.GCP_IAM_CLIENT_PARAM_KEYS,
+    "_gcp_compute_client": factories.GCP_COMPUTE_CLIENT_PARAM_KEYS,
+    "_azure_arm_client": factories.AZURE_ARM_CLIENT_PARAM_KEYS,
     "_github_client": factories.GITHUB_CLIENT_PARAM_KEYS,
     "_slack_admin_client": factories.SLACK_ADMIN_CLIENT_PARAM_KEYS,
     "_salesforce_client": factories.SALESFORCE_CLIENT_PARAM_KEYS,
@@ -300,7 +321,7 @@ class TestSignaturesAreReal:
         # mappings back; a bare MagicMock is not one and would fail for a
         # reason that has nothing to do with the signature under test.
         for method in methods:
-            getattr(double, method).return_value = {}
+            getattr(double, method).return_value = LIST_RETURNS.get(method, {})
         monkeypatch.setattr(cloud_saas_arms, factory_name, lambda _params: double)
 
         result = await executor_cls().execute(_request(executor_cls))

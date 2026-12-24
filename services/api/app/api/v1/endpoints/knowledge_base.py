@@ -187,7 +187,7 @@ Cite document titles inline as [Doc Title].
 If the answer cannot be found in the context, say so clearly."""
 
 
-async def _synthesise(question: str, chunks: list[KBChunk]) -> str | None:
+async def _synthesise(question: str, chunks: list[KBChunk], *, tenant_id: uuid.UUID | None = None) -> str | None:
     model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
     # Resolved together with the route: when the call goes to the bundled
     # gateway the bearer is the gateway's master key, not a provider key.
@@ -201,6 +201,7 @@ async def _synthesise(question: str, chunks: list[KBChunk]) -> str | None:
         # T2.3 — the retrieved KB chunks are the untrusted half here: a
         # document ingested from a vendor advisory can carry a log excerpt.
         body = await safe_chat_completions_request(
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -373,7 +374,7 @@ async def query_kb(
         # Air-gapped deployments refuse the LLM call; still return the retrieved
         # chunks with no synthesized answer rather than failing the whole query.
         try:
-            answer = await _synthesise(body.question, chunks)
+            answer = await _synthesise(body.question, chunks, tenant_id=user.tenant_id)
         except AirgapViolation:
             answer = None
 
