@@ -353,14 +353,16 @@ async def emit_audit(
         if rid:
             meta["request_id"] = rid
 
-    # Match AuditMiddleware. A workload can also carry a prefix, so the
-    # verified principal determines the method when one is available.
+    # Workloads also carry a prefix. Preserve their method, but keep the
+    # explicit API key signal when a caller has no loaded scopes and the
+    # principal would otherwise default to a session.
     principal = getattr(request.state, "aisoc_authenticated_principal", None) if request is not None else None
     auth_method = getattr(principal, "auth_method", None)
-    if callable(auth_method):
-        meta["auth_method"] = auth_method()
-    elif api_key_prefix:
+    method = auth_method() if callable(auth_method) else None
+    if api_key_prefix and method in (None, "session"):
         meta["auth_method"] = "api_key"
+    elif method is not None:
+        meta["auth_method"] = method
     elif request is not None:
         meta["auth_method"] = "session"
 

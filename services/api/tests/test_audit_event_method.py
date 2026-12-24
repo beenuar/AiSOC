@@ -53,3 +53,15 @@ async def test_explicit_prefix_still_works_without_a_request(monkeypatch: pytest
     async with AsyncSession() as db:
         event = await audit.emit_audit(db=db, tenant_id=uuid.uuid4(), action="cases:create", api_key_prefix="fixture")
         assert event.metadata_ == {"auth_method": "api_key", "api_key_prefix": "fixture"}
+
+
+async def test_explicit_prefix_survives_a_principal_without_loaded_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
+    principal = CurrentUser(uuid.uuid4(), uuid.uuid4(), "admin", "operator@example.test", api_key_prefix="fixture")
+    request = Request({"type": "http", "headers": []})
+    _record_authenticated_principal(request, principal)
+    monkeypatch.setattr(audit, "_append_to_chain", AsyncMock())
+    async with AsyncSession() as db:
+        event = await audit.emit_audit(
+            db=db, tenant_id=principal.tenant_id, action="cases:create", request=request, api_key_prefix=principal.api_key_prefix
+        )
+        assert event.metadata_ == {"auth_method": "api_key", "api_key_prefix": "fixture"}
