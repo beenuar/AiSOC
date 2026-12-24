@@ -37,6 +37,18 @@ async def test_retention_audits_effective_windows_once_per_save(monkeypatch: pyt
     app.dependency_overrides[get_current_user] = operator
 
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+
+    try:
+        async with engine.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+
+    except Exception as exc:  # noqa: BLE001 - any connect failure means no database here
+        await engine.dispose()
+
+        if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
+            pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
+
+        pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
     try:
         async with engine.connect() as conn:
             # Keep both writers under the test connection's outer rollback.
