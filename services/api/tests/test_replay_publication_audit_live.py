@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 @pytest.mark.asyncio
 async def test_publication_and_removal_share_a_stable_audit_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     url, args = database._normalize_async_pg_url(dsn)
