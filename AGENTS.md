@@ -94,7 +94,7 @@ of these regenerates:
 
 | Figure | Current | Command |
 | --- | --- | --- |
-| Executable detection rules | 3,368 of 7,409 on disk | `python3 scripts/generate_corpus_stats.py --check` |
+| Executable detection rules | 3,524 of 7,409 on disk | `python3 scripts/generate_corpus_stats.py --check` |
 | Rules that cannot fire | 2 | `python3 scripts/check_detection_fields.py` |
 | Connectors | 99 | `python3 scripts/generate_connector_count.py --check` |
 | Services per profile | CORE 16, full 22 (21 under the production overlay) | `python3 scripts/check_profile_service_counts.py` |
