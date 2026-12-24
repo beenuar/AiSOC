@@ -27,8 +27,12 @@
       "default_enabled": true
     },
     {
-      "name": "aisoc_forensic_collection_plan",
       "name": "aisoc_federated_search",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_forensic_collection_plan",
       "read_only": true,
       "default_enabled": true
     },

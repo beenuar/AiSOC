@@ -172,7 +172,7 @@ Contribution guide: https://beenuar.github.io/AiSOC/docs/contributing/guidelines
 
 ## Connectors
 
-99 first-party connectors ship in the repository, by category:
+100 first-party connectors ship in the repository, by category:
 
 - `ai`: 1
 - `cloud`: 18
