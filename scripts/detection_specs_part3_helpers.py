@@ -600,6 +600,8 @@ def S(
     pos_extra: dict[str, Any] | None = None,
     neg_extra: dict[str, Any] | None = None,
     neg_field: str | None = None,
+    atlas: Iterable[str] = (),
+    owasp: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Build a detection spec entry with auto-generated fixtures.
 
@@ -617,6 +619,8 @@ def S(
     positive, negative : Override fixtures (skip auto-gen).
     pos_extra, neg_extra : Extra context fields appended to fixtures.
     neg_field : Override the default flip target when auto-generating negative.
+    atlas : MITRE ATLAS technique IDs this rule detects, e.g. "AML.T0051".
+    owasp : OWASP Top 10 for LLM Applications risks it detects, e.g. "LLM01".
     """
     if positive is None:
         pos = build_positive(when)
@@ -645,6 +649,10 @@ def S(
         "positive": pos,
         "negative": neg,
     }
+    if atlas:
+        spec["atlas"] = [t.lower() for t in atlas]
+    if owasp:
+        spec["owasp"] = [t.lower() for t in owasp]
     if description:
         spec["description"] = description
     return spec

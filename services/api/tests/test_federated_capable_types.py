@@ -31,6 +31,8 @@ _EXPECTED_TRANSLATORS = {
     "microsoft_sentinel": "to_kql",
     "elastic": "to_esql",
     "qradar": "to_aql",
+    "snowflake": "to_lake_sql",
+    "data_lake": "to_lake_sql",
 }
 
 

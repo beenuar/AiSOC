@@ -50,6 +50,7 @@ from starlette.convertors import Convertor, register_url_convertor
 from app._vendor.autonomy_evidence_rules import PromotionThresholds
 from app.api.v1.deps import AuthUser, DBSession
 from app.db.rls import TenantDBSession
+from app.services.audit import emit_audit
 from app.services.autonomy_effective import (
     ActionAutonomy,
     EffectiveTier,
@@ -282,7 +283,7 @@ class ThresholdUpdateRequest(BaseModel):
     reason: str | None = Field(
         None,
         max_length=500,
-        description="Free-text justification — surfaced in the audit log.",
+        description="Free-text justification for the policy. The audit event omits this text.",
     )
 
     @model_validator(mode="after")
@@ -502,6 +503,7 @@ async def get_autonomy_policy(
 async def upsert_action_threshold(
     action: str,
     payload: ThresholdUpdateRequest,
+    request: Request,
     user: AuthUser,
     db: DBSession,
 ) -> ThresholdUpdateResponse:
@@ -520,9 +522,8 @@ async def upsert_action_threshold(
         )
 
     now = datetime.now(UTC)
+    changes = {"auto": payload.auto}
     try:
-        # We always SET min_confidence; the new columns are silently ignored
-        # if they don't exist yet because the migration adds them as NULLable.
         await db.execute(
             text(
                 """
@@ -557,7 +558,6 @@ async def upsert_action_threshold(
                 "reason": payload.reason,
             },
         )
-        await db.commit()
     except Exception as exc:
         await db.rollback()
         # Retry against the legacy schema if the new columns aren't there.
@@ -584,7 +584,6 @@ async def upsert_action_threshold(
                     "updated_at": now,
                 },
             )
-            await db.commit()
             logger.warning(
                 "autonomy_policy.legacy_schema_used",
                 tenant_id=str(user.tenant_id),
@@ -604,6 +603,24 @@ async def upsert_action_threshold(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to persist autonomy threshold",
             ) from final_exc
+    else:
+        changes.update(review=payload.review, escalation=payload.escalation)
+
+    # The legacy schema stores only the auto tier. Keep audit and commit
+    # outside the SQL retry so a failure cannot replay a narrower write.
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="autonomy:threshold_updated",
+        resource="autonomy_threshold",
+        resource_id=action,
+        changes=changes,
+        request=request,
+    )
+    await db.commit()
 
     logger.info(
         "autonomy_policy.threshold_updated",
@@ -627,6 +644,7 @@ async def upsert_action_threshold(
 @router.delete("/{action:autonomy_action}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def reset_action_threshold(
     action: str,
+    request: Request,
     user: AuthUser,
     db: DBSession,
 ) -> None:
@@ -634,14 +652,27 @@ async def reset_action_threshold(
     await user.require_permission_db("settings:write", db)
 
     try:
-        await db.execute(
+        result = await db.execute(
             text(
                 """
                 DELETE FROM aisoc_autonomy_thresholds
                 WHERE tenant_id = :tenant_id AND action_name = :action
+                RETURNING 1
                 """
             ),
             {"tenant_id": str(user.tenant_id), "action": action},
+        )
+        await emit_audit(
+            db=db,
+            tenant_id=user.tenant_id,
+            actor_id=user.user_id,
+            actor_email=user.email,
+            api_key_prefix=getattr(user, "api_key_prefix", None),
+            action="autonomy:threshold_reset",
+            resource="autonomy_threshold",
+            resource_id=action,
+            changes={"override_removed": result.scalar_one_or_none() is not None},
+            request=request,
         )
         await db.commit()
     except Exception as exc:
@@ -808,6 +839,7 @@ async def get_shadow_mode(
 async def set_shadow_mode(
     alert_class: str,
     payload: ShadowModeUpdateRequest,
+    request: Request,
     user: AuthUser,
     db: TenantDBSession,
 ) -> ShadowModeEntry:
@@ -851,6 +883,18 @@ async def set_shadow_mode(
         )
         .mappings()
         .one()
+    )
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="autonomy:shadow_mode_set",
+        resource="shadow_mode",
+        resource_id=row["alert_class"],
+        changes={"enabled": row["enabled"]},
+        request=request,
     )
     await db.commit()
 

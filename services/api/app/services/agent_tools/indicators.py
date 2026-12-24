@@ -106,6 +106,8 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("SrcIpAddr", "DstIpAddr"),
             "elastic": ("source.ip", "destination.ip"),
             "qradar": ("sourceip", "destinationip"),
+            # OCSF column paths, as Amazon Security Lake and OCSF lakes store them.
+            "data_lake": ("src_endpoint.ip", "dst_endpoint.ip"),
         },
     ),
     "domain": IndicatorSpec(
@@ -116,6 +118,7 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("DnsQuery", "DstDomain"),
             "elastic": ("dns.question.name", "destination.domain"),
             "qradar": ("domainname",),
+            "data_lake": ("query.hostname", "dst_endpoint.hostname"),
         },
     ),
     "url": IndicatorSpec(
@@ -126,6 +129,7 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("Url",),
             "elastic": ("url.full",),
             "qradar": ("url",),
+            "data_lake": ("http_request.url.url_string",),
         },
     ),
     "sha256": IndicatorSpec(
@@ -166,6 +170,7 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("SrcHostname", "DstHostname"),
             "elastic": ("host.name",),
             "qradar": ("identityhostname",),
+            "data_lake": ("device.hostname", "src_endpoint.hostname"),
         },
     ),
     "username": IndicatorSpec(
@@ -176,6 +181,7 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("ActorUsername", "TargetUsername"),
             "elastic": ("user.name",),
             "qradar": ("username",),
+            "data_lake": ("actor.user.name", "user.name"),
         },
     ),
     "process_name": IndicatorSpec(
@@ -186,6 +192,7 @@ INDICATOR_TYPES: dict[str, IndicatorSpec] = {
             "microsoft_sentinel": ("Process",),
             "elastic": ("process.name",),
             "qradar": ("processname",),
+            "data_lake": ("process.name", "actor.process.name"),
         },
     ),
 }

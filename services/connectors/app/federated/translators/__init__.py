@@ -11,6 +11,7 @@ from __future__ import annotations
 from app.federated.translators.aql import to_aql
 from app.federated.translators.esql import to_esql
 from app.federated.translators.kql import to_kql
+from app.federated.translators.lake_sql import to_lake_sql
 from app.federated.translators.spl import to_spl
 
-__all__ = ["to_aql", "to_esql", "to_kql", "to_spl"]
+__all__ = ["to_aql", "to_esql", "to_kql", "to_lake_sql", "to_spl"]

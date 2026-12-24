@@ -44,6 +44,7 @@ from app.connectors.cortex_xdr import CortexXDRConnector
 from app.connectors.cortex_xsiam import CortexXSIAMConnector
 from app.connectors.crowdstrike import CrowdStrikeConnector
 from app.connectors.darktrace import DarktraceConnector
+from app.connectors.data_lake import DataLakeConnector
 from app.connectors.datadog import DatadogConnector
 from app.connectors.datadog_cloud_siem import DatadogCloudSIEMConnector
 from app.connectors.devo import DevoConnector
@@ -202,6 +203,7 @@ _CONNECTOR_CLASSES: tuple[type[BaseConnector], ...] = (
     ServiceNowConnector,
     SlackAuditConnector,
     SnowflakeConnector,
+    DataLakeConnector,
     SnykConnector,
     SophosCentralConnector,
     SplunkConnector,
@@ -330,6 +332,7 @@ __all__ = [
     "ServiceNowConnector",
     "SlackAuditConnector",
     "SnowflakeConnector",
+    "DataLakeConnector",
     "SnykConnector",
     "SophosCentralConnector",
     "SplunkConnector",

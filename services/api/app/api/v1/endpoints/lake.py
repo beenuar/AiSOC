@@ -60,6 +60,7 @@ from app.models.lake_archive import (
 from app.models.lake_query_job import LakeQueryJob
 from app.security.credential_vault import get_vault
 from app.services import lake_archive as archive_svc
+from app.services import lake_iceberg, residency
 from app.services.audit import emit_audit
 from app.services.lake_cold_query import ColdEstimateUnavailable, ScanEstimate, estimate_scan
 from app.services.lake_query_runner import cancel_job, claim_job, new_query_id, read_progress, run_job
@@ -964,6 +965,9 @@ class PortabilityBody(BaseModel):
     s3_access_key: str
     s3_secret_key: str
     reason: str = Field(..., min_length=3)
+    #: Where the bucket is. Required in effect for a tenant that enforces
+    #: residency: an export with no region cannot be shown to stay in one.
+    s3_region: str = ""
 
 
 @router.get("/archive-policy", response_model=ArchivePolicyOut)
@@ -1003,6 +1007,15 @@ async def put_archive_policy(
             archive_svc.validate_destination(body.s3_endpoint, body.s3_bucket)
         except archive_svc.ArchiveConfigError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        decision = await residency.enforce(
+            db,
+            current_user.tenant_id,
+            target_region=body.s3_region or None,
+            operation="archive export",
+            detail={"bucket": body.s3_bucket, "endpoint": body.s3_endpoint},
+        )
+        if not decision.allowed:
+            raise HTTPException(status_code=422, detail=decision.reason)
 
     policy = await db.get(LakeArchivePolicy, current_user.tenant_id)
     if policy is None:
@@ -1172,6 +1185,15 @@ async def verify_archive_partition(
         partition.failure_reason = None
         partition.verified_at = datetime.now(UTC)
     await db.commit()
+    if partition.status == "verified":
+        # The verified month joins the tenant's Iceberg table. A failure there
+        # is recorded on the table's row and never undoes the verification.
+        try:
+            await lake_iceberg.register_verified(db, current_user.tenant_id)
+            await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            await db.commit()
+            logger.warning("lake_iceberg.register_failed tenant=%s err=%s", current_user.tenant_id, type(exc).__name__)
     await db.refresh(partition)
     return ArchivePartitionOut(
         id=partition.id,
@@ -1335,6 +1357,15 @@ async def create_portability_export(
         archive_svc.validate_destination(body.s3_endpoint, body.s3_bucket)
     except archive_svc.ArchiveConfigError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    decision = await residency.enforce(
+        db,
+        current_user.tenant_id,
+        target_region=body.s3_region or None,
+        operation="portability export",
+        detail={"bucket": body.s3_bucket, "endpoint": body.s3_endpoint},
+    )
+    if not decision.allowed:
+        raise HTTPException(status_code=422, detail=decision.reason)
 
     job = LakePortabilityExport(
         tenant_id=current_user.tenant_id,
@@ -1425,3 +1456,73 @@ async def get_retention_attestation(
         lake_days=lake_days,
         worm_declared=bool(archive_policy and archive_policy.worm_declared),
     )
+
+
+# ── The archive as an Iceberg table ──────────────────────────────────────────
+
+
+@router.get("/iceberg", summary="The tenant's archive as an Apache Iceberg table")
+async def get_archive_iceberg(
+    db: DBSession,
+    current_user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> dict[str, Any]:
+    """Where the table's metadata is, which months it holds, and how to read it.
+
+    ``metadataLocation`` is null until a verified month has been added. Any
+    Iceberg engine can read the table from that location with read access to
+    the bucket; nothing in AiSOC has to be running.
+    """
+    current = await lake_iceberg.state(db, current_user.tenant_id)
+    row = (
+        await db.execute(
+            sa_text("SELECT last_registered_at, last_error FROM lake_archive_iceberg WHERE tenant_id = :t"),
+            {"t": current_user.tenant_id},
+        )
+    ).first()
+    loc = current["metadata_location"]
+    return {
+        "metadataLocation": loc,
+        "months": current["months"],
+        "rowCount": current["row_count"] if loc else None,
+        "lastRegisteredAt": row.last_registered_at.isoformat() if row and row.last_registered_at else None,
+        "lastError": row.last_error if row else None,
+        "read": None
+        if not loc
+        else {
+            "duckdb": f"SELECT count(*) FROM iceberg_scan('{loc}');",
+            "athena": f"CREATE TABLE aisoc_archive LOCATION '{loc.rsplit('/metadata/', 1)[0]}' TBLPROPERTIES ('table_type'='ICEBERG');",
+            "spark": f"spark.read.format('iceberg').load('{loc}')",
+        },
+    }
+
+
+@router.post("/iceberg/register", summary="Add every verified month the Iceberg table lacks")
+async def register_archive_iceberg(
+    db: DBSession,
+    current_user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        result = await lake_iceberg.register_verified(db, current_user.tenant_id)
+    except archive_svc.ArchiveConfigError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — recorded on the table row by register_months
+        await db.commit()
+        raise HTTPException(status_code=502, detail=f"the Iceberg commit failed: {type(exc).__name__}") from exc
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        action="lake.iceberg.register",
+        resource="lake_archive_iceberg",
+        resource_id=str(current_user.tenant_id),
+        changes={"added": result["added"], "months": result["months"]},
+        api_key_prefix=current_user.api_key_prefix,
+    )
+    await db.commit()
+    return {
+        "metadataLocation": result["metadata_location"],
+        "months": result["months"],
+        "rowCount": result["row_count"],
+        "added": result["added"],
+    }

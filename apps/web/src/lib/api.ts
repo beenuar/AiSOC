@@ -553,6 +553,12 @@ export function apiErrorDetail(raw: string): string | null {
     if (typeof detail === "string" && detail.trim()) {
       return detail.trim().slice(0, 300);
     }
+    // A structured refusal names its reason, e.g. the rule fixture gate's
+    // `{reason, evaluation}`.
+    const reason = (detail as { reason?: unknown } | null)?.reason;
+    if (typeof reason === "string" && reason.trim()) {
+      return reason.trim().slice(0, 500);
+    }
     if (Array.isArray(detail)) {
       const msgs = detail
         .map((entry) => (typeof (entry as { msg?: unknown })?.msg === "string" ? (entry as { msg: string }).msg : null))
@@ -1203,6 +1209,26 @@ export interface Branding {
   org_id: string | null;
   is_white_labelled: boolean;
 }
+
+export interface SlackNotificationSettings {
+  enabled: boolean;
+  minimum_severity: AlertSeverity;
+  webhook_configured: boolean;
+}
+
+type SlackNotificationUpdate = Omit<SlackNotificationSettings, "webhook_configured"> & {
+  webhook_url?: string | null;
+};
+
+const SLACK_NOTIFICATIONS_PATH = "/api/v1/settings/notifications/slack";
+
+export const slackNotificationsApi = {
+  get: (signal?: AbortSignal) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, { signal }),
+  save: (body: SlackNotificationUpdate) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }),
+};
 
 export const brandingApi = {
   /** Readable by any authenticated member; the console calls it per page load. */
@@ -6008,6 +6034,7 @@ export interface DetectionRule {
    * two and the card says which.
    */
   isBuiltin?: boolean;
+  exceptionHits?: number | null;
   /** The engine's rule id (``det-cloud-063``) — what an alert carries. */
   sourceId?: string | null;
   /** Whether this tenant has stored any decision about the rule. */
@@ -9046,6 +9073,99 @@ export const exposureDrillApi = {
     }),
 };
 
+// ─── AI-threat coverage: MITRE ATLAS and the OWASP LLM Top 10 ────────────────
+
+export type AiCoverageStatus = 'covered' | 'indirect' | 'gap';
+
+export interface AiCoverageItem {
+  id: string;
+  name: string;
+  status: AiCoverageStatus;
+  rules: { id: string; name: string }[];
+  not_loaded: { id: string; name: string }[];
+  via_attack?: { attack_id: string; loaded_rules: number } | null;
+  tactics?: string[];
+  parent?: string | null;
+}
+
+export interface AiCoverageFramework {
+  name: string;
+  version: string;
+  source: string;
+  summary: { total: number; covered: number; indirect: number; gap: number };
+  tactics?: { id: string; name: string }[];
+  techniques?: AiCoverageItem[];
+  risks?: AiCoverageItem[];
+}
+
+export const aiThreatCoverageApi = {
+  get: () =>
+    request<{ atlas: AiCoverageFramework; owasp_llm: AiCoverageFramework }>('/api/v1/detection/coverage/ai-threats'),
+};
+
+// ─── Cloud containment parity ────────────────────────────────────────────────
+
+export interface CloudMatrixCell {
+  vendor_id: string | null;
+  capability: string | null;
+  available: boolean;
+  how: string;
+  approval: string | null;
+  reversal: string | null;
+  reverse_capability: string | null;
+}
+
+export interface CloudMatrix {
+  clouds: string[];
+  outcomes: { key: string; label: string; cells: Record<string, CloudMatrixCell> }[];
+}
+
+export const cloudContainmentApi = {
+  matrix: () => request<CloudMatrix>('/api/v1/live-actions/cloud-matrix'),
+};
+
+// ── Threat-informed coverage ────────────────────────────────────────────────
+
+export interface ThreatProfile {
+  sectors: string[];
+  countries: string[];
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export interface ThreatProfileResponse {
+  profile: ThreatProfile | null;
+  vocabulary: { sectors: string[]; countries: { code: string; name: string; continent: string }[] };
+}
+
+export interface ThreatInformedTechnique {
+  id: string;
+  name: string;
+  tactics: string[];
+  score: number;
+  groups: string[];
+  executable_rules: number;
+}
+
+export interface ThreatInformedGaps {
+  profile: { sectors: string[]; countries: string[] } | null;
+  groups_total: number;
+  groups_without_sector_or_country: number;
+  relevant_groups: { id: string; name: string; weight: number; sectors: string[]; countries: string[] }[];
+  summary?: { techniques_used: number; techniques_with_executable_rule: number; gaps: number; weighted_coverage: number };
+  techniques: ThreatInformedTechnique[];
+  sources: Record<string, { repository: string; commit: string; version?: string }>;
+  note: string;
+}
+
+export const threatInformedApi = {
+  profile: () => request<ThreatProfileResponse>("/api/v1/threat-profile"),
+  saveProfile: (profile: { sectors: string[]; countries: string[] }) =>
+    request<ThreatProfileResponse>("/api/v1/threat-profile", { method: "PUT", body: JSON.stringify(profile) }),
+  gaps: (limit = 100, includeCovered = false) =>
+    request<ThreatInformedGaps>(`/api/v1/detection/coverage/threat-informed?limit=${limit}&include_covered=${includeCovered}`),
+};
+
 // ── Forensic collection on a case ───────────────────────────────────────────
 
 export interface ForensicPlanItem {
@@ -9158,4 +9278,43 @@ export const campaignsApi = {
       params: { days: String(days) },
     }),
   get: (chainId: string) => request<CampaignDetail>(`/api/v1/campaigns/${encodeURIComponent(chainId)}`),
+};
+
+// ── Custom rule fixtures ─────────────────────────────────────────────────────
+
+export interface RuleFixture {
+  id: string;
+  kind: "positive" | "negative";
+  label: string;
+  event: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface RuleFixtureOutcome {
+  index: number;
+  kind: "positive" | "negative";
+  fired: boolean;
+  expected_fire: boolean;
+  ok: boolean;
+  error: string | null;
+}
+
+export interface RuleFixtures {
+  rule_id: string;
+  status: string;
+  fixtures: RuleFixture[];
+  positive: number;
+  negative: number;
+  evaluation: { passed: boolean; reason: string; outcomes: RuleFixtureOutcome[] } | null;
+}
+
+export const ruleFixturesApi = {
+  list: (ruleId: string) => request<RuleFixtures>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures`),
+  add: (ruleId: string, fixtures: { kind: "positive" | "negative"; label: string; event: Record<string, unknown> }[]) =>
+    request<RuleFixtures>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures`, {
+      method: "POST",
+      body: JSON.stringify(fixtures),
+    }),
+  remove: (ruleId: string, fixtureId: string) =>
+    request<void>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures/${encodeURIComponent(fixtureId)}`, { method: "DELETE" }),
 };

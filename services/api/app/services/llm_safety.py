@@ -40,6 +40,7 @@ whichever path the traffic did not take.
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -67,7 +68,7 @@ from app._vendor.llm_contract_rules import (
 from app._vendor.llm_contract_rules import (
     validate_messages as validate_messages,
 )
-from app.services import llm_health
+from app.services import llm_health, residency
 from app.services.llm_cloud_auth import CloudAuthError, resolve_request_headers
 from app.services.llm_credential_transport import (
     OPENAI_RESPONSES_URL,
@@ -109,6 +110,7 @@ async def safe_chat_completions_request(
     extra_headers: dict[str, str] | None = None,
     client: httpx.AsyncClient | None = None,
     daybreak_blue: bool = False,
+    tenant_id: uuid.UUID | None = None,
     **extra_body: Any,
 ) -> dict[str, Any]:
     """Validate ``messages``, then POST them to the configured generation endpoint.
@@ -132,6 +134,10 @@ async def safe_chat_completions_request(
     than the provider failing to answer.
     """
     validated = LLMInputContract.validate(messages)
+    if tenant_id is not None:
+        # The prompt carries this tenant's data: refuse, before any request,
+        # an endpoint outside the region the tenant enforces.
+        await residency.check_model_call(tenant_id, url=url)
 
     if daybreak_blue:
         if provider != "openai" or url != OPENAI_RESPONSES_URL:

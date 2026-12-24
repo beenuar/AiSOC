@@ -197,10 +197,42 @@ class AlertEnricher:
         actors: set[str] = set()
         max_risk = 0.0
 
+        brand_risk: list[dict[str, Any]] = []
+        dark_web: list[dict[str, Any]] = []
         for r in results:
             if not isinstance(r, dict):
                 continue
             value = str(r.get("value") or "")
+            providers = sorted({str((src or {}).get("name", "")).strip() for src in r.get("sources") or [] if (src or {}).get("name")})
+            # Brand-protection and underground-exposure context (Cyble and
+            # others) is carried as found, not folded into a risk score: the
+            # intel-actions sweep in the API reads it to propose a password
+            # reset or open a takedown case, and an analyst reads it on the alert.
+            br = r.get("brand_risk")
+            if isinstance(br, dict) and value and (br.get("lookalike_of") or br.get("phishing") or br.get("defacement")):
+                brand_risk.append(
+                    {
+                        "value": value,
+                        "ioc_type": r.get("ioc_type"),
+                        "lookalike_of": br.get("lookalike_of") or None,
+                        "phishing": bool(br.get("phishing")),
+                        "defacement": bool(br.get("defacement")),
+                        "score": _as_int(br.get("score")),
+                        "providers": providers,
+                    }
+                )
+            dw = r.get("dark_web")
+            if isinstance(dw, dict) and value and (_as_int(dw.get("mentions")) > 0 or dw.get("sources")):
+                dark_web.append(
+                    {
+                        "value": value,
+                        "ioc_type": r.get("ioc_type"),
+                        "mentions": _as_int(dw.get("mentions")),
+                        "categories": [str(c) for c in dw.get("categories") or []],
+                        "sources": [str(c) for c in dw.get("sources") or []],
+                        "providers": providers,
+                    }
+                )
             risk = _as_float(r.get("risk_score"))
             malicious_votes = _as_int(r.get("malicious_votes"))
             max_risk = max(max_risk, risk)
@@ -250,6 +282,10 @@ class AlertEnricher:
             enrichments[key] = {"hit": True, "matches": sorted(m for m in matches if m)}
         if vulnerabilities:
             enrichments["vulnerabilities"] = vulnerabilities
+        if brand_risk:
+            enrichments["brand_risk"] = brand_risk
+        if dark_web:
+            enrichments["dark_web"] = dark_web
         if ti_hits or actors or max_risk > 0:
             enrichments["threat_intel"] = {
                 "iocs": ti_hits,
