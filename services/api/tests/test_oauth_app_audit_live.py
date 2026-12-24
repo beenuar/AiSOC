@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def test_oauth_app_writes_record_one_outcome_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires a migrated test PostgreSQL database")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
