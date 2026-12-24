@@ -335,9 +335,9 @@ async def _capture_frozen_context(db: AsyncSession, request: ReplayRequest) -> F
 
     async with _optional_read(db, "priors", unread):
         rows = await db.execute(
-            text(
-                "SELECT key, value FROM aisoc_institutional_memory WHERE tenant_id = CAST(:t AS uuid) AND key LIKE :prefix LIMIT :lim"
-            ).bindparams(t=str(request.tenant_id), prefix=f"{_OUTCOME_KEY_PREFIX}%", lim=_PRIOR_LIMIT)
+            text("SELECT key, value FROM aisoc_institutional_memory WHERE tenant_id = :t AND key LIKE :prefix LIMIT :lim").bindparams(
+                t=str(request.tenant_id), prefix=f"{_OUTCOME_KEY_PREFIX}%", lim=_PRIOR_LIMIT
+            )
         )
         for row in rows.mappings():
             key = str(row["key"])
