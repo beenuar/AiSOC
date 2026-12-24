@@ -178,6 +178,30 @@ class TestTheQueryRunsAtAll:
 
 
 class TestSuppression:
+    async def test_exception_requires_all_conditions_in_this_tenant(self, pool, tenant) -> None:  # noqa: ANN001
+        from app.services.tenant_overlay import OverlayCache
+
+        entry = {"id": "build", "conditions": {"host": "JENKINS-01", "src_country": "RU"}}
+        await _write_tuning(pool, tenant, suppression={"exceptions": [entry]})
+        engine = _engine()
+        overlay = await _overlay(pool, tenant)
+        matches: dict[str, str] = {}
+        assert not engine.evaluate(EVENT, overlay.tracking(matches))
+        cache = OverlayCache(pool)
+        for partition, offset in [(0, 5), (0, 5), (0, 6), (1, 5)]:
+            await cache.record_exceptions(tenant, matches, "raw", partition, offset)
+        assert (
+            await pool.fetchval(
+                "SELECT sum(hits) FROM detection_exception_counters WHERE tenant_id=$1::uuid AND rule_id=$2 AND exception_id='build'",
+                tenant,
+                NOISY_RULE["id"],
+            )
+            == 3
+        )
+        assert engine.evaluate(EVENT, await _overlay(pool, str(uuid.uuid4())))
+        partial = {"ocsf_event": {"raw_data": json.dumps({"host": "JENKINS-01"})}}
+        assert engine.evaluate(partial, overlay)
+
     async def test_an_untuned_tenant_still_fires(self, pool, tenant) -> None:  # noqa: ANN001
         """The negative control.
 

@@ -143,6 +143,10 @@ respx = ">=0.22,<0.24"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# A test still running after this many seconds has every thread's stack
+# written to the log. It fails nothing: it is there so that a hang, which CI
+# ends by cancelling the step, leaves a record of where it was.
+faulthandler_timeout = 180
 # Custom marker registry — keep ``pytest --strict-markers`` clean.
 # ``integration`` gates tests that require external infra (Kafka, Neo4j,
 # Postgres). Unit-only CI runs ``pytest -m "not integration"``.

@@ -857,6 +857,11 @@ function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
         {/* Right meta + toggle */}
         <div className="flex flex-col items-end gap-2">
           <div className="text-right text-xs text-gray-500">
+            {rule.exceptionHits != null && (
+              <div className="text-sky-300" title="Live rule matches suppressed by currently saved exceptions">
+                {rule.exceptionHits.toLocaleString()} suppressed by exceptions
+              </div>
+            )}
             {!rule.isBuiltin && (
               <div>
                 <span className="font-mono text-gray-300">
@@ -869,10 +874,7 @@ function RuleCard({ rule, selected, onSelect, onToggle }: RuleCardProps) {
               {rule.lastTriggeredAt
                 ? `last fired ${formatDistanceToNow(new Date(rule.lastTriggeredAt), { addSuffix: true })}`
                 : rule.isBuiltin
-                  ? // The engine writes alerts, not a hit counter on this
-                    // table, so "no recent hits" would be a measurement
-                    // nobody took rather than an observation.
-                    'hits not counted here'
+                  ? rule.exceptionHits == null ? 'hits not counted here' : null
                   : 'no recent hits'}
             </div>
           </div>
