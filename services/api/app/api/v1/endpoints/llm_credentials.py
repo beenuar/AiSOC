@@ -68,12 +68,14 @@ from sqlalchemy import delete, select
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
+from app.services import residency
 from app.services.audit import emit_audit
 from app.services.llm_credential_probe import ProbeResult, probe_credential
 from app.services.llm_credential_transport import DAYBREAK_BLUE_MODELS, PROVIDERS_REQUIRING_ENDPOINT, is_direct_openai_base, models_url
 from app.services.llm_model_discovery import Discovery, discover_chat_models
 from app.services.llm_resolver import _env_baseline
 from app.services.llm_tenant_routing import tenant_route
+from app.services.residency_regions import endpoint_region
 
 logger = logging.getLogger(__name__)
 
@@ -281,13 +283,15 @@ def _enforce_settings_invariants(
     else:
         resolved = dict(payload.settings)
 
-    allowed = _ALLOWED_SETTINGS.get(payload.provider, frozenset())
+    # Every family may declare where it processes data, for residency.
+    family = _ALLOWED_SETTINGS.get(payload.provider, frozenset())
+    allowed = family | {"data_region"}
     unknown = sorted(set(resolved) - allowed)
     if unknown:
         detail = (
             f"provider '{payload.provider}' does not take settings: {', '.join(unknown)}"
-            if allowed
-            else f"provider '{payload.provider}' takes no settings (got {', '.join(unknown)})"
+            if family
+            else f"provider '{payload.provider}' takes no settings other than data_region (got {', '.join(unknown)})"
         )
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
@@ -406,6 +410,26 @@ async def upsert_llm_credential(
     res = await db.execute(select(TenantLlmCredential).where(TenantLlmCredential.tenant_id == current_user.tenant_id).with_for_update())
     existing: TenantLlmCredential | None = res.scalar_one_or_none()
     resolved_settings = _enforce_provider_invariants(payload, existing=existing)
+
+    # Per-tenant residency: an enabled credential is where this tenant's
+    # prompts will go, so one outside the region the tenant enforces is
+    # refused here rather than at the first call.
+    if payload.enabled:
+        destination, _model, _b, _m, _inherit = tenant_route(
+            provider=payload.provider, base_url=payload.base_url, model=payload.model, env_base="", env_model=""
+        )
+        decision = await residency.enforce(
+            db,
+            current_user.tenant_id,
+            target_region=endpoint_region(payload.provider, destination, resolved_settings),
+            operation="BYOK model endpoint",
+            detail={"provider": payload.provider, "base_url": destination},
+        )
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{decision.reason}. Declare the endpoint's region in settings.data_region if it is in region.",
+            )
 
     # Encrypt the new key if one was supplied. We do this *before* the
     # upsert so a vault failure short-circuits without partial writes.

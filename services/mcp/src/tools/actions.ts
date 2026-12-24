@@ -149,3 +149,40 @@ export const previewActionTool: ToolDefinition<typeof PreviewActionSchema> = {
     });
   },
 };
+
+
+// ─── Cloud containment parity ────────────────────────────────────────────────
+
+const CloudMatrixSchema = z.object({});
+
+interface CloudMatrixCell {
+  vendor_id: string | null;
+  capability: string | null;
+  available: boolean;
+  how: string;
+  approval: string | null;
+  reversal: string | null;
+  reverse_capability: string | null;
+}
+
+interface CloudMatrixResponse {
+  clouds: string[];
+  outcomes: { key: string; label: string; cells: Record<string, CloudMatrixCell> }[];
+}
+
+export const CLOUD_MATRIX_PATH = "/api/v1/live-actions/cloud-matrix";
+
+export const cloudContainmentMatrixTool: ToolDefinition<typeof CloudMatrixSchema> = {
+  metadata: {
+    name: "aisoc_cloud_containment_matrix",
+    description:
+      "Per cloud response outcome (disable a key, isolate a workload, end sessions, snapshot disks), the verb on AWS, Azure and GCP, whether it is available here, and its approval and reversal. Read-only.",
+    inputSchema: zodToJsonSchema(CloudMatrixSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: CloudMatrixSchema,
+  async handle(ctx) {
+    const data = await ctx.client.get<CloudMatrixResponse>(CLOUD_MATRIX_PATH);
+    return json(data);
+  },
+};

@@ -130,21 +130,6 @@ ALLOWED_GLOBALS: dict[tuple[str, str], str] = {
         "YAML file instead, which is a known gap in the feature-completeness audit; this in- "
         "memory copy is the third store and goes when the two are reconciled."
     ),
-    (
-        "services/api/app/api/v1/endpoints/community.py",
-        "_community_plugins",
-    ): (
-        "Community content is in-memory and lost on restart, recorded as a known gap. Not "
-        "cross-tenant by design: community content is global."
-    ),
-    (
-        "services/api/app/api/v1/endpoints/community.py",
-        "_community_detections",
-    ): "Same module, same gap.",
-    (
-        "services/api/app/api/v1/endpoints/community.py",
-        "_community_playbooks",
-    ): "Same module, same gap.",
 }
 
 

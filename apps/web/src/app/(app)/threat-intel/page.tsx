@@ -1,3 +1,4 @@
+import { IntelActionsPanel } from '@/components/threat-intel/IntelActionsPanel';
 import { ThreatIntelView } from '@/components/threat-intel/ThreatIntelView';
 
 export const metadata = {
@@ -5,5 +6,11 @@ export const metadata = {
 };
 
 export default function ThreatIntelPage() {
-  return <ThreatIntelView />;
+  return (
+    <div className="space-y-5">
+      <ThreatIntelView />
+      {/* What the intelligence led to: proposed resets and takedown cases. */}
+      <IntelActionsPanel />
+    </div>
+  );
 }

@@ -8,7 +8,7 @@
  *   - Workspace      Tenant / org-level metadata.
  *   - Integrations   Connectors managed via the connectorsApi.
  *   - API keys       Programmatic access (demo).
- *   - Notifications  Per-device alert preferences (localStorage + Web Push).
+ *   - Notifications  Per-device Web Push preferences and workspace Slack alerts.
  *   - Appearance     Theme, density, motion (localStorage).
  *   - Audit log      Recent settings/security events (demo).
  *   - About          Build, license, support links.
@@ -54,11 +54,14 @@ import { RetentionPanel } from './RetentionPanel';
 import { RulePacksPanel } from './RulePacksPanel';
 import { DelegationsPanel } from './DelegationsPanel';
 import { LanguagePanel } from './LanguagePanel';
+import { SlackNotificationsPanel } from './SlackNotificationsPanel';
 import { useLocale } from '@/components/i18n/LocaleProvider';
 import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { useUrlTab } from '@/hooks/useUrlTab';
 import { ScaleReportPanel } from './ScaleReportPanel';
+import { SecurityLakePanel } from './SecurityLakePanel';
+import { ResidencyPanel } from './ResidencyPanel';
 
 import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
@@ -451,7 +454,7 @@ export function SettingsView() {
         <p className="max-w-2xl text-sm text-gray-500">
           Configure your account, the workspace, and the integrations that feed
           the SOC. Most preferences sync across devices; appearance and
-          notification preferences live on this device only.
+          per-device notification preferences live on this device only.
         </p>
       </header>
 
@@ -513,7 +516,12 @@ export function SettingsView() {
               {tab === 'api-keys' && <ApiKeysPanel />}
               {tab === 'scim' && <ScimTokensPanel />}
               {tab === 'branding' && <BrandingPanel />}
-              {tab === 'retention' && <RetentionPanel />}
+              {tab === 'retention' && (
+                <>
+                  <RetentionPanel />
+                  <ResidencyPanel />
+                </>
+              )}
               {tab === 'rule-packs' && <RulePacksPanel />}
               {tab === 'delegations' && <DelegationsPanel />}
               {tab === 'notifications' && <NotificationsPanel />}
@@ -1038,6 +1046,7 @@ function IntegrationsPanel() {
           </ul>
         )}
       </div>
+      <SecurityLakePanel />
     </div>
   );
 }
@@ -1376,7 +1385,7 @@ function NotificationsPanel() {
     <div>
       <PanelHeader
         title="Notifications"
-        description="Configure which new security alerts are pushed to this device."
+        description="Configure alert delivery to this device and to Slack."
       />
       <div className="space-y-3 px-6 py-5">
         <Toggle
@@ -1418,6 +1427,7 @@ function NotificationsPanel() {
             email digests, playbook notifications, or approval requests.
           </p>
         </div>
+        <SlackNotificationsPanel />
         <Toggle
           label="Alert sounds"
           description="Play a short tone when a critical alert arrives."

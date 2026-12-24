@@ -152,7 +152,7 @@ Return ONLY valid JSON with this structure:
 No prose. Just JSON."""
 
 
-async def _generate_queries(hypothesis: str, mitre: str | None) -> dict[str, str] | None:
+async def _generate_queries(hypothesis: str, mitre: str | None, *, tenant_id: uuid.UUID | None = None) -> dict[str, str] | None:
     model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
     # Resolved together with the route: when the call goes to the bundled
     # gateway the bearer is the gateway's master key, not a provider key.
@@ -167,6 +167,7 @@ async def _generate_queries(hypothesis: str, mitre: str | None) -> dict[str, str
     enforce_airgap_for_url(completions_url)
     try:
         body = await safe_chat_completions_request(  # T2.3
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -271,7 +272,7 @@ async def create_hunt(
     # the deterministic query templates so hunt creation still succeeds offline
     # rather than surfacing a 500. Mirrors the phishing submit/retriage pattern.
     try:
-        queries = await _generate_queries(body.hypothesis, mitre) or _fallback_queries(body.hypothesis)
+        queries = await _generate_queries(body.hypothesis, mitre, tenant_id=user.tenant_id) or _fallback_queries(body.hypothesis)
     except AirgapViolation:
         queries = _fallback_queries(body.hypothesis)
     hunt_id = uuid.uuid4()

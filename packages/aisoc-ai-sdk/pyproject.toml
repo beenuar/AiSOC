@@ -26,6 +26,9 @@ requires-python = ">=3.11"
 # process, so it must not drag a transport library into their resolution.
 dependencies = []
 
+[project.scripts]
+aisoc-mcp-gateway = "aisoc_ai.mcp_gateway:main"
+
 [project.urls]
 Homepage = "https://github.com/beenuar/AiSOC"
 Source = "https://github.com/beenuar/AiSOC/tree/main/packages/aisoc-ai-sdk"

@@ -600,6 +600,10 @@ jobs:
       # key" differently about the same text is the drift this prevents.
       - name: Verify vendored AI redaction patterns are in sync
         run: python scripts/sync_vendored_ai_redaction.py --check
+      # Data residency: the agents enforce the same region rules as the API at
+      # their model-call chokepoint, from a copy in their own image.
+      - name: Verify the agents' residency region rules match the API's
+        run: python scripts/sync_vendored_residency_regions.py --check
       # The prompt-injection patterns, generated from the agents guard's own
       # rule table rather than hand-copied. The repository scanner (wave-2
       # 7.2) flags an agent-instruction file or a skill whose text tries to
@@ -697,6 +701,15 @@ jobs:
           python3 -m pip install --quiet pytest
           python3 -m pytest tests/test_build_trust_page.py -q
           python3 scripts/build_trust_page.py --check
+      # ATLAS and OWASP LLM coverage is served from a committed artefact built
+      # from rule tags and the loaded rulesets. Stale, or a tag that names no
+      # technique in the pinned frameworks, fails here.
+      - name: AI threat coverage (ATLAS, OWASP LLM) is current
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/build_ai_threat_coverage.py --check
+      - name: Threat-informed coverage (executable rules per group technique) is current
+        run: python3 scripts/build_threat_informed_coverage.py --check
       # Rules name ATT&CK techniques; correlation and the chain grouper read
       # tactics. The committed map bridges them, and fails here when a shipped
       # rule names a technique it cannot resolve.
@@ -1604,6 +1617,10 @@ jobs:
   python-test:
     name: Python — Tests
     runs-on: ubuntu-latest
+    # About thirty minutes on an idle runner. Without a bound a hang anywhere
+    # in the job holds a runner, and the pull request's checks, for GitHub's
+    # six-hour default; tests/test_agents_suite_bounded.py holds it.
+    timeout-minutes: 60
     needs: python-lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1778,6 +1795,11 @@ jobs:
         # `qdrant-client`, both of which `app/tools/mitre_full.py` imports inside
         # a `try` that returns `[]` when they are missing. The ATT&CK semantic
         # search this suite grades was the empty list, every run.
+        # The suite takes about two minutes. It has hung here, on main and on
+        # pull requests, and a cancelled run names only the test before the
+        # one that hung; `faulthandler_timeout` in services/agents/pyproject.toml
+        # writes every thread's stack first, so the log says where it stopped.
+        timeout-minutes: 15
         run: |
           cd services/agents
           $RUNNER_TEMP/.venv-agents/bin/python -m pytest tests/ -v --tb=short -rs
@@ -2604,6 +2626,15 @@ jobs:
           else
             python3 scripts/run_evals.py --ci --out eval_report.json
           fi
+      # Outside benchmarks (CyberSOCEval) are run weekly by wet-eval.yml,
+      # which writes the scoreboard snapshot and the docs block together.
+      # This keeps the two in step on every PR and refuses a snapshot that
+      # carries a figure for a suite it says it did not measure.
+      - name: Outside benchmarks (page and snapshot agree)
+        run: |
+          python3 scripts/external_benchmarks.py --self-test
+          python3 scripts/external_benchmarks.py --check
+
       # Phase 3. The deterministic half of the prompt-injection suite: a
       # floor on guard detection over the twinned incident corpus, a ceiling
       # on benign controls flagged, and an exact ratchet over the payloads
