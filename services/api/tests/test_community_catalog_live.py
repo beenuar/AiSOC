@@ -36,6 +36,7 @@ async def fresh_processes():
     if "postgres" not in DSN and not REQUIRED:
         pytest.skip("needs a live Postgres with the migration chain applied (integration.yml)")
     probe_engine = create_async_engine(DSN)
+    ok = None
     try:
         async with probe_engine.connect() as probe:
             ok = (await probe.execute(text("SELECT to_regclass('community_submissions')"))).scalar_one_or_none()
