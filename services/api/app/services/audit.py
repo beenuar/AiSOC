@@ -353,14 +353,21 @@ async def emit_audit(
         if rid:
             meta["request_id"] = rid
 
-    if api_key_prefix:
-        # The prefix, never the key. It is the identifier the console shows
-        # and the one an operator revokes by, which is exactly what an
-        # investigator reading this row needs to act on.
+    # Match AuditMiddleware. A workload can also carry a prefix, so the
+    # verified principal determines the method when one is available.
+    principal = getattr(request.state, "aisoc_authenticated_principal", None) if request is not None else None
+    auth_method = getattr(principal, "auth_method", None)
+    if callable(auth_method):
+        meta["auth_method"] = auth_method()
+    elif api_key_prefix:
         meta["auth_method"] = "api_key"
-        meta["api_key_prefix"] = _safe_truncate(api_key_prefix, 32)
     elif request is not None:
         meta["auth_method"] = "session"
+
+    if meta.get("auth_method") == "api_key":
+        prefix = api_key_prefix or getattr(principal, "api_key_prefix", None)
+        if prefix:
+            meta["api_key_prefix"] = _safe_truncate(prefix, 32)
 
     # Sanitize before persistence. Anything secret-shaped is masked,
     # and oversized payloads collapse to a marker row.
