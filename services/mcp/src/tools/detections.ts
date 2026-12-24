@@ -226,6 +226,10 @@ export const drillTargetsTool: ToolDefinition<typeof DrillTargetsSchema> = {
   schema: DrillTargetsSchema,
   async handle(ctx, args) {
     return json(await ctx.client.get<unknown>("/api/v1/exposure/drill-targets", { query: { limit: args.limit } }));
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_get_rule_fixtures
 // ---------------------------------------------------------------------------
 

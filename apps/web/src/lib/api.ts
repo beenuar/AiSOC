@@ -9165,6 +9165,8 @@ export const campaignsApi = {
       params: { days: String(days) },
     }),
   get: (chainId: string) => request<CampaignDetail>(`/api/v1/campaigns/${encodeURIComponent(chainId)}`),
+};
+
 // ── Custom rule fixtures ─────────────────────────────────────────────────────
 
 export interface RuleFixture {
