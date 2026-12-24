@@ -149,7 +149,7 @@ Everything executable runs on the same engine: native YAML over OpenSearch + Cli
 
 ### Can I write rules in plain English?
 
-Yes. The NL-detection-authoring API converts an English description into Sigma YAML, runs it against historical data, shows the matches and false positives, and lets you iterate. See `/api/v1/nl-detection`.
+Yes, when a model is configured. `POST /api/v1/nl-detection/translate` drafts Sigma, KQL, SPL and ES|QL from an English description, and `POST /api/v1/nl-detection/propose` evaluates the Sigma draft against fixtures derived from its own selection and stores it as a proposal for review. With no model reachable both routes answer 503 and draft nothing.
 
 ### How does detection-as-code work here?
 

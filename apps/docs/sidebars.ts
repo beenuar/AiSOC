@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
         "concepts/cases",
         "concepts/regulatory-clocks",
         "concepts/case-sharing",
+        "concepts/training-mode",
         "concepts/playbooks",
         "concepts/detections",
         "concepts/python-detections",
@@ -33,6 +34,7 @@ const sidebars: SidebarsConfig = {
         "concepts/ai-estate",
         "concepts/ai-estate-discovery",
         "concepts/aisoc-agents-observed",
+        "concepts/mcp-gateway",
         "concepts/groundedness",
         "concepts/real-vs-synthetic",
         "concepts/live-actions",
@@ -60,6 +62,7 @@ const sidebars: SidebarsConfig = {
         "features/data-pipeline",
         "features/attack-path-agent",
         "features/forensic-collection",
+        "features/cloud-containment",
       ],
     },
     {
@@ -213,7 +216,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Detections",
-      items: ["detections/coverage", "detections/hello-hunt"],
+      items: ["detections/coverage", "detections/threat-informed-gaps", "detections/ai-threat-coverage", "detections/custom-rule-fixtures", "detections/hello-hunt"],
     },
     {
       type: "category",

@@ -13,6 +13,7 @@ import {
 import { ComparisonTable } from '@/components/benchmark/ComparisonTable';
 import { KpiBar } from '@/components/benchmark/KpiBar';
 import { CommunitySubmissions } from '@/components/benchmark/CommunitySubmissions';
+import { ExternalBenchmarks } from '@/components/benchmark/ExternalBenchmarks';
 import { docs } from '@/lib/docs';
 
 export const metadata: Metadata = {
@@ -414,6 +415,12 @@ export default async function BenchmarkPage() {
               extend the harness.
             </li>
           </ul>
+        </div>
+      </section>
+
+      <section className="px-6 pb-20">
+        <div className="mx-auto max-w-5xl">
+          <ExternalBenchmarks />
         </div>
       </section>
 

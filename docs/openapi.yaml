@@ -5173,6 +5173,117 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/fixtures:
+    get:
+      tags:
+      - detection_rules
+      summary: List Rule Fixtures
+      description: The rule's fixtures and how its current body does against them.
+      operationId: list_rule_fixtures_api_v1_rules__rule_id__fixtures_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixturesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - detection_rules
+      summary: Add Rule Fixtures
+      description: 'Add fixtures. On an active rule, each one must already pass.
+
+
+        An active rule''s fixtures are the record of what it has been shown to
+
+        do, so a fixture the running body fails is refused: adding it would
+
+        leave an active rule that does not pass its own tests. Take the rule out
+
+        of ``active`` to change what it is meant to catch.'
+      operationId: add_rule_fixtures_api_v1_rules__rule_id__fixtures_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/FixtureIn'
+              title: Body
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixturesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/fixtures/{fixture_id}:
+    delete:
+      tags:
+      - detection_rules
+      summary: Delete Rule Fixture
+      description: Delete a fixture, unless it is the last of its kind on an active
+        rule.
+      operationId: delete_rule_fixture_api_v1_rules__rule_id__fixtures__fixture_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      - name: fixture_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Fixture Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/exposure/drill-targets:
     get:
       tags:
@@ -5202,6 +5313,144 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/detection/coverage/ai-threats:
+    get:
+      tags:
+      - detection
+      summary: MITRE ATLAS and OWASP Top 10 for LLM Applications coverage
+      operationId: get_ai_threat_coverage_api_v1_detection_coverage_ai_threats_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: framework
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - atlas
+            - owasp_llm
+            type: string
+          - type: 'null'
+          description: One framework; both when omitted.
+          title: Framework
+        description: One framework; both when omitted.
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - covered
+            - indirect
+            - gap
+            type: string
+          - type: 'null'
+          description: Only items with this status.
+          title: Status
+        description: Only items with this status.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Ai Threat Coverage Api V1 Detection Coverage Ai
+                  Threats Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/threat-profile:
+    get:
+      tags:
+      - threat-informed-coverage
+      summary: This tenant's sectors and countries, and the vocabulary
+      operationId: get_threat_profile_api_v1_threat_profile_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Threat Profile Api V1 Threat Profile Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - threat-informed-coverage
+      summary: Set this tenant's sectors and countries
+      operationId: put_threat_profile_api_v1_threat_profile_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreatProfileBody'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Threat Profile Api V1 Threat Profile Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/detection/coverage/threat-informed:
+    get:
+      tags:
+      - threat-informed-coverage
+      summary: Coverage gaps ranked by the groups that target this tenant
+      operationId: threat_informed_gaps_api_v1_detection_coverage_threat_informed_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: include_covered
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Covered
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Threat Informed Gaps Api V1 Detection Coverage Threat
+                  Informed Get
         '422':
           description: Validation Error
           content:
@@ -14227,6 +14476,47 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/settings/notifications/slack:
+    get:
+      tags:
+      - notifications
+      summary: Get Slack Settings
+      operationId: get_slack_settings_api_v1_settings_notifications_slack_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Slack Settings
+      operationId: put_slack_settings_api_v1_settings_notifications_slack_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlackSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/operating-model/shifts:
     get:
       tags:
@@ -15452,6 +15742,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/live-actions/cloud-matrix:
+    get:
+      tags:
+      - actions
+      summary: Cloud containment parity on AWS, Azure and GCP
+      description: 'Each response outcome with the verb that performs it on each cloud.
+
+
+        Availability comes from the actions service''s own discovery response,
+
+        so a cell is available only when that service has the executor
+
+        registered. The declaration is the actions service''s, vendored.'
+      operationId: cloud_matrix_api_v1_live_actions_cloud_matrix_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Cloud Matrix Api V1 Live Actions Cloud Matrix Get
+      security:
+      - HTTPBearer: []
   /api/v1/live-actions/by-capability/{capability}:
     get:
       tags:
@@ -25368,60 +25681,171 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/intel-actions/settings:
+  /api/v1/ai-security/mcp-gateway/policies:
     get:
       tags:
-      - threat-intel
-      summary: Which intel-driven responses are on for this tenant
-      operationId: get_settings_api_v1_intel_actions_settings_get
+      - ai-estate
+      summary: List Policies
+      operationId: list_policies_api_v1_ai_security_mcp_gateway_policies_get
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                additionalProperties: true
-                type: object
-                title: Response Get Settings Api V1 Intel Actions Settings Get
+                $ref: '#/components/schemas/PolicyList'
       security:
       - HTTPBearer: []
-    put:
+  /api/v1/ai-security/mcp-gateway/policies/{agent_id}:
+    get:
       tags:
-      - threat-intel
-      summary: Switch the intel-driven responses
-      operationId: put_settings_api_v1_intel_actions_settings_put
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SettingsIn'
+      - ai-estate
+      summary: Get Policy
+      description: The policy the gateway enforces for one agent. 404 means no tools.
+      operationId: get_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
         required: true
+        schema:
+          type: string
+          title: Agent Id
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                additionalProperties: true
-                type: object
-                title: Response Put Settings Api V1 Intel Actions Settings Put
+                $ref: '#/components/schemas/PolicyOut'
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-      security:
-      - HTTPBearer: []
-  /api/v1/intel-actions:
-    get:
+    put:
       tags:
-      - threat-intel
-      summary: What threat intelligence led to
-      operationId: list_actions_api_v1_intel_actions_get
+      - ai-estate
+      summary: Put Policy
+      operationId: put_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__put
       security:
       - HTTPBearer: []
       parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Agent Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - ai-estate
+      summary: Delete Policy
+      description: Remove an agent's policy. The gateway then allows it no tools.
+      operationId: delete_policy_api_v1_ai_security_mcp_gateway_policies__agent_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Agent Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/training/scenarios:
+    get:
+      tags:
+      - training
+      summary: Closed incidents with a recorded outcome, to train on
+      operationId: list_scenarios_api_v1_training_scenarios_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response List Scenarios Api V1 Training Scenarios Get
+      security:
+      - HTTPBearer: []
+  /api/v1/training/attempts:
+    post:
+      tags:
+      - training
+      summary: Start a blind re-run of a closed incident
+      operationId: start_attempt_api_v1_training_attempts_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Attempt Api V1 Training Attempts Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - training
+      summary: 'Training attempts: yours, or the team''s'
+      operationId: list_attempts_api_v1_training_attempts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: scope
+        in: query
+        required: false
+        schema:
+          enum:
+          - mine
+          - team
+          type: string
+          default: mine
+          title: Scope
       - name: limit
         in: query
         required: false
@@ -25439,29 +25863,29 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                title: Response List Actions Api V1 Intel Actions Get
+                title: Response List Attempts Api V1 Training Attempts Get
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/intel-actions/evaluate/{alert_id}:
-    post:
+  /api/v1/training/attempts/{attempt_id}:
+    get:
       tags:
-      - threat-intel
-      summary: Act on one alert's intelligence now
-      operationId: evaluate_api_v1_intel_actions_evaluate__alert_id__post
+      - training
+      summary: One of your attempts, with its scenario
+      operationId: get_attempt_api_v1_training_attempts__attempt_id__get
       security:
       - HTTPBearer: []
       parameters:
-      - name: alert_id
+      - name: attempt_id
         in: path
         required: true
         schema:
           type: string
           format: uuid
-          title: Alert Id
+          title: Attempt Id
       responses:
         '200':
           description: Successful Response
@@ -25470,7 +25894,45 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                title: Response Evaluate Api V1 Intel Actions Evaluate  Alert Id  Post
+                title: Response Get Attempt Api V1 Training Attempts  Attempt Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/training/attempts/{attempt_id}/submit:
+    post:
+      tags:
+      - training
+      summary: Submit your answers and see how they compare
+      operationId: submit_attempt_api_v1_training_attempts__attempt_id__submit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Attempt Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswersIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Submit Attempt Api V1 Training Attempts  Attempt Id  Submit
+                  Post
         '422':
           description: Validation Error
           content:
@@ -28337,6 +28799,46 @@ components:
       additionalProperties: false
       type: object
       title: AlertUpdateRequest
+    AnswersIn:
+      properties:
+        verdict:
+          type: string
+          enum:
+          - true_positive
+          - false_positive
+          title: Verdict
+        severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Severity
+        techniques:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Techniques
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Actions
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 5000
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - verdict
+      - severity
+      title: AnswersIn
     ApiKeyOut:
       properties:
         id:
@@ -29211,6 +29713,16 @@ components:
       - node_count
       - edge_count
       title: AttackPathResponse
+    AttemptIn:
+      properties:
+        caseId:
+          type: string
+          format: uuid
+          title: Caseid
+      type: object
+      required:
+      - caseId
+      title: AttemptIn
     AuditEventListResponse:
       properties:
         items:
@@ -29793,6 +30305,19 @@ components:
         ``ruleIds`` are accepted as plain strings so the frontend can pass the
 
         same IDs it already renders from ``GET /rules`` without parsing UUIDs.'
+    BulkToggleRefusal:
+      properties:
+        id:
+          type: string
+          title: Id
+        reason:
+          type: string
+          title: Reason
+      type: object
+      required:
+      - id
+      - reason
+      title: BulkToggleRefusal
     BulkToggleResponse:
       properties:
         updated:
@@ -29803,6 +30328,11 @@ components:
             type: string
           type: array
           title: Skipped
+        refused:
+          items:
+            $ref: '#/components/schemas/BulkToggleRefusal'
+          type: array
+          title: Refused
       type: object
       required:
       - updated
@@ -32217,6 +32747,12 @@ components:
           type: string
           title: Category
           default: custom
+        fixtures:
+          items:
+            $ref: '#/components/schemas/FixtureIn'
+          type: array
+          maxItems: 50
+          title: Fixtures
       type: object
       required:
       - name
@@ -32487,6 +33023,12 @@ components:
           type: array
           title: Tags
           default: []
+        fixtures:
+          items:
+            $ref: '#/components/schemas/FixtureIn'
+          type: array
+          maxItems: 50
+          title: Fixtures
       type: object
       required:
       - name
@@ -35391,6 +35933,65 @@ components:
       - credential
       - challenge
       title: FinishRequest
+    FixtureIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - positive
+          - negative
+          title: Kind
+        event:
+          additionalProperties: true
+          type: object
+          title: Event
+        label:
+          type: string
+          maxLength: 200
+          title: Label
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - event
+      title: FixtureIn
+      description: One fixture as a caller supplies it.
+    FixturesResponse:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        status:
+          type: string
+          title: Status
+        fixtures:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Fixtures
+        positive:
+          type: integer
+          title: Positive
+        negative:
+          type: integer
+          title: Negative
+        evaluation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Evaluation
+      type: object
+      required:
+      - rule_id
+      - status
+      - fixtures
+      - positive
+      - negative
+      - evaluation
+      title: FixturesResponse
     ForensicCollectionRequest:
       properties:
         hostname:
@@ -41235,6 +41836,71 @@ components:
       - loaded_at
       - error
       title: PluginOut
+    PolicyIn:
+      properties:
+        mode:
+          type: string
+          title: Mode
+          description: enforce refuses what is not allowed; monitor reports it and
+            forwards it.
+          default: enforce
+        allowedTools:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+          title: Allowedtools
+          description: MCP server name to the tool names this agent may call on it.
+            ["*"] allows every tool.
+        blockInjection:
+          type: boolean
+          title: Blockinjection
+          description: Refuse a call whose arguments or result carry instruction-shaped
+            text.
+          default: true
+      type: object
+      title: PolicyIn
+    PolicyList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PolicyOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: PolicyList
+    PolicyOut:
+      properties:
+        agentId:
+          type: string
+          title: Agentid
+        mode:
+          type: string
+          title: Mode
+        allowedTools:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+          title: Allowedtools
+        blockInjection:
+          type: boolean
+          title: Blockinjection
+        updatedAt:
+          type: string
+          title: Updatedat
+      type: object
+      required:
+      - agentId
+      - mode
+      - allowedTools
+      - blockInjection
+      - updatedAt
+      title: PolicyOut
     PortabilityBody:
       properties:
         range_start:
@@ -45784,19 +46450,6 @@ components:
       - access_token
       - refresh_token
       title: SessionTokens
-    SettingsIn:
-      properties:
-        leakedCredentials:
-          type: boolean
-          title: Leakedcredentials
-        brandImpersonation:
-          type: boolean
-          title: Brandimpersonation
-      type: object
-      required:
-      - leakedCredentials
-      - brandImpersonation
-      title: SettingsIn
     SetupStep:
       properties:
         key:
@@ -46390,6 +47043,54 @@ components:
       title: SkillVersionModel
       description: One immutable version, which is what a recorded ``skill@vN`` resolves
         to.
+    SlackSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: high
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+      type: object
+      title: SlackSettings
+    SlackSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: SlackSettingsUpdate
     SourceLinkResponse:
       properties:
         vendor:
@@ -47947,6 +48648,23 @@ components:
       - is_active
       - created_at
       title: ThreatActorOut
+    ThreatProfileBody:
+      properties:
+        sectors:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Sectors
+        countries:
+          items:
+            type: string
+          type: array
+          maxItems: 60
+          title: Countries
+      additionalProperties: false
+      type: object
+      title: ThreatProfileBody
     ThresholdTriple:
       properties:
         auto:
@@ -47997,7 +48715,8 @@ components:
             maxLength: 500
           - type: 'null'
           title: Reason
-          description: Free-text justification — surfaced in the audit log.
+          description: Free-text justification for the policy. The audit event omits
+            this text.
       type: object
       required:
       - auto

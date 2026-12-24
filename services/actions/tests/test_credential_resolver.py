@@ -110,3 +110,33 @@ def test_every_mapped_vendor_produces_only_executor_keys():
 def test_connector_alias_table_targets_exist():
     for alias_target in CONNECTOR_TO_VENDOR.values():
         assert alias_target in VENDOR_CREDENTIAL_MAP
+
+
+# ── GCP and Azure workload arms ──────────────────────────────────────────
+
+
+def test_gcp_connector_credentials_reach_the_gcp_arms() -> None:
+    """Every GCP arm reads `gcp_service_account_key`, and the map had no `gcp`
+    entry, so a tenant's saved key was dropped here and each verb ended
+    "credentials not configured"."""
+    from app.services.credential_resolver import resolve_params
+
+    params = resolve_params("gcp", {"service_account_json": '{"client_email": "x"}', "project_id": "prod-1"})
+    assert params["gcp_service_account_key"] == '{"client_email": "x"}'
+    assert params["project_id"] == "prod-1"
+
+
+def test_azure_workload_arms_read_the_app_registration() -> None:
+    from app.services.credential_resolver import resolve_params
+
+    params = resolve_params("azure", {"tenant_id": "t", "client_id": "c", "client_secret": "s", "subscription_id": "sub"})
+    assert (params["azure_tenant_id"], params["azure_client_id"], params["azure_client_secret"]) == ("t", "c", "s")
+
+
+def test_a_step_cannot_point_gcp_or_azure_at_another_credential() -> None:
+    from app.services.credential_resolver import ProtectedParameterOverride, resolve_params
+
+    with pytest.raises(ProtectedParameterOverride):
+        resolve_params("gcp", {"service_account_json": "{}"}, extra={"gcp_service_account_key": "{}"})
+    with pytest.raises(ProtectedParameterOverride):
+        resolve_params("azure", {"tenant_id": "t"}, extra={"azure_client_secret": "s"})

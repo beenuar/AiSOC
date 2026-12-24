@@ -49,6 +49,8 @@ import structlog
 
 from app.clients.factories import (
     AWS_IAM_CLIENT_PARAM_KEYS,
+    AZURE_ARM_CLIENT_PARAM_KEYS,
+    GCP_COMPUTE_CLIENT_PARAM_KEYS,
     GCP_IAM_CLIENT_PARAM_KEYS,
     GITHUB_CLIENT_PARAM_KEYS,
     NETSKOPE_CLIENT_PARAM_KEYS,
@@ -58,8 +60,10 @@ from app.clients.factories import (
     SNOWFLAKE_CLIENT_PARAM_KEYS,
     ZSCALER_CLIENT_PARAM_KEYS,
     _aws_iam_client,
+    _azure_arm_client,
     _cloudflare_client,
     _entra_client,
+    _gcp_compute_client,
     _gcp_iam_client,
     _github_client,
     _gws_client,
@@ -337,6 +341,35 @@ class AwsReleaseInstance(LiveActionExecutor):
             lambda c, t, p: c.set_instance_security_groups(instance_id=t, group_ids=list(_require(p, "security_group_ids"))),
             "instance {target} released to its named security groups",
         )
+
+
+def _evidence_label(request: LiveActionRequest) -> str:
+    """A short, cloud-safe label tying every snapshot to the action that took it."""
+    raw = str(request.request_id or "manual").lower()
+    return "".join(c for c in raw if c.isalnum())[:20] or "manual"
+
+
+@apply_contract
+class AwsSnapshotDisks(LiveActionExecutor):
+    vendor_id = "aws"
+    capability = "snapshot_disks"
+    description = "Snapshot every EBS volume attached to an instance, tagged aisoc-evidence."
+    requires_credentials = True
+    _credential_keys = AWS_IAM_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        label = _evidence_label(request)
+
+        async def _snapshot(client: Any, target: str, _params: dict[str, Any]) -> dict[str, Any]:
+            volumes = await client.describe_instance_volumes(instance_id=target)
+            if not volumes:
+                raise RuntimeError(f"instance {target} has no attached EBS volumes to snapshot")
+            snapshots = [
+                await client.create_snapshot(volume_id=v, description=f"AiSOC evidence for {target}", label=label) for v in volumes
+            ]
+            return {"instance_id": target, "snapshots": snapshots}
+
+        return await _run(self, request, "AWS", _aws_iam_client, _snapshot, "snapshots started for every volume on {target}")
 
 
 @apply_contract
@@ -1407,4 +1440,140 @@ CLOUD_SAAS_EXECUTORS: tuple[type[LiveActionExecutor], ...] = (
     NetskopeAllowURL,
     NetskopeBlockDomain,
     NetskopeAllowDomain,
+)
+
+
+# ─── Cloud workloads: GCP Compute and Azure Resource Manager ─────────────────
+#
+# Parity with AWS's quarantine_instance / release_instance and a forensic
+# snapshot verb on all three clouds. Each quarantine refuses when the
+# isolating control does not exist (no DENY firewall rule for the tag, or a
+# quarantine NSG that allows traffic): reporting containment that does not
+# contain is the failure every arm here is written against.
+
+
+@apply_contract
+class GcpQuarantineInstance(LiveActionExecutor):
+    vendor_id = "gcp"
+    capability = "quarantine_instance"
+    description = "Add a quarantine network tag to a VM, after confirming DENY firewall rules target it both ways."
+    requires_credentials = True
+    _credential_keys = GCP_COMPUTE_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        return await _run(
+            self,
+            request,
+            "GCP",
+            _gcp_compute_client,
+            lambda c, t, p: c.quarantine(t, str(p.get("quarantine_network_tag") or "aisoc-quarantine")),
+            "instance {target} tagged into quarantine",
+        )
+
+
+@apply_contract
+class GcpReleaseInstance(LiveActionExecutor):
+    vendor_id = "gcp"
+    capability = "release_instance"
+    description = "Restore a VM's network tags as they were before quarantine."
+    requires_credentials = True
+    _credential_keys = GCP_COMPUTE_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        async def _release(client: Any, target: str, params: dict[str, Any]) -> dict[str, Any]:
+            # An empty list is a legitimate answer (the VM had no tags), so
+            # only absence is a missing parameter.
+            if "previous_tags" not in params or not isinstance(params["previous_tags"], list):
+                raise MissingParameter("previous_tags")
+            return await client.release(target, list(params["previous_tags"]))
+
+        return await _run(self, request, "GCP", _gcp_compute_client, _release, "instance {target} released to its previous tags")
+
+
+@apply_contract
+class GcpSnapshotDisks(LiveActionExecutor):
+    vendor_id = "gcp"
+    capability = "snapshot_disks"
+    description = "Snapshot every persistent disk attached to a VM, labelled aisoc-evidence."
+    requires_credentials = True
+    _credential_keys = GCP_COMPUTE_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        label = _evidence_label(request)
+        return await _run(
+            self,
+            request,
+            "GCP",
+            _gcp_compute_client,
+            lambda c, t, p: c.snapshot_disks(t, label=label),
+            "snapshots started for every disk on {target}",
+        )
+
+
+@apply_contract
+class AzureQuarantineInstance(LiveActionExecutor):
+    vendor_id = "azure"
+    capability = "quarantine_instance"
+    description = "Point every network interface of a VM at a deny-all quarantine NSG, after confirming it denies all traffic."
+    requires_credentials = True
+    _credential_keys = AZURE_ARM_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        return await _run(
+            self,
+            request,
+            "Azure",
+            _azure_arm_client,
+            lambda c, t, p: c.quarantine(t, str(_require(p, "quarantine_nsg_id"))),
+            "VM {target} moved onto the quarantine network security group",
+        )
+
+
+@apply_contract
+class AzureReleaseInstance(LiveActionExecutor):
+    vendor_id = "azure"
+    capability = "release_instance"
+    description = "Restore each network interface of a VM to the NSG it had before quarantine."
+    requires_credentials = True
+    _credential_keys = AZURE_ARM_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        async def _release(client: Any, target: str, params: dict[str, Any]) -> dict[str, Any]:
+            previous = params.get("previous_network_security_groups")
+            if not isinstance(previous, dict) or not previous:
+                raise MissingParameter("previous_network_security_groups")
+            return await client.release(target, dict(previous))
+
+        return await _run(self, request, "Azure", _azure_arm_client, _release, "VM {target} released to its previous NSGs")
+
+
+@apply_contract
+class AzureSnapshotDisks(LiveActionExecutor):
+    vendor_id = "azure"
+    capability = "snapshot_disks"
+    description = "Snapshot every managed disk attached to a VM, tagged aisoc-evidence."
+    requires_credentials = True
+    _credential_keys = AZURE_ARM_CLIENT_PARAM_KEYS
+
+    async def execute(self, request: LiveActionRequest) -> LiveActionResult:
+        label = _evidence_label(request)
+        return await _run(
+            self,
+            request,
+            "Azure",
+            _azure_arm_client,
+            lambda c, t, p: c.snapshot_disks(t, label=label),
+            "snapshots started for every disk on {target}",
+        )
+
+
+CLOUD_SAAS_EXECUTORS = (
+    *CLOUD_SAAS_EXECUTORS,
+    AwsSnapshotDisks,
+    GcpQuarantineInstance,
+    GcpReleaseInstance,
+    GcpSnapshotDisks,
+    AzureQuarantineInstance,
+    AzureReleaseInstance,
+    AzureSnapshotDisks,
 )

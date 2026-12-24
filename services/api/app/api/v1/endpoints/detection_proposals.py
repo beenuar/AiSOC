@@ -53,11 +53,13 @@ from app.models.detection_proposal import (
     DetectionRuleProposal,
 )
 from app.models.detection_rule import DetectionRule
+from app.services import rule_fixtures
 from app.services.backtest import backtest_rule, fetch_lake_events
 from app.services.detection_coverage_gaps import rank_gaps
 from app.services.detection_eval import evaluate_candidate_rule
 from app.services.github import create_detection_pr
 from app.services.proposal_metrics import compute_proposal_metrics
+from app.services.rule_fixtures import FixtureGateRefusal
 
 router = APIRouter(prefix="/detection-proposals", tags=["detection_rules", "dac"])
 
@@ -1138,6 +1140,23 @@ async def promote_proposal(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Base rule no longer exists; cannot promote as edit",
             )
+        # The edit must still pass every fixture the rule already has, plus
+        # the proposal's own. A proposal that rewrites a rule's body cannot
+        # quietly drop what the rule was shown to catch.
+        stored = await rule_fixtures.load(db, current_user.tenant_id, existing.id) if existing.tenant_id else rule_fixtures.FixtureSet()
+        new_fixtures = rule_fixtures.new_from_proposal(proposal, stored)
+        try:
+            await rule_fixtures.check_change(
+                db,
+                existing,
+                rule_body=proposal.rule_body,
+                rule_language=proposal.rule_language,
+                fixtures=rule_fixtures.as_set(new_fixtures, stored),
+            )
+        except FixtureGateRefusal as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
+        if existing.tenant_id:
+            rule_fixtures.add(db, existing, new_fixtures, current_user.user_id)
         await db.execute(
             update(DetectionRule)
             .where(DetectionRule.id == existing.id)
@@ -1174,6 +1193,9 @@ async def promote_proposal(
         )
         db.add(new_rule)
         await db.flush()
+        # The fixtures the proposal was approved on become the rule's own, so
+        # it can be made active and every later edit is held to them.
+        rule_fixtures.add(db, new_rule, rule_fixtures.new_from_proposal(proposal, rule_fixtures.FixtureSet()), current_user.user_id)
         promoted_id = new_rule.id
 
     proposal.promoted_rule_id = promoted_id
