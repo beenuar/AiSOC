@@ -23,7 +23,7 @@ THRESHOLDS = {"auto": 0.85, "review": 0.6, "escalation": 0.2}
 
 @pytest_asyncio.fixture
 async def policy_api(monkeypatch):
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN")
+    dsn = os.getenv("DATABASE_URL")
     if not dsn:
         pytest.skip("requires a migrated test PostgreSQL database")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
