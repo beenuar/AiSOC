@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.api.v1.endpoints.rule_exceptions import router as exceptions_router
 from app.models.detection_rule import DetectionRule
 from app.services.backtest import backtest_rule, fetch_lake_events
 from app.services.builtin_rules import builtin_by_uuid
@@ -23,6 +24,7 @@ from app.services.mssp_rule_resolver import assigned_pack_rule_ids, resolve_effe
 from app.services.rule_engine import execute_rule, run_hunt
 
 router = APIRouter(prefix="/rules", tags=["detection_rules"])
+router.include_router(exceptions_router)
 
 
 class BacktestRequest(BaseModel):

@@ -94,6 +94,50 @@ Every `apply_tuning` call clears `suppression_config.tuning_dismissed_at` and `t
 
 Built-in / platform rules (rows with `tenant_id IS NULL`) appear in projections so analysts can see them, but every mutator (`apply`, `dismiss`, `auto_tune`) refuses to touch them with a `403 Forbidden`. Tuning a global rule from one tenant's workbench would leak the change to every other tenant; the guard is in `_load_rule_for_tenant`.
 
+## Exceptions for built-in single-event rules
+
+In **Detections**, open a built-in single-event rule and choose **Add exception**.
+Start typing a field to see suggestions from recent alerts for this rule and
+tenant. A field with one observed type selects it automatically. For mixed
+types, choose the type that matches your event. You can also enter fields
+manually. Use the flat
+field names from the connector envelope in `raw_data` or its `raw_event`
+object. The envelope wins if both contain a field. Dots are literal, not paths.
+Choose **Text**, **Integer** or **Boolean** to match the original value's type.
+A missing field, `"true"` or `1` does not match the boolean `true`.
+
+For example, to exclude an expected runner registration, match `actor_id`
+and `org_id` as integers, `actor_is_bot` as boolean `true`, and `action` as
+the text `org.register_self_hosted_runner`. Use verified IDs from your own
+audit log. Configure each affected rule separately.
+
+**Preview impact** checks the latest 500 alerts from this rule and tenant in
+the last 30 days. Preview needs only the conditions. Enter an exception name
+and reason to save. Preview compares stored event fields, not live enrichments or
+events that never produced alerts. **Save exception** applies independently
+of saving the rule. All conditions within an exception must match; any one
+matching exception suppresses that rule's hit. The event and historical alerts
+remain available. A blank expiration lasts until you choose **Remove**.
+Changes are audited and take effect on the next tenant overlay refresh.
+
+The rule card totals **live suppressions** for currently saved exceptions.
+Open the rule to see each exception's count. Only the first matching exception
+gets credit for a rule hit. Counts start when tracking is deployed, exclude
+previews and historical alerts, and refresh when you reload. Removing an
+exception removes its count from the total. Counts are best effort: if the
+counter store is unavailable, detection continues and some hits may be missed.
+
+The rules API exposes `GET` and `POST` at `/api/v1/rules/{id}/exceptions`,
+`POST` at `/api/v1/rules/{id}/exceptions/preview` and `DELETE` at
+`/api/v1/rules/{id}/exceptions/{exception_id}`. Use the tenant's rule UUID.
+`GET` at `/api/v1/rules/{id}/exceptions/fields` returns observed names and
+types without alert values. Preview accepts just `conditions` or the full
+creation body, for example:
+
+```json
+{"name":"Build worker","reason":"Scheduled provisioning","conditions":{"host":"build-01","actor_is_bot":true},"expires_at":null}
+```
+
 ## The API surface
 
 The workbench is served by four endpoints under a single router prefix:

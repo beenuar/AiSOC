@@ -70,17 +70,34 @@ class IndexStats:
 def required_fields(match_when: dict[str, Any]) -> set[str]:
     """Fields whose absence guarantees this rule cannot match.
 
-    Only the top level is considered. ``any_of`` and ``all_of`` are
-    skipped: a field inside an ``any_of`` is not required, because another
-    branch may satisfy it, and a nested ``all_of`` is only required if the
-    whole group is — a refinement that would buy little and could be
-    wrong, which is the one thing this must not be.
+    A clause dict is an AND of its keys, so its requirements are the union
+    of what each key requires. Groups follow the matcher's own semantics
+    (``detection_matcher._eval_clause``):
+
+    * ``all_of`` holds only if every sub-clause holds, so it requires the
+      **union** of what its sub-clauses require;
+    * ``any_of`` holds if one sub-clause holds, so it requires only what
+      **every** sub-clause requires: the intersection. A field one branch
+      can do without is not required, because that branch may be the one
+      that matches.
+
+    Anything malformed (a group that is not a list of clause dicts) requires
+    nothing. The failure directions are not symmetric: over-claiming a
+    requirement drops a real detection silently, while under-claiming only
+    costs the full pass for that rule.
     """
     if not isinstance(match_when, dict):
         return set()
     required: set[str] = set()
     for key, expected in match_when.items():
         if key in {"any_of", "all_of"}:
+            if not isinstance(expected, list) or not expected or not all(isinstance(sub, dict) for sub in expected):
+                continue
+            branches = [required_fields(sub) for sub in expected]
+            if key == "all_of":
+                required.update(*branches)
+            else:
+                required.update(set.intersection(*branches))
             continue
         field, op = _split_op(key)
         if not field:

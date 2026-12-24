@@ -5,13 +5,15 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.core.config import settings
 from app.models.data_lifecycle import CustomParserRow, RetentionPolicyRow
+from app.services.audit import emit_audit
 from app.services.pipeline_transforms import TransformError, apply_transforms, validate_transforms
 from app.services.retention import resolve_policy
 
@@ -58,39 +60,57 @@ def _worker_state() -> dict[str, bool]:
     }
 
 
+def _effective_windows(row: RetentionPolicyRow | None) -> dict[str, int]:
+    cfg = {} if row is None else {"raw_events_days": row.raw_events_days, "alerts_days": row.alerts_days, "audit_days": row.audit_days}
+    return resolve_policy(cfg).as_dict()
+
+
 @router.get("/retention", response_model=RetentionOut)
 async def get_retention(
     current_user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
     db: DBSession,
 ) -> RetentionOut:
     row = (await db.execute(select(RetentionPolicyRow).where(RetentionPolicyRow.tenant_id == current_user.tenant_id))).scalar_one_or_none()
-    cfg = {} if row is None else {"raw_events_days": row.raw_events_days, "alerts_days": row.alerts_days, "audit_days": row.audit_days}
-    return RetentionOut(**resolve_policy(cfg).as_dict(), **_worker_state())
+    return RetentionOut(**_effective_windows(row), **_worker_state())
 
 
 @router.put("/retention", response_model=RetentionOut)
 async def put_retention(
     body: RetentionUpdate,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
     db: DBSession,
 ) -> RetentionOut:
-    row = (await db.execute(select(RetentionPolicyRow).where(RetentionPolicyRow.tenant_id == current_user.tenant_id))).scalar_one_or_none()
-    if row is None:
-        row = RetentionPolicyRow(tenant_id=current_user.tenant_id)
-        db.add(row)
-    merged = resolve_policy(
-        {
-            "raw_events_days": body.raw_events_days if body.raw_events_days is not None else row.raw_events_days,
-            "alerts_days": body.alerts_days if body.alerts_days is not None else row.alerts_days,
-            "audit_days": body.audit_days if body.audit_days is not None else row.audit_days,
-        }
+    # Make the defaults lockable even on the first save. Concurrent edits
+    # must merge and report their prior windows from the same committed row.
+    await db.execute(
+        insert(RetentionPolicyRow)
+        .values(tenant_id=current_user.tenant_id, **_effective_windows(None))
+        .on_conflict_do_nothing(index_elements=["tenant_id"])
     )
+    stmt = select(RetentionPolicyRow).where(RetentionPolicyRow.tenant_id == current_user.tenant_id).with_for_update()
+    row = (await db.execute(stmt)).scalar_one()
+    before = _effective_windows(row)
+    merged = resolve_policy({**before, **body.model_dump(exclude_none=True)})
     row.raw_events_days = merged.raw_events_days
     row.alerts_days = merged.alerts_days
     row.audit_days = merged.audit_days
     row.updated_by = current_user.user_id
+    after = merged.as_dict()
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="retention_policy.update",
+        resource="retention_policy",
+        resource_id=str(row.tenant_id),
+        changes={"before": before, "after": after},
+    )
     await db.commit()
-    return RetentionOut(**merged.as_dict(), **_worker_state())
+    return RetentionOut(**after, **_worker_state())
 
 
 # ── Custom parsers (W5.2, built on the W5.3 DSL) ───────────────────────────

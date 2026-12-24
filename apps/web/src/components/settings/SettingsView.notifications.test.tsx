@@ -119,3 +119,55 @@ describe('notification settings persistence and gateway outcomes', () => {
     expect(notices.success).not.toHaveBeenCalled();
   });
 });
+
+describe('workspace Slack notifications', () => {
+  const webhook = 'https://hooks.slack.com/services/TTEST/BTEST/test-placeholder';
+  const emptySettings = { enabled: false, minimum_severity: 'high', webhook_configured: false };
+  const configuredSettings = { enabled: true, minimum_severity: 'medium', webhook_configured: true };
+
+  it('saves an enabled webhook and severity to the API, not browser storage', async () => {
+    const fetchSettings = vi.fn()
+      .mockResolvedValueOnce(Response.json(emptySettings))
+      .mockResolvedValueOnce(Response.json(configuredSettings));
+    vi.stubGlobal('fetch', fetchSettings);
+    const user = userEvent.setup();
+    renderNotifications();
+
+    const toggle = await screen.findByRole('switch', { name: 'Enable Slack alert notifications' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save Slack settings' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Add a Slack webhook URL');
+    expect(fetchSettings).toHaveBeenCalledTimes(1);
+    const field = screen.getByLabelText('Slack webhook URL');
+    expect(field).toHaveAttribute('type', 'password');
+    await user.type(field, webhook);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Minimum Slack alert severity' }), 'medium');
+    await user.click(screen.getByRole('button', { name: 'Save Slack settings' }));
+
+    await waitFor(() => expect(notices.success).toHaveBeenCalledWith('Slack notification settings saved'));
+    const [path, options] = fetchSettings.mock.calls[1];
+    expect(path).toMatch(/\/api\/v1\/settings\/notifications\/slack$/);
+    expect(options.method).toBe('PUT');
+    expect(JSON.parse(options.body)).toEqual({ enabled: true, minimum_severity: 'medium', webhook_url: webhook });
+    expect(field).toHaveValue('');
+    expect(JSON.stringify(window.localStorage)).not.toContain(webhook);
+  });
+
+  it('loads saved settings without the URL and can turn Slack off without re-entering it', async () => {
+    const fetchSettings = vi.fn()
+      .mockResolvedValueOnce(Response.json(configuredSettings))
+      .mockResolvedValueOnce(Response.json({ ...configuredSettings, enabled: false }));
+    vi.stubGlobal('fetch', fetchSettings);
+    const user = userEvent.setup();
+    renderNotifications();
+
+    const toggle = await screen.findByRole('switch', { name: 'Enable Slack alert notifications' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByLabelText('Slack webhook URL')).toHaveValue('');
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save Slack settings' }));
+    await waitFor(() => expect(notices.success).toHaveBeenCalledWith('Slack notification settings saved'));
+    expect(JSON.parse(fetchSettings.mock.calls[1][1].body)).toEqual({ enabled: false, minimum_severity: 'medium' });
+  });
+});

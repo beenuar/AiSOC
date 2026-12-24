@@ -1,4 +1,5 @@
 import { CoverageView } from '@/components/detections/CoverageView';
+import { ExecutableGapPanel } from '@/components/detections/ExecutableGapPanel';
 
 export const metadata = {
   title: 'MITRE ATT&CK Coverage',
@@ -7,5 +8,10 @@ export const metadata = {
 };
 
 export default function CoveragePage() {
-  return <CoverageView />;
+  return (
+    <div className="space-y-6">
+      <CoverageView />
+      <ExecutableGapPanel />
+    </div>
+  );
 }
