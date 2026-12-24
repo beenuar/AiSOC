@@ -18,7 +18,7 @@ from app.models.case_root_cause import CaseRootCauseCitation, CaseRootCauseRecor
 from app.models.case_share import CaseShare
 from app.models.connector import Connector
 from app.models.detection_proposal import DetectionEvalBaseline, DetectionRuleProposal
-from app.models.detection_rule import DetectionRule
+from app.models.detection_rule import DetectionRule, DetectionRuleFixture
 from app.models.easm import ExternalAsset, ExternalAssetDrift
 from app.models.identity_graph import AlertIdentityLink, IdentityEdge, IdentityNode
 from app.models.inbox import TenantInboxToken
@@ -41,6 +41,7 @@ from app.models.lake_archive import (
     LakeRehydration,
 )
 from app.models.llm_credential import TenantLlmCredential
+from app.models.mcp_gateway_policy import McpGatewayPolicy
 from app.models.mcp_server import McpServer
 from app.models.mssp import (
     MSSPDelegation,
@@ -85,6 +86,7 @@ from app.models.training_attempt import TrainingAttempt
 __all__ = [
     "Base",
     "CaseShare",
+    "McpGatewayPolicy",
     "TrainingAttempt",
     "Tenant",
     "User",
@@ -103,6 +105,7 @@ __all__ = [
     "CaseTimeline",
     "Connector",
     "DetectionRule",
+    "DetectionRuleFixture",
     "DetectionRuleProposal",
     "DetectionEvalBaseline",
     "IdentityEdge",

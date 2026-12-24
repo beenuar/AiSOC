@@ -292,6 +292,41 @@ jobs:
           PY
 
       # ──────────────────────────────────────────────
+      # Step 3d — outside benchmarks.
+      # CyberSOCEval through its own upstream scorer at the commits pinned in
+      # scripts/external_benchmarks.py, for the same models as the matrix.
+      # Its requirements go into their own virtualenv, installed from the
+      # pinned upstream's own pinned requirements file, so they never touch
+      # the agent environment above. Any failure leaves the suite "not
+      # measured" with the reason; it never writes a zero.
+      # ──────────────────────────────────────────────
+      - name: Outside benchmarks (CyberSOCEval)
+        env:
+          OPENAI_API_KEY: ${{ secrets.WET_EVAL_OPENAI_KEY }}
+          AISOC_MATRIX_MODELS: ${{ vars.AISOC_MATRIX_MODELS || 'gpt-4o-mini,gpt-4o' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends poppler-utils \
+            || echo "::warning::poppler-utils did not install; threat-intel reports will read not measured"
+          WORK=/tmp/external-benchmarks
+          # The runner interpreter falls back to the system one when the
+          # upstream cannot be fetched or installed. The script then records
+          # each suite as not measured, with the reason, instead of failing
+          # the wet eval or writing a figure it did not get.
+          PY=python3
+          if python3 scripts/external_benchmarks.py --fetch-only --workdir "${WORK}" \
+            && python3 -m venv /tmp/xb-venv \
+            && /tmp/xb-venv/bin/pip install -r "${WORK}/PurpleLlama/CybersecurityBenchmarks/requirements.txt"; then
+            PY=/tmp/xb-venv/bin/python
+          fi
+          "${PY}" scripts/external_benchmarks.py --run --workdir "${WORK}" --write
+          {
+            echo "### Outside benchmarks"
+            echo
+            sed -n '/BEGIN:external-benchmarks/,/END:external-benchmarks/p' apps/docs/docs/benchmark.md
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      # ──────────────────────────────────────────────
       # Step 4 — rewrite the wet-eval tables in benchmark.md.
       # The `--check` flag fails the step if the markdown scaffold
       # has drifted from the wet-eval JSON shape (i.e. somebody added
@@ -349,6 +384,7 @@ jobs:
           # contaminated runner can't sneak unrelated files into the PR.
           git add \
             apps/docs/docs/benchmark.md \
+            apps/web/src/data/external-benchmarks.json \
             "apps/docs/static/wet-eval/${DATE_STR}.json" \
             "apps/docs/static/wet-eval/${DATE_STR}-injection.json"
           git commit -S -m "chore(bench): weekly wet-eval ${DATE_STR}" \

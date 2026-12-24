@@ -155,3 +155,22 @@ into.
 ## License
 
 AGPL-3.0.
+
+## MCP gateway
+
+`aisoc-mcp-gateway` relays one MCP server over stdio for one agent. It reads
+the agent's tool allow-list from AiSOC (or a file), hides and refuses tools the
+list does not include, blocks instruction-shaped text in arguments and results,
+and reports every call through this client. Put it in place of the server
+command in the agent's MCP configuration:
+
+```bash
+aisoc-mcp-gateway --agent-id support-bot --server-name github \
+  --aisoc-url https://aisoc.example.com --api-key-env AISOC_API_KEY \
+  --runtime-endpoint https://aisoc.example.com/v1/inbox/<runtime-token> \
+  --finding-endpoint https://aisoc.example.com/v1/inbox/<finding-token> \
+  -- npx -y @modelcontextprotocol/server-github
+```
+
+No policy for the agent means no tools. See `aisoc_ai/mcp_gateway.py` for what
+it does and does not cover.

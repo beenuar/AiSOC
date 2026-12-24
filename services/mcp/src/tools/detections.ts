@@ -228,3 +228,59 @@ export const drillTargetsTool: ToolDefinition<typeof DrillTargetsSchema> = {
     return json(await ctx.client.get<unknown>("/api/v1/exposure/drill-targets", { query: { limit: args.limit } }));
   },
 };
+
+// ---------------------------------------------------------------------------
+// aisoc_get_rule_fixtures
+// ---------------------------------------------------------------------------
+
+const GetRuleFixturesSchema = z
+  .object({
+    rule_id: z.string().uuid().describe("UUID of a custom detection rule."),
+  })
+  .strict();
+
+export const getRuleFixturesTool: ToolDefinition<typeof GetRuleFixturesSchema> = {
+  metadata: {
+    name: "aisoc_get_rule_fixtures",
+    description:
+      "A custom rule's true-positive and benign fixtures and whether its saved body passes them. Needed before the rule can be enabled.",
+    inputSchema: zodToJsonSchema(GetRuleFixturesSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: GetRuleFixturesSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>(`/api/v1/rules/${args.rule_id}/fixtures`));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// aisoc_threat_informed_gaps
+// ---------------------------------------------------------------------------
+
+const ThreatInformedGapsSchema = z
+  .object({
+    limit: z.number().int().min(1).max(200).default(25).describe("How many techniques to return."),
+    include_covered: z
+      .boolean()
+      .default(false)
+      .describe("Also return techniques that already have an executable rule, after the gaps."),
+  })
+  .strict();
+
+export const threatInformedGapsTool: ToolDefinition<typeof ThreatInformedGapsSchema> = {
+  metadata: {
+    name: "aisoc_threat_informed_gaps",
+    description:
+      "ATT&CK techniques with no executable rule, ranked by how many threat groups targeting this tenant's sectors and countries use them.",
+    inputSchema: zodToJsonSchema(ThreatInformedGapsSchema),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  schema: ThreatInformedGapsSchema,
+  async handle(ctx, args) {
+    return json(
+      await ctx.client.get<unknown>("/api/v1/detection/coverage/threat-informed", {
+        query: { limit: args.limit, include_covered: args.include_covered },
+      }),
+    );
+  },
+};
