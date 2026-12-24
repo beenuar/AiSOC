@@ -224,6 +224,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names are both read. Ordinary application spans are counted and dropped,
   never reported to the collector as rejected. The token must be minted for
   `ai-runtime`. Documented on the OTLP connector page.
+- **Each intel feed is scored on what its indicators did here.**
+  `GET /api/v1/threat-intel/feed-value` and a panel on the Threat
+  Intelligence page show, per feed, indicators held, alerts matched, how
+  analysts decided those alerts, precision once at least five were decided,
+  and a keep, watch or retire suggestion with its reason. Nothing is retired
+  automatically.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by

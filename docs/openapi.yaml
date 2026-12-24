@@ -21381,6 +21381,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/threat-intel/feed-value:
+    get:
+      tags:
+      - threat-intel
+      summary: Hits, false positives and a suggestion per intel feed
+      operationId: get_feed_value_api_v1_threat_intel_feed_value_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: Window of alerts to score, in days.
+          default: 30
+          title: Days
+        description: Window of alerts to score, in days.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedValueReport'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/vuln-intel/vulnerabilities:
     get:
       tags:
@@ -34675,6 +34708,84 @@ components:
       - is_enabled
       - created_at
       title: FeedOut
+    FeedValueOut:
+      properties:
+        source:
+          type: string
+          title: Source
+        subscribed:
+          type: boolean
+          title: Subscribed
+        indicators:
+          type: integer
+          title: Indicators
+        indicators_marked_false_positive:
+          type: integer
+          title: Indicators Marked False Positive
+        alerts_matched:
+          type: integer
+          title: Alerts Matched
+        alerts_decided:
+          type: integer
+          title: Alerts Decided
+        alerts_confirmed:
+          type: integer
+          title: Alerts Confirmed
+        alerts_noise:
+          type: integer
+          title: Alerts Noise
+        precision:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Precision
+        precision_note:
+          type: string
+          title: Precision Note
+        suggestion:
+          type: string
+          title: Suggestion
+        reason:
+          type: string
+          title: Reason
+      type: object
+      required:
+      - source
+      - subscribed
+      - indicators
+      - indicators_marked_false_positive
+      - alerts_matched
+      - alerts_decided
+      - alerts_confirmed
+      - alerts_noise
+      - precision
+      - precision_note
+      - suggestion
+      - reason
+      title: FeedValueOut
+    FeedValueReport:
+      properties:
+        window_days:
+          type: integer
+          title: Window Days
+        min_decided_for_precision:
+          type: integer
+          title: Min Decided For Precision
+        attribution_note:
+          type: string
+          title: Attribution Note
+        feeds:
+          items:
+            $ref: '#/components/schemas/FeedValueOut'
+          type: array
+          title: Feeds
+      type: object
+      required:
+      - window_days
+      - min_decided_for_precision
+      - attribution_note
+      - feeds
+      title: FeedValueReport
     FieldCoverage:
       properties:
         field:
