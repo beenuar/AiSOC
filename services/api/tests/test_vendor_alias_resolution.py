@@ -113,3 +113,12 @@ class TestTheNegativeControls:
         resolved = vendor_aliases.resolve("aws", by_type)
 
         assert resolved is not None and resolved.connector_type == "aws_cloudtrail"
+
+
+def test_gcp_arms_are_served_by_the_gcp_connectors() -> None:
+    """The GCP arms are registered as `gcp`, and no connector type is called
+    that: every GCP step answered `no_integration` on a tenant with GCP."""
+    from app.services.agent_tools import vendor_aliases
+
+    assert {"gcp_cloud_audit", "gcp_scc", "gcp_pubsub"} <= set(vendor_aliases.connector_types_for("gcp"))
+    assert vendor_aliases.connector_types_for("azure")[0] == "azure_activity"

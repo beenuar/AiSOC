@@ -89,9 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **30 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
-
-
+The server advertises **37 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -131,6 +129,8 @@ graph LR
 | `aisoc_get_alert` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | The dated scale report from committed performance runs; not an SLO. |
 | `aisoc_executable_gap` | Rules on disk versus rules the engine runs, per source, and why. |
+| `aisoc_intel_actions` | What threat intelligence led to: proposed password resets and takedown cases. |
+| `aisoc_security_lake_deliveries` | Findings delivered to the tenant's Security Lake source, and any failures. |
 | `aisoc_residency_posture` | The tenant's data region, its destinations against it, and residency refusals. |
 | `aisoc_list_cases` | Page through cases with filters (status, owner, priority). |
 | `aisoc_get_case` | Full case detail including timeline and linked alerts. |
@@ -140,14 +140,20 @@ graph LR
 | `aisoc_list_forensic_collections` | Forensic collections requested on a case and whether they ran. |
 | `aisoc_read_forensic_collection` | State of an approved collection and a bounded page of what it found. |
 | `aisoc_query_detections` | Search detection rules by name, MITRE technique, or tag. |
+| `aisoc_ai_threat_coverage` | MITRE ATLAS and OWASP LLM Top 10 coverage by loaded rules, with gaps; ATT&CK-only coverage reported apart. |
 | `aisoc_get_detection_rule` | Inspect a single rule (logic, fixtures, FP notes). |
 | `aisoc_aisoc_agents_observed` | AiSOC's own agents as its AI runtime rules see them, with the alerts raised on their calls. |
+| `aisoc_get_rule_fixtures` | A custom rule's fixtures and whether its saved body passes them. |
+| `aisoc_threat_informed_gaps` | Techniques with no executable rule, ranked by the groups that target this tenant. |
+| `aisoc_mcp_gateway_policies` | The MCP gateway's per-agent tool allow-lists. |
 | `aisoc_list_investigations` | Page through agent investigation runs. |
 | `aisoc_get_investigation` | Run summary (status, duration, agents involved, cost). |
+| `aisoc_training_scores` | Training-mode scenarios, and attempts with their scores. |
 | `aisoc_get_triage_verdict` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged the alert yet, because an absent verdict is not a benign one. |
 | `aisoc_list_replay_reports` | Replay evaluations: runs that graded AiSOC triage against this tenant's own analysts' past decisions. |
 | `aisoc_get_replay_report` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
 | `aisoc_list_actions` | Response actions this deployment can perform, and the vendor behind each. Listing one neither performs nor schedules it. |
+| `aisoc_cloud_containment_matrix` | The verb for each cloud response outcome on AWS, Azure and GCP, whether it is available here, and its approval and reversal. |
 | `aisoc_lake_schema` | Discover allowlisted tables and column names in the warm tier â€” call this *before* `aisoc_lake_query` so the agent doesn't guess column names. |
 | `aisoc_lake_query` | Run a read-only SELECT against the warm tier (lake). Per-tenant RLS, row caps, and the `lake:query` permission are enforced server-side. |
 | **`aisoc_run_investigation`** | Kick off the agent on a case and stream events back. The one tool here that is not read-only. |

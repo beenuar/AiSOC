@@ -59,6 +59,13 @@ VENDOR_CONNECTOR_TYPES: dict[str, tuple[str, ...]] = {
     # has already granted what Graph mail needs, and refusing to find them
     # would report `no_integration` for a tenant that has one.
     "m365": ("m365_audit", "azure_entra"),
+    # The GCP arms are registered as `gcp`, a name no connector has. Any of
+    # the GCP connectors carries the service-account key they need.
+    "gcp": ("gcp_cloud_audit", "gcp_scc", "gcp_pubsub"),
+    # Azure workload arms (VM quarantine, disk snapshot) act on Resource
+    # Manager; the activity-log connector holds a subscription-scoped app
+    # registration, and Entra's is the same app.
+    "azure": ("azure_activity", "azure_entra"),
 }
 
 

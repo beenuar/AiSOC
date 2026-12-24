@@ -1,6 +1,6 @@
 # Vendored: action contracts
 
-This directory is an **automatically maintained mirror** of three modules from
+This directory is an **automatically maintained mirror** of four modules from
 `services/actions/app/live_actions/`. Do not hand-edit the `.py` files here.
 
 ## Why it exists

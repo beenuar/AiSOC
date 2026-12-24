@@ -72,6 +72,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_drill_targets": "cases:read",
     "aisoc_run_investigation": "cases:write",
     "aisoc_query_detections": "rules:read",
+    "aisoc_ai_threat_coverage": "rules:read",
     # Both read the crawler's output through the API routes of the same
     # name, which require `threat_intel:read`. Mapped to that rather than to
     # something broader so an MCP caller gets exactly the scope the REST
@@ -83,6 +84,12 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_case_shares": "cases:read",
     "aisoc_aisoc_agents_observed": "ai_estate:read",
     "aisoc_executable_gap": "rules:read",
+    "aisoc_get_rule_fixtures": "rules:read",
+    "aisoc_threat_informed_gaps": "rules:read",
+    "aisoc_mcp_gateway_policies": "ai_estate:read",
+    "aisoc_training_scores": "cases:read",
+    "aisoc_intel_actions": "alerts:read",
+    "aisoc_security_lake_deliveries": "settings:read",
     "aisoc_residency_posture": "settings:read",
     "aisoc_list_investigations": "cases:read",
     "aisoc_get_investigation": "cases:read",
@@ -91,6 +98,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_list_replay_reports": "reports:read",
     "aisoc_get_replay_report": "reports:read",
     "aisoc_list_actions": "actions:read",
+    "aisoc_cloud_containment_matrix": "actions:read",
     "aisoc_preview_action": "actions:execute",
     "aisoc_lake_schema": "lake:read_schema",
     "aisoc_lake_query": "lake:query",

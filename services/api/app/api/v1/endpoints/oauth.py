@@ -68,7 +68,7 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlencode, urlparse, urlsplit, urlunsplit
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
@@ -80,6 +80,7 @@ from app.core.logging import safe_log_value
 from app.models.connector import Connector
 from app.models.oauth import OAuthAppCredential, OAuthState
 from app.security.credential_vault import CredentialVaultError, get_vault
+from app.services.audit import emit_audit
 
 logger = logging.getLogger(__name__)
 
@@ -527,6 +528,7 @@ async def get_oauth_app(
 async def upsert_oauth_app(
     connector_type: str,
     payload: OAuthAppRegistration,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> OAuthAppView:
@@ -569,6 +571,18 @@ async def upsert_oauth_app(
         existing.scopes = payload.scopes
         existing.updated_at = now
         row = existing
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        action="oauth.app.upsert",
+        resource="oauth_app",
+        resource_id=safe_type,
+        changes={"created": existing is None},
+        request=request,
+    )
     await db.commit()
     await db.refresh(row)
 
@@ -595,16 +609,31 @@ async def upsert_oauth_app(
 @router.delete("/app/{connector_type}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_oauth_app(
     connector_type: str,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> None:
     """Unregister the tenant's OAuth app for this connector class."""
     safe_type = _safe_connector_type(connector_type)
-    await db.execute(
-        delete(OAuthAppCredential).where(
+    result = await db.execute(
+        delete(OAuthAppCredential)
+        .where(
             OAuthAppCredential.tenant_id == current_user.tenant_id,
             OAuthAppCredential.connector_type == safe_type,
         )
+        .returning(OAuthAppCredential.connector_type)
+    )
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        action="oauth.app.delete",
+        resource="oauth_app",
+        resource_id=safe_type,
+        changes={"removed": result.scalar_one_or_none() is not None},
+        request=request,
     )
     await db.commit()
     logger.info(
