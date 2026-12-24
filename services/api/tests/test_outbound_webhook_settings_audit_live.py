@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 @pytest.mark.asyncio
 async def test_destination_changes_have_one_audit_row_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     tenant, actor = uuid.uuid4(), uuid.uuid4()
