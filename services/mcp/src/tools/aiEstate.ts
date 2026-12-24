@@ -4,7 +4,6 @@ import type { ToolDefinition } from "./types.js";
 import { json } from "./types.js";
 
 // ---------------------------------------------------------------------------
-<<<<<<< HEAD
 // aisoc_aisoc_agents_observed
 // ---------------------------------------------------------------------------
 //
@@ -30,7 +29,10 @@ export const aisocAgentsObservedTool: ToolDefinition<typeof AisocAgentsObservedS
   schema: AisocAgentsObservedSchema,
   async handle(ctx, args) {
     return json(await ctx.client.get<unknown>("/api/v1/ai-security/aisoc-agents", { query: { limit: args.limit } }));
-=======
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_mcp_gateway_policies
 // ---------------------------------------------------------------------------
 //
@@ -65,6 +67,5 @@ export const mcpGatewayPoliciesTool: ToolDefinition<typeof McpGatewayPoliciesSch
       );
     }
     return json(await ctx.client.get<unknown>("/api/v1/ai-security/mcp-gateway/policies"));
->>>>>>> f6583332f (feat(ai-sdk): an MCP gateway with per-agent allow-lists and injection blocking)
   },
 };
