@@ -324,6 +324,9 @@ class Capability(str, Enum):
     # workload that matters.
     QUARANTINE_INSTANCE = "quarantine_instance"
     RELEASE_INSTANCE = "release_instance"
+    # Snapshot every disk attached to a cloud workload, before anyone
+    # rebuilds it. The evidence a cloud incident loses first is the disk.
+    SNAPSHOT_DISKS = "snapshot_disks"
 
     # CODE PLATFORM — containment on the repository host.
     REMOVE_ORG_MEMBER = "remove_org_member"

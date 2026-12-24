@@ -35,11 +35,13 @@ would turn their queue back on.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
 import structlog
@@ -50,6 +52,45 @@ logger = structlog.get_logger()
 #: for hot reload and a tenant who just disabled a noisy rule should stop
 #: seeing it quickly.
 RELOAD_SECONDS = float(os.getenv("AISOC_TENANT_OVERLAY_RELOAD_SECONDS", "30"))
+
+
+@dataclass(frozen=True)
+class RuleException:
+    id: str
+    conditions: dict[str, str | int | bool]
+    expires_at: float | None
+
+    def matches(self, event: dict[str, Any]) -> bool:
+        if self.expires_at is not None and time.time() >= self.expires_at:
+            return False
+        # bool is an int subclass: never equate a bot flag with 1.
+        return all(type(event.get(key)) is type(value) and event[key] == value for key, value in self.conditions.items())
+
+
+def _exceptions(entries: Any) -> tuple[RuleException, ...]:
+    """Discard an invalid exception as a whole; dropping a clause broadens it."""
+    result = []
+    if not isinstance(entries, list):
+        return ()
+    for item in entries:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"]:
+            continue
+        conditions = item.get("conditions")
+        if not isinstance(conditions, dict) or not 1 <= len(conditions) <= 16:
+            continue
+        if not all(isinstance(k, str) and k.strip() and type(v) in (str, int, bool) and str(v).strip() for k, v in conditions.items()):
+            continue
+        expiry = None
+        if item.get("expires_at") is not None:
+            try:
+                date = datetime.fromisoformat(item["expires_at"])
+                if date.tzinfo is None:
+                    continue
+                expiry = date.timestamp()
+            except (TypeError, ValueError, OverflowError):
+                continue
+        result.append(RuleException(item["id"], conditions, expiry))
+    return tuple(result)
 
 
 @dataclass(frozen=True)
@@ -66,6 +107,7 @@ class RuleOverride:
     #: be explained without opening the database.
     author: str | None = None
     reason: str | None = None
+    exceptions: tuple[RuleException, ...] = ()
 
 
 _SEVERITY_ORDER = ("info", "low", "medium", "high", "critical")
@@ -87,6 +129,11 @@ class TenantOverlay:
     privileged_roles: frozenset[str] = frozenset()
     version: str = ""
     loaded_at: float = 0.0
+    # Never shared on the cached overlay: concurrent partitions process different records.
+    _matches: dict[str, str] | None = field(default=None, repr=False, compare=False)
+
+    def tracking(self, matches: dict[str, str]) -> TenantOverlay:
+        return replace(self, _matches=matches)
 
     def derived_allowlist_fields(self, event: dict[str, Any]) -> dict[str, bool]:
         if not self.allowlists:
@@ -120,6 +167,11 @@ class TenantOverlay:
                 continue
             if str(actual) in {str(v) for v in values}:
                 return _explain(f"suppressed where {field_name}={actual!r}", override)
+        for exception in override.exceptions:
+            if exception.matches(event):
+                if self._matches is not None:
+                    self._matches[rule_id] = exception.id
+                return f"tenant exception {exception.id}"
         return None
 
     def raises_severity_floor(self, rule_id: str, severity: str) -> str | None:
@@ -199,6 +251,8 @@ def build_overlay(
                 suppression = json.loads(suppression)
             except ValueError:
                 suppression = {}
+        if not isinstance(suppression, dict):
+            suppression = {}
         threshold = row.get("threshold_config") or {}
         if isinstance(threshold, str):
             try:
@@ -219,6 +273,7 @@ def build_overlay(
             enabled=str(row.get("status") or "active") == "active",
             min_severity=threshold.get("min_severity"),
             suppress_when=suppress_when,
+            exceptions=_exceptions(suppression.get("exceptions")),
             author=row.get("author") or suppression.get("author"),
             reason=suppression.get("reason") or threshold.get("reason"),
         )
@@ -464,6 +519,25 @@ class OverlayCache:
             logger.warning("tenant_overlay.fetch_failed", tenant_id=tenant_id, error=str(exc))
             return None
         return [dict(r) for r in rows], [dict(r) for r in identities]
+
+    async def record_exceptions(self, tenant_id: str, matches: dict[str, str], topic: str, partition: int, offset: int) -> None:
+        """Count actual suppressions, not previews. A stats outage must not block detection."""
+        try:
+            async with asyncio.timeout(2), self._pool.acquire() as conn:
+                await conn.executemany(
+                    """
+                    INSERT INTO detection_exception_counters
+                        (tenant_id, rule_id, exception_id, topic, partition_id, last_offset, hits)
+                    VALUES ($1::uuid, $2, $3, $4, $5, $6, 1)
+                    ON CONFLICT (tenant_id, rule_id, exception_id, topic, partition_id)
+                    DO UPDATE SET hits = detection_exception_counters.hits + 1,
+                                  last_offset = EXCLUDED.last_offset
+                    WHERE detection_exception_counters.last_offset < EXCLUDED.last_offset
+                    """,
+                    [(tenant_id, rule, exception, topic, partition, offset) for rule, exception in matches.items()],
+                )
+        except Exception as exc:
+            logger.warning("tenant_overlay.counter_write_failed", tenant_id=tenant_id, error=str(exc))
 
     def invalidate(self, tenant_id: str) -> None:
         """Force the next read to refetch. For an explicit console save."""

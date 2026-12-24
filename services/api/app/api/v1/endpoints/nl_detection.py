@@ -6,9 +6,17 @@ Accepts a plain-English description of a threat and returns:
   - Equivalent SPL (Splunk)
   - Equivalent ES|QL (Elastic)
 
-Uses an LLM (OpenAI-compatible) to perform the translation. Falls back to a
-template-based stub when no LLM key is configured so the endpoint stays
-functional in all deployment environments.
+Uses an LLM (OpenAI-compatible) to perform the translation. When no model can
+be reached the endpoint says so (503, or 502 when the call itself failed) and
+drafts nothing.
+
+It used to answer that case with a fixed process-creation template carrying a
+literal ``<KEYWORD>`` placeholder, reported as ``model_used: "template"``. On
+``/translate`` that was text shaped like a rule that detected nothing. On
+``/propose`` it was worse: the fixtures are derived from the rule's own
+selection, so the placeholder rule passed its own evaluation and was stored as
+an ``eval_passed`` proposal named after the analyst's description. A rule
+nobody wrote, presented as one the AI did.
 """
 
 from __future__ import annotations
@@ -85,48 +93,22 @@ For SPL: output a valid Splunk search.
 For ES|QL: output a valid Elastic ES|QL query.
 """
 
-_TEMPLATE = {
-    "sigma": """\
-title: {title}
-status: experimental
-description: {description}
-logsource:
-  category: process_creation
-  product: windows
-detection:
-  selection:
-    CommandLine|contains: '<KEYWORD>'
-  condition: selection
-falsepositives:
-  - Legitimate administration activity
-level: {severity}
-""",
-    "kql": """\
-// {title}
-// {description}
-SecurityEvent
-| where EventID == 4688
-| where CommandLine contains "<KEYWORD>"
-| project TimeGenerated, Computer, Account, CommandLine
-""",
-    "spl": """\
-// {title} — {description}
-index=windows EventCode=4688
-| where like(CommandLine, "%<KEYWORD>%")
-| table _time, host, user, CommandLine
-""",
-    "esql": """\
-// {title}
-// {description}
-FROM logs-*
-| WHERE process.command_line LIKE "*<KEYWORD>*"
-| KEEP @timestamp, host.name, user.name, process.command_line
-""",
-}
+
+class ModelUnavailable(Exception):
+    """No rule was drafted, and why. ``status_code`` is what the route returns."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def _unavailable(exc: ModelUnavailable) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
 async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
-    """Attempt LLM-based translation; fall back to templates on any error."""
+    """Translate with the ``nl`` model, or raise :class:`ModelUnavailable`."""
     # The detection builder asked ``OPENAI_MODEL`` for its model and posted to a
     # hardcoded api.openai.com — so it was the one LLM consumer that could not be
     # pointed anywhere, and the model it sent (`gpt-4-turbo-preview`, from
@@ -136,8 +118,12 @@ async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
     model = resolve_model_alias("nl")
     api_key = resolve_api_key(model) or ""
     if not api_key:
-        logger.debug("nl_detection.llm_unavailable", reason="no API key resolved for the nl role")
-        return _template_fallback(request)
+        logger.info("nl_detection.llm_unavailable", reason="no API key resolved for the nl role")
+        raise ModelUnavailable(
+            503,
+            "No model is configured for detection drafting (the `nl` role resolved no key). "
+            "Configure a provider key or a local model in the LLM gateway; nothing was drafted.",
+        )
 
     platforms_str = ", ".join(request.target_platforms)
     user_prompt = (
@@ -152,12 +138,12 @@ async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
         completions_url = chat_completions_url(model)
     except UnroutableModelError as exc:
         logger.warning("nl_detection.unroutable_model", model=model, reason=str(exc))
-        return _template_fallback(request)
+        raise ModelUnavailable(503, f"The `nl` model {model!r} cannot be routed: {exc}. Nothing was drafted.") from exc
     try:
         enforce_airgap_for_url(completions_url)
     except AirgapViolation as exc:
         logger.info("nl_detection.airgap_block", url=completions_url, reason=str(exc))
-        return _template_fallback(request)
+        raise ModelUnavailable(503, f"Air-gap policy blocks the `nl` model endpoint: {exc}. Nothing was drafted.") from exc
 
     try:
         # T2.3 — the description is analyst-authored but routinely contains a
@@ -186,22 +172,10 @@ async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
         }
     except LLMContractViolation as exc:
         logger.warning("nl_detection.llm_contract_violation", reason=exc.reason)
-        return _template_fallback(request)
+        raise ModelUnavailable(422, f"The description was not sent to the model: {exc.reason}") from exc
     except Exception as exc:
         logger.warning("nl_detection.llm_error", error=str(exc))
-        return _template_fallback(request)
-
-
-def _template_fallback(request: NLDetectionRequest) -> dict[str, str | None]:
-    title = request.description[:60].replace("\n", " ").strip()
-    ctx = {"title": title, "description": request.description, "severity": request.severity}
-    return {
-        "sigma": _TEMPLATE["sigma"].format(**ctx) if "sigma" in request.target_platforms else None,
-        "kql": _TEMPLATE["kql"].format(**ctx) if "kql" in request.target_platforms else None,
-        "spl": _TEMPLATE["spl"].format(**ctx) if "spl" in request.target_platforms else None,
-        "esql": _TEMPLATE["esql"].format(**ctx) if "esql" in request.target_platforms else None,
-        "_model": "template",
-    }
+        raise ModelUnavailable(502, f"The model call failed ({type(exc).__name__}); nothing was drafted.") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -225,7 +199,10 @@ async def translate_detection(
             detail="description must not be empty",
         )
 
-    rules = await _llm_translate(payload)
+    try:
+        rules = await _llm_translate(payload)
+    except ModelUnavailable as exc:
+        raise _unavailable(exc) from exc
     model_used = rules.pop("_model", "unknown")
 
     logger.info(
@@ -281,7 +258,10 @@ async def propose_from_nl(
         severity=payload.severity,
         mitre_techniques=payload.mitre_techniques,
     )
-    rules = await _llm_translate(translate_req)
+    try:
+        rules = await _llm_translate(translate_req)
+    except ModelUnavailable as exc:
+        raise _unavailable(exc) from exc
     model_used = rules.pop("_model", "unknown")
     sigma = rules.get("sigma") or ""
     if not sigma.strip():

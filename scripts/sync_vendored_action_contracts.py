@@ -58,7 +58,7 @@ VENDORED_DIR = REPO_ROOT / "services" / "api" / "app" / "_vendor" / "action_cont
 #: adapter; those reach httpx, the credential vault and the tenant database,
 #: none of which belong in the API's copy. The three below import only each
 #: other and the standard library, which is what makes the mirror possible.
-SYNCED_FILES: tuple[str, ...] = ("contract.py", "capability_contracts.py", "approval_rules.py")
+SYNCED_FILES: tuple[str, ...] = ("contract.py", "capability_contracts.py", "approval_rules.py", "cloud_matrix.py")
 
 #: Present only on the vendored side. ``__init__.py`` is the package marker —
 #: the source copies live in a package whose own ``__init__`` imports the
