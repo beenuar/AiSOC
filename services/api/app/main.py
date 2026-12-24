@@ -788,7 +788,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("outbound_webhook worker failed to start", error=str(exc))
 
-    slack_alert_task = asyncio.create_task(run_slack_alert_delivery(), name="slack_alert_delivery_worker") if background_workers else None
+    slack_alert_task: asyncio.Task | None = None
+    if background_workers:
+        try:
+            slack_alert_task = asyncio.create_task(run_slack_alert_delivery(), name="slack_alert_delivery_worker")
+            logger.info("slack_alert_delivery worker started")
+        except Exception as exc:
+            logger.warning("slack_alert_delivery worker failed to start", error=str(exc))
 
     # Phase 2.6 — flip /readyz to 200. All lifespan-managed
     # dependencies have been touched at this point (DB, Redis,
