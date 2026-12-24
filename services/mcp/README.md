@@ -45,12 +45,22 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_drill_targets`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_case_shares`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step`, `aisoc_forensic_collection_plan`, `aisoc_list_forensic_collections`, `aisoc_read_forensic_collection` | `cases:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_training_scores`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_list_alerts`, `aisoc_get_alert`, `aisoc_get_triage_verdict`, `aisoc_intel_actions` | `alerts:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
-| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_executable_gap` | `rules:read` |
+| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_executable_gap`, `aisoc_ai_threat_coverage` | `rules:read` |
+
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_get_rule_fixtures` | `rules:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_threat_informed_gaps` | `rules:read` |
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
 | `aisoc_aisoc_agents_observed` | `ai_estate:read` |
+| `aisoc_list_actions`, `aisoc_cloud_containment_matrix` | `actions:read` |
+| `aisoc_mcp_gateway_policies` | `ai_estate:read` |
 | `aisoc_preview_action` | `actions:execute` (dry-run only) |
 | `aisoc_lake_query` | `lake:query` |
 | `aisoc_lake_schema` | `lake:read_schema` |
@@ -111,9 +121,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **30 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
-
-
+The server advertises **36 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -122,13 +130,16 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_alerts` | — | Page through alerts with filters (severity, status, time range). |
 | `aisoc_list_cases` | — | Page through cases with filters (status, owner, priority). |
 | `aisoc_query_detections` | — | Search detection rules by name, MITRE technique, or tag. |
+| `aisoc_ai_threat_coverage` | — | MITRE ATLAS and OWASP LLM Top 10 coverage by loaded rules, with gaps; ATT&CK-only coverage reported apart. |
 | `aisoc_list_investigations` | — | Page through agent investigation runs. |
 | `aisoc_list_replay_reports` | — | Replay evaluations: runs that graded AiSOC triage against this tenant's own analysts' past decisions. |
 | `aisoc_list_actions` | — | Response actions this deployment can perform, and the vendor behind each. Listing one neither performs nor schedules it. |
+| `aisoc_cloud_containment_matrix` | — | The verb for each cloud response outcome on AWS, Azure and GCP, whether it is available here, and its approval and reversal. |
 | `aisoc_lake_schema` | — | Discover allowlisted tables and columns in the warm tier. Call this *before* `aisoc_lake_query` so the agent does not guess column names. |
 | `aisoc_get_alert` | `alert_id` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | (none) | The dated scale report from committed performance runs; not an SLO. |
 | `aisoc_executable_gap` | `source?` | Rules on disk versus rules the engine runs, per source, with the reasons the rest cannot run. |
+| `aisoc_intel_actions` | `limit?` | Password resets proposed for exposed credentials and takedown cases opened for brand impersonation, with their state. |
 | `aisoc_security_lake_deliveries` | `limit?` | Whether findings reach the tenant's Security Lake source, and each object written or failure. |
 | `aisoc_get_case` | `case_id` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | `limit?` | Techniques a purple-team drill should exercise first, from this tenant's incidents, alerts and external exposure. |
@@ -138,7 +149,11 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_read_forensic_collection` | `collection_id`, `limit?` | State of an approved collection and a bounded page of each artifact's rows. |
 | `aisoc_get_detection_rule` | `rule_id` | Inspect a single rule (logic, fixtures, false-positive notes). |
 | `aisoc_aisoc_agents_observed` | `limit?` | AiSOC's own agents as its AI runtime rules see them: agents seen, models and tools called, and the alerts raised on their calls. |
+| `aisoc_get_rule_fixtures` | `rule_id` | A custom rule's true-positive and benign fixtures and whether its saved body passes them. |
+| `aisoc_threat_informed_gaps` | `limit?`, `include_covered?` | ATT&CK techniques with no executable rule, ranked by the threat groups that target this tenant's sectors and countries. |
+| `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
+| `aisoc_training_scores` | `scope?` | Training-mode scenarios and attempts with scores and breakdowns; answers only once submitted. |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |
 | `aisoc_get_replay_report` | `evaluation_id` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
 | `aisoc_lake_query` | `sql` | Read-only SELECT against the warm tier. Per-tenant RLS, row caps, and the `lake:query` permission are enforced server-side. |

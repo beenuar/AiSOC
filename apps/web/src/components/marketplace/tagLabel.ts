@@ -38,6 +38,11 @@ const NAMESPACE_LABELS: Record<string, (value: string) => string> = {
   tlp: (value) => `TLP:${value.toUpperCase()}`,
   // Which telemetry stream the rule reads.
   data_source: (value) => value,
+  // MITRE ATLAS technique, stored lower-case (`atlas.aml.t0051`) and shown
+  // the way ATLAS writes its IDs: AML.T0051, AML.T0010.003.
+  atlas: (value) => `ATLAS ${value.toUpperCase()}`,
+  // OWASP Top 10 for LLM Applications entry (`owasp.llm01` is LLM01).
+  owasp: (value) => `OWASP ${value.toUpperCase()}`,
 };
 
 /**
@@ -49,12 +54,12 @@ const LITERAL_TAGS = new Set<string>();
 
 export function formatTagLabel(tag: string): TagLabel {
   if (LITERAL_TAGS.has(tag)) return { label: tag };
-  const dot = tag.indexOf('.');
+  const dot = tag.indexOf(".");
   if (dot <= 0) return { label: tag };
   const namespace = tag.slice(0, dot);
   const value = tag.slice(dot + 1);
   const render = NAMESPACE_LABELS[namespace];
-  if (!render || value === '') return { label: tag };
+  if (!render || value === "") return { label: tag };
   const label = render(value);
   return label === tag ? { label } : { label, title: tag };
 }

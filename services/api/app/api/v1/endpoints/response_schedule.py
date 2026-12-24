@@ -37,12 +37,13 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser
 from app.db.rls import TenantDBSession
+from app.services.audit import emit_audit
 
 logger = structlog.get_logger(__name__)
 
@@ -221,7 +222,7 @@ async def get_response_schedule(user: AuthUser, db: TenantDBSession) -> Schedule
 
 
 @router.put("", response_model=ScheduleOut)
-async def set_response_schedule(payload: ScheduleIn, user: AuthUser, db: TenantDBSession) -> ScheduleOut:
+async def set_response_schedule(payload: ScheduleIn, request: Request, user: AuthUser, db: TenantDBSession) -> ScheduleOut:
     """Declare the schedule and replace its windows in one transaction.
 
     Windows are replaced wholesale rather than patched, because a schedule
@@ -264,6 +265,30 @@ async def set_response_schedule(payload: ScheduleIn, user: AuthUser, db: TenantD
                 "end_minute": window.end_minute,
             },
         )
+    # Read our own write while the schedule is still locked. The response and
+    # audit event must describe the same revision even if another save follows.
+    result = await _read(db, tenant_id)
+    if result is None:  # pragma: no cover — the upsert above just wrote it
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="schedule vanished after write")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="response_schedule.update",
+        resource="response_schedule",
+        resource_id=tenant_id,
+        changes={
+            "timezone_name": result.timezone_name,
+            "freeze_active": result.freeze_active,
+            "require_human_outside_business_hours": result.require_human_outside_business_hours,
+            "require_human_without_on_call": result.require_human_without_on_call,
+            "applies_from_impact": result.applies_from_impact,
+            "window_count": len(result.windows),
+        },
+    )
     await db.commit()
     logger.info(
         "response_schedule.updated",
@@ -272,14 +297,11 @@ async def set_response_schedule(payload: ScheduleIn, user: AuthUser, db: TenantD
         windows=len(payload.windows),
         at=datetime.now(UTC).isoformat(),
     )
-    result = await _read(db, tenant_id)
-    if result is None:  # pragma: no cover — the upsert above just wrote it
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="schedule vanished after write")
     return result
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_response_schedule(user: AuthUser, db: TenantDBSession) -> None:
+async def clear_response_schedule(request: Request, user: AuthUser, db: TenantDBSession) -> None:
     """Remove the schedule entirely, returning to no-schedule behaviour.
 
     Deleting the row is the real off switch. Setting every flag false leaves a
@@ -292,9 +314,21 @@ async def clear_response_schedule(user: AuthUser, db: TenantDBSession) -> None:
         text("DELETE FROM aisoc_tenant_response_windows WHERE tenant_id = CAST(:tenant_id AS uuid)"),
         {"tenant_id": tenant_id},
     )
-    await db.execute(
-        text("DELETE FROM aisoc_tenant_response_schedules WHERE tenant_id = CAST(:tenant_id AS uuid)"),
+    removed = await db.scalar(
+        text("DELETE FROM aisoc_tenant_response_schedules WHERE tenant_id = CAST(:tenant_id AS uuid) RETURNING tenant_id"),
         {"tenant_id": tenant_id},
+    )
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="response_schedule.clear",
+        resource="response_schedule",
+        resource_id=tenant_id,
+        changes={"removed": removed is not None},
     )
     await db.commit()
     logger.info("response_schedule.cleared", tenant_id=tenant_id)

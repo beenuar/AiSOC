@@ -45,6 +45,7 @@ from app.workers.autonomy_drift import run_forever as run_autonomy_drift
 from app.workers.case_auto_close import run_forever as run_case_auto_close
 from app.workers.hunt_scheduler import run_forever as run_hunt_scheduler
 from app.workers.insider_watchlist_sweep import run_forever as run_insider_watchlist_sweep
+from app.workers.intel_actions import run_forever as run_intel_actions
 from app.workers.lake_archive_sweep import run_forever as run_lake_archive_sweep
 from app.workers.oauth_refresh import run_forever as run_oauth_refresh
 from app.workers.operating_model_sweep import run_forever as run_operating_model_sweep
@@ -56,6 +57,7 @@ from app.workers.retro_hunt_consumer import run_forever as run_retro_hunt_consum
 from app.workers.security_lake import run_forever as run_security_lake
 from app.workers.shadow_reconcile import run_forever as run_shadow_reconcile
 from app.workers.siem_content_sweep import run_forever as run_siem_content_sweep
+from app.workers.slack_alert_delivery import run_forever as run_slack_alert_delivery
 from app.workers.war_room_sync import run_forever as run_war_room_sync
 from app.workers.weekly_digest_task import run_forever as run_weekly_digest
 
@@ -91,6 +93,7 @@ _LAKE_ARCHIVE_LOCK_TTL_SECONDS = 3600
 _OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
+_INTEL_ACTIONS_LOCK_TTL_SECONDS = 900
 _SECURITY_LAKE_LOCK_TTL_SECONDS = 1800
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
 # is bounded by the number of templates, so a lock that outlived the
@@ -663,6 +666,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "per-tenant escalation routes will not fire. Set OPERATING_MODEL_SWEEP_ENABLED=true"
         )
 
+    intel_actions_task: asyncio.Task | None = None
+    if background_workers and settings.INTEL_ACTIONS_ENABLED:
+        try:
+            intel_actions_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="intel_actions",
+                    ttl_seconds=_INTEL_ACTIONS_LOCK_TTL_SECONDS,
+                    worker=run_intel_actions,
+                ),
+                name="intel_actions_worker",
+            )
+            logger.info("intel_actions worker started")
+        except Exception as exc:
+            logger.warning("intel_actions worker failed to start", error=str(exc))
+    else:
+        logger.info("intel_actions worker disabled; leaked-credential and brand intelligence will not raise proposals or cases")
+
     security_lake_task: asyncio.Task | None = None
     if background_workers and settings.SECURITY_LAKE_EXPORT_ENABLED:
         try:
@@ -806,6 +826,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("outbound_webhook worker failed to start", error=str(exc))
 
+    slack_alert_task: asyncio.Task | None = None
+    if background_workers:
+        try:
+            slack_alert_task = asyncio.create_task(run_slack_alert_delivery(), name="slack_alert_delivery_worker")
+            logger.info("slack_alert_delivery worker started")
+        except Exception as exc:
+            logger.warning("slack_alert_delivery worker failed to start", error=str(exc))
+
     # Phase 2.6 — flip /readyz to 200. All lifespan-managed
     # dependencies have been touched at this point (DB, Redis,
     # Neo4j, schedulers); the load balancer can route traffic
@@ -855,6 +883,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.debug("approval_expiry worker cancelled during shutdown")
         except Exception as exc:
             logger.warning("approval_expiry worker shutdown error", error=type(exc).__name__)
+
+    if intel_actions_task is not None and not intel_actions_task.done():
+        intel_actions_task.cancel()
+        try:
+            await intel_actions_task
+        except asyncio.CancelledError:
+            logger.debug("intel_actions worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("intel_actions worker shutdown error", error=type(exc).__name__)
 
     if security_lake_task is not None and not security_lake_task.done():
         security_lake_task.cancel()
@@ -946,6 +983,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     for task, label in (
         (report_scheduler_task, "report_scheduler"),
         (outbound_webhook_task, "outbound_webhook"),
+        (slack_alert_task, "slack_alert_delivery"),
         (war_room_sync_task, "war_room_sync"),
     ):
         if task is not None and not task.done():
