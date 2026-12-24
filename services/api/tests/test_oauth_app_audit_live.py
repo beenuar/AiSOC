@@ -60,8 +60,10 @@ async def test_oauth_app_writes_record_one_outcome_per_request(monkeypatch: pyte
                     response = await client.put(path, json={"client_id": name, "client_secret": "unused", "scopes": ["fixture"]})
                     assert response.status_code == 200, response.text
                     assert response.json()["client_id"] == name
-                assert (await client.delete(path)).status_code == 204
-                assert (await client.delete(path)).status_code == 204
+                result = await client.delete(path)
+                assert result.status_code == 204
+                result = await client.delete(path)
+                assert result.status_code == 204
 
             async with sessions() as db:
                 rows = (await db.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index))).all()
