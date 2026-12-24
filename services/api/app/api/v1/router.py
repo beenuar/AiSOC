@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     agents,
     ai_assets,
     ai_chat_compliance,
+    ai_threat_coverage,
     airgap,
     aisoc_agents_observed,
     alert_explain,
@@ -62,6 +63,7 @@ from app.api.v1.endpoints import (
     inbox_itsm,
     insider_threat,
     insights,
+    intel_feed_value,
     investigations,
     kill_switch,
     knowledge_base,
@@ -108,6 +110,7 @@ from app.api.v1.endpoints import (
     semantic_memory,
     siem_content,
     sla,
+    slack_notifications,
     software_inventory,
     source_volume,
     sso_connections,
@@ -177,6 +180,7 @@ api_router.include_router(detection_rules.router)
 # What a purple-team drill should exercise first, from this tenant's own
 # incidents, alerts and external exposure.
 api_router.include_router(drill_targets.router)
+api_router.include_router(ai_threat_coverage.router)
 # Frontend-shape facade: /api/v1/detection/rules + /api/v1/detection/test
 api_router.include_router(detection_compat.router)
 api_router.include_router(detection_proposals.router)
@@ -293,6 +297,7 @@ api_router.include_router(push.router)
 api_router.include_router(oncall.router)
 api_router.include_router(siem_content.router)
 api_router.include_router(execution_switches.router)
+api_router.include_router(slack_notifications.router)
 api_router.include_router(operating_model.router)
 api_router.include_router(approvals.router)
 # Forensic collection on a case: the plan, the request (an approval), and the
@@ -387,6 +392,7 @@ api_router.include_router(knowledge_base.router)
 api_router.include_router(taxii.router)
 api_router.include_router(taxii.admin_router)
 api_router.include_router(threat_intel.router)
+api_router.include_router(intel_feed_value.router)
 api_router.include_router(vuln_intel.router)
 api_router.include_router(posture.router)
 api_router.include_router(easm.router)

@@ -31,7 +31,7 @@ from datetime import datetime
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
@@ -40,6 +40,7 @@ from app.core.config import console_base_url
 from app.db.rls import TenantDBSession
 from app.models.investigation import InvestigationEvent, InvestigationRun
 from app.models.published_replay import PublishedReplay
+from app.services.audit import emit_audit
 from app.services.replay_redaction import build_redacted_snapshot
 
 logger = structlog.get_logger()
@@ -188,10 +189,34 @@ async def _unique_slug(db: DBSession) -> str:
     raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not allocate a unique slug; retry.")
 
 
+async def _audit_publication(
+    db: TenantDBSession,
+    current_user: AuthUser,
+    request: Request,
+    replay: PublishedReplay,
+    *,
+    published: bool,
+) -> None:
+    """Link both actions by snapshot ID without retaining the public link or content."""
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        action="replay.publish" if published else "replay.unpublish",
+        resource="published_replay",
+        resource_id=str(replay.id),
+        changes={"run_id": str(replay.run_id), "published": published},
+        request=request,
+    )
+
+
 @router.post("/{run_id}/publish", response_model=PublishResult, status_code=status.HTTP_201_CREATED)
 async def publish_replay(
     run_id: uuid.UUID,
     body: PublishRequest,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
     db: TenantDBSession,
 ) -> PublishResult:
@@ -216,9 +241,11 @@ async def publish_replay(
         published_by=current_user.user_id,
     )
     db.add(row)
+    await db.flush()
+    await _audit_publication(db, current_user, request, row, published=True)
     await db.commit()
     await db.refresh(row)
-    logger.info("replay.published", slug=_sanitize(slug), run_id=_sanitize(run_id), tenant=_sanitize(current_user.tenant_id))
+    logger.info("replay.published", replay_id=_sanitize(row.id), run_id=_sanitize(run_id), tenant=_sanitize(current_user.tenant_id))
     return PublishResult(slug=slug, url=f"{_public_base()}/{slug}", run_id=run_id, created_at=row.created_at)
 
 
@@ -255,20 +282,25 @@ async def list_published(
 @router.delete("/publish/{slug}", status_code=status.HTTP_204_NO_CONTENT)
 async def unpublish_replay(
     slug: str,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
     db: TenantDBSession,
 ) -> None:
+    # Concurrent removals must not both record the same snapshot as withdrawn.
     row = (
         await db.execute(
-            select(PublishedReplay).where(
+            select(PublishedReplay)
+            .where(
                 PublishedReplay.slug == slug,
                 PublishedReplay.tenant_id == current_user.tenant_id,
             )
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published replay not found")
     await db.delete(row)
+    await _audit_publication(db, current_user, request, row, published=False)
     await db.commit()
 
 

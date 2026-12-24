@@ -4626,6 +4626,185 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions:
+    get:
+      tags:
+      - detection_rules
+      summary: List Exceptions
+      operationId: list_exceptions_api_v1_rules__rule_id__exceptions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Exceptions Api V1 Rules  Rule Id  Exceptions
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - detection_rules
+      summary: Create Exception
+      operationId: create_exception_api_v1_rules__rule_id__exceptions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionDraft'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Create Exception Api V1 Rules  Rule Id  Exceptions
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/{exception_id}:
+    delete:
+      tags:
+      - detection_rules
+      summary: Delete Exception
+      operationId: delete_exception_api_v1_rules__rule_id__exceptions__exception_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      - name: exception_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Exception Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/fields:
+    get:
+      tags:
+      - detection_rules
+      summary: Exception Fields
+      description: Suggest only field names and observed scalar types, never alert
+        values.
+      operationId: exception_fields_api_v1_rules__rule_id__exceptions_fields_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Exception Fields Api V1 Rules  Rule Id  Exceptions
+                  Fields Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/exceptions/preview:
+    post:
+      tags:
+      - detection_rules
+      summary: Preview Exception
+      description: Count matching past alerts, not hypothetical alerts or events from
+        other tenants.
+      operationId: preview_exception_api_v1_rules__rule_id__exceptions_preview_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionPreview'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+                title: Response Preview Exception Api V1 Rules  Rule Id  Exceptions
+                  Preview Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/rules:
     get:
       tags:
@@ -5023,6 +5202,58 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Get Drill Targets Api V1 Exposure Drill Targets Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/detection/coverage/ai-threats:
+    get:
+      tags:
+      - detection
+      summary: MITRE ATLAS and OWASP Top 10 for LLM Applications coverage
+      operationId: get_ai_threat_coverage_api_v1_detection_coverage_ai_threats_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: framework
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - atlas
+            - owasp_llm
+            type: string
+          - type: 'null'
+          description: One framework; both when omitted.
+          title: Framework
+        description: One framework; both when omitted.
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - covered
+            - indirect
+            - gap
+            type: string
+          - type: 'null'
+          description: Only items with this status.
+          title: Status
+        description: Only items with this status.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Ai Threat Coverage Api V1 Detection Coverage Ai
+                  Threats Get
         '422':
           description: Validation Error
           content:
@@ -8533,6 +8764,37 @@ paths:
                 additionalProperties: true
                 type: object
                 title: Response Mitre Coverage Api V1 Marketplace Mitre Get
+      security:
+      - HTTPBearer: []
+  /api/v1/marketplace/executable-gap:
+    get:
+      tags:
+      - marketplace
+      summary: Which detection rules on disk the engine runs, and why the rest do
+        not
+      description: 'Per source directory: rules on disk, rules the engine runs, and
+        the
+
+        recorded reasons the rest do not.
+
+
+        "Executable" is the index''s own flag, which ``scripts/build_marketplace.py``
+
+        sets from the rulesets the engine loads: a rule counts only when it was
+
+        compiled and, for imported rules, replayed through its connector and the
+
+        engine and watched to fire. It is not a claim that a rule detects an attack.'
+      operationId: executable_gap_api_v1_marketplace_executable_gap_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Executable Gap Api V1 Marketplace Executable Gap Get
       security:
       - HTTPBearer: []
   /api/v1/mcp-servers:
@@ -14009,6 +14271,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExecutionSwitchesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/settings/notifications/slack:
+    get:
+      tags:
+      - notifications
+      summary: Get Slack Settings
+      operationId: get_slack_settings_api_v1_settings_notifications_slack_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Slack Settings
+      operationId: put_slack_settings_api_v1_settings_notifications_slack_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlackSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackSettings'
         '422':
           description: Validation Error
           content:
@@ -21398,6 +21701,39 @@ paths:
       responses:
         '204':
           description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/threat-intel/feed-value:
+    get:
+      tags:
+      - threat-intel
+      summary: Hits, false positives and a suggestion per intel feed
+      operationId: get_feed_value_api_v1_threat_intel_feed_value_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: Window of alerts to score, in days.
+          default: 30
+          title: Days
+        description: Window of alerts to score, in days.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedValueReport'
         '422':
           description: Validation Error
           content:
@@ -34251,6 +34587,84 @@ components:
       - status
       - created_at
       title: EvidenceResponse
+    ExceptionDraft:
+      properties:
+        conditions:
+          patternProperties:
+            ^[a-zA-Z0-9_@.:-]{1,128}$:
+              anyOf:
+              - type: string
+                maxLength: 256
+                minLength: 1
+                pattern: \S
+              - type: boolean
+              - type: integer
+          type: object
+          maxProperties: 16
+          minProperties: 1
+          title: Conditions
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          pattern: \S
+          title: Name
+        reason:
+          type: string
+          maxLength: 256
+          minLength: 1
+          pattern: \S
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - conditions
+      - name
+      - reason
+      title: ExceptionDraft
+    ExceptionPreview:
+      properties:
+        conditions:
+          patternProperties:
+            ^[a-zA-Z0-9_@.:-]{1,128}$:
+              anyOf:
+              - type: string
+                maxLength: 256
+                minLength: 1
+                pattern: \S
+              - type: boolean
+              - type: integer
+          type: object
+          maxProperties: 16
+          minProperties: 1
+          title: Conditions
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        name:
+          type: string
+          title: Name
+          default: ''
+        reason:
+          type: string
+          title: Reason
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - conditions
+      title: ExceptionPreview
+      description: Only the conditions affect historical matches. Accept older clients'
+        full drafts.
     ExecuteRuleRequest:
       properties:
         events:
@@ -34698,6 +35112,84 @@ components:
       - is_enabled
       - created_at
       title: FeedOut
+    FeedValueOut:
+      properties:
+        source:
+          type: string
+          title: Source
+        subscribed:
+          type: boolean
+          title: Subscribed
+        indicators:
+          type: integer
+          title: Indicators
+        indicators_marked_false_positive:
+          type: integer
+          title: Indicators Marked False Positive
+        alerts_matched:
+          type: integer
+          title: Alerts Matched
+        alerts_decided:
+          type: integer
+          title: Alerts Decided
+        alerts_confirmed:
+          type: integer
+          title: Alerts Confirmed
+        alerts_noise:
+          type: integer
+          title: Alerts Noise
+        precision:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Precision
+        precision_note:
+          type: string
+          title: Precision Note
+        suggestion:
+          type: string
+          title: Suggestion
+        reason:
+          type: string
+          title: Reason
+      type: object
+      required:
+      - source
+      - subscribed
+      - indicators
+      - indicators_marked_false_positive
+      - alerts_matched
+      - alerts_decided
+      - alerts_confirmed
+      - alerts_noise
+      - precision
+      - precision_note
+      - suggestion
+      - reason
+      title: FeedValueOut
+    FeedValueReport:
+      properties:
+        window_days:
+          type: integer
+          title: Window Days
+        min_decided_for_precision:
+          type: integer
+          title: Min Decided For Precision
+        attribution_note:
+          type: string
+          title: Attribution Note
+        feeds:
+          items:
+            $ref: '#/components/schemas/FeedValueOut'
+          type: array
+          title: Feeds
+      type: object
+      required:
+      - window_days
+      - min_decided_for_precision
+      - attribution_note
+      - feeds
+      title: FeedValueReport
     FieldCoverage:
       properties:
         field:
@@ -35105,6 +35597,11 @@ components:
           type: integer
           title: Hitcount
           default: 0
+        exceptionHits:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Exceptionhits
         isBuiltin:
           type: boolean
           title: Isbuiltin
@@ -45887,6 +46384,54 @@ components:
       title: SkillVersionModel
       description: One immutable version, which is what a recorded ``skill@vN`` resolves
         to.
+    SlackSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: high
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+      type: object
+      title: SlackSettings
+    SlackSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: SlackSettingsUpdate
     SourceLinkResponse:
       properties:
         vendor:
@@ -47494,7 +48039,8 @@ components:
             maxLength: 500
           - type: 'null'
           title: Reason
-          description: Free-text justification — surfaced in the audit log.
+          description: Free-text justification for the policy. The audit event omits
+            this text.
       type: object
       required:
       - auto

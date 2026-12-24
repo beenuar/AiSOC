@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
         "concepts/retro-hunts",
         "concepts/learning-curve",
         "concepts/campaigns",
+        "concepts/intel-feed-value",
         "concepts/hunting-agent",
         "concepts/scheduled-hunts",
         "concepts/automation-maturity",
@@ -212,7 +213,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Detections",
-      items: ["detections/coverage", "detections/hello-hunt"],
+      items: ["detections/coverage", "detections/ai-threat-coverage", "detections/hello-hunt"],
     },
     {
       type: "category",

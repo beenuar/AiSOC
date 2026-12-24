@@ -1204,6 +1204,26 @@ export interface Branding {
   is_white_labelled: boolean;
 }
 
+export interface SlackNotificationSettings {
+  enabled: boolean;
+  minimum_severity: AlertSeverity;
+  webhook_configured: boolean;
+}
+
+type SlackNotificationUpdate = Omit<SlackNotificationSettings, "webhook_configured"> & {
+  webhook_url?: string | null;
+};
+
+const SLACK_NOTIFICATIONS_PATH = "/api/v1/settings/notifications/slack";
+
+export const slackNotificationsApi = {
+  get: (signal?: AbortSignal) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, { signal }),
+  save: (body: SlackNotificationUpdate) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }),
+};
+
 export const brandingApi = {
   /** Readable by any authenticated member; the console calls it per page load. */
   async get(): Promise<Branding> {
@@ -4854,7 +4874,36 @@ export const threatIntelApi = {
       degraded?: boolean;
       reason?: string;
     }>("/api/v1/threat-intel/indicators", { params: filters as Record<string, string> }),
+
+  /** Per-feed matches, analyst decisions and a keep/watch/retire suggestion. */
+  feedValue: (days = 30) =>
+    request<FeedValueReport>("/api/v1/threat-intel/feed-value", { params: { days: String(days) } }),
 };
+
+export type FeedSuggestion = "keep" | "watch" | "retire_candidate" | "check_ingest";
+
+export interface FeedValue {
+  source: string;
+  subscribed: boolean;
+  indicators: number;
+  indicators_marked_false_positive: number;
+  alerts_matched: number;
+  alerts_decided: number;
+  alerts_confirmed: number;
+  alerts_noise: number;
+  /** `null` until enough matches were decided; `precision_note` says why. */
+  precision: number | null;
+  precision_note: string;
+  suggestion: FeedSuggestion;
+  reason: string;
+}
+
+export interface FeedValueReport {
+  window_days: number;
+  min_decided_for_precision: number;
+  attribution_note: string;
+  feeds: FeedValue[];
+}
 
 // ─── AI Agents ────────────────────────────────────────────────────────────────
 
@@ -5979,6 +6028,7 @@ export interface DetectionRule {
    * two and the card says which.
    */
   isBuiltin?: boolean;
+  exceptionHits?: number | null;
   /** The engine's rule id (``det-cloud-063``) — what an alert carries. */
   sourceId?: string | null;
   /** Whether this tenant has stored any decision about the rule. */
@@ -9017,8 +9067,37 @@ export const exposureDrillApi = {
     }),
 };
 
-// ─── Cloud containment parity ────────────────────────────────────────────────
+// ─── AI-threat coverage: MITRE ATLAS and the OWASP LLM Top 10 ────────────────
 
+export type AiCoverageStatus = 'covered' | 'indirect' | 'gap';
+
+export interface AiCoverageItem {
+  id: string;
+  name: string;
+  status: AiCoverageStatus;
+  rules: { id: string; name: string }[];
+  not_loaded: { id: string; name: string }[];
+  via_attack?: { attack_id: string; loaded_rules: number } | null;
+  tactics?: string[];
+  parent?: string | null;
+}
+
+export interface AiCoverageFramework {
+  name: string;
+  version: string;
+  source: string;
+  summary: { total: number; covered: number; indirect: number; gap: number };
+  tactics?: { id: string; name: string }[];
+  techniques?: AiCoverageItem[];
+  risks?: AiCoverageItem[];
+}
+
+export const aiThreatCoverageApi = {
+  get: () =>
+    request<{ atlas: AiCoverageFramework; owasp_llm: AiCoverageFramework }>('/api/v1/detection/coverage/ai-threats'),
+};
+
+// ─── Cloud containment parity ────────────────────────────────────────────────
 export interface CloudMatrixCell {
   vendor_id: string | null;
   capability: string | null;
@@ -9027,17 +9106,11 @@ export interface CloudMatrixCell {
   approval: string | null;
   reversal: string | null;
   reverse_capability: string | null;
-}
-
 export interface CloudMatrix {
   clouds: string[];
   outcomes: { key: string; label: string; cells: Record<string, CloudMatrixCell> }[];
-}
-
 export const cloudContainmentApi = {
   matrix: () => request<CloudMatrix>('/api/v1/live-actions/cloud-matrix'),
-};
-
 // ── Forensic collection on a case ───────────────────────────────────────────
 
 export interface ForensicPlanItem {

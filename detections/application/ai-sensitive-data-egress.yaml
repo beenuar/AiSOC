@@ -6,6 +6,9 @@ version: 1.0.0
 severity: critical
 tags:
 - mitre.attack.t1567
+- atlas.aml.t0086
+- atlas.aml.t0057
+- owasp.llm02
 - tlp.white
 category: application
 log_source:

@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ContextualActions } from '@/components/copilot/ContextualActions';
 import { SimpleRuleBuilder } from '@/components/detections/SimpleRuleBuilder';
+import { RuleExceptions } from './RuleExceptions';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
@@ -735,6 +736,10 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
                  next overlay reload. Review proposals are available for custom rules.
               </p>
             </div>
+          )}
+
+          {logicIsReadOnly && data?.tags?.includes('engine:stateless') && (
+            <RuleExceptions key={data.id} ruleId={data.id} />
           )}
 
           {/* Editor */}

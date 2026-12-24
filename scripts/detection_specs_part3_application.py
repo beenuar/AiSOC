@@ -617,6 +617,8 @@ LLM_USAGE_RULES: list[dict] = [
     # ----------------------------------------------------------------
     S(
         slug="llm-copilot-content-exclusion-changed",
+        atlas=["AML.T0081"],
+        owasp=["LLM02"],
         name="Copilot Content Exclusion Changed",
         severity="critical",
         mitre=["t1562.001"],
@@ -635,6 +637,8 @@ LLM_USAGE_RULES: list[dict] = [
     ),
     S(
         slug="llm-copilot-agent-mcp-config-changed",
+        atlas=["AML.T0081"],
+        owasp=["LLM03"],
         name="Hosted Coding Agent MCP Server List Changed",
         severity="high",
         mitre=["t1195"],
@@ -652,6 +656,7 @@ LLM_USAGE_RULES: list[dict] = [
     ),
     S(
         slug="llm-ai-app-granted-write-scope",
+        owasp=["LLM06"],
         name="AI Application Consented a Write Scope",
         severity="high",
         mitre=["t1098.001"],
@@ -683,6 +688,8 @@ LLM_USAGE_RULES: list[dict] = [
     ),
     S(
         slug="llm-copilot-bulk-resource-access",
+        atlas=["AML.T0036"],
+        owasp=["LLM02"],
         name="AI Assistant Interaction Touched Many Resources at Once",
         severity="medium",
         mitre=["t1530"],
@@ -707,6 +714,8 @@ LLM_USAGE_RULES: list[dict] = [
     ),
     S(
         slug="llm-chat-content-secret-or-pii",
+        atlas=["AML.T0057"],
+        owasp=["LLM02"],
         name="Secrets or Personal Data Labelled in an AI Chat",
         severity="high",
         mitre=["t1552"],
@@ -775,6 +784,8 @@ LLM_USAGE_RULES: list[dict] = [
 AI_RUNTIME_RULES: list[dict] = [
     S(
         slug="ai-prompt-injection-detected",
+        atlas=["AML.T0051"],
+        owasp=["LLM01"],
         name="Prompt Injection Detected in AI Agent Context",
         severity="high",
         mitre=["t1059"],
@@ -794,6 +805,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-agent-excessive-agency",
+        atlas=["AML.T0053"],
+        owasp=["LLM06"],
         name="AI Agent Took Action Beyond Its Granted Scope",
         severity="high",
         mitre=["t1078"],
@@ -810,6 +823,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-sensitive-data-egress",
+        atlas=["AML.T0086", "AML.T0057"],
+        owasp=["LLM02"],
         name="Sensitive Data Left via an AI Agent",
         severity="critical",
         mitre=["t1567"],
@@ -826,6 +841,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-unapproved-model",
+        atlas=["AML.T0010.003"],
+        owasp=["LLM03"],
         name="AI Agent Used an Unapproved Model",
         severity="medium",
         mitre=["t1078"],
@@ -841,6 +858,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-tool-escalation",
+        atlas=["AML.T0053"],
+        owasp=["LLM06"],
         name="AI Agent Escalated to a Higher-Privilege Tool",
         severity="high",
         mitre=["t1548"],
@@ -852,6 +871,7 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-shadow-agent-discovered",
+        atlas=["AML.T0103"],
         name="Undeclared AI Agent Observed",
         severity="medium",
         mitre=["t1078"],
@@ -868,6 +888,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-prompt-contained-credential",
+        atlas=["AML.T0055"],
+        owasp=["LLM02"],
         name="Credential Material Present in an AI Prompt",
         severity="high",
         mitre=["t1552"],
@@ -900,6 +922,8 @@ AI_RUNTIME_RULES: list[dict] = [
     # ----------------------------------------------------------------
     S(
         slug="ai-agent-new-high-risk-tool",
+        atlas=["AML.T0053"],
+        owasp=["LLM06"],
         name="AI Agent Called a High-Risk Tool It Has Never Used",
         severity="high",
         mitre=["t1059"],
@@ -936,6 +960,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-agent-guardrail-violation-rate",
+        atlas=["AML.T0051", "AML.T0054"],
+        owasp=["LLM01"],
         name="Guardrail Violations Rose Sharply for One AI Agent",
         severity="high",
         mitre=["t1078"],
@@ -957,6 +983,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-agent-token-spend-anomaly",
+        atlas=["AML.T0034.002"],
+        owasp=["LLM10"],
         name="AI Agent Spend Far Above Its Own Baseline",
         severity="medium",
         mitre=["t1496"],
@@ -978,6 +1006,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-gateway-key-spend-anomaly",
+        atlas=["AML.T0034"],
+        owasp=["LLM10"],
         name="AI Gateway Key Spend Far Above Its Own Baseline",
         severity="medium",
         mitre=["t1496"],
@@ -996,6 +1026,8 @@ AI_RUNTIME_RULES: list[dict] = [
     ),
     S(
         slug="ai-agent-tool-call-failed-repeatedly",
+        atlas=["AML.T0053"],
+        owasp=["LLM06"],
         name="AI Agent Tool Call Denied",
         severity="low",
         mitre=["t1078"],

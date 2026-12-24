@@ -28,7 +28,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -36,6 +36,7 @@ from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.core.role_grants import RoleGrantDenied, authorize_permission_grant
 from app.core.security import generate_api_key
 from app.models.tenant import ApiKey
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/api-keys", tags=["api-keys"])
 
@@ -209,12 +210,37 @@ def _api_key_to_out(ak: ApiKey) -> ApiKeyOut:
     )
 
 
+async def _audit_key_change(
+    db: DBSession,
+    request: Request,
+    current_user: AuthUser,
+    *,
+    key_id: uuid.UUID,
+    action: str,
+    changes: dict[str, object],
+) -> None:
+    """Identify the managed key by ID only. The prefix belongs to the caller."""
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        action=action,
+        resource="api_key",
+        resource_id=str(key_id),
+        changes=changes,
+        request=request,
+    )
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 
 @router.post("", response_model=CreateApiKeyResponse, status_code=status.HTTP_201_CREATED)
 async def create_api_key(
     body: CreateApiKeyRequest,
+    request: Request,
     db: DBSession,
     current_user: Annotated[AuthUser, Depends(require_permission("users:write"))],
 ) -> CreateApiKeyResponse:
@@ -245,6 +271,15 @@ async def create_api_key(
         expires_at=expires_at,
     )
     db.add(api_key)
+    await db.flush()
+    await _audit_key_change(
+        db,
+        request,
+        current_user,
+        key_id=api_key.id,
+        action="api_keys:create",
+        changes={"scopes": sorted(set(body.scopes)), "expires_at": expires_at.isoformat() if expires_at else None},
+    )
     await db.commit()
     await db.refresh(api_key)
 
@@ -287,6 +322,7 @@ async def get_api_key(
 async def update_api_key(
     key_id: uuid.UUID,
     body: UpdateApiKeyRequest,
+    request: Request,
     db: DBSession,
     current_user: Annotated[AuthUser, Depends(require_permission("users:write"))],
 ) -> ApiKeyOut:
@@ -303,17 +339,22 @@ async def update_api_key(
     if ak is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
 
+    changes: dict[str, object] = {}
     if body.name is not None:
+        changes["renamed"] = ak.name != body.name
         ak.name = body.name
 
     if body.scopes is not None:
         ak.scopes = body.scopes
+        changes["scopes"] = sorted(set(body.scopes))
 
     if body.expires_in_days is not None:
         from datetime import timedelta
 
         ak.expires_at = datetime.now(UTC) + timedelta(days=body.expires_in_days)
+        changes["expires_at"] = ak.expires_at.isoformat()
 
+    await _audit_key_change(db, request, current_user, key_id=ak.id, action="api_keys:update", changes=changes)
     await db.commit()
     await db.refresh(ak)
     return _api_key_to_out(ak)
@@ -322,14 +363,20 @@ async def update_api_key(
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def revoke_api_key(
     key_id: uuid.UUID,
+    request: Request,
     db: DBSession,
     current_user: Annotated[AuthUser, Depends(require_permission("users:write"))],
 ) -> None:
     """Revoke (deactivate) an API key. The key can no longer be used for authentication."""
-    result = await db.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.tenant_id == current_user.tenant_id))
+    result = await db.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.tenant_id == current_user.tenant_id).with_for_update())
     ak = result.scalar_one_or_none()
     if ak is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
 
+    was_active = ak.is_active
     ak.is_active = False
+    # Preserve the existing action for consumers that filter on the DELETE route.
+    await _audit_key_change(
+        db, request, current_user, key_id=ak.id, action="api_keys:delete", changes={"was_active": was_active, "is_active": False}
+    )
     await db.commit()

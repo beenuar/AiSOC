@@ -41,6 +41,7 @@ real connector and the real engine to decide whether it actually fires.
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import re
 from dataclasses import dataclass, field
@@ -57,7 +58,10 @@ R_NO_EMITTER = "no connector emits this log source"
 R_NESTED_FIELD = "field is a dotted path and the matcher has no path traversal"
 R_MOD_RE = "the |re pattern does not compile, so it would silently become a substring test"
 R_MOD_CIDR = "the |cidr value is not a network Python can parse"
-R_MOD_BASE64 = "|base64/|base64offset has no matcher operator"
+#: Only an encoding the matcher cannot express still refuses: `|base64offset`
+#: without `contains`, an encoding combined with another modifier, or the
+#: UTF-16 forms (`|wide`, `|utf16*`), which no rule in the corpus uses.
+R_MOD_BASE64 = "|base64/|base64offset in a form the matcher cannot express"
 R_MOD_FIELDREF = "|fieldref compares two fields and has no matcher operator"
 R_MOD_UNKNOWN = "unsupported Sigma modifier"
 R_KEYWORDS = "bare keywords search the whole event; the matcher is field-scoped"
@@ -170,10 +174,8 @@ def _scalar(value: Any) -> str | None:
     raise Refusal(R_VALUE_TYPE, type(value).__name__)
 
 
-_SUPPORTED_MODS = {"contains", "startswith", "endswith", "all", "windash", "re", "cidr"}
+_SUPPORTED_MODS = {"contains", "startswith", "endswith", "all", "windash", "re", "cidr", "base64", "base64offset"}
 _REFUSED_MODS = {
-    "base64": R_MOD_BASE64,
-    "base64offset": R_MOD_BASE64,
     "fieldref": R_MOD_FIELDREF,
     "expand": R_MOD_UNKNOWN,
     "utf16": R_MOD_BASE64,
@@ -207,6 +209,30 @@ class Leaf:
     #: negation matches Sigma's.
     faithfully_negatable: bool
     negated_key: str | None = None
+
+
+def base64_variants(value: str, *, offset: bool) -> list[str]:
+    """What a value looks like inside base64 text, as Sigma defines it.
+
+    ``|base64`` is the value's own encoding. ``|base64offset`` is the three
+    encodings the value can take depending on where it falls in the encoded
+    stream (0, 1 or 2 bytes into a 3-byte group), with the characters that
+    depend on the neighbouring bytes cut off, which is Sigma's specification
+    of the modifier: encode ``i`` padding bytes plus the value, drop the first
+    ``(0, 2, 3)[i]`` characters and the last ``(0, 3, 2)[(len + i) % 3]``.
+    """
+    raw = value.encode("utf-8")
+    if not offset:
+        return [base64.b64encode(raw).decode("ascii")]
+    out: list[str] = []
+    for i in range(3):
+        encoded = base64.b64encode(b" " * i + raw).decode("ascii")
+        start = (0, 2, 3)[i]
+        cut = (0, 3, 2)[(len(raw) + i) % 3]
+        variant = encoded[start : len(encoded) - cut if cut else None]
+        if variant and variant not in out:
+            out.append(variant)
+    return out
 
 
 def compile_field(raw_key: str, value: Any) -> Leaf:
@@ -245,6 +271,25 @@ def compile_field(raw_key: str, value: Any) -> Leaf:
                 raise Refusal(R_MOD_CIDR, f"{name}|cidr: {exc}") from exc
             networks.append(s_val)
         return Leaf(f"{name}_in_cidr_any", networks, name, faithfully_negatable=False)
+
+    if "base64" in mods or "base64offset" in mods:
+        # Base64 text is case-sensitive, so the encoded forms are matched with
+        # the case-sensitive pattern operator on escaped literals: the
+        # case-folding `contains` operators would also match different bytes.
+        # `|base64offset` only has meaning as a substring test, which is how
+        # Sigma defines it; `|base64` alone is an exact comparison.
+        offset = "base64offset" in mods
+        other = [m for m in mods if m not in ("base64", "base64offset", "contains")]
+        if other or (offset and "contains" not in mods):
+            raise Refusal(R_MOD_BASE64, f"{name}|{'|'.join(mods)}")
+        pats: list[str] = []
+        for item in values:
+            s_val = _scalar(item)
+            if s_val is None or _has_wildcard(s_val):
+                raise Refusal(R_MOD_BASE64, f"{name}: a null or wildcard value cannot be encoded")
+            for variant in base64_variants(s_val, offset=offset):
+                pats.append(re.escape(variant) if "contains" in mods else "^" + re.escape(variant) + "$")
+        return Leaf(f"{name}_pattern_match_any_cs", pats, name, faithfully_negatable=False)
 
     if "re" in mods:
         # `|re` values are regular expressions already — they are not Sigma

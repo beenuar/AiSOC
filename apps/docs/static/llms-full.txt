@@ -222,7 +222,7 @@ Read more: https://beenuar.github.io/AiSOC/docs/connectors
 
 ## Detection content
 
-- **Executable rules: 3368.** These are the rules the detection engine
+- **Executable rules: 3524.** These are the rules the detection engine
   loads from its compiled ruleset. Only these can fire.
 - **Rule files on disk: 7409.** The remainder is imported and
   provenance-only content — community and vendor corpora kept for coverage
@@ -304,12 +304,13 @@ AiSOC to MCP-aware assistants including Claude Desktop, Cursor, Continue.dev and
 Cody. It speaks stdio JSON-RPC and translates tool calls into AiSOC REST calls;
 the API key stays on the machine running the server.
 
-It advertises 29 tools:
+It advertises 30 tools:
 
+- `aisoc_ai_threat_coverage`
 - `aisoc_aisoc_agents_observed`
 - `aisoc_case_shares`
-- `aisoc_cloud_containment_matrix`
 - `aisoc_drill_targets`
+- `aisoc_executable_gap`
 - `aisoc_explain_step`
 - `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`
