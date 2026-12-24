@@ -31,6 +31,7 @@ measured more than any other.
 from __future__ import annotations
 
 import ast
+import gzip
 import importlib.util
 import json
 import os
@@ -429,6 +430,47 @@ def test_upgrade_target_exists_and_is_ordered() -> None:
     assert recipe.index("preflight_upgrade.py") < recipe.index("upgrade_migrations.py"), (
         "the preflight runs after the migration, which is too late to refuse"
     )
+
+
+@requires_docker
+@pytest.mark.parametrize("mode", ["failed", "empty", "truncated", "success"])
+def test_live_upgrade_backup(tmp_path: Path, live_pg: str, mode: str) -> None:
+    """Only a successful dump may leave a rollback file for the second preflight."""
+    shutil.copy(MAKEFILE, tmp_path)
+    # Adapt Compose to the running fixture. Requesting an absent table makes
+    # the real pg_dump fail while the readiness probe still succeeds.
+    (tmp_path / "compose.sh").write_text(
+        'if [ "$1" = up ]; then exit 0; fi\n'
+        "shift 3  # exec -T postgres\n"
+        'if [ "$1" = pg_dump ]; then\n'
+        '  case "$DUMP_MODE" in\n'
+        '    failed) set -- "$@" --table=missing_backup_table ;;\n'
+        "    empty) exit 0 ;;\n"
+        "    truncated) printf '\\037\\213\\010'; exit 0 ;;\n"
+        "  esac\n"
+        "fi\n"
+        f'exec docker exec {live_pg} "$@"\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["make", "_upgrade_backup", "COMPOSE=sh compose.sh"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "DUMP_MODE": mode},
+        timeout=30,
+    )
+    dumps = list((tmp_path / "backups").glob("pre-upgrade-*"))
+    if mode == "success":
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert len(dumps) == 1
+        assert dumps[0].name.endswith(".sql.gz")
+        assert b"PostgreSQL database dump complete" in gzip.decompress(dumps[0].read_bytes())
+    else:
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert not dumps
+        if mode == "failed":
+            assert "pg_dump: error:" in result.stderr
 
 
 def test_upgrade_is_declared_phony_and_advertised() -> None:
