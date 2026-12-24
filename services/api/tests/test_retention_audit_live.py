@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 @pytest.mark.parametrize("partial", [False, True])
 async def test_retention_audits_effective_windows_once_per_save(monkeypatch: pytest.MonkeyPatch, partial: bool) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires a migrated test Postgres database")
 
