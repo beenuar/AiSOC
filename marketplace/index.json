@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-23T12:52:28Z",
+  "generated": "2026-12-24T17:37:57Z",
   "categories": [
     {
       "id": "playbooks",
@@ -20,29 +20,29 @@
     }
   ],
   "stats": {
-    "total": 7591,
+    "total": 7592,
     "playbooks": 89,
     "playbook_packs": 64,
     "detections": 7409,
-    "plugins": 93,
-    "verified": 1469,
+    "plugins": 94,
+    "verified": 1470,
     "community": 2,
     "by_tier": {
       "beta": 7,
       "community": 2,
       "imported": 6113,
-      "stable": 1469
+      "stable": 1470
     },
     "detections_by_tier": {
       "community": 2,
       "imported": 6113,
       "stable": 1294
     },
-    "executable": 3706,
+    "executable": 3707,
     "quarantined": 3885,
     "executable_detections": 3524,
     "reference_only_detections": 3885,
-    "not_a_detection": 182
+    "not_a_detection": 183
   },
   "mitre_coverage": {
     "unique_techniques": 404,
@@ -254159,6 +254159,36 @@
       "sha256": "3d4447da53a7739868330e95c2ae0c49f098c39faba3fe2077e5ddcd45a415c7"
     },
     {
+      "id": "data_lake",
+      "type": "plugin",
+      "name": "Security Data Lake (query in place)",
+      "description": "Search the customer's own security data lake from federated search without copying it: Amazon Security Lake through Athena, a Databricks SQL warehouse, or BigQuery. A federated query is translated into the engine's SQL and run where the data lives; nothing is polled or stored.",
+      "version": "1.0.0",
+      "author": "AiSOC Core Team",
+      "tags": [
+        "data",
+        "lake",
+        "security-lake",
+        "athena",
+        "databricks",
+        "bigquery",
+        "ocsf",
+        "federated-search",
+        "connector"
+      ],
+      "plugin_type": "connector",
+      "license": "AGPL-3.0-only",
+      "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/data_lake.py",
+      "min_aisoc_version": "7.0.0",
+      "sdks": [],
+      "mitre_techniques": [],
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "path": "plugins/data_lake/plugin.yaml",
+      "sha256": "67b4f8d21cc9985c4eb896d1f5c7dfa02f51821a64651e1fe99d7f008db3070b"
+    },
+    {
       "id": "datadog",
       "type": "plugin",
       "name": "Datadog Connector (Logs + APM)",
@@ -255381,7 +255411,7 @@
       "source": "core",
       "tier": "stable",
       "path": "plugins/snowflake/plugin.yaml",
-      "sha256": "65e1f73e290dad5a44af0cd4a4b7ee9eecf8aaab17cc5ee92334c5827b0b4813"
+      "sha256": "a1a6e3920191b72629dd1f58949a765d8165ab86e825de0cc545ee3cd397c6e5"
     },
     {
       "id": "snowflake-events",
