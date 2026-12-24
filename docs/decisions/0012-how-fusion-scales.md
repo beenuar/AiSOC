@@ -76,8 +76,11 @@ absolute number here.
 `services/fusion/tests/test_rule_index_is_lossless.py` replays every
 committed fixture through both paths and requires identical hits in the
 same order, plus 200 random non-matching events and the empty event. The
-indexed fraction is pinned just below the measured 0.6974 so it can only
+indexed fraction is pinned just below the measured value so it can only
 ratchet up and a change that lowers it has to say so in the same commit.
+Required fields are read through `all_of` and `any_of` groups by the
+matcher's own semantics (the union for `all_of`, the intersection for
+`any_of`), which took the measured fraction from 0.6974 to 0.9518.
 
 ## Decision 2: partition by entity, keyed the way fusion correlates
 

@@ -1218,6 +1218,23 @@ _PHASE61_CONTRACTS: dict[str, CapabilityContract] = {
             "the only record of what to put back."
         ),
     ),
+    "snapshot_disks": CapabilityContract(
+        impact=ActionImpact.LOW,
+        approval=ApprovalRequirement.ANALYST,
+        reversal=Reversal.MANUAL_ONLY,
+        required_permission=_CONTAIN,
+        has_verification_probe=False,
+        verification_gap=_PROBE_GAP_NO_ACTION_TYPE,
+        note=(
+            "Snapshots every disk attached to one cloud workload, in the "
+            "workload's own account, tagged aisoc-evidence. The workload is "
+            "untouched, which is why the impact is LOW; analyst-gated on the "
+            "same reasoning as capture_forensics, because it copies a disk "
+            "that may hold personal data and the copies cost money until "
+            "someone deletes them. No reverse verb: deleting evidence is a "
+            "decision for a person, not a rollback."
+        ),
+    ),
     "release_instance": CapabilityContract(
         impact=ActionImpact.MODERATE,
         approval=ApprovalRequirement.ANALYST,

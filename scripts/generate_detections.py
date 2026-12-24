@@ -525,7 +525,12 @@ def render_rule_yaml(*, rule_id: str, category: str, spec: dict) -> str:
     playbook = spec.get("playbook")
     match_when = spec["match_when"]
 
-    tags = [f"mitre.attack.{t}" for t in mitre] + ["tlp.white"]
+    tags = (
+        [f"mitre.attack.{t}" for t in mitre]
+        + [f"atlas.{t.lower()}" for t in spec.get("atlas", [])]
+        + [f"owasp.{t.lower()}" for t in spec.get("owasp", [])]
+        + ["tlp.white"]
+    )
 
     condition_text = render_condition(match_when) + "\n"
 

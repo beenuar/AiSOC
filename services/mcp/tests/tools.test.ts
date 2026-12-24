@@ -57,6 +57,13 @@ const EXPECTED_TOOLS = [
   "aisoc_read_forensic_collection",
   // AiSOC's own agents, watched by the AI runtime rules.
   "aisoc_aisoc_agents_observed",
+  // Rules on disk versus rules the engine runs.
+  "aisoc_executable_gap",
+  "aisoc_ai_threat_coverage",
+  "aisoc_cloud_containment_matrix",
+
+  // A custom rule's fixtures and whether its body passes them.
+  "aisoc_get_rule_fixtures",
   // Coverage gaps ranked by the groups that target this tenant.
   "aisoc_threat_informed_gaps",
 ] as const;

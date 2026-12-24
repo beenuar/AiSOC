@@ -403,6 +403,27 @@ class AWSIAMClient:
         await self._call(service="ec2", params=params)
         return {"instance_id": instance_id, "security_groups": list(group_ids)}
 
+    async def describe_instance_volumes(self, *, instance_id: str) -> list[str]:
+        """EBS volume ids attached to the instance, from ``DescribeInstances``."""
+        root = await self._call(service="ec2", params={"Action": "DescribeInstances", "InstanceId.1": instance_id})
+        return [text for element in root.iter() if _local(element.tag) == "volumeId" and (text := (element.text or "").strip())]
+
+    async def create_snapshot(self, *, volume_id: str, description: str, label: str) -> dict[str, Any]:
+        """``CreateSnapshot`` for one volume, tagged so the evidence is findable."""
+        root = await self._call(
+            service="ec2",
+            params={
+                "Action": "CreateSnapshot",
+                "VolumeId": volume_id,
+                "Description": description,
+                "TagSpecification.1.ResourceType": "snapshot",
+                "TagSpecification.1.Tag.1.Key": "aisoc-evidence",
+                "TagSpecification.1.Tag.1.Value": label,
+            },
+        )
+        snapshot_id = next((e.text for e in root.iter() if _local(e.tag) == "snapshotId" and e.text), None)
+        return {"volume_id": volume_id, "snapshot_id": snapshot_id}
+
 
 #: Largest AWS response this client will parse. `DescribeInstances` on a
 #: wide account is the biggest of them and does not approach this; a body
