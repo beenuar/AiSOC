@@ -53,14 +53,18 @@ async def test_lifecycle_records_one_event_per_write_for_the_same_key(monkeypatc
             route = "/api/v1/api-keys"
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
                 create = {"name": "first", "scopes": ["alerts:read"]}
-                assert (await client.post(route, json=create, headers={"x-request-id": "create"})).status_code == 201
+                result = await client.post(route, json=create, headers={"x-request-id": "create"})
+                assert result.status_code == 201
                 key_id = await conn.scalar(select(ApiKey.id).where(ApiKey.tenant_id == tenant))
                 assert key_id is not None
                 path = f"{route}/{key_id}"
                 update = {"name": "second", "scopes": ["cases:read"], "expires_in_days": 30}
-                assert (await client.patch(path, json=update, headers={"x-request-id": "update"})).status_code == 200
-                assert (await client.delete(path, headers={"x-request-id": "revoke"})).status_code == 204
-                assert (await client.delete(path, headers={"x-request-id": "repeat"})).status_code == 204
+                result = await client.patch(path, json=update, headers={"x-request-id": "update"})
+                assert result.status_code == 200
+                result = await client.delete(path, headers={"x-request-id": "revoke"})
+                assert result.status_code == 204
+                result = await client.delete(path, headers={"x-request-id": "repeat"})
+                assert result.status_code == 204
 
             expires_at, active = (await conn.execute(select(ApiKey.expires_at, ApiKey.is_active).where(ApiKey.id == key_id))).one()
             assert expires_at is not None and not active
