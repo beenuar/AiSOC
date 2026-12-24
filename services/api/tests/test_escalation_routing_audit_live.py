@@ -21,15 +21,20 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @pytest.mark.asyncio
-async def test_route_history_survives_removal(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_route_history_survives_removal(monkeypatch: pytest.MonkeyPatch, service_key: bool) -> None:
     dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     tenant, actor, webhook = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    email = f"operator-{actor.hex}@example.com"
+    email = "api-key:fixture" if service_key else f"operator-{actor.hex}@example.com"
 
     async def operator(request: Request) -> deps.CurrentUser:
-        return deps._record_authenticated_principal(request, deps.CurrentUser(actor, tenant, "admin", email))
+        if service_key:
+            user = deps.CurrentUser(tenant, tenant, "api_service", email, scopes=["settings:write"], api_key_prefix="fixture")
+        else:
+            user = deps.CurrentUser(actor, tenant, "admin", email)
+        return deps._record_authenticated_principal(request, user)
 
     url, args = database._normalize_async_pg_url(dsn)
     engine = create_async_engine(url, connect_args=args)
@@ -40,9 +45,10 @@ async def test_route_history_survives_removal(monkeypatch: pytest.MonkeyPatch) -
             sessions = async_sessionmaker(conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
             async with sessions.begin() as db:
                 await set_rls_context(db, tenant)
-                await db.execute(
-                    insert(User).values(id=actor, tenant_id=tenant, email=email, username=actor.hex, hashed_password="x", role="admin")
-                )
+                if not service_key:
+                    await db.execute(
+                        insert(User).values(id=actor, tenant_id=tenant, email=email, username=actor.hex, hashed_password="x", role="admin")
+                    )
                 await db.execute(
                     insert(OutboundWebhook).values(id=webhook, tenant_id=tenant, name="Disabled", url="https://receiver.example.invalid")
                 )
@@ -73,10 +79,10 @@ async def test_route_history_survives_removal(monkeypatch: pytest.MonkeyPatch) -
                 assert row["action"] == f"escalation_route.{action}"
                 assert row["resource"] == "escalation_route"
                 assert row["resource_id"] == route_id
-                assert row["actor_id"] == actor
+                assert row["actor_id"] == (None if service_key else actor)
                 assert row["actor_email"] == email
                 assert row["metadata"]["request_id"] == action
-                assert row["metadata"]["auth_method"] == "session"
+                assert row["metadata"]["auth_method"] == ("api_key" if service_key else "session")
                 assert row["changes"] == settings
     finally:
         await engine.dispose()
