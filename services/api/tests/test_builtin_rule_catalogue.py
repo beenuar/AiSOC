@@ -508,7 +508,8 @@ class TestRuleExceptions:
         assert page["rules"][0]["exceptionHits"] == 7
         row.suppression_config = {**row.suppression_config, "suppress_when": {"host": ["build"]}}
         await session.commit()
-        assert (await client.delete(url + "/" + created.json()["id"])).status_code == 204
+        removed = await client.delete(url + "/" + created.json()["id"])
+        assert removed.status_code == 204
         await session.refresh(row)
         assert row.suppression_config == {"suppress_when": {"host": ["build"]}}
         page = (await client.get("/api/v1/detection/rules", params={"search": target.source_id})).json()

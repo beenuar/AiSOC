@@ -99,6 +99,7 @@ async def _save(
         resource="detection_rule",
         resource_id=str(row.id),
         changes={"exception_id": entry["id"], "name": entry["name"], "fields": list(entry["conditions"]), "reason": entry["reason"]},
+        api_key_prefix=actor.api_key_prefix,
     )
     await db.commit()
 
