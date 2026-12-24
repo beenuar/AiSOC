@@ -309,13 +309,14 @@ It advertises 28 tools:
 It advertises 27 tools:
 It advertises 25 tools:
 
+
 - `aisoc_aisoc_agents_observed`
 - `aisoc_case_shares`
 - `aisoc_drill_targets`
 - `aisoc_executable_gap`
 - `aisoc_explain_step`
-- `aisoc_forensic_collection_plan`
 - `aisoc_federated_search`
+- `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`
 - `aisoc_get_case`
 - `aisoc_get_detection_rule`
