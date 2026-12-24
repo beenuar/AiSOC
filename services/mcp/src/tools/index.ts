@@ -12,6 +12,7 @@ import { listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
 import { aisocAgentsObservedTool } from "./aiEstate.js";
+import { rulePrecisionTool } from "./communityPrecision.js";
 import { executableGapTool } from "./executableGap.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
 import { forensicPlanTool, listForensicCollectionsTool, readForensicCollectionTool } from "./forensics.js";
@@ -56,6 +57,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getDetectionRuleTool,
   drillTargetsTool,
   getInvestigationTool,
+  // Rule precision here and across deployments. Read-only.
+  rulePrecisionTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,
