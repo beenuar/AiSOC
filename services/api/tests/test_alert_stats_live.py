@@ -1,6 +1,6 @@
 """/alerts/stats against a real Postgres: one scan, the same figures.
 
-Set ``DATABASE_URL`` (``postgresql://...``) to a migrated test
+Set ``AISOC_TEST_POSTGRES_DSN`` (``postgresql://...``) to a migrated test
 database. Rows are written and read in one transaction that is rolled back.
 """
 
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_stats_match_the_rows_in_one_statement() -> None:
-    dsn = os.getenv("DATABASE_URL") or ""
+    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN") or ""
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
