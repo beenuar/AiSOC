@@ -136,12 +136,21 @@ class _Lake(BaseHTTPRequestHandler):
         if path == "/api/2.0/sql/statements/st-1/result/chunks/1":
             return self._send(200, {"data_array": [["2026-12-22T10:01:00Z", "bob"]]})
         if path == "/bigquery/v2/projects/proj/queries/job-1":
+            schema = {"fields": [{"name": "time_dt"}, {"name": "dst_ip"}]}
+            # BigQuery can return fewer rows than maxResults (its page is also
+            # capped by size) and names the rest with a pageToken.
+            if query.get("pageToken") == ["p2"]:
+                return self._send(
+                    200, {"jobComplete": True, "schema": schema, "rows": [{"f": [{"v": "1.766397660E9"}, {"v": "198.51.100.10"}]}]}
+                )
             return self._send(
                 200,
                 {
                     "jobComplete": True,
-                    "schema": {"fields": [{"name": "time_dt"}, {"name": "dst_ip"}]},
+                    "schema": schema,
                     "rows": [{"f": [{"v": "1.766397600E9"}, {"v": "198.51.100.9"}]}],
+                    "pageToken": "p2",
+                    "totalRows": "2",
                 },
             )
         if path == "/api/v2/statements/h-1":
@@ -294,7 +303,10 @@ async def test_bigquery_exchanges_a_service_account_jwt_and_waits_for_the_job(cl
         },
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["rows"] == [{"_source": "data_lake:bigquery", "time_dt": "1.766397600E9", "dst_ip": "198.51.100.9"}]
+    assert resp.json()["rows"] == [
+        {"_source": "data_lake:bigquery", "time_dt": "1.766397600E9", "dst_ip": "198.51.100.9"},
+        {"_source": "data_lake:bigquery", "time_dt": "1.766397660E9", "dst_ip": "198.51.100.10"},
+    ]
     (token,) = [s for s in SEEN if s["path"] == "/token"]
     assert token["body"]["grant_type"] == "urn:ietf:params:oauth:grant-type:jwt-bearer"
     header, claims, _sig = token["body"]["assertion"].split(".")

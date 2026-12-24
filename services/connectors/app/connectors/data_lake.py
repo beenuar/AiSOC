@@ -373,7 +373,21 @@ class DataLakeConnector(BaseConnector):
             if errors:
                 raise LakeQueryFailed(f"BigQuery: {errors[0].get('message', '')}"[:400])
             columns = [f["name"] for f in ((payload.get("schema") or {}).get("fields") or [])]
-            return [dict(zip(columns, [cell.get("v") for cell in row.get("f", [])], strict=False)) for row in payload.get("rows") or []]
+            raw = list(payload.get("rows") or [])
+            # A page is capped by size as well as by maxResults, so BigQuery
+            # can stop short and name the rest with a pageToken: follow it
+            # until the analyst's row limit is met or the job has no more.
+            token = payload.get("pageToken")
+            while token and len(raw) < limit:
+                params = {"maxResults": limit - len(raw), "pageToken": token}
+                if job.get("location"):
+                    params["location"] = job["location"]
+                resp = await client.get(f"{base}/bigquery/v2/projects/{project}/queries/{job['jobId']}", headers=headers, params=params)
+                resp.raise_for_status()
+                page = resp.json()
+                raw.extend(page.get("rows") or [])
+                token = page.get("pageToken")
+            return [dict(zip(columns, [cell.get("v") for cell in row.get("f", [])], strict=False)) for row in raw[:limit]]
 
 
 __all__ = ["DataLakeConnector", "LakeQueryFailed"]
