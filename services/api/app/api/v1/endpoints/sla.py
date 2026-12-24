@@ -138,7 +138,7 @@ async def put_kpi_bar_targets(
     await emit_audit(
         db=db,
         tenant_id=current_user.tenant_id,
-        actor_id=current_user.user_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
         actor_email=current_user.email,
         api_key_prefix=current_user.api_key_prefix,
         request=request,
@@ -200,7 +200,7 @@ async def update_sla_config(
     await emit_audit(
         db=db,
         tenant_id=current_user.tenant_id,
-        actor_id=current_user.user_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
         actor_email=current_user.email,
         api_key_prefix=current_user.api_key_prefix,
         request=request,

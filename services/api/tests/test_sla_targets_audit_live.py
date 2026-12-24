@@ -18,13 +18,21 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
-async def test_sla_saves_record_effective_targets_once_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_sla_saves_record_effective_targets_once_per_request(monkeypatch: pytest.MonkeyPatch, service_key: bool) -> None:
     dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
     if not dsn:
         pytest.skip("requires a migrated test Postgres database")
 
     tenant, actor = uuid.uuid4(), uuid.uuid4()
-    user = CurrentUser(actor, tenant, "admin", f"{actor}@example.test", scopes=["sla:write", "sla:read"], api_key_prefix="fixture")
+    user = CurrentUser(
+        tenant if service_key else actor,
+        tenant,
+        "api_service" if service_key else "admin",
+        "api-key:fixture" if service_key else f"{actor}@example.test",
+        scopes=["sla:write", "sla:read"],
+        api_key_prefix="fixture",
+    )
 
     async def operator(request: Request) -> CurrentUser:
         return _record_authenticated_principal(request, user)
@@ -39,10 +47,11 @@ async def test_sla_saves_record_effective_targets_once_per_request(monkeypatch: 
         async with engine.connect() as conn:
             # Both writers commit into savepoints. Closing the connection rolls back all fixtures.
             await conn.execute(text("INSERT INTO tenants (id, name, slug) VALUES (:t, 'SLA', :s)"), {"t": tenant, "s": tenant.hex})
-            await conn.execute(
-                text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:u, :t, :e, :e, 'x')"),
-                {"u": actor, "t": tenant, "e": user.email},
-            )
+            if not service_key:
+                await conn.execute(
+                    text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:u, :t, :e, :e, 'x')"),
+                    {"u": actor, "t": tenant, "e": user.email},
+                )
             sessions = async_sessionmaker(conn, join_transaction_mode="create_savepoint", expire_on_commit=False)
             for module in (rls, audit_middleware):
                 monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
@@ -69,7 +78,7 @@ async def test_sla_saves_record_effective_targets_once_per_request(monkeypatch: 
                     ("sla.kpi_targets.update", str(tenant), {**DEFAULT_KPI_BAR_TARGETS, **kpi, **extra}),
                 ]
                 for row in rows:
-                    assert (row.actor_id, row.actor_email) == (actor, user.email)
+                    assert (row.actor_id, row.actor_email) == (None if service_key else actor, user.email)
                     assert row.metadata_ is not None
                     assert row.metadata_["api_key_prefix"] == "fixture"
     finally:
