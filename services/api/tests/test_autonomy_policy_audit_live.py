@@ -69,8 +69,10 @@ async def test_policy_writes_record_one_decision_per_request(policy_api) -> None
     client.headers["X-Request-ID"] = "policy-update"
     saved = await client.put("close_alert", json={**THRESHOLDS, "reason": "Quarterly review"})
     assert saved.status_code == 200, saved.text
-    assert (await client.delete("close_alert")).status_code == 204
-    assert (await client.delete("close_alert")).status_code == 204
+    result = await client.delete("close_alert")
+    assert result.status_code == 204
+    result = await client.delete("close_alert")
+    assert result.status_code == 204
     for enabled in (True, False):
         response = await client.put("shadow-mode/Example", json={"enabled": enabled})
         assert response.status_code == 200, response.text
