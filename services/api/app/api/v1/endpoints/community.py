@@ -86,7 +86,7 @@ from app.services.marketplace_publishers import (
 
 router = APIRouter(prefix="/community", tags=["community"])
 
-# Submissions persist in community_submissions (migration 194) through
+# Submissions persist in community_submissions (migration 202) through
 # app.services.community_store: a 201 from any publish endpoint means the
 # entry is durable before the caller hears "approved" (#2579 is the restart
 # that proved the old module-level dicts were not).

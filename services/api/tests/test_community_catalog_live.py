@@ -50,8 +50,8 @@ async def fresh_processes():
         await probe_engine.dispose()
     if ok is None:
         if REQUIRED:
-            pytest.fail("community_submissions missing — migration 194 not applied")
-        pytest.skip("community_submissions missing — migration 194 not applied")
+            pytest.fail("community_submissions missing — migration 202 not applied")
+        pytest.skip("community_submissions missing — migration 202 not applied")
 
     async def restart() -> None:
         """Dispose every pooled connection, as a dead process would."""
