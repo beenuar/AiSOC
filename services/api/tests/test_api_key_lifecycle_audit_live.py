@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def test_lifecycle_records_one_event_per_write_for_the_same_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires a migrated test Postgres database")
 
