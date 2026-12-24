@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +42,7 @@ from app.models.operating_model import (
 from app.models.outbound_webhook import OutboundWebhook
 from app.services import responsibility as responsibility_svc
 from app.services import shift_handoff as shift_svc
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/operating-model", tags=["operating-model"])
 
@@ -269,6 +270,34 @@ class RouteOut(RouteBody):
     model_config = ConfigDict(from_attributes=True)
 
 
+async def _audit_route(
+    db: AsyncSession,
+    current_user: CurrentUser,
+    request: Request,
+    route: EscalationRoute,
+    action: Literal["escalation_route.create", "escalation_route.delete"],
+) -> None:
+    """Preserve the routing criteria and internal destination ID after removal."""
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="escalation_route",
+        resource_id=str(route.id),
+        changes={
+            "webhook_id": str(route.webhook_id),
+            "responsibility": route.responsibility,
+            "min_severity": route.min_severity,
+            "unacked_minutes": route.unacked_minutes,
+            "enabled": route.enabled,
+        },
+    )
+
+
 @router.get("/escalation-routes", response_model=list[RouteOut])
 async def list_routes(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -281,6 +310,7 @@ async def list_routes(
 @router.post("/escalation-routes", response_model=RouteOut, status_code=201)
 async def create_route(
     body: RouteBody,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[CurrentUser, Depends(require_permission("settings:write"))],
 ) -> EscalationRoute:
@@ -292,6 +322,8 @@ async def create_route(
         )
     route = EscalationRoute(tenant_id=current_user.tenant_id, **body.model_dump())
     db.add(route)
+    await db.flush()
+    await _audit_route(db, current_user, request, route, "escalation_route.create")
     await db.commit()
     await db.refresh(route)
     return route
@@ -300,13 +332,18 @@ async def create_route(
 @router.delete("/escalation-routes/{route_id}", status_code=204)
 async def delete_route(
     route_id: uuid.UUID,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[CurrentUser, Depends(require_permission("settings:write"))],
 ) -> None:
-    route = await db.get(EscalationRoute, route_id)
-    if route is None or route.tenant_id != current_user.tenant_id:
+    # Two simultaneous removals must not both record the same deletion.
+    route = await db.scalar(
+        select(EscalationRoute).where(EscalationRoute.id == route_id, EscalationRoute.tenant_id == current_user.tenant_id).with_for_update()
+    )
+    if route is None:
         raise HTTPException(status_code=404, detail="route not found")
     await db.delete(route)
+    await _audit_route(db, current_user, request, route, "escalation_route.delete")
     await db.commit()
 
 
