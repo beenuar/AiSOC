@@ -51,6 +51,12 @@ fi
 if [ "$1" = "s3" ] && [ "$2" = "ls" ]; then
   p="${3#s3://}"; [ -e "$FAKE_BUCKET/$p" ] && { echo "x x x $(basename "$p")"; exit 0; }; exit 1
 fi
+# Retention pruning lists structured pages now, and a listing that cannot be
+# parsed is a loud abort by design — so the stand-in answers with an empty
+# page rather than silence.
+if [ "$1" = "s3api" ] && [ "$2" = "list-objects-v2" ]; then
+  echo '{"Contents": []}'; exit 0
+fi
 exit 0
 """
 
