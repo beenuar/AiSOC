@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def test_schedule_audits_effective_settings_and_whether_a_clear_removed_a_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+    dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires a migrated test Postgres database")
 
