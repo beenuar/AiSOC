@@ -60,6 +60,43 @@ def run_tick(monkeypatch):
     return run
 
 
+def test_restart_after_a_failed_webhook_retries_only_the_unsent_case(monkeypatch, tmp_path):
+    import json
+    import threading
+    import urllib.error
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    rows = [_row(1, 3), _row(2, 2)]
+    monkeypatch.setattr(bridge.psycopg, "connect", lambda *_a, **_k: _Connection(rows))
+    monkeypatch.setattr(bridge, "STATE_FILE", str(tmp_path / "state.json"))
+    attempts = []
+
+    class Webhook(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            attempts.append(json.loads(body)["case_id"])
+            self.send_response(503 if len(attempts) == 2 else 200)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Webhook) as server:
+        monkeypatch.setattr(bridge, "TEAMS_URL", f"http://127.0.0.1:{server.server_port}/")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with pytest.raises(urllib.error.HTTPError) as error:
+                bridge.tick(bridge.load_state())
+            assert error.value.code == 503
+            # Discard the in-memory state just as a restart would.
+            bridge.tick(bridge.load_state())
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert attempts == ["C-1", "C-2", "C-2"]
+    saved = bridge.load_state()["escalations"]
+    assert {key: nag["count"] for key, nag in saved.items()} == {"id-1": 1, "id-2": 1}
+
+
 def test_exhausted_cases_do_not_hide_a_new_critical_case(run_tick):
     old = [_row(i, 100) for i in range(50)]
     last = (datetime.now(UTC) - timedelta(hours=50)).isoformat()
