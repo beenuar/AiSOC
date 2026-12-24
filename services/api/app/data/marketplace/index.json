@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-23T12:52:28Z",
+  "generated": "2026-12-24T21:48:48Z",
   "categories": [
     {
       "id": "playbooks",
