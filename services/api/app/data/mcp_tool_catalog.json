@@ -167,17 +167,17 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_security_lake_deliveries",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_threat_informed_gaps",
       "read_only": true,
       "default_enabled": true
     },
     {
       "name": "aisoc_training_scores",
-      "read_only": true,
-      "default_enabled": true
-    },
-    {
-      "name": "aisoc_security_lake_deliveries",
       "read_only": true,
       "default_enabled": true
     },
