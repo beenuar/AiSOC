@@ -60,8 +60,7 @@ from app.models.lake_archive import (
 from app.models.lake_query_job import LakeQueryJob
 from app.security.credential_vault import get_vault
 from app.services import lake_archive as archive_svc
-from app.services import residency
-from app.services import lake_iceberg
+from app.services import lake_iceberg, residency
 from app.services.audit import emit_audit
 from app.services.lake_cold_query import ColdEstimateUnavailable, ScanEstimate, estimate_scan
 from app.services.lake_query_runner import cancel_job, claim_job, new_query_id, read_progress, run_job
