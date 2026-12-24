@@ -27,7 +27,9 @@ the latter.
 
 from __future__ import annotations
 
+import base64
 import json
+import re
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from typing import Any
@@ -120,6 +122,9 @@ def _add_constraint(bag: dict[str, _Constraints], raw_key: str, value: Any) -> N
         return
 
     first = _literal(items[0])
+    if "base64" in mods or "base64offset" in mods:
+        # The value appears encoded in the event, as the rule expects to find it.
+        first = base64.b64encode(first.encode("utf-8")).decode("ascii")
     if "windash" in mods and first and first[0] in "-/":
         first = "-" + first[1:]
     if "contains" in mods:
@@ -166,10 +171,18 @@ def required_selection_keys(detection: dict[str, Any], condition: str) -> list[s
             positive.append(key)
     if not positive:
         positive = [k for k in keys if not k.startswith("filter")]
-    if " 1 of " in f" {lowered} " or lowered.startswith("1 of "):
-        groups = [k for k in positive if k.startswith("selection")]
-        if groups:
-            positive = [groups[0]] + [k for k in positive if not k.startswith("selection")]
+    # `1 of <prefix>*` needs only one of that group, so the event satisfies
+    # the first. It must be a positive `1 of`: `not 1 of filter_*` is the most
+    # common condition tail in the corpus, and reading it as "one selection is
+    # enough" dropped every other selection the rule requires, so a rule like
+    # `all of selection_* and not 1 of filter_*` was proven against an event
+    # that satisfied half of it and refused as unable to fire.
+    for prefix in re.findall(r"(?<!not )\b1 of (\w+?)\*", lowered):
+        if re.search(rf"\ball of {re.escape(prefix)}\*", lowered):
+            continue
+        group = [k for k in positive if k.startswith(prefix)]
+        if len(group) > 1:
+            positive = [k for k in positive if not k.startswith(prefix) or k == group[0]]
     return positive
 
 
