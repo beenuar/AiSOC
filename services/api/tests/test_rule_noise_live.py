@@ -2,7 +2,7 @@
 
 The tuning workbench classified rules on ``detection_rules.fp_rate`` and
 ``total_hits``, which nothing ever wrote, so a rule closed as a false positive
-fifty times still read as clean. Set ``DATABASE_URL``
+fifty times still read as clean. Set ``AISOC_TEST_POSTGRES_DSN``
 (``postgresql://...``) to a migrated database; everything is written and read
 in one transaction that is rolled back.
 """
@@ -34,7 +34,7 @@ async def _alert(conn, tenant: uuid.UUID, rule_id: str, disposition: str | None,
 
 
 async def test_noise_is_measured_per_tenant_and_drives_the_workbench() -> None:
-    dsn = os.getenv("DATABASE_URL") or ""
+    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN") or ""
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
