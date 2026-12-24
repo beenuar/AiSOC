@@ -15,7 +15,7 @@ from app.models.audit import AuditLog
 from app.models.investigation import InvestigationRun
 from app.models.published_replay import PublishedReplay
 from app.models.tenant import Tenant, User
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -26,6 +26,14 @@ async def test_publication_and_removal_share_a_stable_audit_id(monkeypatch: pyte
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     url, args = database._normalize_async_pg_url(dsn)
     engine = create_async_engine(url, connect_args=args)
+    try:
+        async with engine.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001 - any connect failure means no database here
+        await engine.dispose()
+        if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
+            pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
+        pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
     tenant, actor, run = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     email = f"operator-{actor.hex}@example.com"
     try:
