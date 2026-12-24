@@ -28,6 +28,20 @@ from app.workers.consumer import FusionWorker
 TENANT = "11111111-1111-1111-1111-111111111111"
 
 
+@pytest.mark.asyncio
+async def test_only_first_matching_exception_gets_credit() -> None:
+    from app.services.tenant_overlay import build_overlay
+
+    rule = {"id": "runner", "match_when": {"action": "register"}, "name": "Runner", "severity": "high"}
+    entries = [{"id": key, "conditions": {"actor_is_bot": True}} for key in ("first", "second")]
+    overlay = build_overlay(TENANT, [{"rule_id": "runner", "suppression_config": {"exceptions": entries}}])
+    cache = SimpleNamespace(get=AsyncMock(return_value=overlay), record_exceptions=AsyncMock())
+    worker = FusionWorker(engine=AsyncMock(), detector=DetectionEngine(rules=[rule]), overlays=cache)  # type: ignore[arg-type]
+    await worker._process_message(_message({"action": "register", "actor_is_bot": True}), "aisoc.raw_events", 1, 7)
+    await worker._process_message(_message({"action": "other", "actor_is_bot": True}), "aisoc.raw_events", 1, 8)
+    cache.record_exceptions.assert_awaited_once_with(TENANT, {"runner": "first"}, "aisoc.raw_events", 1, 7)
+
+
 def _message(fields: dict[str, Any]) -> dict[str, Any]:
     return {"tenant_id": TENANT, "ocsf_event": {"tenant_uid": TENANT, **fields}}
 

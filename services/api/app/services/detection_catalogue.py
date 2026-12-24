@@ -39,10 +39,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.detection_rule import DetectionRule
+from app.models.detection_rule import DetectionRule, ExceptionCounter
 from app.services.builtin_rules import (
     RULE_LANGUAGE,
     BuiltinCatalogueUnavailable,
@@ -99,6 +99,20 @@ class RuleView:
     #: ``custom`` when it is a tenant's own rule that the engine does not. The
     #: distinction decides whether disabling it changes anything.
     engine: str = "custom"
+    exception_hits: int | None = None
+
+
+async def exception_counts(db: AsyncSession, tenant_id: uuid.UUID, rule_ids: list[str]) -> dict[tuple[str, str], int]:
+    """One grouped query for a whole page, only when it has saved exceptions."""
+    if not rule_ids:
+        return {}
+    counter = ExceptionCounter
+    stmt = (
+        select(counter.rule_id, counter.exception_id, func.sum(counter.hits))
+        .where(counter.tenant_id == tenant_id, counter.rule_id.in_(rule_ids))
+        .group_by(counter.rule_id, counter.exception_id)
+    )
+    return {(rule, entry): int(count) for rule, entry, count in await db.execute(stmt)}
 
 
 @dataclass
@@ -322,6 +336,16 @@ async def catalogue_page(
     matched.sort(key=lambda v: (v.is_builtin, v.name.lower(), str(v.id)))
 
     page = matched[offset:] if limit is None else matched[offset : offset + limit]
+    entries = {
+        row.id: (row.suppression_config or {}).get("exceptions")
+        for row in rows
+        if row.tenant_id == tenant_id and row.is_builtin and isinstance(row.suppression_config, dict)
+    }
+    counts = await exception_counts(db, tenant_id, [v.source_id for v in page if v.source_id and entries.get(v.id)])
+    for view in page:
+        saved = entries.get(view.id)
+        if view.source_id and saved:
+            view.exception_hits = sum(counts.get((view.source_id, item["id"]), 0) for item in saved)
 
     return CataloguePage(
         rules=page,

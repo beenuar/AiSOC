@@ -592,10 +592,12 @@ async def _load_rule_for_tenant(
     # exists, it just isn't tuneable from here) and another tenant's rule is
     # a 404 (it must not be distinguishable from absent).
     result = await db.execute(
-        select(DetectionRule).where(
+        select(DetectionRule)
+        .where(
             DetectionRule.id == rule_id,
             or_(DetectionRule.tenant_id == tenant_id, DetectionRule.tenant_id.is_(None)),
         )
+        .with_for_update()
     )
     rule = result.scalar_one_or_none()
     if rule is None:
