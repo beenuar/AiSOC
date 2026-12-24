@@ -7,10 +7,10 @@
     "mitreAccuracy": 0.97
   },
   "claims": {
-    "gated": 422,
+    "gated": 421,
     "noGate": 0,
     "partial": 8,
-    "total": 430
+    "total": 429
   },
   "codeScanning": {
     "measured": false,
@@ -18,7 +18,7 @@
     "openAlerts": null
   },
   "detections": {
-    "executable": 3368,
+    "executable": 3524,
     "onDisk": 7409
   },
   "gateScripts": 159,

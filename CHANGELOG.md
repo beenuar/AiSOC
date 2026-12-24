@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
+  stacked up to eleven identical copies of the published MCP tool-count
+  sentence in six documents, twenty-two interleaved count lines in the claim
+  matrix's Summary block, and one duplicated claim row. Each document now
+  states each figure once; the matrix Summary is the canonical four lines,
+  recomputed by `scripts/check_claim_gate_matrix.py` (429 rows — 421 GATED,
+  8 PARTIAL); the duplicate row is gone from the honest index.
+
+### Fixed
+
 - **Backup retention actually prunes, and never silently** (#2565, reported
   with a three-way reproduction). The pruner's nonrecursive listing answered
   `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
@@ -58,6 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow takes the reference run on a self-hosted runner labelled
   `aisoc-reference`. API at `/api/v1/performance/scale-report`, MCP tool
   `aisoc_scale_report`, a panel in Settings, Deployment.
+- **156 more imported Sigma rules run.** The proof-event builder read the
+  condition tail `not 1 of filter_*` as a positive `1 of` and dropped all but
+  one selection, so 149 rules were proven against half an event and refused;
+  and `|base64offset|contains` now translates to Sigma's three encodings,
+  matched case-sensitively (7 rules). Executable rules: 3,524 of 7,409 on
+  disk. Detection, Coverage now shows rules on disk against rules that run,
+  per source and with the reasons, also at
+  `GET /api/v1/marketplace/executable-gap` and as the MCP tool
+  `aisoc_executable_gap`.
 
 ### Fixed
 

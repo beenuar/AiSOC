@@ -65,7 +65,7 @@ python3 scripts/compile_sigma_ruleset.py --prove-gate
 
 reverts the Windows connector to its pre-fix behaviour — where `System` and
 `EventData` were left nested one level below the namespace the matcher reads —
-replays every shipped rule against it, and **requires all 1,687 Windows rules
+replays every shipped rule against it, and **requires every shipped Windows rule (2,186 today)
 to stop firing**. If they kept firing, the proof would not be measuring what it
 claims, and the gate fails.
 
@@ -78,25 +78,32 @@ prose and is not machine-checked, and there is no per-rule false-positive-rate
 gate. Treat the figure as "these rules can fire", never as "these rules are
 correct".
 
-## Why 1,302 imported rules were refused
+## Why 805 imported Sigma rules are refused
 
-3,132 Sigma rules were considered, 1,830 ship, and 1,302 were refused with a
+3,132 Sigma rules were considered, 2,327 ship, and 805 are refused with a
 recorded reason. The refusals are as informative as the acceptances, because a
 translation that is merely close changes what a rule means, and a rule that
 fires on the wrong events is worse than one that does not ship.
 
-The two largest reasons account for three quarters of them:
-
 | Refused | Why |
 | ---: | --- |
-| 556 | **No connector emits that log source.** The rule is well-formed and there is nothing in the product producing the telemetry it reads, so it could only ever be silent. |
-| 464 | **The negation would flip on a missing field.** Sigma treats `not filter` as *true* when the field is absent; only `not_in` and `not_contains_any` behave that way in the AiSOC matcher. Compiling the rest would have turned "not this value" into "fires whenever the field is missing", which is the opposite of the rule. |
+| 556 | **No connector emits that log source.** The rule is well-formed and nothing in the product produces the telemetry it reads, so it could only ever be silent. |
+| 102 | **Compiled, but did not fire on its own proof event.** Most are `\|re` rules, where the proof builder cannot yet write a value that satisfies an arbitrary regular expression. |
+| 89 | **The negation would flip on a missing field.** Sigma treats `not filter` as true when the field is absent; compiling it otherwise would turn "not this value" into "fires whenever the field is missing". |
+| 58 | Smaller mechanical gaps: the connector rejected the proof event (30), `\|all` on a non-contains modifier (15), bare keywords (10), `\|fieldref` (2), and one unknown modifier. |
 
-The remaining 342 are smaller, mechanical gaps — Sigma modifiers with no
-matcher operator (`|cidr`, `|base64`, `|fieldref`, `|all` on a non-contains
-modifier), case-sensitive regexes where the matcher forces `IGNORECASE`,
-dotted field paths the matcher cannot traverse, and 133 that compiled cleanly
-but did not fire on their own proof event and so were not shipped.
+Two gaps closed in this tranche. The proof builder read the common condition
+tail `not 1 of filter_*` as a positive `1 of`, kept one selection and dropped
+the rest, so 149 rules were proven against half an event and refused; it now
+keeps every selection the rule requires. And `|base64offset|contains` now
+translates to the three encodings Sigma defines for it, matched
+case-sensitively, which ships 7 more. Splunk SPL (2,005) and Chronicle YARA-L
+(877) imports still have no translator and none of them run.
+
+**Detection → Coverage** shows rules on disk against rules that run, per
+source, with the main reason for the rest; the same figures are at
+`GET /api/v1/marketplace/executable-gap` and from the MCP tool
+`aisoc_executable_gap`.
 
 The full taxonomy, with an example rule for every reason and the per-connector
 breakdown of what does ship, is in
