@@ -170,6 +170,7 @@ KNOWN_CAPABILITIES: frozenset[str] = frozenset(
         "get_oauth_grants",
         "quarantine_instance",
         "release_instance",
+        "snapshot_disks",
         "restore_role_sessions",
         "restore_token",
         "revoke_oauth_grant",

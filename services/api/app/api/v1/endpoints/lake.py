@@ -60,6 +60,7 @@ from app.models.lake_archive import (
 from app.models.lake_query_job import LakeQueryJob
 from app.security.credential_vault import get_vault
 from app.services import lake_archive as archive_svc
+from app.services import residency
 from app.services import lake_iceberg
 from app.services.audit import emit_audit
 from app.services.lake_cold_query import ColdEstimateUnavailable, ScanEstimate, estimate_scan
@@ -965,6 +966,9 @@ class PortabilityBody(BaseModel):
     s3_access_key: str
     s3_secret_key: str
     reason: str = Field(..., min_length=3)
+    #: Where the bucket is. Required in effect for a tenant that enforces
+    #: residency: an export with no region cannot be shown to stay in one.
+    s3_region: str = ""
 
 
 @router.get("/archive-policy", response_model=ArchivePolicyOut)
@@ -1004,6 +1008,15 @@ async def put_archive_policy(
             archive_svc.validate_destination(body.s3_endpoint, body.s3_bucket)
         except archive_svc.ArchiveConfigError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        decision = await residency.enforce(
+            db,
+            current_user.tenant_id,
+            target_region=body.s3_region or None,
+            operation="archive export",
+            detail={"bucket": body.s3_bucket, "endpoint": body.s3_endpoint},
+        )
+        if not decision.allowed:
+            raise HTTPException(status_code=422, detail=decision.reason)
 
     policy = await db.get(LakeArchivePolicy, current_user.tenant_id)
     if policy is None:
@@ -1345,6 +1358,15 @@ async def create_portability_export(
         archive_svc.validate_destination(body.s3_endpoint, body.s3_bucket)
     except archive_svc.ArchiveConfigError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    decision = await residency.enforce(
+        db,
+        current_user.tenant_id,
+        target_region=body.s3_region or None,
+        operation="portability export",
+        detail={"bucket": body.s3_bucket, "endpoint": body.s3_endpoint},
+    )
+    if not decision.allowed:
+        raise HTTPException(status_code=422, detail=decision.reason)
 
     job = LakePortabilityExport(
         tenant_id=current_user.tenant_id,

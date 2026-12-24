@@ -96,6 +96,7 @@ from app.models.action import ActionRequest, ActionResult, ActionStatus, ActionT
 from . import registry
 from .ai_estate_arms import AI_ESTATE_EXECUTORS
 from .capability_contracts import apply_contract
+from .cloud_matrix import matrix_gaps
 from .cloud_saas_arms import CLOUD_SAAS_EXECUTORS
 from .executor import LiveActionExecutor
 from .investigation_reads import (
@@ -1454,4 +1455,7 @@ def register_builtin_executors(*, overwrite: bool = False) -> int:
         registry.register_executor(adapter_cls(), source="builtin", overwrite=overwrite)
         count += 1
     logger.info("live_action.builtins_registered", count=count)
+    gaps = matrix_gaps((d.vendor_id, d.capability) for d in registry.list_descriptors())
+    if gaps:
+        logger.warning("live_action.cloud_matrix_incomplete", missing=gaps)
     return count

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import useSWR from 'swr';
 import clsx from 'clsx';
 
@@ -104,6 +105,11 @@ export function CoverageView() {
           Live coverage matrix derived from <code>marketplace/index.json</code>.
           Counts reflect detection rules and playbooks with at least one
           mapped MITRE technique. Sub-techniques inherit their parent tactic.
+        </p>
+        <p className="mt-2 text-sm">
+          <Link href="/detection/coverage/ai-threats" className="text-sky-400 hover:underline">
+            AI threat coverage: MITRE ATLAS and the OWASP Top 10 for LLM Applications
+          </Link>
         </p>
       </header>
 

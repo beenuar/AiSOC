@@ -204,6 +204,17 @@ IN_BAND_CREDENTIAL_ROUTES: dict[str, tuple[str, str]] = {
         "the same share-link token as read_shared_case, verified by resolve_share_token; commenting also needs "
         "the grant's comment scope, and each comment is audited under the granting tenant",
     ),
+    "services/api/app/api/v1/endpoints/community_precision.py::submit": (
+        "contributor_token_valid",
+        "the community precision collector is called by other deployments, which hold no session here: each presents "
+        "a bearer token the collector operator issued (AISOC_COMMUNITY_PRECISION_COLLECTOR_TOKENS), compared with "
+        "hmac.compare_digest; a collector with no tokens accepts nothing, and the route is 404 unless the collector is on",
+    ),
+    "services/api/app/api/v1/endpoints/community_precision.py::pooled": (
+        "contributor_token_valid",
+        "the pooled figures go only to a deployment holding a contributor token the collector operator issued, checked "
+        "in the handler with hmac.compare_digest; 404 unless this deployment runs the collector",
+    ),
     "services/agents/app/api/playbooks.py::answer_verification": (
         "resume_verification",
         "the signed answer link is the whole credential (depth 5.4): resume_verification recomputes the HMAC over "

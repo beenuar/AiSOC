@@ -1205,6 +1205,135 @@
   },
   {
     "capabilities": [
+      "query_logs"
+    ],
+    "category": "siem",
+    "connector_id": "data_lake",
+    "connector_name": "Security Data Lake (query in place)",
+    "description": "Search your own security data lake from federated search without copying it: Amazon Security Lake through Athena, a Databricks SQL warehouse, or BigQuery. Queries run where the data lives; nothing is polled or stored.",
+    "docs_url": "/docs/connectors/data-lake",
+    "fields": [
+      {
+        "label": "Engine",
+        "name": "engine",
+        "options": [
+          {
+            "label": "Amazon Security Lake (Athena)",
+            "value": "athena"
+          },
+          {
+            "label": "Databricks SQL warehouse",
+            "value": "databricks"
+          },
+          {
+            "label": "BigQuery",
+            "value": "bigquery"
+          }
+        ],
+        "required": true,
+        "type": "select"
+      },
+      {
+        "label": "Table",
+        "name": "table",
+        "placeholder": "amazon_security_lake_glue_db_us_east_1.amazon_security_lake_table_us_east_1_cloud_trail_mgmt_2_0",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "default": "time_dt",
+        "label": "Time column",
+        "name": "time_column",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "default": "raw_data",
+        "label": "Free-text column",
+        "name": "text_column",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "AWS region (Athena)",
+        "name": "aws_region",
+        "placeholder": "us-east-1",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "AWS access key id (Athena)",
+        "name": "aws_access_key_id",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "AWS secret access key (Athena)",
+        "name": "aws_secret_access_key",
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "default": "primary",
+        "label": "Athena workgroup",
+        "name": "athena_workgroup",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "Athena results location (s3://...)",
+        "name": "athena_output_location",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "Athena database",
+        "name": "athena_database",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "Databricks workspace URL",
+        "name": "databricks_host",
+        "placeholder": "https://adb-123.4.azuredatabricks.net",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "Databricks token",
+        "name": "databricks_token",
+        "required": false,
+        "type": "secret"
+      },
+      {
+        "label": "SQL warehouse id",
+        "name": "databricks_warehouse_id",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "BigQuery project",
+        "name": "bigquery_project",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "BigQuery location",
+        "name": "bigquery_location",
+        "placeholder": "US",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "label": "Service account key JSON (BigQuery)",
+        "name": "service_account_json",
+        "required": false,
+        "type": "secret"
+      }
+    ]
+  },
+  {
+    "capabilities": [
       "pull_logs",
       "pull_alerts",
       "query_logs",
@@ -3351,6 +3480,14 @@
         "label": "Warehouse",
         "name": "warehouse",
         "placeholder": "AUDIT_WH",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "help_text": "Optional. A table this account holds that federated search may query in place.",
+        "label": "Security table for federated search",
+        "name": "lake_table",
+        "placeholder": "SECURITY.OCSF.EVENTS",
         "required": false,
         "type": "string"
       },

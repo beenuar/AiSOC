@@ -8,6 +8,9 @@ version: 1.0.0
 severity: high
 tags:
 - mitre.attack.t1078
+- atlas.aml.t0051
+- atlas.aml.t0054
+- owasp.llm01
 - tlp.white
 category: application
 log_source:

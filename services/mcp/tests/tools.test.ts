@@ -59,6 +59,27 @@ const EXPECTED_TOOLS = [
   "aisoc_aisoc_agents_observed",
   // Rules on disk versus rules the engine runs.
   "aisoc_executable_gap",
+  "aisoc_ai_threat_coverage",
+  "aisoc_cloud_containment_matrix",
+
+  // A custom rule's fixtures and whether its body passes them.
+  "aisoc_get_rule_fixtures",
+  // Coverage gaps ranked by the groups that target this tenant.
+  "aisoc_threat_informed_gaps",
+  // The MCP gateway's per-agent allow-lists.
+  "aisoc_mcp_gateway_policies",
+  // Training mode scenarios and scores.
+  "aisoc_training_scores",
+  // What threat intelligence led to.
+  "aisoc_intel_actions",
+  // Findings delivered into the tenant's Security Lake.
+  "aisoc_security_lake_deliveries",
+  // Per-tenant data residency.
+  "aisoc_residency_posture",
+  // Rule precision here and across deployments.
+  "aisoc_rule_precision",
+  // SIEMs and data lakes searched in place.
+  "aisoc_federated_search",
   // The archive as an Iceberg table.
   "aisoc_archive_iceberg",
 ] as const;

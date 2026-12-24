@@ -172,7 +172,7 @@ Contribution guide: https://beenuar.github.io/AiSOC/docs/contributing/guidelines
 
 ## Connectors
 
-99 first-party connectors ship in the repository, by category:
+100 first-party connectors ship in the repository, by category:
 
 - `ai`: 1
 - `cloud`: 18
@@ -183,7 +183,7 @@ Contribution guide: https://beenuar.github.io/AiSOC/docs/contributing/guidelines
 - `ndr`: 4
 - `network`: 8
 - `saas`: 22
-- `siem`: 17
+- `siem`: 18
 - `vcs`: 3
 
 Each connector declares a schema the console renders as a setup form, so adding
@@ -304,21 +304,25 @@ AiSOC to MCP-aware assistants including Claude Desktop, Cursor, Continue.dev and
 Cody. It speaks stdio JSON-RPC and translates tool calls into AiSOC REST calls;
 the API key stays on the machine running the server.
 
-It advertises 30 tools:
+It advertises 40 tools:
 
+- `aisoc_ai_threat_coverage`
 - `aisoc_aisoc_agents_observed`
-- `aisoc_archive_iceberg`
 - `aisoc_case_shares`
+- `aisoc_cloud_containment_matrix`
 - `aisoc_drill_targets`
 - `aisoc_executable_gap`
 - `aisoc_explain_step`
+- `aisoc_federated_search`
 - `aisoc_forensic_collection_plan`
 - `aisoc_get_alert`
 - `aisoc_get_case`
 - `aisoc_get_detection_rule`
 - `aisoc_get_investigation`
 - `aisoc_get_replay_report`
+- `aisoc_get_rule_fixtures`
 - `aisoc_get_triage_verdict`
+- `aisoc_intel_actions`
 - `aisoc_intel_crawl_transparency`
 - `aisoc_lake_query`
 - `aisoc_lake_schema`
@@ -328,13 +332,19 @@ It advertises 30 tools:
 - `aisoc_list_forensic_collections`
 - `aisoc_list_investigations`
 - `aisoc_list_replay_reports`
+- `aisoc_mcp_gateway_policies`
 - `aisoc_preview_action`
 - `aisoc_query_detections`
 - `aisoc_read_forensic_collection`
 - `aisoc_replay_decision`
+- `aisoc_residency_posture`
+- `aisoc_rule_precision`
 - `aisoc_run_hunt`
 - `aisoc_run_investigation`
 - `aisoc_scale_report`
+- `aisoc_security_lake_deliveries`
+- `aisoc_threat_informed_gaps`
+- `aisoc_training_scores`
 - `aisoc_vulnerability_intel`
 
 Install it from a source build — see the packaging note below:

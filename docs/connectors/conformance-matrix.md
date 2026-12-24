@@ -37,6 +37,7 @@
 | cortex_xsiam | siem | 3 | 2 | 5 | ✅ | ✅ | ✅ |
 | crowdstrike | edr | 3 | 1 | 6 | ✅ | ✅ | ✅ |
 | darktrace | ndr | 4 | 2 | 3 | ✅ | ✅ | ✅ |
+| data_lake | siem | 16 | 3 | 1 | ✅ | ✅ | ✅ |
 | datadog | siem | 5 | 2 | 4 | ✅ | ✅ | ✅ |
 | datadog_cloud_siem | siem | 3 | 2 | 5 | ✅ | ✅ | ✅ |
 | devo | siem | 3 | 1 | 2 | ✅ | ✅ | ✅ |
@@ -86,7 +87,7 @@
 | sentinelone | edr | 3 | 1 | 6 | ✅ | ✅ | ✅ |
 | servicenow | saas | 3 | 1 | 3 | ✅ | ✅ | ✅ |
 | slack_audit | saas | 1 | 1 | 3 | ✅ | ✅ | ✅ |
-| snowflake | saas | 5 | 1 | 4 | ✅ | ✅ | ✅ |
+| snowflake | saas | 6 | 1 | 4 | ✅ | ✅ | ✅ |
 | snyk | vcs | 3 | 1 | 1 | ✅ | ✅ | ✅ |
 | sophos_central | edr | 3 | 1 | 1 | ✅ | ✅ | ✅ |
 | splunk | siem | 5 | 1 | 4 | ✅ | ✅ | ✅ |

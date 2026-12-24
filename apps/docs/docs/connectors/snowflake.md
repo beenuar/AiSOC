@@ -112,6 +112,7 @@ Update the thresholds via the connector's optional `anomaly_*` config keys (see 
 | `user` | Service user | string | yes | — | Snowflake user the JWT identifies. |
 | `role` | Role | string | no | — | — |
 | `warehouse` | Warehouse | string | no | — | — |
+| `lake_table` | Security table for federated search | string | no | — | Optional. A table this account holds that federated search may query in place. |
 | `private_key_pem` | RSA private key (PKCS#8 PEM) | secret | yes | — | **encrypted at rest** · PKCS#8 PEM-encoded RSA private key paired with the public key registered on the service user. Encrypted at rest by CredentialVault. |
 
 :::note Credential handling

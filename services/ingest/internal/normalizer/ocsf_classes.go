@@ -383,6 +383,7 @@ var connectorOCSFClass = map[string]connectorClass{
 	"bamboohr":         {genericReason: "HR context, not events: fetch_alerts returns nothing and the scheduler writes workforce_members", contextOnly: true},
 	"rippling":         {genericReason: "HR context, not events: fetch_alerts returns nothing and the scheduler writes workforce_members", contextOnly: true},
 	"microsoft_intune": {genericReason: "MDM device context, not events: fetch_alerts returns nothing and the scheduler writes workforce_devices", contextOnly: true},
+	"data_lake":        {genericReason: "Federated search only: queries run in place in the customer's lake and fetch_alerts returns nothing", contextOnly: true},
 
 	"crowdstrike":      {genericReason: "EDR detections: already judged by the vendor"},
 	"sentinelone":      {genericReason: "EDR threats: already judged by the vendor"},

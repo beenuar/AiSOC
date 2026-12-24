@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from app.services.residency_regions import region_satisfies
+
 __all__ = [
     "FieldRule",
     "LegalHold",
@@ -246,7 +248,7 @@ def residency_decision(
             reason="residency is enforced but the tenant declares no data_region",
             record_violation=True,
         )
-    if target_region and target_region != tenant_region:
+    if target_region and not region_satisfies(tenant_region, target_region):
         return ResidencyDecision(
             allowed=False,
             reason=f"{operation} targets {target_region} and this tenant's data must stay in {tenant_region}",

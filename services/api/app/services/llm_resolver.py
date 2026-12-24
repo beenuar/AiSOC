@@ -48,6 +48,7 @@ from app.core.airgap import is_host_allowed_for_airgap
 from app.core.config import settings
 from app.models.llm_credential import TenantLlmCredential
 from app.security.credential_vault import CredentialVaultError, get_vault
+from app.services import residency
 from app.services.llm_credential_transport import is_unroutable
 from app.services.llm_tenant_routing import allows_unauthenticated, tenant_route
 from app.services.model_aliases import gateway_url, is_gateway_alias, resolve_api_key
@@ -308,6 +309,31 @@ async def resolve_llm_config(db: AsyncSession, tenant_id: uuid.UUID) -> LlmConfi
             api_key=None,
             source=source,
             reason=reason,
+            model_from_tenant=tenant_contributed_model,
+            base_url_from_tenant=tenant_contributed_base_url,
+            api_key_from_tenant=tenant_contributed_key,
+        )
+
+    # Per-tenant residency: the prompt carries the tenant's data, so the
+    # endpoint it goes to must be in the tenant's region when they enforce it.
+    from_tenant = cred is not None and cred.enabled
+    target_region = residency.model_endpoint_region(
+        from_tenant=from_tenant,
+        provider=cred.provider if from_tenant and cred is not None else None,
+        base_url=final_base,
+        cred_settings=(cred.settings or {}) if from_tenant and cred is not None else None,
+    )
+    decision = await residency.enforce(
+        db, tenant_id, target_region=target_region, operation="model call", detail={"base_url": final_base, "model": final_model}
+    )
+    if not decision.allowed:
+        return LlmConfig(
+            allowed=False,
+            base_url=final_base,
+            model=final_model,
+            api_key=None,
+            source=source,
+            reason=decision.reason,
             model_from_tenant=tenant_contributed_model,
             base_url_from_tenant=tenant_contributed_base_url,
             api_key_from_tenant=tenant_contributed_key,
