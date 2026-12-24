@@ -18,14 +18,20 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
-async def test_close_and_regeneration_audit_distinct_summaries_once(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_close_and_regeneration_audit_distinct_summaries_once(monkeypatch: pytest.MonkeyPatch, service_key: bool) -> None:
     dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
     if not dsn:
         pytest.skip("requires a migrated test Postgres database")
 
     tenant, actor, run = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     principal = CurrentUser(
-        actor, tenant, "admin", f"{actor}@example.test", scopes=["cases:read", "cases:write"], api_key_prefix="operator"
+        tenant if service_key else actor,
+        tenant,
+        "api_service" if service_key else "admin",
+        "api-key:operator" if service_key else f"{actor}@example.test",
+        scopes=["cases:read", "cases:write"],
+        api_key_prefix="operator",
     )
 
     async def operator(request: Request) -> CurrentUser:
@@ -41,10 +47,11 @@ async def test_close_and_regeneration_audit_distinct_summaries_once(monkeypatch:
         async with engine.connect() as conn:
             # Keep both writers under the test connection's outer rollback.
             await conn.execute(text("INSERT INTO tenants (id, name, slug) VALUES (:t, 'audit', :s)"), {"t": tenant, "s": tenant.hex})
-            await conn.execute(
-                text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
-                {"id": actor, "t": tenant, "e": principal.email},
-            )
+            if not service_key:
+                await conn.execute(
+                    text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
+                    {"id": actor, "t": tenant, "e": principal.email},
+                )
             await conn.execute(
                 text("INSERT INTO investigation_runs (id, tenant_id, case_id, status) VALUES (:id, :t, 'sample case', 'completed')"),
                 {"id": run, "t": tenant},
@@ -77,7 +84,7 @@ async def test_close_and_regeneration_audit_distinct_summaries_once(monkeypatch:
                 assert rows[2].changes == {"format": "summary.pdf"}
                 for row, operation in zip(rows, ("close", "regenerate_summary", "export"), strict=True):
                     assert (row.resource, row.resource_id) == ("investigation_run", str(run))
-                    assert (row.actor_id, row.actor_email) == (actor, principal.email)
+                    assert (row.actor_id, row.actor_email) == (None if service_key else actor, principal.email)
                     assert row.metadata_ is not None
                     assert row.metadata_["api_key_prefix"] == "operator"
                     assert row.metadata_["request_id"] == operation

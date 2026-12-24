@@ -1082,7 +1082,7 @@ async def close_investigation(
     await emit_audit(
         db=db,
         tenant_id=current_user.tenant_id,
-        actor_id=current_user.user_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
         actor_email=current_user.email,
         api_key_prefix=current_user.api_key_prefix,
         action="investigation.close",
@@ -1112,7 +1112,7 @@ async def _audit_export(
     await emit_audit(
         db=db,
         tenant_id=current_user.tenant_id,
-        actor_id=current_user.user_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
         actor_email=current_user.email,
         api_key_prefix=current_user.api_key_prefix,
         action="investigation.export",
