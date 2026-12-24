@@ -93,10 +93,9 @@ def test_register_builtin_executors_returns_full_count() -> None:
     # publishing a tenant-wide blocked-senders verb.
     # Plus 2: Velociraptor's `capture_forensics` arm and the read that goes
     # with it, `get_forensic_collection`.
-    assert count == 176
     # Plus 7: cloud containment parity. `snapshot_disks` on AWS, Azure and
     # GCP, and `quarantine_instance` / `release_instance` on Azure and GCP.
-    assert count == 181
+    assert count == 183
 
 
 def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
@@ -324,8 +323,7 @@ def test_register_builtin_executors_is_idempotent_with_overwrite() -> None:
     register_builtin_executors()
     # Second call without overwrite would raise — confirm overwrite works.
     count = register_builtin_executors(overwrite=True)
-    assert count == 176
-    assert count == 181
+    assert count == 183
 
 
 def test_register_builtin_twice_without_overwrite_raises() -> None:
