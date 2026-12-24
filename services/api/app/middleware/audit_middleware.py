@@ -204,7 +204,10 @@ class AuditMiddleware(BaseHTTPMiddleware):
 
                 # Match emit_audit's attribution on routes that rely on this
                 # fallback. A workload can also carry a prefix of its own.
-                principal = request.state.aisoc_authenticated_principal
+                # getattr with a default, like the verified read at the top of
+                # the module: a request that recorded no principal attributes
+                # nothing by construction rather than by handler ordering.
+                principal = getattr(request.state, "aisoc_authenticated_principal", None)
                 auth_method = getattr(principal, "auth_method", None)
                 if callable(auth_method):
                     meta["auth_method"] = auth_method()
