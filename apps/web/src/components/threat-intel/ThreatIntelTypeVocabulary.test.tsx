@@ -27,6 +27,9 @@ import { __setDemoModeForTests } from '@/lib/demoMode';
 const swrData = vi.hoisted(() => ({ value: undefined as unknown }));
 const swrError = vi.hoisted(() => ({ value: undefined as unknown }));
 
+// The feed-value panel has its own tests and its own SWR key; this file's
+// global SWR mock would hand it the indicator list.
+vi.mock('./FeedValuePanel', () => ({ FeedValuePanel: () => null }));
 vi.mock('swr', () => ({
   __esModule: true,
   default: () => ({

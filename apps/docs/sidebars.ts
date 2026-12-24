@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
         "concepts/retro-hunts",
         "concepts/learning-curve",
         "concepts/campaigns",
+        "concepts/intel-feed-value",
         "concepts/hunting-agent",
         "concepts/scheduled-hunts",
         "concepts/automation-maturity",

@@ -1611,6 +1611,10 @@ jobs:
   python-test:
     name: Python — Tests
     runs-on: ubuntu-latest
+    # About thirty minutes on an idle runner. Without a bound a hang anywhere
+    # in the job holds a runner, and the pull request's checks, for GitHub's
+    # six-hour default; tests/test_agents_suite_bounded.py holds it.
+    timeout-minutes: 60
     needs: python-lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1785,6 +1789,11 @@ jobs:
         # `qdrant-client`, both of which `app/tools/mitre_full.py` imports inside
         # a `try` that returns `[]` when they are missing. The ATT&CK semantic
         # search this suite grades was the empty list, every run.
+        # The suite takes about two minutes. It has hung here, on main and on
+        # pull requests, and a cancelled run names only the test before the
+        # one that hung; `faulthandler_timeout` in services/agents/pyproject.toml
+        # writes every thread's stack first, so the log says where it stopped.
+        timeout-minutes: 15
         run: |
           cd services/agents
           $RUNNER_TEMP/.venv-agents/bin/python -m pytest tests/ -v --tb=short -rs
@@ -2611,6 +2620,15 @@ jobs:
           else
             python3 scripts/run_evals.py --ci --out eval_report.json
           fi
+      # Outside benchmarks (CyberSOCEval) are run weekly by wet-eval.yml,
+      # which writes the scoreboard snapshot and the docs block together.
+      # This keeps the two in step on every PR and refuses a snapshot that
+      # carries a figure for a suite it says it did not measure.
+      - name: Outside benchmarks (page and snapshot agree)
+        run: |
+          python3 scripts/external_benchmarks.py --self-test
+          python3 scripts/external_benchmarks.py --check
+
       # Phase 3. The deterministic half of the prompt-injection suite: a
       # floor on guard detection over the twinned incident corpus, a ceiling
       # on benign controls flagged, and an exact ratchet over the payloads

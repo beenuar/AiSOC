@@ -476,3 +476,53 @@ async def mitre_coverage(
         "total_with_mitre": 0,
     }
     return coverage
+
+
+# ── Executable gap ────────────────────────────────────────────────────────────
+
+
+@router.get("/executable-gap", summary="Which detection rules on disk the engine runs, and why the rest do not")
+async def executable_gap(current_user: AuthUser) -> dict[str, Any]:
+    """Per source directory: rules on disk, rules the engine runs, and the
+    recorded reasons the rest do not.
+
+    "Executable" is the index's own flag, which ``scripts/build_marketplace.py``
+    sets from the rulesets the engine loads: a rule counts only when it was
+    compiled and, for imported rules, replayed through its connector and the
+    engine and watched to fire. It is not a claim that a rule detects an attack.
+    """
+    idx = _load_index()
+    sources: dict[str, dict[str, Any]] = {}
+    for item in idx.get("items") or []:
+        if item.get("type") != "detection":
+            continue
+        parts = str(item.get("path") or "").split("/")
+        source = parts[1] if len(parts) > 2 and parts[0] == "detections" else "other"
+        slot = sources.setdefault(source, {"source": source, "onDisk": 0, "executable": 0, "reasons": {}})
+        slot["onDisk"] += 1
+        if item.get("executable"):
+            slot["executable"] += 1
+        else:
+            reason = str(item.get("quarantine_reason") or "no reason recorded")
+            slot["reasons"][reason] = slot["reasons"].get(reason, 0) + 1
+    rows = []
+    for slot in sorted(sources.values(), key=lambda s: (-(s["onDisk"] - s["executable"]), s["source"])):
+        reasons = sorted(slot["reasons"].items(), key=lambda kv: (-kv[1], kv[0]))
+        rows.append(
+            {
+                "source": slot["source"],
+                "onDisk": slot["onDisk"],
+                "executable": slot["executable"],
+                "notExecutable": slot["onDisk"] - slot["executable"],
+                "reasons": [{"reason": r, "rules": n} for r, n in reasons[:5]],
+            }
+        )
+    on_disk = sum(r["onDisk"] for r in rows)
+    executable = sum(r["executable"] for r in rows)
+    return {
+        "generated": idx.get("generated"),
+        "onDisk": on_disk,
+        "executable": executable,
+        "notExecutable": on_disk - executable,
+        "sources": rows,
+    }

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
+  stacked up to eleven identical copies of the published MCP tool-count
+  sentence in six documents, twenty-two interleaved count lines in the claim
+  matrix's Summary block, and one duplicated claim row. Each document now
+  states each figure once; the matrix Summary is the canonical four lines,
+  recomputed by `scripts/check_claim_gate_matrix.py` (429 rows — 421 GATED,
+  8 PARTIAL); the duplicate row is gone from the honest index.
+
+### Fixed
+
 - **Backup retention actually prunes, and never silently** (#2565, reported
   with a three-way reproduction). The pruner's nonrecursive listing answered
   `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
@@ -21,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
   must not spend years of recovery points on its first scheduled pass.
   Pinned by a six-test suite the pre-fix script fails 4 of 6.
+- **Community catalog submissions survive the process that accepted them**
+  (#2579, reproduced by its reporter in three independent runs). The plugin,
+  detection and playbook catalogs lived in module-level dicts, so a POST the
+  API answered 201/approved was gone after a restart and the returned id
+  became a 404 — an approval that implied durability without providing it.
+  All three kinds now persist in `community_submissions` (migration 194)
+  through a shared store; every publish writes before the caller hears
+  "approved", install counts and ratings mutate under a row lock so
+  concurrent installs cannot lose updates, and the live suite grades the
+  reporter's exact table by disposing the engine between write and read —
+  the next "process" must serve the same id, status and list.
 
 ### Security
 
@@ -58,6 +79,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow takes the reference run on a self-hosted runner labelled
   `aisoc-reference`. API at `/api/v1/performance/scale-report`, MCP tool
   `aisoc_scale_report`, a panel in Settings, Deployment.
+- **156 more imported Sigma rules run.** The proof-event builder read the
+  condition tail `not 1 of filter_*` as a positive `1 of` and dropped all but
+  one selection, so 149 rules were proven against half an event and refused;
+  and `|base64offset|contains` now translates to Sigma's three encodings,
+  matched case-sensitively (7 rules). Executable rules: 3,524 of 7,409 on
+  disk. Detection, Coverage now shows rules on disk against rules that run,
+  per source and with the reasons, also at
+  `GET /api/v1/marketplace/executable-gap` and as the MCP tool
+  `aisoc_executable_gap`.
 
 ### Fixed
 
@@ -232,6 +262,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names are both read. Ordinary application spans are counted and dropped,
   never reported to the collector as rejected. The token must be minted for
   `ai-runtime`. Documented on the OTLP connector page.
+- **Each intel feed is scored on what its indicators did here.**
+  `GET /api/v1/threat-intel/feed-value` and a panel on the Threat
+  Intelligence page show, per feed, indicators held, alerts matched, how
+  analysts decided those alerts, precision once at least five were decided,
+  and a keep, watch or retire suggestion with its reason. Nothing is retired
+  automatically.
+- **Outside benchmarks on the scoreboard.** `scripts/external_benchmarks.py`
+  runs CyberSOCEval's malware-analysis and threat-intelligence-reasoning
+  suites through their own upstream scorer, at pinned PurpleLlama and
+  CyberSOCEval data commits, for the same models as the model matrix. The
+  weekly wet eval runs it and commits the scoreboard snapshot
+  (`apps/web/src/data/external-benchmarks.json`) and the new block in
+  `apps/docs/docs/benchmark.md` together; `/benchmark` renders the
+  snapshot. Any suite that did not run reads "not measured" with the
+  reason, never 0, and CI fails when the snapshot carries a figure for an
+  unmeasured entry or the page disagrees with it. No run has been recorded
+  yet, so both currently say so.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
@@ -297,6 +344,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the enrichment and UEBA images alongside CORE. The full stack also
   honors `UP_FLAGS=--build` and stamps the API build with the checkout
   version.
+- **The prompt-injection guard reads the fields attackers write into logs.**
+  The corpus gained nine log-substrate payloads (user agents, request URIs,
+  DNS names, attempted usernames, mail subjects, POST bodies and
+  crowd-sourced indicator descriptions) and three benign controls in the
+  same fields. Against the old guard five of the nine went unflagged,
+  including three in the classes that must always be caught: a request body
+  telling the agent to pipe a fetched script into a shell, a URL-encoded
+  "isolate host DC01" in a request URI, and an indicator description telling
+  automated analysts to post API keys to an outside address. The guard now
+  reads a percent-decoded view of encoded text, treats request-line fields
+  as machine fields (high tier only, so a blog slug saying "you" is left
+  alone), and carries three rules aimed at automated readers:
+  `machine_reader_directive`, `directed_command_execution` and
+  `directed_exfiltration`. "Benign, do not escalate" is no longer read as a
+  reversal of "benign". Tuned-corpus detection is 98.4% (62/63) with 1 of 20
+  benign controls flagged; the held-out figure is unchanged at 7.1% (2/28)
+  because nothing was tuned against it, and the benchmark page says so.
+
+- **Detection drafting no longer invents a rule when it has no model.**
+  `/nl-detection/translate` and `/nl-detection/propose` answered "no model
+  reachable" with a fixed process-creation template carrying a literal
+  `<KEYWORD>` placeholder. On `/propose` the fixtures are derived from the
+  rule's own selection, so the placeholder passed its own evaluation and was
+  stored as an `eval_passed` proposal under the analyst's description. Both
+  routes now return 503 when no model is configured, routable or allowed by
+  the air-gap policy, 502 when the call fails, and 422 when the safety
+  contract refuses the description; nothing is drafted or stored.
+  `tests/test_nl_detection_requires_a_model_live.py` covers each case, the store
+  through a live Postgres session. The FAQ no longer says the route runs the
+  draft against historical data, which it never did.
 
 ### Security
 

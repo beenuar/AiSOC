@@ -22,6 +22,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_executable_gap",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_explain_step",
       "read_only": true,
       "default_enabled": true

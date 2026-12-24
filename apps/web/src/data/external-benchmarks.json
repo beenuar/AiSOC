@@ -1,0 +1,19 @@
+{
+  "generated_at": null,
+  "purplellama_commit": "ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9",
+  "data_commit": "ce7daa5bc7da51559ca97476d2277be02631783e",
+  "measured": false,
+  "reason": "no run has been recorded yet",
+  "suites": {
+    "malware_analysis": {
+      "title": "CyberSOCEval malware analysis",
+      "measures": "Multi-answer questions about real sandbox detonation reports.",
+      "models": []
+    },
+    "threat_intel_reasoning": {
+      "title": "CyberSOCEval threat-intelligence reasoning",
+      "measures": "Multi-answer questions about published threat-intelligence reports, given as text.",
+      "models": []
+    }
+  }
+}
