@@ -239,6 +239,36 @@ class TestAFailedReload:
 
 
 class TestTheEngineAppliesIt:
+    def test_runner_exceptions_are_typed_scoped_and_expire(self) -> None:
+        import json
+
+        from app.services.detection_engine import DetectionEngine
+
+        engine = DetectionEngine()
+        rules = {"det-application-047", "det-application-122"}
+        fields = {"action": "org.register_self_hosted_runner", "actor_id": 41001, "org_id": 52001, "actor_is_bot": True}
+        exception = {"id": "one", "conditions": fields, "name": "Build", "reason": "Expected"}
+
+        def hits(entries, **changes):
+            rows = [_row(rule, suppression_config={"exceptions": entries}) for rule in rules]
+            overlay = build_overlay("one", rows)
+            event = {
+                "source": "github",
+                "event_type": "github.org.register_self_hosted_runner",
+                "src_ip": "192.0.2.8",
+                "raw_event": {**fields, **changes},
+            }
+            return {h.rule_id for h in engine.evaluate({"ocsf_event": {"raw_data": json.dumps(event)}}, overlay)}
+
+        baseline = hits([])
+        assert rules <= baseline
+        assert hits([exception]) == baseline - rules
+        for changes in ({"actor_is_bot": 1}, {"actor_id": "41001"}, {"org_id": None}, {"actor_id": 41002}, {"action": "other"}):
+            assert hits([exception], **changes) == hits([], **changes)
+        invalid: list[dict[str, object]] = [{"conditions": {}}, {"expires_at": "2000-01-01T00:00:00Z"}, {"expires_at": "bad"}]
+        for bad in invalid:
+            assert hits([{**exception, **bad}]) == baseline
+
     def test_evaluate_accepts_an_overlay(self) -> None:
         import inspect
 
