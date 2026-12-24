@@ -72,6 +72,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, CurrentUser, require_permission
 from app.db.rls import TenantDBSession
+from app.services import community_store
 from app.services.marketplace_publishers import (
     PublisherKeyError,
     active_keys,
@@ -85,11 +86,10 @@ from app.services.marketplace_publishers import (
 
 router = APIRouter(prefix="/community", tags=["community"])
 
-# ── In-memory stores (replace with DB in production) ─────────────────────────
-
-_community_plugins: dict[str, dict[str, Any]] = {}
-_community_detections: dict[str, dict[str, Any]] = {}
-_community_playbooks: dict[str, dict[str, Any]] = {}
+# Submissions persist in community_submissions (migration 194) through
+# app.services.community_store: a 201 from any publish endpoint means the
+# entry is durable before the caller hears "approved" (#2579 is the restart
+# that proved the old module-level dicts were not).
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -305,9 +305,9 @@ async def publish_plugin(
         "submitted_at": datetime.now(UTC).isoformat(),
         "approved_at": None,
         "tarball_sha256": hashlib.sha256(tarball).hexdigest(),
-        "_tarball": tarball,
+        "_tarball_b64": base64.b64encode(tarball).decode("ascii"),
     }
-    _community_plugins[plugin_id] = entry
+    await community_store.put_entry("plugin", plugin_id, entry)
 
     return {"id": plugin_id, "status": "pending", "message": "Plugin submitted for review"}
 
@@ -323,7 +323,7 @@ async def list_community_plugins(
     page_size: int = Query(20, ge=1, le=100),
 ) -> CommunityPluginListOut:
     """Browse approved community plugins."""
-    items = list(_community_plugins.values())
+    items = await community_store.list_entries("plugin", statuses=("pending", "approved", "rejected"))
 
     # Filter
     if status_filter:
@@ -346,17 +346,17 @@ async def list_community_plugins(
 
     return CommunityPluginListOut(
         total=total,
-        items=[CommunityPluginOut(**{k: v for k, v in p.items() if k != "_tarball"}) for p in page_items],
+        items=[CommunityPluginOut(**{k: v for k, v in p.items() if not k.startswith("_tarball")}) for p in page_items],
     )
 
 
 @router.get("/plugins/{plugin_id}", response_model=CommunityPluginOut)
 async def get_community_plugin(plugin_id: str) -> CommunityPluginOut:
     """Get community plugin detail."""
-    p = _community_plugins.get(plugin_id)
+    p = await community_store.get_entry("plugin", plugin_id)
     if not p:
         raise HTTPException(status_code=404, detail="Plugin not found")
-    return CommunityPluginOut(**{k: v for k, v in p.items() if k != "_tarball"})
+    return CommunityPluginOut(**{k: v for k, v in p.items() if not k.startswith("_tarball")})
 
 
 @router.post("/plugins/{plugin_id}/install")
@@ -365,13 +365,15 @@ async def install_community_plugin(
     current_user: Annotated[AuthUser, Depends(require_permission("plugins:admin"))],
 ) -> dict[str, str]:
     """Install a community plugin to the current instance."""
-    p = _community_plugins.get(plugin_id)
+    p = await community_store.get_entry("plugin", plugin_id)
     if not p:
         raise HTTPException(status_code=404, detail="Plugin not found")
-    if p["status"] != PublishStatus.APPROVED:
+    if p["status"] not in (PublishStatus.APPROVED, PublishStatus.APPROVED.value):
         raise HTTPException(status_code=400, detail="Plugin is not approved for installation")
 
-    p["install_count"] += 1
+    p = await community_store.mutate_entry("plugin", plugin_id, lambda e: e.update(install_count=e["install_count"] + 1))
+    if not p:
+        raise HTTPException(status_code=404, detail="Plugin not found")
     return {"message": f"Plugin {plugin_id} installed successfully", "version": p["version"]}
 
 
@@ -382,15 +384,15 @@ async def rate_community_plugin(
     current_user: AuthUser,
 ) -> dict[str, Any]:
     """Rate a community plugin."""
-    p = _community_plugins.get(plugin_id)
+
+    def _apply(e: dict[str, Any]) -> None:
+        count = e["rating_count"]
+        e["rating"] = round((e["rating"] * count + rating.score) / (count + 1), 2)
+        e["rating_count"] = count + 1
+
+    p = await community_store.mutate_entry("plugin", plugin_id, _apply)
     if not p:
         raise HTTPException(status_code=404, detail="Plugin not found")
-
-    count = p["rating_count"]
-    current_rating = p["rating"]
-    new_rating = (current_rating * count + rating.score) / (count + 1)
-    p["rating"] = round(new_rating, 2)
-    p["rating_count"] = count + 1
 
     return {"rating": p["rating"], "rating_count": p["rating_count"]}
 
@@ -402,16 +404,18 @@ async def review_community_plugin(
     current_user: Annotated[CurrentUser, Depends(require_permission("plugins:admin"))],
 ) -> dict[str, str]:
     """Admin: approve or reject a plugin submission."""
-    p = _community_plugins.get(plugin_id)
+
+    def _apply(e: dict[str, Any]) -> None:
+        if review.action == "approve":
+            e["status"] = PublishStatus.APPROVED.value
+            e["approved_at"] = datetime.now(UTC).isoformat()
+        else:
+            e["status"] = PublishStatus.REJECTED.value
+            e["review_notes"] = review.notes
+
+    p = await community_store.mutate_entry("plugin", plugin_id, _apply)
     if not p:
         raise HTTPException(status_code=404, detail="Plugin not found")
-
-    if review.action == "approve":
-        p["status"] = PublishStatus.APPROVED
-        p["approved_at"] = datetime.now(UTC).isoformat()
-    else:
-        p["status"] = PublishStatus.REJECTED
-        p["review_notes"] = review.notes
 
     return {"id": plugin_id, "status": p["status"]}
 
@@ -448,14 +452,14 @@ async def publish_detection(
         "logsource_category": logsource.get("category", ""),
         "logsource_product": logsource.get("product", ""),
         "level": rule.get("level", "medium"),
-        "status": PublishStatus.APPROVED,  # auto-approve for demo; change to PENDING in prod
+        "status": PublishStatus.APPROVED.value,  # auto-approved; durable from this write (#2579)
         "install_count": 0,
         "rating": 0.0,
         "rating_count": 0,
         "submitted_at": datetime.now(UTC).isoformat(),
         "sigma_yaml": content,
     }
-    _community_detections[detection_id] = entry
+    await community_store.put_entry("detection", detection_id, entry)
 
     return {"id": detection_id, "status": entry["status"]}
 
@@ -471,7 +475,7 @@ async def list_community_detections(
     sort_by: str = Query("install_count", pattern="^(install_count|rating|name)$"),
 ) -> dict[str, Any]:
     """Browse community Sigma detection rules with pagination and filtering."""
-    items = list(_community_detections.values())
+    items = await community_store.list_entries("detection", statuses=("pending", "approved", "rejected"))
 
     # filter by status — show approved + auto-approved
     items = [d for d in items if d["status"] in (PublishStatus.APPROVED, "approved")]
@@ -509,7 +513,7 @@ async def list_community_detections(
 @router.get("/detections/{detection_id}")
 async def get_community_detection(detection_id: str) -> dict[str, Any]:
     """Get Sigma rule detail including full YAML content (sigma_yaml field)."""
-    d = _community_detections.get(detection_id)
+    d = await community_store.get_entry("detection", detection_id)
     if not d:
         raise HTTPException(status_code=404, detail="Detection not found")
     return d
@@ -521,10 +525,9 @@ async def install_community_detection(
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
 ) -> dict[str, str]:
     """Install a community detection rule to the tenant."""
-    d = _community_detections.get(detection_id)
+    d = await community_store.mutate_entry("detection", detection_id, lambda e: e.update(install_count=e["install_count"] + 1))
     if not d:
         raise HTTPException(status_code=404, detail="Detection not found")
-    d["install_count"] += 1
     return {"message": f"Detection {detection_id} installed", "title": d["title"]}
 
 
@@ -548,14 +551,14 @@ async def submit_playbook(
         "description": definition.get("description", ""),
         "author": definition.get("author", ""),
         "tags": definition.get("tags", []),
-        "status": PublishStatus.APPROVED,  # auto-approve for demo; change to PENDING in prod
+        "status": PublishStatus.APPROVED.value,  # auto-approved; durable from this write (#2579)
         "install_count": 0,
         "rating": 0.0,
         "rating_count": 0,
         "submitted_at": datetime.now(UTC).isoformat(),
         "definition": definition,
     }
-    _community_playbooks[playbook_id] = entry
+    await community_store.put_entry("playbook", playbook_id, entry)
 
     return {"id": playbook_id, "status": entry["status"]}
 
@@ -568,7 +571,7 @@ async def list_community_playbooks(
     sort_by: str = Query("install_count", pattern="^(install_count|rating|name)$"),
 ) -> dict[str, Any]:
     """Browse approved community playbooks with optional search and sort."""
-    items = [p for p in _community_playbooks.values() if p["status"] in (PublishStatus.APPROVED, "approved")]
+    items = await community_store.list_entries("playbook", statuses=("approved",))
 
     if search:
         q = search.lower()
@@ -599,10 +602,9 @@ async def install_community_playbook(
     current_user: Annotated[AuthUser, Depends(require_permission("playbooks:write"))],
 ) -> dict[str, str]:
     """Install a community playbook to the tenant."""
-    p = _community_playbooks.get(playbook_id)
+    p = await community_store.mutate_entry("playbook", playbook_id, lambda e: e.update(install_count=e["install_count"] + 1))
     if not p:
         raise HTTPException(status_code=404, detail="Playbook not found")
-    p["install_count"] += 1
     return {"message": f"Playbook {playbook_id} installed", "name": p["name"]}
 
 
@@ -613,15 +615,17 @@ async def curate_community_playbook(
     current_user: Annotated[CurrentUser, Depends(require_permission("playbooks:admin"))],
 ) -> dict[str, str]:
     """Admin: approve or reject a playbook submission."""
-    p = _community_playbooks.get(playbook_id)
+
+    def _apply(e: dict[str, Any]) -> None:
+        if review.action == "approve":
+            e["status"] = PublishStatus.APPROVED.value
+        else:
+            e["status"] = PublishStatus.REJECTED.value
+            e["review_notes"] = review.notes
+
+    p = await community_store.mutate_entry("playbook", playbook_id, _apply)
     if not p:
         raise HTTPException(status_code=404, detail="Playbook not found")
-
-    if review.action == "approve":
-        p["status"] = PublishStatus.APPROVED
-    else:
-        p["status"] = PublishStatus.REJECTED
-        p["review_notes"] = review.notes
 
     return {"id": playbook_id, "status": p["status"]}
 
