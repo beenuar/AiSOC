@@ -38,6 +38,18 @@ async def test_lifecycle_records_one_event_per_write_for_the_same_key(monkeypatc
     monkeypatch.setattr(api_keys, "generate_api_key", lambda: ("fixture", "target", "fixture-record"))
 
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+
+    try:
+        async with engine.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+
+    except Exception as exc:  # noqa: BLE001 - any connect failure means no database here
+        await engine.dispose()
+
+        if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
+            pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
+
+        pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
     try:
         async with engine.connect() as conn:
             # Isolate both writers under the connection's outer rollback.
