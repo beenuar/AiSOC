@@ -250,7 +250,7 @@ def pipeline_health(cur) -> str:
     except Exception:
         bits.append("investigation failures 24h: n/a")
     try:
-        n = cur.execute("SELECT count(*) AS n FROM aisoc_dead_letters WHERE created_at > now() - interval '24 hours'").fetchone()["n"]
+        n = cur.execute("SELECT count(*) AS n FROM aisoc_dead_letters WHERE occurred_at > now() - interval '24 hours'").fetchone()["n"]
         bits.append(f"dead-letters 24h: {n}")
     except Exception:
         bits.append("dead-letters 24h: n/a")
