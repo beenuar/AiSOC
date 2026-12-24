@@ -81,6 +81,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_get_detection_rule": "rules:read",
     "aisoc_scale_report": "settings:read",
     "aisoc_case_shares": "cases:read",
+    "aisoc_aisoc_agents_observed": "ai_estate:read",
     "aisoc_list_investigations": "cases:read",
     "aisoc_get_investigation": "cases:read",
     "aisoc_replay_decision": "cases:read",

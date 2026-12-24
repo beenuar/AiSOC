@@ -24,6 +24,7 @@ from typing import Any
 import structlog
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
+from app.core.self_observation import reset_agent, set_agent
 from app.llm.contract import safe_ainvoke
 from app.prompting.tool_results import render_tool_message
 from app.security.agent_identity import IdentityLike
@@ -53,6 +54,35 @@ async def run_with_tools(
     here would be the default for the whole service — and an identity that
     defaults to "allow" is a control that protects nothing.
     """
+    # Model calls inside this loop are reported as this agent's, so the AI
+    # runtime rules baseline each of AiSOC's agents separately.
+    agent_token = set_agent(str(getattr(identity, "agent", "") or "llm"))
+    try:
+        return await _run(
+            llm,
+            system=system,
+            user=user,
+            registry=registry,
+            identity=identity,
+            max_iters=max_iters,
+            history=history,
+            max_tool_calls=max_tool_calls,
+        )
+    finally:
+        reset_agent(agent_token)
+
+
+async def _run(
+    llm: Any,
+    *,
+    system: str,
+    user: str,
+    registry: ToolRegistry,
+    identity: IdentityLike,
+    max_iters: int,
+    history: list[BaseMessage] | None,
+    max_tool_calls: int,
+) -> dict[str, Any]:
     bound = llm.bind_tools(registry.openai_schemas())
     messages: list[Any] = [SystemMessage(content=system), *(history or []), HumanMessage(content=user)]
     trace: list[dict[str, Any]] = []
