@@ -10,7 +10,6 @@ from sqlalchemy import and_, or_, select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.rule_exceptions import router as exceptions_router
-from app.models.detection_rule import DetectionRule
 from app.models.detection_rule import DetectionRule, DetectionRuleFixture
 from app.services import rule_fixtures
 from app.services.backtest import backtest_rule, fetch_lake_events
