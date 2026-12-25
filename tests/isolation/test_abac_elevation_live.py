@@ -531,7 +531,8 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
         tenant_b, _ = await _tenant_with_user(pool, role="viewer")
         minted = await self._mint(app_client, auth, tenant_ids=[tenant_a])
 
-        assert await self._read_alerts(app_client, minted["secret"], tenant_a) == 200
+        observed_1 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_1 == 200
         status_b = await self._read_alerts(app_client, minted["secret"], tenant_b)
         assert status_b == 403, f"a workload bound to tenant A acted for tenant B ({status_b})"
 
@@ -540,8 +541,10 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
         tenant_b, _ = await _tenant_with_user(pool, role="viewer")
         minted = await self._mint(app_client, auth, all_tenants=True)
 
-        assert await self._read_alerts(app_client, minted["secret"], tenant_a) == 200
-        assert await self._read_alerts(app_client, minted["secret"], tenant_b) == 200
+        observed_2 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_2 == 200
+        observed_3 = await self._read_alerts(app_client, minted["secret"], tenant_b)
+        assert observed_3 == 200
 
     async def test_minting_without_a_tenant_authority_is_refused(self, app_client, pool) -> None:  # noqa: ANN001
         """Absent must not be the widest state: naming no tenant is refused, not deployment-wide."""
@@ -636,8 +639,10 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
         assert rotated.status_code == 200
         new_secret = rotated.json()["secret"]
 
-        assert await self._read_alerts(app_client, new_secret, tenant_a) == 200
-        assert await self._read_alerts(app_client, new_secret, tenant_b) == 403
+        observed_4 = await self._read_alerts(app_client, new_secret, tenant_a)
+        assert observed_4 == 200
+        observed_5 = await self._read_alerts(app_client, new_secret, tenant_b)
+        assert observed_5 == 403
         assert rotated.json()["identity"]["tenant_ids"] == [tenant_a]
 
     async def test_issuance_and_rotation_record_the_tenant_scope(self, app_client, pool) -> None:  # noqa: ANN001
@@ -668,7 +673,8 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
         revoked = await app_client.delete(f"/api/v1/workload-identities/{minted['identity']['id']}", headers=auth)
         assert revoked.status_code == 204
 
-        assert await self._read_alerts(app_client, minted["secret"], tenant_a) == 401
+        observed_6 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_6 == 401
 
 
 def _declared_credential(service: str = "agents") -> tuple[str, str]:
