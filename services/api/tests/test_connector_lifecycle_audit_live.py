@@ -66,9 +66,12 @@ async def test_connector_history_survives_removal(monkeypatch: pytest.MonkeyPatc
                         f"{path}/capabilities", json={"allowed_capabilities": allowed}, headers={"X-Request-ID": operation}
                     )
                     assert result.status_code == 200 and result.json()["allowed_capabilities"] == allowed
-                assert (await client.post(f"{path}/push/refresh", headers={"X-Request-ID": "refresh"})).status_code == 200
-                assert (await client.delete(path, headers={"X-Request-ID": "delete"})).status_code == 204
-                assert (await client.delete(path, headers={"X-Request-ID": "repeat"})).status_code == 404
+                _observed_1 = await client.post(f"{path}/push/refresh", headers={"X-Request-ID": "refresh"})
+                assert _observed_1.status_code == 200
+                _observed_2 = await client.delete(path, headers={"X-Request-ID": "delete"})
+                assert _observed_2.status_code == 204
+                _observed_3 = await client.delete(path, headers={"X-Request-ID": "repeat"})
+                assert _observed_3.status_code == 404
 
             query = select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index)
             rows = (await conn.execute(query)).mappings().all()

@@ -63,7 +63,8 @@ async def test_registration_and_revocation_share_the_internal_passkey_id(monkeyp
                 assert created.status_code == 200
                 internal_id = created.json()["id"]
                 path = f"credentials/{internal_id}"
-                assert (await client.delete(path, headers={"X-Request-ID": "revoke"})).status_code == 204
+                _observed_1 = await client.delete(path, headers={"X-Request-ID": "revoke"})
+                assert _observed_1.status_code == 204
                 rows = (await conn.execute(query)).mappings().all()
                 assert [row["action"] for row in rows] == ["passkey.registered", "passkey.revoked"]
                 for row, request_id in zip(rows, ("register", "revoke"), strict=True):
@@ -74,7 +75,8 @@ async def test_registration_and_revocation_share_the_internal_passkey_id(monkeyp
                     assert row["metadata"]["request_id"] == request_id
                     assert row["changes"] is None
 
-                assert (await client.delete(path)).status_code == 404
+                _observed_2 = await client.delete(path)
+                assert _observed_2.status_code == 404
                 revocations = await conn.execute(query.where(AuditLog.action == "passkey.revoked"))
                 assert revocations.mappings().one() == rows[1]
     finally:

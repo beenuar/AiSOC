@@ -66,7 +66,8 @@ async def test_only_generated_evidence_files_are_audited(service: bool, monkeypa
             for module in (database, audit_middleware):
                 monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver/api/v1/compliance/") as client:
-                assert (await client.get("unknown/export")).status_code == 404
+                _observed_1 = await client.get("unknown/export")
+                assert _observed_1.status_code == 404
                 csv_file = await client.get("soc-2/export", headers={"X-Request-ID": "csv-export"})
                 assert csv_file.status_code == 200
                 assert csv_file.headers["content-type"].startswith("text/csv")

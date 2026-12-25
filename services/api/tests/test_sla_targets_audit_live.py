@@ -67,7 +67,8 @@ async def test_sla_saves_record_effective_targets_once_per_request(monkeypatch: 
                 for patch in (kpi, extra):
                     response = await client.put("kpi-targets", json=patch)
                     assert response.status_code == 200, response.text
-                assert (await client.get("kpi-targets")).json() == {**DEFAULT_KPI_BAR_TARGETS, **kpi, **extra}
+                _observed_1 = await client.get("kpi-targets")
+                assert _observed_1.json() == {**DEFAULT_KPI_BAR_TARGETS, **kpi, **extra}
 
             async with sessions() as db:
                 rows = (await db.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index))).all()

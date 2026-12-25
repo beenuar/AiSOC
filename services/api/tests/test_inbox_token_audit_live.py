@@ -75,7 +75,8 @@ async def test_inbox_rotation_links_the_two_display_fingerprints(monkeypatch: py
                 events = (await conn.execute(query)).mappings().all()
                 assert len(events) == 3
                 if not service_key:
-                    assert (await client.delete(f"{path}/{new}")).status_code == 404
+                    _observed_1 = await client.delete(f"{path}/{new}")
+                    assert _observed_1.status_code == 404
                     revocations = await conn.execute(query.where(AuditLog.action == "inbox_token.revoke"))
                     assert revocations.mappings().one() == events[-1]
 

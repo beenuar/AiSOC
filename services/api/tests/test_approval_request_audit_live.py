@@ -86,6 +86,7 @@ async def test_approval_request_is_audited_once_before_notification(role, monkey
             assert event.metadata_["request_id"] == "approval-request"
             assert event.entry_hash
             async with sessions() as db:
-                assert (await db.scalars(history)).one().id == event.id
+                _observed_1 = await db.scalars(history)
+                assert _observed_1.one().id == event.id
     finally:
         await engine.dispose()

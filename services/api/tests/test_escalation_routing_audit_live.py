@@ -70,7 +70,8 @@ async def test_route_history_survives_removal(monkeypatch: pytest.MonkeyPatch, s
                 route_id = created.json()["id"]
                 removed = await client.delete(f"{path}/{route_id}", headers={"X-Request-ID": "delete"})
                 assert removed.status_code == 204
-                assert (await client.get(path)).json() == []
+                _observed_1 = await client.get(path)
+                assert _observed_1.json() == []
 
             query = select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index)
             rows = (await conn.execute(query)).mappings().all()
