@@ -70,6 +70,8 @@ const EXPECTED_TOOLS = [
   "aisoc_mcp_gateway_policies",
   // Training mode scenarios and scores.
   "aisoc_training_scores",
+  // What threat intelligence led to.
+  "aisoc_intel_actions",
 ] as const;
 
 describe("tool registry", () => {

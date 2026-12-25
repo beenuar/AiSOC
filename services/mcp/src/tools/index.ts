@@ -13,6 +13,7 @@ import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
 import { aisocAgentsObservedTool } from "./aiEstate.js";
 import { trainingScoresTool } from "./training.js";
+import { intelActionsTool } from "./intelActions.js";
 import { executableGapTool } from "./executableGap.js";
 import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
@@ -66,6 +67,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,
+  // What threat intelligence led to. Read-only.
+  intelActionsTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,
