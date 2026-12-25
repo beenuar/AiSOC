@@ -78,7 +78,7 @@ class WorkloadIn(BaseModel):
     all_tenants: bool = False
 
     @model_validator(mode="after")
-    def _one_tenant_authority(self) -> "WorkloadIn":
+    def _one_tenant_authority(self) -> WorkloadIn:
         if self.all_tenants and self.tenant_ids:
             raise ValueError("give tenant_ids or all_tenants, not both")
         if not self.all_tenants and not self.tenant_ids:
