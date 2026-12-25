@@ -1204,6 +1204,26 @@ export interface Branding {
   is_white_labelled: boolean;
 }
 
+export interface SlackNotificationSettings {
+  enabled: boolean;
+  minimum_severity: AlertSeverity;
+  webhook_configured: boolean;
+}
+
+type SlackNotificationUpdate = Omit<SlackNotificationSettings, "webhook_configured"> & {
+  webhook_url?: string | null;
+};
+
+const SLACK_NOTIFICATIONS_PATH = "/api/v1/settings/notifications/slack";
+
+export const slackNotificationsApi = {
+  get: (signal?: AbortSignal) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, { signal }),
+  save: (body: SlackNotificationUpdate) => request<SlackNotificationSettings>(SLACK_NOTIFICATIONS_PATH, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }),
+};
+
 export const brandingApi = {
   /** Readable by any authenticated member; the console calls it per page load. */
   async get(): Promise<Branding> {

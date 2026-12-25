@@ -334,10 +334,12 @@ class Settings(BaseSettings):
     # Public base URL of the analyst console (e.g. https://soc.example.com) —
     # used as the default ``return_to`` after a successful OAuth callback so
     # the operator lands back on /onboarding with the verify-data-flowing
-    # screen already polling, and as the origin of published replay share
-    # links. Empty falls back to this install's own local console rather than
-    # to any particular deployment's hostname.
-    CONSOLE_PUBLIC_BASE_URL: str = ""
+    # screen already polling, and as the origin of published replay and Slack
+    # alert links. Accept the console origin already set by Compose and Helm.
+    CONSOLE_PUBLIC_BASE_URL: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONSOLE_PUBLIC_BASE_URL", "AISOC_CONSOLE_URL"),
+    )
 
     # Deployment-neutral fallback for operator-facing absolute URLs
     # (published replay links, tenant invite links) when
