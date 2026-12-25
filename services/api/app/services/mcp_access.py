@@ -86,6 +86,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_executable_gap": "rules:read",
     "aisoc_get_rule_fixtures": "rules:read",
     "aisoc_threat_informed_gaps": "rules:read",
+    "aisoc_mcp_gateway_policies": "ai_estate:read",
     "aisoc_list_investigations": "cases:read",
     "aisoc_get_investigation": "cases:read",
     "aisoc_replay_decision": "cases:read",

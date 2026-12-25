@@ -66,6 +66,8 @@ const EXPECTED_TOOLS = [
   "aisoc_get_rule_fixtures",
   // Coverage gaps ranked by the groups that target this tenant.
   "aisoc_threat_informed_gaps",
+  // The MCP gateway's per-agent allow-lists.
+  "aisoc_mcp_gateway_policies",
 ] as const;
 
 describe("tool registry", () => {

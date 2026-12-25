@@ -122,6 +122,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_mcp_gateway_policies",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_preview_action",
       "read_only": true,
       "default_enabled": true

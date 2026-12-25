@@ -74,6 +74,7 @@ from app.api.v1.endpoints import (
     llm_status,
     marketplace,
     mcp_access,
+    mcp_gateway,
     mcp_servers,
     metrics,
     mfa,
@@ -514,6 +515,8 @@ api_router.include_router(case_shares.shared_router)
 # AiSOC's own agents in the AI estate, watched by the same AI runtime rules
 # (services/agents/app/core/self_observation.py).
 api_router.include_router(aisoc_agents_observed.router)
+# Per-agent MCP tool allow-lists the MCP gateway in packages/aisoc-ai-sdk enforces.
+api_router.include_router(mcp_gateway.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

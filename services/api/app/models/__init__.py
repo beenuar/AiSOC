@@ -41,6 +41,7 @@ from app.models.lake_archive import (
     LakeRehydration,
 )
 from app.models.llm_credential import TenantLlmCredential
+from app.models.mcp_gateway_policy import McpGatewayPolicy
 from app.models.mcp_server import McpServer
 from app.models.mssp import (
     MSSPDelegation,
@@ -84,6 +85,7 @@ from app.models.threat_intel import ThreatActor, ThreatIntelFeed, ThreatIntelIOC
 __all__ = [
     "Base",
     "CaseShare",
+    "McpGatewayPolicy",
     "Tenant",
     "User",
     "ApiKey",

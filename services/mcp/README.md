@@ -57,6 +57,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_actions` | `actions:read` |
 | `aisoc_aisoc_agents_observed` | `ai_estate:read` |
 | `aisoc_list_actions`, `aisoc_cloud_containment_matrix` | `actions:read` |
+| `aisoc_mcp_gateway_policies` | `ai_estate:read` |
 | `aisoc_preview_action` | `actions:execute` (dry-run only) |
 | `aisoc_lake_query` | `lake:query` |
 | `aisoc_lake_schema` | `lake:read_schema` |
@@ -116,7 +117,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **33 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **34 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -144,6 +145,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_aisoc_agents_observed` | `limit?` | AiSOC's own agents as its AI runtime rules see them: agents seen, models and tools called, and the alerts raised on their calls. |
 | `aisoc_get_rule_fixtures` | `rule_id` | A custom rule's true-positive and benign fixtures and whether its saved body passes them. |
 | `aisoc_threat_informed_gaps` | `limit?`, `include_covered?` | ATT&CK techniques with no executable rule, ranked by the threat groups that target this tenant's sectors and countries. |
+| `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |
 | `aisoc_get_replay_report` | `evaluation_id` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
