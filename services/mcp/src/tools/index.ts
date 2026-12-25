@@ -24,6 +24,7 @@ import {
 import {
   drillTargetsTool,
   getDetectionRuleTool,
+  getRuleFixturesTool,
   queryDetectionsTool,
 } from "./detections.js";
 import {
@@ -56,6 +57,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // Who outside the tenant can see a case. Read-only.
   caseSharesTool,
   getDetectionRuleTool,
+  getRuleFixturesTool,
   drillTargetsTool,
   getInvestigationTool,
   getTriageVerdictTool,

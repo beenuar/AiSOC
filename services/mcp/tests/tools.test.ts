@@ -61,6 +61,9 @@ const EXPECTED_TOOLS = [
   "aisoc_executable_gap",
   "aisoc_ai_threat_coverage",
   "aisoc_cloud_containment_matrix",
+
+  // A custom rule's fixtures and whether its body passes them.
+  "aisoc_get_rule_fixtures",
 ] as const;
 
 describe("tool registry", () => {

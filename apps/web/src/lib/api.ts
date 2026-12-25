@@ -553,6 +553,12 @@ export function apiErrorDetail(raw: string): string | null {
     if (typeof detail === "string" && detail.trim()) {
       return detail.trim().slice(0, 300);
     }
+    // A structured refusal names its reason, e.g. the rule fixture gate's
+    // `{reason, evaluation}`.
+    const reason = (detail as { reason?: unknown } | null)?.reason;
+    if (typeof reason === "string" && reason.trim()) {
+      return reason.trim().slice(0, 500);
+    }
     if (Array.isArray(detail)) {
       const msgs = detail
         .map((entry) => (typeof (entry as { msg?: unknown })?.msg === "string" ? (entry as { msg: string }).msg : null))
@@ -9230,4 +9236,43 @@ export const campaignsApi = {
       params: { days: String(days) },
     }),
   get: (chainId: string) => request<CampaignDetail>(`/api/v1/campaigns/${encodeURIComponent(chainId)}`),
+};
+
+// ── Custom rule fixtures ─────────────────────────────────────────────────────
+
+export interface RuleFixture {
+  id: string;
+  kind: "positive" | "negative";
+  label: string;
+  event: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface RuleFixtureOutcome {
+  index: number;
+  kind: "positive" | "negative";
+  fired: boolean;
+  expected_fire: boolean;
+  ok: boolean;
+  error: string | null;
+}
+
+export interface RuleFixtures {
+  rule_id: string;
+  status: string;
+  fixtures: RuleFixture[];
+  positive: number;
+  negative: number;
+  evaluation: { passed: boolean; reason: string; outcomes: RuleFixtureOutcome[] } | null;
+}
+
+export const ruleFixturesApi = {
+  list: (ruleId: string) => request<RuleFixtures>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures`),
+  add: (ruleId: string, fixtures: { kind: "positive" | "negative"; label: string; event: Record<string, unknown> }[]) =>
+    request<RuleFixtures>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures`, {
+      method: "POST",
+      body: JSON.stringify(fixtures),
+    }),
+  remove: (ruleId: string, fixtureId: string) =>
+    request<void>(`/api/v1/rules/${encodeURIComponent(ruleId)}/fixtures/${encodeURIComponent(fixtureId)}`, { method: "DELETE" }),
 };

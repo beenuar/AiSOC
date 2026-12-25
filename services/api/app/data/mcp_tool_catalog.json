@@ -67,6 +67,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_get_rule_fixtures",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_get_triage_verdict",
       "read_only": true,
       "default_enabled": true

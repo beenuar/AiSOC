@@ -23,6 +23,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { ContextualActions } from '@/components/copilot/ContextualActions';
 import { SimpleRuleBuilder } from '@/components/detections/SimpleRuleBuilder';
 import { RuleExceptions } from './RuleExceptions';
+import { RuleFixturesPanel } from '@/components/detections/RuleFixturesPanel';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
@@ -362,7 +363,10 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
       }
     } catch (err) {
       console.error('Save failed', err);
-      toast.error('Backend unavailable — your changes were not persisted.');
+      // A refusal is the API's answer, not an outage: a custom rule that has
+      // no fixtures yet, or an edit that breaks one, says why.
+      const reason = err instanceof ApiError ? apiErrorDetail(err.body) : null;
+      toast.error(reason ? `Not saved: ${reason}` : 'Backend unavailable — your changes were not persisted.');
     } finally {
       setSaving(false);
     }
@@ -956,6 +960,15 @@ export function RuleEditor({ mode, ruleId }: RuleEditorProps) {
               ))}
             </div>
           </FormSection>
+
+          {mode === 'edit' && ruleId && !isBuiltin && (
+            <FormSection
+              label="Fixtures"
+              hint="Events this rule must fire on and must stay silent on. Needed before it can be enabled; every edit is checked against them."
+            >
+              <RuleFixturesPanel ruleId={ruleId} />
+            </FormSection>
+          )}
 
           <FormSection label="Status">
             <button

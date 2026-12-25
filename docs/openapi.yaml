@@ -5173,6 +5173,117 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/fixtures:
+    get:
+      tags:
+      - detection_rules
+      summary: List Rule Fixtures
+      description: The rule's fixtures and how its current body does against them.
+      operationId: list_rule_fixtures_api_v1_rules__rule_id__fixtures_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixturesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - detection_rules
+      summary: Add Rule Fixtures
+      description: 'Add fixtures. On an active rule, each one must already pass.
+
+
+        An active rule''s fixtures are the record of what it has been shown to
+
+        do, so a fixture the running body fails is refused: adding it would
+
+        leave an active rule that does not pass its own tests. Take the rule out
+
+        of ``active`` to change what it is meant to catch.'
+      operationId: add_rule_fixtures_api_v1_rules__rule_id__fixtures_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/FixtureIn'
+              title: Body
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixturesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/rules/{rule_id}/fixtures/{fixture_id}:
+    delete:
+      tags:
+      - detection_rules
+      summary: Delete Rule Fixture
+      description: Delete a fixture, unless it is the last of its kind on an active
+        rule.
+      operationId: delete_rule_fixture_api_v1_rules__rule_id__fixtures__fixture_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Rule Id
+      - name: fixture_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Fixture Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/exposure/drill-targets:
     get:
       tags:
@@ -29800,6 +29911,19 @@ components:
         ``ruleIds`` are accepted as plain strings so the frontend can pass the
 
         same IDs it already renders from ``GET /rules`` without parsing UUIDs.'
+    BulkToggleRefusal:
+      properties:
+        id:
+          type: string
+          title: Id
+        reason:
+          type: string
+          title: Reason
+      type: object
+      required:
+      - id
+      - reason
+      title: BulkToggleRefusal
     BulkToggleResponse:
       properties:
         updated:
@@ -29810,6 +29934,11 @@ components:
             type: string
           type: array
           title: Skipped
+        refused:
+          items:
+            $ref: '#/components/schemas/BulkToggleRefusal'
+          type: array
+          title: Refused
       type: object
       required:
       - updated
@@ -32224,6 +32353,12 @@ components:
           type: string
           title: Category
           default: custom
+        fixtures:
+          items:
+            $ref: '#/components/schemas/FixtureIn'
+          type: array
+          maxItems: 50
+          title: Fixtures
       type: object
       required:
       - name
@@ -32494,6 +32629,12 @@ components:
           type: array
           title: Tags
           default: []
+        fixtures:
+          items:
+            $ref: '#/components/schemas/FixtureIn'
+          type: array
+          maxItems: 50
+          title: Fixtures
       type: object
       required:
       - name
@@ -35398,6 +35539,65 @@ components:
       - credential
       - challenge
       title: FinishRequest
+    FixtureIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - positive
+          - negative
+          title: Kind
+        event:
+          additionalProperties: true
+          type: object
+          title: Event
+        label:
+          type: string
+          maxLength: 200
+          title: Label
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - event
+      title: FixtureIn
+      description: One fixture as a caller supplies it.
+    FixturesResponse:
+      properties:
+        rule_id:
+          type: string
+          title: Rule Id
+        status:
+          type: string
+          title: Status
+        fixtures:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Fixtures
+        positive:
+          type: integer
+          title: Positive
+        negative:
+          type: integer
+          title: Negative
+        evaluation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Evaluation
+      type: object
+      required:
+      - rule_id
+      - status
+      - fixtures
+      - positive
+      - negative
+      - evaluation
+      title: FixturesResponse
     ForensicCollectionRequest:
       properties:
         hostname:

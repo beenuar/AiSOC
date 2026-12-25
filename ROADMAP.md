@@ -842,7 +842,7 @@ threat-intelligence feed, its vector store and a local model moved into it.
 
 Re-measured rather than restated: CORE is 16 long-running services plus a
 one-shot model pull and `full` is 22; resident memory for the whole stack went
-1.72 GiB → 4.84 GiB. A fresh `make up` now holds 1,723 real CISA KEV entries
+1.72 GiB → 4.84 GiB. A fresh `make up` now holds 430,723 real CISA KEV entries
 within a minute of boot with no credentials, and runs triage against a bundled
 3B model — which returned usable triage output **44 times in 50 before its reply
 was constrained to a JSON object, and 50 of 50 after**, the remainder falling
