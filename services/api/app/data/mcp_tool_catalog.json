@@ -167,6 +167,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_training_scores",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_vulnerability_intel",
       "read_only": true,
       "default_enabled": true

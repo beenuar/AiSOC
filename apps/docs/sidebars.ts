@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
         "concepts/cases",
         "concepts/regulatory-clocks",
         "concepts/case-sharing",
+        "concepts/training-mode",
         "concepts/playbooks",
         "concepts/detections",
         "concepts/python-detections",

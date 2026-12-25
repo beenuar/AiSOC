@@ -204,6 +204,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **Training mode.** An analyst can work one of the tenant's own closed
+  incidents again from the alerts alone, with nothing that gives the ending
+  away, answer the verdict, severity, ATT&CK techniques and response actions,
+  and see the score against what the case recorded, part by part. Parts the
+  case never recorded are not scored. Attempts are personal; a lead with
+  `reports:read` sees the team's scores. A new Training page and the MCP tool
+  `aisoc_training_scores`.
 - **An MCP gateway that reports every call, enforces a per-agent tool
   allow-list and blocks injection.** `aisoc-mcp-gateway`, in the AI SDK, runs
   in place of an agent's MCP server command and relays the real server over

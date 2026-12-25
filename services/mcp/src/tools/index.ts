@@ -12,6 +12,7 @@ import { cloudContainmentMatrixTool, listActionsTool, previewActionTool } from "
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
 import { aisocAgentsObservedTool } from "./aiEstate.js";
+import { trainingScoresTool } from "./training.js";
 import { executableGapTool } from "./executableGap.js";
 import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
@@ -63,6 +64,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   drillTargetsTool,
   threatInformedGapsTool,
   getInvestigationTool,
+  // Training mode scenarios and scores. Read-only.
+  trainingScoresTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,

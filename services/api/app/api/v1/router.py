@@ -123,6 +123,7 @@ from app.api.v1.endpoints import (
     tenants,
     threat_informed,
     threat_intel,
+    training,
     translation,
     triage_questions,
     usage,
@@ -517,6 +518,8 @@ api_router.include_router(case_shares.shared_router)
 api_router.include_router(aisoc_agents_observed.router)
 # Per-agent MCP tool allow-lists the MCP gateway in packages/aisoc-ai-sdk enforces.
 api_router.include_router(mcp_gateway.router)
+# Training mode: blind re-runs of closed incidents, scored against what happened.
+api_router.include_router(training.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

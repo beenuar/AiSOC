@@ -68,6 +68,8 @@ const EXPECTED_TOOLS = [
   "aisoc_threat_informed_gaps",
   // The MCP gateway's per-agent allow-lists.
   "aisoc_mcp_gateway_policies",
+  // Training mode scenarios and scores.
+  "aisoc_training_scores",
 ] as const;
 
 describe("tool registry", () => {
