@@ -444,9 +444,9 @@ Statuses: `GATED` (a CI job fails when the claim stops being true) · `PARTIAL` 
 
 ## Summary
 
-- Total: 429
-- GATED: 421
-- PARTIAL: 8
+- Total: 56
+- GATED: 54
+- PARTIAL: 2
 - NO GATE: 0
 
 Counts come from `scripts/check_claim_gate_matrix.py`, which is also the gate. Recompute
