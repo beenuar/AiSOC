@@ -173,7 +173,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1595",
-     "loaded_rules": 1
+     "loaded_rules": 2
     },
     "status": "indirect"
    },
@@ -564,7 +564,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1078",
-     "loaded_rules": 77
+     "loaded_rules": 78
     },
     "status": "indirect"
    },
@@ -916,7 +916,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1190",
-     "loaded_rules": 38
+     "loaded_rules": 39
     },
     "status": "indirect"
    },
@@ -931,7 +931,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1059",
-     "loaded_rules": 56
+     "loaded_rules": 62
     },
     "status": "indirect"
    },
@@ -988,7 +988,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1566",
-     "loaded_rules": 9
+     "loaded_rules": 10
     },
     "status": "indirect"
    },
@@ -1066,7 +1066,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1552",
-     "loaded_rules": 9
+     "loaded_rules": 10
     },
     "status": "covered"
    },
@@ -1412,7 +1412,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1036",
-     "loaded_rules": 34
+     "loaded_rules": 35
     },
     "status": "indirect"
    },
@@ -1720,7 +1720,7 @@
     "not_loaded": [],
     "via_attack": {
      "attack_id": "T1003",
-     "loaded_rules": 25
+     "loaded_rules": 27
     },
     "status": "indirect"
    },
