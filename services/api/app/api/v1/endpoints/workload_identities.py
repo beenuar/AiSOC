@@ -37,6 +37,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.api_keys import VALID_SCOPES
@@ -45,6 +46,7 @@ from app.models.enterprise_iam import WorkloadIdentity
 from app.models.tenant import Tenant
 from app.services import workload_identity as service
 from app.services.audit import emit_audit
+from app.services.org_scope import narrow, resolve_portfolio_scope
 
 router = APIRouter(prefix="/workload-identities", tags=["workload-identities"])
 
@@ -99,6 +101,36 @@ class WorkloadCreated(BaseModel):
     identity: dict[str, Any]
     secret: str
     warning: str = "Store this now. It is shown once and is not recoverable."
+
+
+async def _refuse_unreachable_tenants(
+    tenant_ids: list[uuid.UUID], reachable: set[uuid.UUID], current_user: AuthUser, db: AsyncSession
+) -> None:
+    """Refuse to bind a workload to a tenant the minter cannot reach.
+
+    ``reachable`` is the caller-named list intersected with the minter's
+    organisation portfolio; their own tenant is always reachable. Without
+    this an administrator of one tenant could mint a credential that acts
+    for another.
+
+    An unknown tenant and one outside the caller's scope get the same 403, so
+    the route cannot be used to learn which tenant ids exist.
+    """
+    if current_user.tenant_id in tenant_ids:
+        reachable = reachable | {current_user.tenant_id}
+    if any(t not in reachable for t in tenant_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="cannot bind a workload to a tenant outside your scope",
+        )
+    # In scope implies it exists, since a portfolio is built from real
+    # tenants; checked anyway so a dangling grant cannot bind to nothing.
+    known = set((await db.execute(select(Tenant.id).where(Tenant.id.in_(tenant_ids)))).scalars())
+    if len(known) != len(tenant_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="cannot bind a workload to a tenant outside your scope",
+        )
 
 
 def _authorize_scopes(scopes: list[str], current_user: AuthUser) -> None:
@@ -160,13 +192,11 @@ async def create_workload_identity(
     _authorize_scopes(body.scopes, current_user)
     tenant_ids = sorted(set(body.tenant_ids or []))
     if tenant_ids:
-        known = set((await db.execute(select(Tenant.id).where(Tenant.id.in_(tenant_ids)))).scalars())
-        unknown = [str(t) for t in tenant_ids if t not in known]
-        if unknown:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Unknown tenant(s): {', '.join(unknown)}",
-            )
+        # Intersected here, in the handler, so the binding can only shrink
+        # what the minter already reaches: their own tenant and their
+        # organisation's portfolio.
+        reachable = set(narrow(await resolve_portfolio_scope(db, current_user.user_id), tenant_ids).tenant_ids)
+        await _refuse_unreachable_tenants(tenant_ids, reachable, current_user, db)
 
     secret, prefix, digest = service.mint_workload_secret()
     row = WorkloadIdentity(

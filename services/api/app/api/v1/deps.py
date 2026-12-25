@@ -587,9 +587,9 @@ async def _resolve_workload_principal(secret: str, declared_tenant: str | None, 
     # of a list.
     if not workload_identity_service.authorizes_tenant(identity, tenant_id):
         logger.warning(
-            "deps.workload_named_a_tenant_it_is_not_bound_to service=%s prefix=%s",
+            "deps.workload_named_a_tenant_it_is_not_bound_to service=%s identity=%s",
             identity.service,
-            identity.secret_prefix,
+            identity.id,
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
