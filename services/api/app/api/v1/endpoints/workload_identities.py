@@ -46,7 +46,7 @@ from app.models.enterprise_iam import WorkloadIdentity
 from app.models.tenant import Tenant
 from app.services import workload_identity as service
 from app.services.audit import emit_audit
-from app.services.org_scope import narrow, resolve_portfolio_scope
+from app.services.org_scope import narrow, portfolio_scope_among
 
 router = APIRouter(prefix="/workload-identities", tags=["workload-identities"])
 
@@ -195,7 +195,7 @@ async def create_workload_identity(
         # Intersected here, in the handler, so the binding can only shrink
         # what the minter already reaches: their own tenant and their
         # organisation's portfolio.
-        reachable = set(narrow(await resolve_portfolio_scope(db, current_user.user_id), tenant_ids).tenant_ids)
+        reachable = set(narrow(await portfolio_scope_among(db, current_user.user_id, tenant_ids), tenant_ids).tenant_ids)
         await _refuse_unreachable_tenants(tenant_ids, reachable, current_user, db)
 
     secret, prefix, digest = service.mint_workload_secret()
