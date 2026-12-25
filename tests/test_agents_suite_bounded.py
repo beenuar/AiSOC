@@ -5,7 +5,11 @@ What happened
 On 24 Dec 2026 the `Python — Tests` job hung inside `Run agents unit tests`
 three times: on main (run for 0538c8062) and on two pull requests. Each time
 the log stopped at 80%, after
+<<<<<<< HEAD
 `services/agents/tests/test_replay_runner.py::test_the_envelope_does_not_invent_a_fusion_confidence`,
+=======
+`tests/test_replay_runner.py::test_the_envelope_does_not_invent_a_fusion_confidence`,
+>>>>>>> d05a1ddef (ci: bound the Python tests job and the agents step, and dump a hung test's stack)
 so the test that hung was the next one in collection order. The job declared
 no `timeout-minutes`, so GitHub's six-hour default was the only bound: the
 step normally takes about two minutes, and the whole job about thirty.
