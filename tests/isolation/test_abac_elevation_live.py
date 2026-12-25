@@ -722,7 +722,8 @@ class TestEachServiceStartsWithItsOwnCredential:
 
         await self._start_api(monkeypatch, declaration)
 
-        assert await self._get(app_client, secret, tenant_id) == 200
+        observed_1 = await self._get(app_client, secret, tenant_id)
+        assert observed_1 == 200
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT service, all_tenants, scopes, last_used_at FROM workload_identities"
@@ -779,8 +780,10 @@ class TestEachServiceStartsWithItsOwnCredential:
         revoked = await app_client.delete(f"/api/v1/workload-identities/{agents_id}", headers=admin)
         assert revoked.status_code == 204
 
-        assert await self._get(app_client, agents_secret, tenant_id) == 401
-        assert await self._get(app_client, other_secret, tenant_id) == 200, "revoking the agents credential interrupted another service"
+        observed_2 = await self._get(app_client, agents_secret, tenant_id)
+        assert observed_2 == 401
+        observed_3 = await self._get(app_client, other_secret, tenant_id)
+        assert observed_3 == 200, "revoking the agents credential interrupted another service"
 
     async def test_restarting_the_api_does_not_restore_a_revoked_credential(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
         tenant_id, admin_id = await _tenant_with_user(pool, role="admin")
@@ -794,7 +797,8 @@ class TestEachServiceStartsWithItsOwnCredential:
 
         await self._start_api(monkeypatch, declaration)
 
-        assert await self._get(app_client, secret, tenant_id) == 401, "a restart brought a revoked credential back"
+        observed_4 = await self._get(app_client, secret, tenant_id)
+        assert observed_4 == 401, "a restart brought a revoked credential back"
 
     async def test_a_rotation_reflected_in_the_environment_is_not_provisioned_twice(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
         tenant_id, admin_id = await _tenant_with_user(pool, role="admin")
@@ -817,7 +821,8 @@ class TestEachServiceStartsWithItsOwnCredential:
                 " WHERE service = 'agents' AND description = 'Provisioned at installation' AND revoked_at IS NULL"
             )
         assert live == 1, f"a rotation produced {live} live agents identities"
-        assert await self._get(app_client, new_secret, tenant_id) == 200
+        observed_5 = await self._get(app_client, new_secret, tenant_id)
+        assert observed_5 == 200
 
     async def test_an_undeclared_service_is_refused_rather_than_given_a_default_scope(self, monkeypatch) -> None:  # noqa: ANN001
         _, declaration = _declared_credential(service="fusion")
@@ -847,21 +852,24 @@ class TestTheSharedServiceTokenIsACompatibilityMode:
         monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
         monkeypatch.setenv("AISOC_SHARED_SERVICE_TOKEN", "refuse")
 
-        assert await self._call(app_client, tenant_id) == 401
+        observed_6 = await self._call(app_client, tenant_id)
+        assert observed_6 == 401
 
     async def test_unset_keeps_accepting_it_for_existing_deployments(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
         tenant_id, _ = await _tenant_with_user(pool, role="viewer")
         monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
         monkeypatch.delenv("AISOC_SHARED_SERVICE_TOKEN", raising=False)
 
-        assert await self._call(app_client, tenant_id) == 200
+        observed_7 = await self._call(app_client, tenant_id)
+        assert observed_7 == 200
 
     async def test_an_unrecognised_mode_fails_closed(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
         tenant_id, _ = await _tenant_with_user(pool, role="viewer")
         monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
         monkeypatch.setenv("AISOC_SHARED_SERVICE_TOKEN", "refsue")
 
-        assert await self._call(app_client, tenant_id) == 401
+        observed_8 = await self._call(app_client, tenant_id)
+        assert observed_8 == 401
 
 
 async def _role_holding(pool, tenant_id: str, user_id: str, *, permissions: list[str]) -> None:  # noqa: ANN001

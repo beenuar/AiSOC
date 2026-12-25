@@ -142,8 +142,8 @@ async def provision(db: AsyncSession, declarations: list[Declaration]) -> dict[s
         if owner is not None:
             if owner.revoked_at is not None:
                 logger.error(
-                    "workload_provisioning.revoked_credential_declared service=%s identity=%s "
-                    "remedy='remove the credential from .env and run make up to issue a new one'",
+                    "workload_provisioning.revoked_identity_declared service=%s identity=%s "
+                    "remedy='empty the service entry in .env and run make up to issue a replacement'",
                     decl.service,
                     owner.id,
                 )
@@ -167,8 +167,8 @@ async def provision(db: AsyncSession, declarations: list[Declaration]) -> dict[s
         )
         if active is not None:
             logger.warning(
-                "workload_provisioning.declared_credential_differs service=%s active_identity=%s "
-                "remedy='put the active secret in .env, or revoke the active identity to provision the declared one'",
+                "workload_provisioning.declared_identity_differs service=%s active_identity=%s "
+                "remedy='update the service entry in .env after a rotation, or revoke the active identity'",
                 decl.service,
                 active.id,
             )
