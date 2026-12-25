@@ -59,6 +59,7 @@ const sidebars: SidebarsConfig = {
         "features/data-pipeline",
         "features/attack-path-agent",
         "features/forensic-collection",
+        "features/cloud-containment",
       ],
     },
     {

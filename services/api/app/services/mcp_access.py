@@ -91,6 +91,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_list_replay_reports": "reports:read",
     "aisoc_get_replay_report": "reports:read",
     "aisoc_list_actions": "actions:read",
+    "aisoc_cloud_containment_matrix": "actions:read",
     "aisoc_preview_action": "actions:execute",
     "aisoc_lake_schema": "lake:read_schema",
     "aisoc_lake_query": "lake:query",

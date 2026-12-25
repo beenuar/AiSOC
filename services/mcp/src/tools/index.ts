@@ -8,7 +8,7 @@
  * tools so an agent reading the listing top-to-bottom builds an
  * intuition of how to navigate the surface.
  */
-import { listActionsTool, previewActionTool } from "./actions.js";
+import { cloudContainmentMatrixTool, listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
 import { aisocAgentsObservedTool } from "./aiEstate.js";
@@ -84,6 +84,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // wants a sentence and has the planner turn it into a validated plan.
   // Read-only, like both of them.
   runHuntTool,
+  // Which containment verbs each cloud can run, read-only.
+  cloudContainmentMatrixTool,
   // Action / replay. `previewActionTool` is the only tool here that touches
   // the response surface, and it is dry-run only: it names the dry-run path
   // and nothing in `src/` names `/dispatch`. `tests/actions.test.ts` asserts

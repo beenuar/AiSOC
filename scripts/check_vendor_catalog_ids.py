@@ -48,6 +48,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_toolkit import SELF_TEST_FLAG, repo_root, self_test_main  # noqa: E402
 
 EXECUTORS = Path("services/actions/app/live_actions/investigation_reads.py")
+#: Every executor module. `playbook_step_dispatch` resolves *any* executor's
+#: vendor through the same alias map, so an alias is load-bearing when any
+#: executor (read or write) registers its vendor, not only a read one. The
+#: GCP arms are the case that proved it: registered as `gcp`, a name no
+#: connector has, so every GCP step answered "no integration".
+LIVE_ACTIONS = EXECUTORS.parent
 REGISTRY = Path("services/connectors/app/connectors/__init__.py")
 ALIASES = Path("services/api/app/services/agent_tools/vendor_aliases.py")
 
@@ -66,6 +72,30 @@ def _executor_vendor_ids(path: Path) -> set[str]:
         if isinstance(node, ast.keyword) and node.arg == "vendor":
             if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                 found.add(node.value.value)
+    return found
+
+
+def _any_executor_vendor_ids(directory: Path) -> set[str]:
+    """Vendor ids any executor class declares (``vendor_id = "..."``), plus the read ones."""
+    found: set[str] = set()
+    if not directory.is_dir():
+        return found
+    for module in sorted(directory.glob("*.py")):
+        try:
+            tree = ast.parse(module.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for stmt in node.body:
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == "vendor_id" for t in stmt.targets)
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)
+                ):
+                    found.add(stmt.value.value)
     return found
 
 
@@ -127,6 +157,7 @@ def check(root: Path | None = None) -> tuple[list[str], dict[str, int]]:
     vendors = _executor_vendor_ids(root / EXECUTORS)
     catalog = _catalog_connector_ids(root / REGISTRY)
     aliases = _alias_map(root / ALIASES)
+    dispatched = _any_executor_vendor_ids(root / LIVE_ACTIONS) | vendors
     counts = {"vendors": len(vendors), "catalog": len(catalog), "aliases": len(aliases)}
     findings: list[str] = []
 
@@ -158,10 +189,19 @@ def check(root: Path | None = None) -> tuple[list[str], dict[str, int]]:
             )
 
     for vendor in sorted(aliases):
-        if vendor not in vendors:
+        if vendor not in dispatched:
             findings.append(
-                f"the alias map names vendor {vendor!r} and no read executor registers it. "
+                f"the alias map names vendor {vendor!r} and no executor registers it. "
                 "Remove the row, so an alias covering nothing is not mistaken for one that is load-bearing."
+            )
+            continue
+        if vendor in vendors:
+            continue  # its targets were checked above
+        unknown = [t for t in aliases[vendor] if t not in catalog]
+        if unknown:
+            findings.append(
+                f"vendor {vendor!r} is aliased to {', '.join(unknown)}, which no connector declares. "
+                "An alias to a type nobody can save resolves to nothing, exactly like no alias at all."
             )
 
     return findings, counts
@@ -198,6 +238,12 @@ def _self_test_cases() -> list[tuple[str, bool]]:
             '"microsoft_defender_atp"',
         ),
         (
+            "a write executor's alias pointing at a type nobody can save is reported",
+            ALIASES,
+            '"gcp_cloud_audit", "gcp_scc", "gcp_pubsub"',
+            '"gcp_audit_logs"',
+        ),
+        (
             "an alias for a vendor no executor registers is reported",
             ALIASES,
             '"defender": ',
@@ -215,7 +261,8 @@ def _self_test_cases() -> list[tuple[str, bool]]:
                 if source.is_file():
                     shutil.copy2(source, destination)
             # The registry resolver reads every sibling module, so the whole
-            # directory comes along.
+            # directory comes along; likewise every executor module.
+            shutil.copytree(root / LIVE_ACTIONS, tree / LIVE_ACTIONS, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(
                 root / REGISTRY.parent, tree / REGISTRY.parent, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__")
             )

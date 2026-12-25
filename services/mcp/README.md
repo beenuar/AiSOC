@@ -51,6 +51,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_replay_reports`, `aisoc_get_replay_report` | `reports:read` |
 | `aisoc_list_actions` | `actions:read` |
 | `aisoc_aisoc_agents_observed` | `ai_estate:read` |
+| `aisoc_list_actions`, `aisoc_cloud_containment_matrix` | `actions:read` |
 | `aisoc_preview_action` | `actions:execute` (dry-run only) |
 | `aisoc_lake_query` | `lake:query` |
 | `aisoc_lake_schema` | `lake:read_schema` |
@@ -110,7 +111,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **30 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **31 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -123,6 +124,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_investigations` | — | Page through agent investigation runs. |
 | `aisoc_list_replay_reports` | — | Replay evaluations: runs that graded AiSOC triage against this tenant's own analysts' past decisions. |
 | `aisoc_list_actions` | — | Response actions this deployment can perform, and the vendor behind each. Listing one neither performs nor schedules it. |
+| `aisoc_cloud_containment_matrix` | — | The verb for each cloud response outcome on AWS, Azure and GCP, whether it is available here, and its approval and reversal. |
 | `aisoc_lake_schema` | — | Discover allowlisted tables and columns in the warm tier. Call this *before* `aisoc_lake_query` so the agent does not guess column names. |
 | `aisoc_get_alert` | `alert_id` | Full alert detail including enrichments and matched detections. |
 | `aisoc_scale_report` | (none) | The dated scale report from committed performance runs; not an SLO. |

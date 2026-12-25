@@ -60,6 +60,7 @@ const EXPECTED_TOOLS = [
   // Rules on disk versus rules the engine runs.
   "aisoc_executable_gap",
   "aisoc_ai_threat_coverage",
+  "aisoc_cloud_containment_matrix",
 ] as const;
 
 describe("tool registry", () => {
