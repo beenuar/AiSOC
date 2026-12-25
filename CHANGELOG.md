@@ -88,6 +88,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per source and with the reasons, also at
   `GET /api/v1/marketplace/executable-gap` and as the MCP tool
   `aisoc_executable_gap`.
+- **Federated search queries data lakes in place.** A new Security Data Lake
+  connector runs federated searches as SQL where the data lives: Amazon
+  Security Lake through Athena, a Databricks SQL warehouse, or BigQuery; and
+  the Snowflake connector answers from a `lake_table` it names. Nothing is
+  copied or polled, and a failed query fails its source rather than reading
+  as no matches. Indicator searches use OCSF column paths. The MCP tool
+  `aisoc_federated_search` exposes the same search.
 - **Opt-in community rule precision.** Each rule's precision from analysts'
   verdicts now shows on the tuning page, and deployments can pool it: with a
   collector configured and a tenant's consent, only counts for shipped rules

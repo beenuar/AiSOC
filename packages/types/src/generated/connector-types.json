@@ -10,8 +10,8 @@
     "aliases": 2,
     "canonical-fold": 5,
     "profile": 7,
-    "registry": 99,
-    "total": 111
+    "registry": 100,
+    "total": 112
   },
   "generatedFrom": [
     "services/connectors/app/connectors/__init__.py",
@@ -49,6 +49,7 @@
     "crowdstrike",
     "crowdstrike_falcon",
     "darktrace",
+    "data_lake",
     "datadog",
     "datadog_cloud_siem",
     "devo",
@@ -162,6 +163,7 @@
     "crowdstrike": "registry",
     "crowdstrike_falcon": "profile",
     "darktrace": "registry",
+    "data_lake": "registry",
     "datadog": "registry",
     "datadog_cloud_siem": "registry",
     "devo": "registry",

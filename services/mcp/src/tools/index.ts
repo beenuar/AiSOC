@@ -17,6 +17,7 @@ import { intelActionsTool } from "./intelActions.js";
 import { securityLakeDeliveriesTool } from "./securityLake.js";
 import { residencyPostureTool } from "./residency.js";
 import { rulePrecisionTool } from "./communityPrecision.js";
+import { federatedSearchTool } from "./federatedSearch.js";
 import { executableGapTool } from "./executableGap.js";
 import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
@@ -78,6 +79,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   residencyPostureTool,
   // Rule precision here and across deployments. Read-only.
   rulePrecisionTool,
+  // SIEMs and data lakes searched in place. Read-only.
+  federatedSearchTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,

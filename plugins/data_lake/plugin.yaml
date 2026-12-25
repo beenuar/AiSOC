@@ -1,0 +1,35 @@
+id: data_lake
+name: Security Data Lake (query in place)
+version: "1.0.0"
+plugin_type: connector
+tier: stable
+description: >
+  Search the customer's own security data lake from federated search without
+  copying it: Amazon Security Lake through Athena, a Databricks SQL warehouse,
+  or BigQuery. A federated query is translated into the engine's SQL and run
+  where the data lives; nothing is polled or stored.
+author: AiSOC Core Team
+tags: [data, lake, security-lake, athena, databricks, bigquery, ocsf, federated-search, connector]
+homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/data_lake.py
+license: AGPL-3.0-only
+min_aisoc_version: "7.0.0"
+config_schema:
+  type: object
+  required: [engine, table]
+  properties:
+    engine: {type: string, enum: [athena, databricks, bigquery], description: Which engine holds the lake.}
+    table: {type: string, description: "The table to search, as catalog.schema.table at most."}
+    time_column: {type: string, default: time_dt, description: The event-time column the window applies to.}
+    text_column: {type: string, default: raw_data, description: The column free-text search reads.}
+    aws_region: {type: string, description: AWS region of the Athena workgroup (Athena).}
+    aws_access_key_id: {type: string, description: Access key id when the deployment is outside AWS (Athena).}
+    aws_secret_access_key: {type: string, secret: true, description: Secret access key (Athena).}
+    athena_workgroup: {type: string, default: primary, description: Athena workgroup.}
+    athena_output_location: {type: string, description: "s3:// location for Athena query results."}
+    athena_database: {type: string, description: Glue database, such as the Security Lake database.}
+    databricks_host: {type: string, description: Databricks workspace URL.}
+    databricks_token: {type: string, secret: true, description: Databricks token with access to the SQL warehouse.}
+    databricks_warehouse_id: {type: string, description: SQL warehouse id.}
+    bigquery_project: {type: string, description: BigQuery project that runs the query.}
+    bigquery_location: {type: string, description: Dataset location, such as US or EU.}
+    service_account_json: {type: string, secret: true, description: Service account key JSON with BigQuery read access.}

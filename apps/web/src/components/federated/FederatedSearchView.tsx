@@ -6,7 +6,7 @@
  * `/api/v1/federated/backends` and `/api/v1/federated/search` have existed
  * server-side for some time — the API decrypts each tenant's own connector
  * credentials, fans one `UnifiedQuery` out to Splunk / Sentinel / Elastic /
- * QRadar in parallel, and merges the rows. Until now `apps/web` had no client
+ * QRadar and data lakes queried in place, in parallel, and merges the rows. Until now `apps/web` had no client
  * for either, so the capability was reachable only from the SDK.
  *
  * The design constraint that shapes this whole view is the endpoint's
@@ -54,9 +54,11 @@ const BACKEND_LABELS: Record<string, string> = {
   microsoft_sentinel: 'Microsoft Sentinel',
   elastic: 'Elastic',
   qradar: 'IBM QRadar',
+  snowflake: 'Snowflake',
+  data_lake: 'Security data lake',
 };
 
-function backendLabel(connectorType: string): string {
+export function backendLabel(connectorType: string): string {
   return BACKEND_LABELS[connectorType] ?? connectorType;
 }
 
@@ -464,7 +466,7 @@ export function FederatedSearchView() {
       ) : backends.length === 0 ? (
         <EmptyState
           title="No SIEM connectors are connected"
-          description="Federated search queries Splunk, Microsoft Sentinel, Elastic and QRadar connectors. Connect and enable at least one to search across them."
+          description="Federated search queries Splunk, Microsoft Sentinel, Elastic and QRadar connectors, and data lakes in place (Amazon Security Lake, Databricks, BigQuery, Snowflake). Connect and enable at least one to search across them."
           action={
             <Link
               href="/connectors"

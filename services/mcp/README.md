@@ -70,6 +70,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_scale_report` | `settings:read` |
 | `aisoc_security_lake_deliveries` | `settings:read` |
 | `aisoc_residency_posture` | `settings:read` |
+| `aisoc_federated_search` | `connectors:read` |
 
 ### Which launcher gets written
 
@@ -124,7 +125,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **39 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **40 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -146,6 +147,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_security_lake_deliveries` | `limit?` | Whether findings reach the tenant's Security Lake source, and each object written or failure. |
 | `aisoc_residency_posture` | `limit?` | The tenant's data region, where each destination sits against it, and refusals made to keep data in region. |
 | `aisoc_rule_precision` | `rule_id?` | Each rule's precision for this tenant beside the pooled figure across deployments. |
+| `aisoc_federated_search` | `free_text?`, `indicators?`, `since_seconds?`, `limit?` | One search across the tenant's SIEMs and data lakes, queried in place, with a verdict per source. |
 | `aisoc_get_case` | `case_id` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | `limit?` | Techniques a purple-team drill should exercise first, from this tenant's incidents, alerts and external exposure. |
 | `aisoc_case_shares` | `case_id` | Outside responders the case is shared with: scopes, expiry, revocation, use count. Never a link or token. |

@@ -27,6 +27,7 @@ Severity collapse:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -38,6 +39,8 @@ import httpx
 import structlog
 
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
+from app.federated.query import QueryError, UnifiedQuery
+from app.federated.translators.lake_sql import to_lake_sql
 
 logger = structlog.get_logger()
 
@@ -96,6 +99,14 @@ class SnowflakeConnector(BaseConnector):
                     required=False,
                 ),
                 Field(
+                    "lake_table",
+                    "string",
+                    "Security table for federated search",
+                    required=False,
+                    placeholder="SECURITY.OCSF.EVENTS",
+                    help_text="Optional. A table this account holds that federated search may query in place.",
+                ),
+                Field(
                     "private_key_pem",
                     "secret",
                     "RSA private key (PKCS#8 PEM)",
@@ -125,7 +136,13 @@ class SnowflakeConnector(BaseConnector):
         private_key_pem: str,
         role: str | None = None,
         warehouse: str | None = None,
+        lake_table: str | None = None,
+        lake_time_column: str = "time_dt",
+        lake_text_column: str = "raw_data",
     ):
+        self._lake_table = lake_table
+        self._lake_time_column = lake_time_column or "time_dt"
+        self._lake_text_column = lake_text_column or "raw_data"
         self._account = account
         self._user = user
         self._role = role
@@ -203,6 +220,56 @@ class SnowflakeConnector(BaseConnector):
             cols = [c.get("name") for c in payload.get("resultSetMetaData", {}).get("rowType") or []]
             rows = payload.get("data") or []
             return [dict(zip(cols, row, strict=False)) for row in rows]
+
+    # ----------------------- federated search -------------------
+
+    #: Federated search over a security table this account holds (for example
+    #: OCSF data landed in Snowflake), run in place through the same SQL API.
+    supports_federated_search = True
+
+    async def query(self, unified: UnifiedQuery) -> list[dict[str, Any]]:
+        """Run a federated query against ``lake_table`` and return its rows.
+
+        Unlike the audit poll, a failure raises: an empty list here would read
+        as "no matches" in federated search. A statement still running after
+        the first response (202) is polled by its handle, and a multi-partition
+        result is read partition by partition, as the SQL API documents.
+        """
+        if not self._lake_table:
+            raise QueryError("set lake_table on this Snowflake connector to search it from federated search")
+        sql = to_lake_sql(
+            unified, dialect="snowflake", table=self._lake_table, time_column=self._lake_time_column, text_column=self._lake_text_column
+        )
+        body: dict[str, Any] = {"statement": sql, "timeout": 60}
+        if self._warehouse:
+            body["warehouse"] = self._warehouse
+        if self._role:
+            body["role"] = self._role
+        async with httpx.AsyncClient(timeout=70.0, follow_redirects=False) as client:
+            resp = await client.post(f"{self._base}/api/v2/statements", headers=self._headers(), json=body)
+            deadline = time.monotonic() + 60
+            while resp.status_code == 202:
+                handle = (resp.json() or {}).get("statementHandle")
+                if not handle or time.monotonic() > deadline:
+                    raise RuntimeError("Snowflake statement did not finish in 60s")
+                await asyncio.sleep(1.0)
+                resp = await client.get(f"{self._base}/api/v2/statements/{handle}", headers=self._headers())
+            if resp.status_code != 200:
+                raise RuntimeError(f"Snowflake SQL API answered {resp.status_code}: {resp.text[:200]}")
+            payload = resp.json() or {}
+            meta = payload.get("resultSetMetaData") or {}
+            cols = [c.get("name") for c in meta.get("rowType") or []]
+            rows = [dict(zip(cols, row, strict=False)) for row in payload.get("data") or []]
+            handle = payload.get("statementHandle")
+            for partition in range(1, len(meta.get("partitionInfo") or [])):
+                if len(rows) >= unified.limit or not handle:
+                    break
+                part = await client.get(
+                    f"{self._base}/api/v2/statements/{handle}", headers=self._headers(), params={"partition": partition}
+                )
+                part.raise_for_status()
+                rows.extend(dict(zip(cols, row, strict=False)) for row in (part.json() or {}).get("data") or [])
+        return [{"_source": "snowflake", **row} for row in rows[: unified.limit]]
 
     async def test_connection(self) -> dict[str, Any]:
         try:

@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **39 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **40 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -133,6 +133,7 @@ graph LR
 | `aisoc_security_lake_deliveries` | Findings delivered to the tenant's Security Lake source, and any failures. |
 | `aisoc_residency_posture` | The tenant's data region, its destinations against it, and residency refusals. |
 | `aisoc_rule_precision` | Each rule's precision here beside the pooled figure across deployments. |
+| `aisoc_federated_search` | One search across SIEMs and data lakes, queried in place. |
 | `aisoc_list_cases` | Page through cases with filters (status, owner, priority). |
 | `aisoc_get_case` | Full case detail including timeline and linked alerts. |
 | `aisoc_drill_targets` | Techniques a purple-team drill should exercise first, from this tenant's own evidence. |

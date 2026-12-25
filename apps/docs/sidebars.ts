@@ -135,6 +135,7 @@ const sidebars: SidebarsConfig = {
         "connectors/cortex-xsiam",
         "connectors/crowdstrike",
         "connectors/darktrace",
+        "connectors/data-lake",
         "connectors/datadog",
         "connectors/datadog-cloud-siem",
         "connectors/devo",

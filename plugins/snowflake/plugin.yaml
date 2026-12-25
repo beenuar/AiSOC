@@ -53,6 +53,11 @@ config_schema:
         Role with access to SNOWFLAKE.ACCOUNT_USAGE. ACCOUNTADMIN is
         the default in Snowflake but you can substitute a custom role
         with the SHOW_PRIVILEGES or MONITOR_USAGE system privileges.
+    lake_table:
+      type: string
+      description: >
+        Optional. A security table this account holds (for example OCSF
+        data landed in Snowflake) that federated search may query in place.
     poll_interval_seconds:
       type: integer
       default: 300

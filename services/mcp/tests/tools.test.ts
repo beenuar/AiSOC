@@ -78,6 +78,8 @@ const EXPECTED_TOOLS = [
   "aisoc_residency_posture",
   // Rule precision here and across deployments.
   "aisoc_rule_precision",
+  // SIEMs and data lakes searched in place.
+  "aisoc_federated_search",
 ] as const;
 
 describe("tool registry", () => {
