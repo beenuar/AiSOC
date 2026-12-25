@@ -650,7 +650,16 @@ def test_fanout_result_serializable_for_api_response() -> None:
 
 async def test_a_telemetry_credential_does_not_push_a_ticket() -> None:
     """A ticket write is not telemetry (#2593): refused before the credential is decrypted."""
-    connector = _make_connector(credential_role="telemetry")
+    from app.models.connector import Connector
+
+    connector = Connector(
+        id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        name="Jira (read)",
+        connector_type="jira",
+        auth_config={},
+        credential_role="telemetry",
+    )
 
     from app.services import case_fanout as fanout
 
