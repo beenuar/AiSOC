@@ -24,9 +24,11 @@ concrete pinned model (which the gateway would not define), and an explicit
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import re
+import weakref
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit
@@ -174,6 +176,33 @@ def _needs_legacy_max_tokens(base_url: str | None) -> bool:
     return not is_openai_api(base_url)
 
 
+#: One async HTTP client per running event loop, shared by every model the
+#: factory builds on that loop. ``ChatOpenAI`` otherwise builds its own client
+#: per instance and the factory builds an instance per call, so every call left
+#: an unclosed client for the garbage collector. Collecting one closes its
+#: socket without taking it out of the loop's selector; the next connection
+#: that is handed the same descriptor and asks for the same events is then never
+#: registered with epoll, and waits for good. Keyed by loop because an async
+#: client's connections belong to the loop that opened them; the entry goes
+#: with its loop.
+_LOOP_HTTP_CLIENTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Any] = weakref.WeakKeyDictionary()
+
+
+def _loop_async_http_client() -> Any | None:
+    """The running loop's shared async HTTP client, or ``None`` outside a loop."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    client = _LOOP_HTTP_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        import openai
+
+        client = openai.DefaultAsyncHttpxClient()
+        _LOOP_HTTP_CLIENTS[loop] = client
+    return client
+
+
 def make_chat_model(
     role: str,
     *,
@@ -282,6 +311,12 @@ def make_chat_model(
     if INCLUDE_HEADERS_PARAM in getattr(ChatOpenAI, "model_fields", {}):
         params.setdefault(INCLUDE_HEADERS_PARAM, True)
     params.update(kwargs)
+    # A caller's own client or proxy wins: ChatOpenAI builds a proxied client
+    # only when it was handed none.
+    if not any(key in params for key in ("http_async_client", "http_client", "openai_proxy")):
+        shared = _loop_async_http_client()
+        if shared is not None:
+            params["http_async_client"] = shared
     if daybreak_blue:
         params.update(
             use_responses_api=True,
