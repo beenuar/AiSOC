@@ -31,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
   must not spend years of recovery points on its first scheduled pass.
   Pinned by a six-test suite the pre-fix script fails 4 of 6.
+- **Community catalog submissions survive the process that accepted them**
+  (#2579, reproduced by its reporter in three independent runs). The plugin,
+  detection and playbook catalogs lived in module-level dicts, so a POST the
+  API answered 201/approved was gone after a restart and the returned id
+  became a 404 — an approval that implied durability without providing it.
+  All three kinds now persist in `community_submissions` (migration 194)
+  through a shared store; every publish writes before the caller hears
+  "approved", install counts and ratings mutate under a row lock so
+  concurrent installs cannot lose updates, and the live suite grades the
+  reporter's exact table by disposing the engine between write and read —
+  the next "process" must serve the same id, status and list.
 
 ### Security
 
