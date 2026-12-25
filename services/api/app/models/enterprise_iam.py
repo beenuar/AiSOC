@@ -121,6 +121,12 @@ class WorkloadIdentity(Base):
     #: the action registry, and the shared token could not express that.
     scopes: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
 
+    # Which tenants this workload may act for: an explicit allowlist, or the
+    # separately granted deployment-wide flag, never neither and never both
+    # (the table enforces it). Checked on every request after the credential.
+    tenant_ids: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(UUID(as_uuid=True)), nullable=True)
+    all_tenants: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
     secret_hash: Mapped[str] = mapped_column(Text, nullable=False)
     secret_prefix: Mapped[str] = mapped_column(Text, nullable=False, index=True)
 

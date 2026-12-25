@@ -167,6 +167,27 @@ This is identical to the shared-token path on purpose — both now call one
 `_resolve_tenant_for_service`, because two copies of that rule are two chances
 for one of them to treat a missing tenant as no filter.
 
+### Each identity is bound to the tenants it may act for
+
+A verified tenant header is not enough on its own: a workload that serves one
+tenant should not be able to act for another just by naming it. Every identity
+therefore carries one of two tenant authorities, set when it is minted:
+
+- `tenant_ids`: an explicit allowlist. A request naming any other tenant is
+  refused with 403, whatever the credential's operation scopes allow.
+- `all_tenants: true`: deployment-wide, for a worker such as the agents
+  container that triages every tenant. It is a separate, explicit grant.
+
+Minting with neither is refused with 422, and so is naming both, or naming a
+tenant that does not exist. Deployment-wide is never the reading of an absent
+list, and the table enforces the same rule with a check constraint, so a row
+with no tenant authority cannot exist. Rotation keeps the binding, and the
+`workload_identity:create`, `:rotate` and `:revoke` audit events record it.
+
+Identities minted before migration 203 were deployment-wide by construction,
+so the migration marks them `all_tenants`. Re-mint any that serve fewer
+tenants with an explicit `tenant_ids` list, then revoke the old one.
+
 ### Rotation
 
 `POST /workload-identities/{id}/rotate` issues a new secret and keeps the old
@@ -181,8 +202,8 @@ operator believed they had killed it.
 `workload_identities:write` is held only by the wildcard roles (`admin`,
 `platform_admin`) and by no tenant-scoped role. That is a decision rather than
 an oversight: these credentials are deployment-wide and act for whichever
-tenant they name, so minting one from a tenant-scoped session would confer
-cross-tenant authority. `test_workload_credentials_are_a_platform_act_not_a_tenant_one`
+tenant they are bound to, which may be every tenant, so minting one from a
+tenant-scoped session would confer cross-tenant authority. `test_workload_credentials_are_a_platform_act_not_a_tenant_one`
 asserts no non-wildcard role holds it.
 
 Scopes are still bounded by the minter — `authorize_permission_grant` refuses
@@ -198,7 +219,7 @@ mint anything.
 | Offline shape and vocabulary agreement | [`services/api/tests/test_access_governance.py`](../../services/api/tests/test_access_governance.py) |
 | The single-path structural gate | [`scripts/check_one_permission_model.py`](../../scripts/check_one_permission_model.py) |
 | Every state-changing route authorizes | [`scripts/check_route_authz.py`](../../scripts/check_route_authz.py) |
-| Schema | [`services/api/migrations/087_enterprise_iam.sql`](../../services/api/migrations/087_enterprise_iam.sql), [`096_access_governance_permissions.sql`](../../services/api/migrations/096_access_governance_permissions.sql) |
+| Schema | [`services/api/migrations/087_enterprise_iam.sql`](../../services/api/migrations/087_enterprise_iam.sql), [`096_access_governance_permissions.sql`](../../services/api/migrations/096_access_governance_permissions.sql), [`203_workload_identity_tenants.sql`](../../services/api/migrations/203_workload_identity_tenants.sql) |
 
 `ENVIRONMENT=production` in the live job is not incidental. `development` is in
 `AUTH_BYPASS_ENVIRONMENTS`, so an uncredentialed request there resolves to a

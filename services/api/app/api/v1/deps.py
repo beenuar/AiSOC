@@ -581,6 +581,21 @@ async def _resolve_workload_principal(secret: str, declared_tenant: str | None, 
     # cannot probe which tenant ids exist by watching 403 against 401.
     tenant_id = await _resolve_tenant_for_service(declared_tenant, db)
 
+    # The binding, checked independently of the operation scopes: a workload
+    # serving one tenant must not act for another whatever it is scoped to
+    # do. Deployment-wide authority is the explicit flag, never the absence
+    # of a list.
+    if not workload_identity_service.authorizes_tenant(identity, tenant_id):
+        logger.warning(
+            "deps.workload_named_a_tenant_it_is_not_bound_to service=%s prefix=%s",
+            identity.service,
+            identity.secret_prefix,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="this workload credential is not authorized for that tenant",
+        )
+
     await workload_identity_service.touch(db, identity.id)
 
     return CurrentUser(

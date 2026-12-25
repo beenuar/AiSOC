@@ -35,13 +35,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.api_keys import VALID_SCOPES
 from app.core.role_grants import RoleGrantDenied, authorize_permission_grant
 from app.models.enterprise_iam import WorkloadIdentity
+from app.models.tenant import Tenant
 from app.services import workload_identity as service
 from app.services.audit import emit_audit
 
@@ -70,6 +71,19 @@ class WorkloadIn(BaseModel):
     description: str | None = Field(None, max_length=500)
     scopes: list[str] = Field(default_factory=list, max_length=40)
     expires_in_days: int | None = Field(None, ge=1, le=3650)
+    # Which tenants the workload may act for: a list, or the separately
+    # granted deployment-wide flag. Exactly one is required, so naming
+    # neither is refused rather than read as "every tenant".
+    tenant_ids: list[uuid.UUID] | None = Field(None, min_length=1, max_length=500)
+    all_tenants: bool = False
+
+    @model_validator(mode="after")
+    def _one_tenant_authority(self) -> "WorkloadIn":
+        if self.all_tenants and self.tenant_ids:
+            raise ValueError("give tenant_ids or all_tenants, not both")
+        if not self.all_tenants and not self.tenant_ids:
+            raise ValueError("a workload must name the tenants it may act for (tenant_ids) or be granted all_tenants explicitly")
+        return self
 
     @field_validator("service")
     @classmethod
@@ -144,6 +158,15 @@ async def create_workload_identity(
 ) -> WorkloadCreated:
     """Mint a credential for one internal service."""
     _authorize_scopes(body.scopes, current_user)
+    tenant_ids = sorted(set(body.tenant_ids or []))
+    if tenant_ids:
+        known = set((await db.execute(select(Tenant.id).where(Tenant.id.in_(tenant_ids)))).scalars())
+        unknown = [str(t) for t in tenant_ids if t not in known]
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unknown tenant(s): {', '.join(unknown)}",
+            )
 
     secret, prefix, digest = service.mint_workload_secret()
     row = WorkloadIdentity(
@@ -153,6 +176,8 @@ async def create_workload_identity(
         secret_hash=digest,
         secret_prefix=prefix,
         expires_at=(datetime.now(UTC) + timedelta(days=body.expires_in_days)) if body.expires_in_days else None,
+        tenant_ids=tenant_ids or None,
+        all_tenants=body.all_tenants,
     )
     db.add(row)
     await db.flush()
@@ -168,7 +193,7 @@ async def create_workload_identity(
         resource_id=str(row.id),
         # The prefix, never the secret. `emit_audit` redacts on key names
         # and would not know this one.
-        changes={"service": body.service, "scopes": row.scopes, "secret_prefix": prefix},
+        changes={"service": body.service, "scopes": row.scopes, "secret_prefix": prefix, **service.tenant_scope(row)},
         request=request,
     )
     await db.commit()
@@ -203,7 +228,7 @@ async def rotate_workload_identity(
         action="workload_identity:rotate",
         resource="workload_identity",
         resource_id=str(row.id),
-        changes={"service": row.service, "secret_prefix": row.secret_prefix},
+        changes={"service": row.service, "secret_prefix": row.secret_prefix, **service.tenant_scope(row)},
         request=request,
     )
     await db.commit()
@@ -245,7 +270,7 @@ async def revoke_workload_identity(
             action="workload_identity:revoke",
             resource="workload_identity",
             resource_id=str(row.id),
-            changes={"service": row.service, "secret_prefix": row.secret_prefix},
+            changes={"service": row.service, "secret_prefix": row.secret_prefix, **service.tenant_scope(row)},
             request=request,
         )
         await db.commit()

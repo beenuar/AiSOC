@@ -144,7 +144,8 @@ restarting everything at once. **A per-service credential now exists** —
 `workload_identities` is issued and verified by
 [`workload_identity.py`](../../services/api/app/services/workload_identity.py)
 behind `/api/v1/workload-identities`, so a service can hold its own scoped,
-individually rotatable credential. The shared token remains the default a
+individually rotatable credential, bound to an explicit list of tenants or
+explicitly granted every tenant (one naming neither is refused). The shared token remains the default a
 stock deployment boots with, and moving a deployment off it is a migration
 you perform rather than something that has happened to you.
 
