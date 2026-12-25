@@ -104,9 +104,9 @@ def parse_declarations(raw: str | None) -> list[Declaration]:
         if not match:
             # The entry carries a digest, never a secret, but say only its
             # service name: there is no reason to echo the rest.
-            raise DeclarationError(
-                f"{DECLARATIONS_VAR}: malformed entry for {entry.split(':', 1)[0]!r}; expected service:{WORKLOAD_KEY_PREFIX}xxxxxxx:<sha256 hex>"
-            )
+            service_name = entry.split(":", 1)[0]
+            expected = f"service:{WORKLOAD_KEY_PREFIX}xxxxxxx:<sha256 hex>"
+            raise DeclarationError(f"{DECLARATIONS_VAR}: malformed entry for {service_name!r}; expected {expected}")
         service = match.group("service")
         if service not in PROVISIONED_SCOPES:
             raise DeclarationError(

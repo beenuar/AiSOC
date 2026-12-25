@@ -669,7 +669,8 @@ class TestEachServiceStartsWithItsOwnCredential:
         assert await self._get(app_client, secret, tenant_id) == 200
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT service, all_tenants, scopes, last_used_at FROM workload_identities WHERE secret_prefix = $1 AND revoked_at IS NULL",
+                "SELECT service, all_tenants, scopes, last_used_at FROM workload_identities"
+                " WHERE secret_prefix = $1 AND revoked_at IS NULL",
                 secret[:16],
             )
         assert row is not None, "startup did not provision the declared credential"
@@ -755,7 +756,8 @@ class TestEachServiceStartsWithItsOwnCredential:
 
         async with pool.acquire() as conn:
             live = await conn.fetchval(
-                "SELECT count(*) FROM workload_identities WHERE service = 'agents' AND description = 'Provisioned at installation' AND revoked_at IS NULL"
+                "SELECT count(*) FROM workload_identities"
+                " WHERE service = 'agents' AND description = 'Provisioned at installation' AND revoked_at IS NULL"
             )
         assert live == 1, f"a rotation produced {live} live agents identities"
         assert await self._get(app_client, new_secret, tenant_id) == 200
