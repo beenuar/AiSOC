@@ -5371,6 +5371,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/threat-profile:
+    get:
+      tags:
+      - threat-informed-coverage
+      summary: This tenant's sectors and countries, and the vocabulary
+      operationId: get_threat_profile_api_v1_threat_profile_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Threat Profile Api V1 Threat Profile Get
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - threat-informed-coverage
+      summary: Set this tenant's sectors and countries
+      operationId: put_threat_profile_api_v1_threat_profile_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreatProfileBody'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Threat Profile Api V1 Threat Profile Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/detection/coverage/threat-informed:
+    get:
+      tags:
+      - threat-informed-coverage
+      summary: Coverage gaps ranked by the groups that target this tenant
+      operationId: threat_informed_gaps_api_v1_detection_coverage_threat_informed_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: include_covered
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Covered
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Threat Informed Gaps Api V1 Detection Coverage Threat
+                  Informed Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/detection/rules:
     get:
       tags:
@@ -48189,6 +48275,23 @@ components:
       - is_active
       - created_at
       title: ThreatActorOut
+    ThreatProfileBody:
+      properties:
+        sectors:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Sectors
+        countries:
+          items:
+            type: string
+          type: array
+          maxItems: 60
+          title: Countries
+      additionalProperties: false
+      type: object
+      title: ThreatProfileBody
     ThresholdTriple:
       properties:
         auto:

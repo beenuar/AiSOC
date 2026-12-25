@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **32 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **33 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -141,6 +141,7 @@ graph LR
 | `aisoc_get_detection_rule` | Inspect a single rule (logic, fixtures, FP notes). |
 | `aisoc_aisoc_agents_observed` | AiSOC's own agents as its AI runtime rules see them, with the alerts raised on their calls. |
 | `aisoc_get_rule_fixtures` | A custom rule's fixtures and whether its saved body passes them. |
+| `aisoc_threat_informed_gaps` | Techniques with no executable rule, ranked by the groups that target this tenant. |
 | `aisoc_list_investigations` | Page through agent investigation runs. |
 | `aisoc_get_investigation` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_get_triage_verdict` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged the alert yet, because an absent verdict is not a benign one. |

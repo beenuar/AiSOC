@@ -157,6 +157,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_threat_informed_gaps",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_vulnerability_intel",
       "read_only": true,
       "default_enabled": true

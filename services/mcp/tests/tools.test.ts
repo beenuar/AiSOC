@@ -64,6 +64,8 @@ const EXPECTED_TOOLS = [
 
   // A custom rule's fixtures and whether its body passes them.
   "aisoc_get_rule_fixtures",
+  // Coverage gaps ranked by the groups that target this tenant.
+  "aisoc_threat_informed_gaps",
 ] as const;
 
 describe("tool registry", () => {
