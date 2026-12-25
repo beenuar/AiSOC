@@ -47964,7 +47964,8 @@ components:
             maxLength: 500
           - type: 'null'
           title: Reason
-          description: Free-text justification — surfaced in the audit log.
+          description: Free-text justification for the policy. The audit event omits
+            this text.
       type: object
       required:
       - auto
