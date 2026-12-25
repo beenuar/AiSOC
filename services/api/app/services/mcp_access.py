@@ -72,6 +72,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_drill_targets": "cases:read",
     "aisoc_run_investigation": "cases:write",
     "aisoc_query_detections": "rules:read",
+    "aisoc_ai_threat_coverage": "rules:read",
     # Both read the crawler's output through the API routes of the same
     # name, which require `threat_intel:read`. Mapped to that rather than to
     # something broader so an MCP caller gets exactly the scope the REST

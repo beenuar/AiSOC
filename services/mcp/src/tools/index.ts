@@ -15,6 +15,7 @@ import { aisocAgentsObservedTool } from "./aiEstate.js";
 import { executableGapTool } from "./executableGap.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
 import { forensicPlanTool, listForensicCollectionsTool, readForensicCollectionTool } from "./forensics.js";
+import { aiThreatCoverageTool } from "./coverage.js";
 import {
   getCaseTool,
   listCasesTool,
@@ -43,6 +44,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listAlertsTool,
   listCasesTool,
   queryDetectionsTool,
+  aiThreatCoverageTool,
   listInvestigationsTool,
   listReplayReportsTool,
   listVulnerabilityIntelTool,

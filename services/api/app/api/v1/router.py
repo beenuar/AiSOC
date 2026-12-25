@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     agents,
     ai_assets,
     ai_chat_compliance,
+    ai_threat_coverage,
     airgap,
     aisoc_agents_observed,
     alert_explain,
@@ -179,6 +180,7 @@ api_router.include_router(detection_rules.router)
 # What a purple-team drill should exercise first, from this tenant's own
 # incidents, alerts and external exposure.
 api_router.include_router(drill_targets.router)
+api_router.include_router(ai_threat_coverage.router)
 # Frontend-shape facade: /api/v1/detection/rules + /api/v1/detection/test
 api_router.include_router(detection_compat.router)
 api_router.include_router(detection_proposals.router)

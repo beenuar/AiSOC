@@ -196,6 +196,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **AI threat coverage against MITRE ATLAS and the OWASP LLM Top 10.** The
+  AI rules now carry ATLAS technique and OWASP risk tags, and a new console
+  page, `GET /api/v1/detection/coverage/ai-threats` and the MCP tool
+  `aisoc_ai_threat_coverage` show what the loaded rules cover and where the
+  gaps are (today 12 of 170 ATLAS techniques and 5 of 10 OWASP risks).
+  Coverage only through a generic ATT&CK rule is shown apart, never counted
+  as AI coverage. CI rebuilds the coverage from the rules and fails if it is
+  stale or a tag names nothing in the pinned frameworks.
 - **A KEV entry raises the alerts already on the exposed assets.** When
   the catalogue lists a CVE the tenant's scan data shows as unremediated,
   the exposure check now also finds the open alerts from the last 30 days
