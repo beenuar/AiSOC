@@ -18,6 +18,7 @@ import { securityLakeDeliveriesTool } from "./securityLake.js";
 import { residencyPostureTool } from "./residency.js";
 import { rulePrecisionTool } from "./communityPrecision.js";
 import { federatedSearchTool } from "./federatedSearch.js";
+import { archiveIcebergTool } from "./archiveIceberg.js";
 import { executableGapTool } from "./executableGap.js";
 import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
@@ -81,6 +82,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   rulePrecisionTool,
   // SIEMs and data lakes searched in place. Read-only.
   federatedSearchTool,
+  // The archive as an Iceberg table. Read-only.
+  archiveIcebergTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,

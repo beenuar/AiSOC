@@ -93,6 +93,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_residency_posture": "settings:read",
     "aisoc_rule_precision": "alerts:read",
     "aisoc_federated_search": "connectors:read",
+    "aisoc_archive_iceberg": "settings:read",
     "aisoc_list_investigations": "cases:read",
     "aisoc_get_investigation": "cases:read",
     "aisoc_replay_decision": "cases:read",

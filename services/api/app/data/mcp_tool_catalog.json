@@ -12,6 +12,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_archive_iceberg",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_case_shares",
       "read_only": true,
       "default_enabled": true

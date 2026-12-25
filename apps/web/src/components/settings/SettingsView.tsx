@@ -62,6 +62,7 @@ import { useUrlTab } from '@/hooks/useUrlTab';
 import { ScaleReportPanel } from './ScaleReportPanel';
 import { SecurityLakePanel } from './SecurityLakePanel';
 import { ResidencyPanel } from './ResidencyPanel';
+import { ArchiveIcebergPanel } from './ArchiveIcebergPanel';
 
 import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
@@ -520,6 +521,7 @@ export function SettingsView() {
                 <>
                   <RetentionPanel />
                   <ResidencyPanel />
+                  <ArchiveIcebergPanel />
                 </>
               )}
               {tab === 'rule-packs' && <RulePacksPanel />}

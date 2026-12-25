@@ -80,6 +80,8 @@ const EXPECTED_TOOLS = [
   "aisoc_rule_precision",
   // SIEMs and data lakes searched in place.
   "aisoc_federated_search",
+  // The archive as an Iceberg table.
+  "aisoc_archive_iceberg",
 ] as const;
 
 describe("tool registry", () => {
