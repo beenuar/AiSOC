@@ -32447,6 +32447,13 @@ components:
             type: array
           - type: 'null'
           title: Allowed Capabilities
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          default: response
         freshness:
           anyOf:
           - $ref: '#/components/schemas/FreshnessSLOResponse'
@@ -33344,6 +33351,16 @@ components:
             type: string
           type: array
           title: Tags
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          description: 'telemetry: the credential may perform read-only verbs only,
+            and response verbs are refused with a diagnostic. response: every verb
+            the connector''s executor implements.'
+          default: response
       type: object
       required:
       - name
@@ -50143,6 +50160,14 @@ components:
             type: array
           - type: 'null'
           title: Tags
+        credential_role:
+          anyOf:
+          - type: string
+            enum:
+            - telemetry
+            - response
+          - type: 'null'
+          title: Credential Role
       type: object
       title: UpdateConnectorRequest
       description: 'Partial update of a saved connector.

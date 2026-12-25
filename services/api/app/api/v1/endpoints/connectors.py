@@ -42,7 +42,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 # Connector type IDs are restricted to alphanumeric, hyphens, and underscores.
 # This prevents path-traversal / partial-SSRF via user-supplied connector_type.
@@ -155,6 +155,9 @@ class ConnectorResponse(BaseModel):
     # "use everything the class declares"; an explicit list narrows the
     # agent's verbs for *this instance only*.
     allowed_capabilities: list[str] | None = None
+    # What the stored credential is for: ``telemetry`` (read-only verbs) or
+    # ``response`` (every verb the executor implements). See migration 204.
+    credential_role: Literal["telemetry", "response"] = "response"
     # Workstream 5: freshness SLO badge driven by per-class cadence
     # (5 min EDR, 60 min vuln, etc). Computed on read against
     # ``last_event_at``; never persisted, so the verdict is always
@@ -265,6 +268,13 @@ class CreateConnectorRequest(BaseModel):
     auth_config: dict[str, Any] = Field(default_factory=dict)
     connector_config: dict[str, Any] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
+    credential_role: Literal["telemetry", "response"] = Field(
+        default="response",
+        description=(
+            "telemetry: the credential may perform read-only verbs only, and response verbs are refused "
+            "with a diagnostic. response: every verb the connector's executor implements."
+        ),
+    )
 
 
 class UpdateConnectorRequest(BaseModel):
@@ -284,6 +294,7 @@ class UpdateConnectorRequest(BaseModel):
     auth_config: dict[str, Any] | None = None
     connector_config: dict[str, Any] | None = None
     tags: list[str] | None = None
+    credential_role: Literal["telemetry", "response"] | None = None
 
 
 class TestConnectionRequest(BaseModel):
@@ -891,6 +902,7 @@ async def create_connector(
         auth_config=encrypted_auth,
         connector_config=request.connector_config,
         tags=request.tags,
+        credential_role=request.credential_role,
     )
     db.add(connector)
     await db.commit()
@@ -954,7 +966,7 @@ async def update_connector(
     _refuse_internal_destinations(request.auth_config, request.connector_config)
 
     updates: dict[str, Any] = {}
-    for field in ("name", "is_enabled", "auth_config", "connector_config", "tags"):
+    for field in ("name", "is_enabled", "auth_config", "connector_config", "tags", "credential_role"):
         val = getattr(request, field, None)
         if val is None:
             continue
