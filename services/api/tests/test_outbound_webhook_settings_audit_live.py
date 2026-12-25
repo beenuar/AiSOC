@@ -17,13 +17,21 @@ from app.models.audit import AuditLog
 from app.models.outbound_webhook import OutboundWebhook
 from app.models.tenant import Tenant, User
 from fastapi import Request
+<<<<<<< HEAD
 from sqlalchemy import insert, select, text
+=======
+from sqlalchemy import insert, select
+>>>>>>> a175fd93e (feat(audit): record outbound webhook configuration changes)
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @pytest.mark.asyncio
 async def test_destination_changes_have_one_audit_row_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
+<<<<<<< HEAD
     dsn = os.getenv("DATABASE_URL", "")
+=======
+    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
+>>>>>>> a175fd93e (feat(audit): record outbound webhook configuration changes)
     if not dsn:
         pytest.skip("requires an explicit test Postgres DSN with migrations applied")
     tenant, actor = uuid.uuid4(), uuid.uuid4()
@@ -42,6 +50,7 @@ async def test_destination_changes_have_one_audit_row_per_request(monkeypatch: p
     url, args = database._normalize_async_pg_url(dsn)
     engine = create_async_engine(url, connect_args=args)
     try:
+<<<<<<< HEAD
         async with engine.connect() as probe:
             await probe.execute(text("SELECT 1"))
     except Exception as exc:  # noqa: BLE001 - any connect failure means no database here
@@ -50,6 +59,8 @@ async def test_destination_changes_have_one_audit_row_per_request(monkeypatch: p
             pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
         pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
     try:
+=======
+>>>>>>> a175fd93e (feat(audit): record outbound webhook configuration changes)
         async with engine.connect() as conn:
             await conn.execute(insert(Tenant).values(id=tenant, name="Webhook test", slug=f"hooks-{tenant.hex}"))
             await conn.execute(
