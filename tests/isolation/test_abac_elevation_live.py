@@ -566,7 +566,57 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
 
         assert resp.status_code == 422
 
-    async def test_binding_to_an_unknown_tenant_is_refused(self, app_client, pool) -> None:  # noqa: ANN001
+    async def test_an_administrator_cannot_bind_a_workload_to_a_tenant_outside_their_scope(self, app_client, pool) -> None:  # noqa: ANN001
+        """The escalation a caller-named tenant list opens if nothing intersects it with scope."""
+        _, auth = await self._admin(pool)
+        someone_elses, _ = await _tenant_with_user(pool, role="viewer")
+
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [someone_elses]},
+        )
+
+        assert resp.status_code == 403, f"an administrator bound a workload to another tenant ({resp.status_code})"
+
+    async def test_an_organisation_owner_can_bind_to_a_tenant_in_their_portfolio(self, app_client, pool) -> None:  # noqa: ANN001
+        """The intersection narrows; it must not refuse what the MSSP model grants."""
+        home, owner_id = await _tenant_with_user(pool, role="admin")
+        managed, _ = await _tenant_with_user(pool, role="viewer")
+        unmanaged, _ = await _tenant_with_user(pool, role="viewer")
+        org_id = uuid.uuid4()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO organizations (id, slug, name, home_tenant_id) VALUES ($1, $2, 'Managed security', $3)",
+                org_id,
+                f"wl-binding-{org_id.hex[:8]}",
+                uuid.UUID(home),
+            )
+            await conn.execute("INSERT INTO organization_tenants (org_id, tenant_id) VALUES ($1, $2)", org_id, uuid.UUID(managed))
+            await conn.execute(
+                "INSERT INTO organization_members (id, org_id, user_id, org_role) VALUES ($1, $2, $3, 'owner')",
+                uuid.uuid4(),
+                org_id,
+                uuid.UUID(owner_id),
+            )
+        auth = _auth(owner_id, home)
+
+        managed_resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [managed]},
+        )
+        unmanaged_resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [managed, unmanaged]},
+        )
+
+        assert managed_resp.status_code == 201, f"an owner could not bind to a tenant they manage ({managed_resp.status_code})"
+        assert unmanaged_resp.status_code == 403, "one tenant outside the portfolio did not refuse the whole binding"
+
+    async def test_an_unknown_tenant_is_refused_exactly_like_one_out_of_scope(self, app_client, pool) -> None:  # noqa: ANN001
+        """Same answer for both, so the route cannot be used to learn which tenant ids exist."""
         _, auth = await self._admin(pool)
 
         resp = await app_client.post(
@@ -575,7 +625,7 @@ class TestWorkloadIdentitiesAreBoundToTheirTenants:
             json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [str(uuid.uuid4())]},
         )
 
-        assert resp.status_code == 422, f"a workload was bound to a tenant that does not exist ({resp.status_code})"
+        assert resp.status_code == 403, f"a workload was bound to a tenant that does not exist ({resp.status_code})"
 
     async def test_rotation_keeps_the_binding(self, app_client, pool) -> None:  # noqa: ANN001
         tenant_a, auth = await self._admin(pool)

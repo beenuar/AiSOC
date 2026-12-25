@@ -178,8 +178,12 @@ therefore carries one of two tenant authorities, set when it is minted:
 - `all_tenants: true`: deployment-wide, for a worker such as the agents
   container that triages every tenant. It is a separate, explicit grant.
 
-Minting with neither is refused with 422, and so is naming both, or naming a
-tenant that does not exist. Deployment-wide is never the reading of an absent
+Minting with neither is refused with 422, and so is naming both. A tenant in
+`tenant_ids` must be one the minter reaches: their own tenant, or one in the
+portfolio their organisation membership grants. Anything else, including a
+tenant that does not exist, is refused with the same 403, so an administrator
+of one tenant cannot mint a credential that acts for another, and the route
+does not reveal which tenant ids exist. Deployment-wide is never the reading of an absent
 list, and the table enforces the same rule with a check constraint, so a row
 with no tenant authority cannot exist. Rotation keeps the binding, and the
 `workload_identity:create`, `:rotate` and `:revoke` audit events record it.
