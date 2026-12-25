@@ -76,6 +76,8 @@ const EXPECTED_TOOLS = [
   "aisoc_security_lake_deliveries",
   // Per-tenant data residency.
   "aisoc_residency_posture",
+  // Rule precision here and across deployments.
+  "aisoc_rule_precision",
 ] as const;
 
 describe("tool registry", () => {

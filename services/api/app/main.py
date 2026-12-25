@@ -43,6 +43,7 @@ from app.services.scim.resources import error_response as scim_error_response
 from app.workers.approval_expiry import run_forever as run_approval_expiry
 from app.workers.autonomy_drift import run_forever as run_autonomy_drift
 from app.workers.case_auto_close import run_forever as run_case_auto_close
+from app.workers.community_precision import run_forever as run_community_precision
 from app.workers.hunt_scheduler import run_forever as run_hunt_scheduler
 from app.workers.insider_watchlist_sweep import run_forever as run_insider_watchlist_sweep
 from app.workers.intel_actions import run_forever as run_intel_actions
@@ -95,6 +96,7 @@ _OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
 _INTEL_ACTIONS_LOCK_TTL_SECONDS = 900
 _SECURITY_LAKE_LOCK_TTL_SECONDS = 1800
+_COMMUNITY_PRECISION_LOCK_TTL_SECONDS = 3600
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
 # is bounded by the number of templates, so a lock that outlived the
 # interval would mean a replica holding it across two ticks.
@@ -700,6 +702,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     else:
         logger.info("security_lake_export worker disabled; findings will not reach tenants' Security Lake sources")
 
+    community_precision_task: asyncio.Task | None = None
+    if background_workers and settings.AISOC_COMMUNITY_PRECISION_URL:
+        try:
+            community_precision_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="community_precision",
+                    ttl_seconds=_COMMUNITY_PRECISION_LOCK_TTL_SECONDS,
+                    worker=run_community_precision,
+                ),
+                name="community_precision_worker",
+            )
+            logger.info("community_precision worker started")
+        except Exception as exc:
+            logger.warning("community_precision worker failed to start", error=str(exc))
+
     case_auto_close_task: asyncio.Task | None = None
     if background_workers and settings.CASE_AUTO_CLOSE_ENABLED:
         try:
@@ -901,6 +918,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.debug("security_lake_export worker cancelled during shutdown")
         except Exception as exc:
             logger.warning("security_lake_export worker shutdown error", error=type(exc).__name__)
+    if community_precision_task is not None and not community_precision_task.done():
+        community_precision_task.cancel()
+        try:
+            await community_precision_task
+        except asyncio.CancelledError:
+            logger.debug("community_precision worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("community_precision worker shutdown error", error=type(exc).__name__)
     if case_auto_close_task is not None and not case_auto_close_task.done():
         case_auto_close_task.cancel()
         try:

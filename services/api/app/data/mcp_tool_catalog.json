@@ -157,6 +157,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_rule_precision",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_run_hunt",
       "read_only": true,
       "default_enabled": true

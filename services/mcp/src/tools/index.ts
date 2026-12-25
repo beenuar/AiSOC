@@ -16,6 +16,7 @@ import { trainingScoresTool } from "./training.js";
 import { intelActionsTool } from "./intelActions.js";
 import { securityLakeDeliveriesTool } from "./securityLake.js";
 import { residencyPostureTool } from "./residency.js";
+import { rulePrecisionTool } from "./communityPrecision.js";
 import { executableGapTool } from "./executableGap.js";
 import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
@@ -75,6 +76,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   securityLakeDeliveriesTool,
   // Where the tenant's data may go and what was refused. Read-only.
   residencyPostureTool,
+  // Rule precision here and across deployments. Read-only.
+  rulePrecisionTool,
   getTriageVerdictTool,
   // AiSOC's own agents, watched by the AI runtime rules it ships. Read-only.
   aisocAgentsObservedTool,
