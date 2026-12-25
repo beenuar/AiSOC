@@ -1842,10 +1842,6 @@ ROUTE_REACHABLE: dict[str, str] = {
         "the MSSP portfolio resolver answers 'which tenants may this operator see', so it cannot "
         "presuppose one; it is bounded by org_id + user_id"
     ),
-    f"{_EP}/workload_identities.py::create_workload_identity -> {_SV}/org_scope.py::resolve_portfolio_scope": (
-        "bounds a workload's tenant binding to the tenants this operator may see, which is the question the "
-        "resolver answers; it is bounded by the caller's own user_id"
-    ),
     f"{_EP}/mssp.py::list_effective_rules_for_child -> {_SV}/mssp_rule_resolver.py::resolve_effective_rules": (
         "MSSP rule packs are cross-tenant by construction, bounded by a pack_id from the verified portfolio"
     ),
