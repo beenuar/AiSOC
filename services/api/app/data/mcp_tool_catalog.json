@@ -152,6 +152,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_residency_posture",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_run_hunt",
       "read_only": true,
       "default_enabled": true
@@ -163,6 +168,11 @@
     },
     {
       "name": "aisoc_scale_report",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_security_lake_deliveries",
       "read_only": true,
       "default_enabled": true
     },

@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import contextvars
 import os
 import re
 import weakref
@@ -40,6 +39,7 @@ from app.core.gateway_cost import INCLUDE_HEADERS_PARAM
 from app.llm.contract import DEFAULT_OPENAI_CHAT_COMPLETIONS_URL
 from app.llm.credential_transport import DAYBREAK_BLUE, DAYBREAK_BLUE_MODELS, OPENAI_API_BASE, is_direct_openai_base, is_openai_api
 from app.llm.model_pins import get_pin
+from app.llm.override_context import llm_override_var
 
 # The routing rule (which URL, which bearer, and when an alias has nowhere to
 # go) lives in one stdlib-only module because the BYOK resolver needs it too
@@ -83,15 +83,24 @@ __all__ = [
 # the agent LLM calls to the tenant's key/model — previously BYOK reached only
 # the explain path. A contextvar keeps it request-scoped without threading the
 # config through every agent signature.
-_llm_override: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("aisoc_llm_override", default=None)
+_llm_override = llm_override_var
 
 
 @contextlib.contextmanager
 def llm_override(
-    *, api_key: str | None = None, base_url: str | None = None, model: str | None = None, daybreak_blue: bool = False
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+    daybreak_blue: bool = False,
+    data_region: str | None = None,
 ) -> Iterator[None]:
-    """Bind a per-tenant BYOK override for the duration of the block."""
-    override = {k: v for k, v in (("api_key", api_key), ("base_url", base_url), ("model", model)) if v}
+    """Bind a per-tenant BYOK override for the duration of the block.
+
+    ``data_region`` is where the tenant's endpoint processes prompts, as the
+    resolver determined it; the model-call chokepoint reads it for residency.
+    """
+    override = {k: v for k, v in (("api_key", api_key), ("base_url", base_url), ("model", model), ("data_region", data_region)) if v}
     if daybreak_blue:
         override["access_program"] = DAYBREAK_BLUE
     token = _llm_override.set(override or None)

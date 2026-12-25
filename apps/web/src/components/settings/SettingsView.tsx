@@ -60,6 +60,8 @@ import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { useUrlTab } from '@/hooks/useUrlTab';
 import { ScaleReportPanel } from './ScaleReportPanel';
+import { SecurityLakePanel } from './SecurityLakePanel';
+import { ResidencyPanel } from './ResidencyPanel';
 
 import { BYOKCard } from './BYOKCard';
 import { Field, KeyValue, StatusPill, Toggle, inputClass } from './formPrimitives';
@@ -514,7 +516,12 @@ export function SettingsView() {
               {tab === 'api-keys' && <ApiKeysPanel />}
               {tab === 'scim' && <ScimTokensPanel />}
               {tab === 'branding' && <BrandingPanel />}
-              {tab === 'retention' && <RetentionPanel />}
+              {tab === 'retention' && (
+                <>
+                  <RetentionPanel />
+                  <ResidencyPanel />
+                </>
+              )}
               {tab === 'rule-packs' && <RulePacksPanel />}
               {tab === 'delegations' && <DelegationsPanel />}
               {tab === 'notifications' && <NotificationsPanel />}
@@ -1039,6 +1046,7 @@ function IntegrationsPanel() {
           </ul>
         )}
       </div>
+      <SecurityLakePanel />
     </div>
   );
 }

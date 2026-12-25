@@ -107,7 +107,7 @@ def _unavailable(exc: ModelUnavailable) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
-async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
+async def _llm_translate(request: NLDetectionRequest, *, tenant_id: uuid.UUID | None = None) -> dict[str, str | None]:
     """Translate with the ``nl`` model, or raise :class:`ModelUnavailable`."""
     # The detection builder asked ``OPENAI_MODEL`` for its model and posted to a
     # hardcoded api.openai.com — so it was the one LLM consumer that could not be
@@ -150,6 +150,7 @@ async def _llm_translate(request: NLDetectionRequest) -> dict[str, str | None]:
         # pasted log line, which is exactly what the contract refuses to
         # forward.
         body = await safe_chat_completions_request(
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -200,7 +201,7 @@ async def translate_detection(
         )
 
     try:
-        rules = await _llm_translate(payload)
+        rules = await _llm_translate(payload, tenant_id=user.tenant_id)
     except ModelUnavailable as exc:
         raise _unavailable(exc) from exc
     model_used = rules.pop("_model", "unknown")
@@ -259,7 +260,7 @@ async def propose_from_nl(
         mitre_techniques=payload.mitre_techniques,
     )
     try:
-        rules = await _llm_translate(translate_req)
+        rules = await _llm_translate(translate_req, tenant_id=current_user.tenant_id)
     except ModelUnavailable as exc:
         raise _unavailable(exc) from exc
     model_used = rules.pop("_model", "unknown")

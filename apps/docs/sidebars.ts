@@ -296,6 +296,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "integrations/mcp",
         "integrations/siem-writeback",
+        "integrations/security-lake",
         "integrations/misp-push",
         "integrations/netapi-threat-feed",
         "integrations/vulnerability-intelligence",

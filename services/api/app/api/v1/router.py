@@ -102,6 +102,7 @@ from app.api.v1.endpoints import (
     replay,
     report_builder,
     reports,
+    residency,
     response_schedule,
     retro_hunts,
     rule_tuning,
@@ -109,6 +110,7 @@ from app.api.v1.endpoints import (
     saved_hunts,
     saved_views,
     scim_tokens,
+    security_lake,
     semantic_memory,
     siem_content,
     sla,
@@ -434,6 +436,10 @@ api_router.include_router(llm_credentials.router)
 
 # STIX/TAXII threat intelligence publishing (Tier 4)
 api_router.include_router(stix_taxii.router)
+# AiSOC findings delivered into the tenant's Amazon Security Lake source.
+api_router.include_router(security_lake.router)
+# Per-tenant data residency: region, enforcement, destinations, refusals.
+api_router.include_router(residency.router)
 
 # Shift handoff and SOC analyst scheduling
 

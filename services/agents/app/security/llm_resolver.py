@@ -86,6 +86,7 @@ import structlog
 from app.llm.credential_transport import is_unroutable
 from app.llm.routing import gateway_url, is_gateway_alias, resolve_api_key
 from app.llm.tenant_routing import airgap_host_allowed, allows_unauthenticated, tenant_route
+from app.security import residency
 from app.security.credential_vault import CredentialVaultError, get_vault
 
 # NOTE: ``app.investigator.ledger`` is imported lazily inside
@@ -157,6 +158,10 @@ class LlmConfig:
     base_url_from_tenant: bool = False
     api_key_from_tenant: bool = False
     daybreak_blue: bool = False
+    #: Where the resolved endpoint processes prompts, when known. Carried into
+    #: the per-tenant override so the model-call chokepoint can hold the call
+    #: to the tenant's region (``app.security.residency``).
+    data_region: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +340,8 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
     tenant_contributed_key = False
     allows_no_auth = False
     daybreak_blue = False
+    tenant_provider: str | None = None
+    tenant_settings: dict[str, Any] | None = None
 
     skip_db_lookup = tenant_ref is None or not tenant_ref.strip() or tenant_ref == "default"
     # `tenant_ref is not None` restates what skip_db_lookup already implies, so
@@ -390,6 +397,8 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
                 daybreak_blue = (
                     provider == "openai" and isinstance(credential_settings, dict) and credential_settings.get("daybreak_blue") is True
                 )
+                tenant_provider = provider
+                tenant_settings = credential_settings if isinstance(credential_settings, dict) else {}
                 base_url, model, tenant_contributed_base_url, tenant_contributed_model, inherit_env_key = tenant_route(
                     provider=provider,
                     base_url=row.get("base_url"),
@@ -452,6 +461,27 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
             api_key_from_tenant=tenant_contributed_key,
         )
 
+    # Per-tenant residency: the prompt carries this tenant's data.
+    region = residency.target_region(
+        base_url=final_base, from_tenant=tenant_contributed_base_url, provider=tenant_provider, settings=tenant_settings
+    )
+    refused = await residency.refusal(
+        tenant_ref, base_url=final_base, from_tenant=tenant_contributed_base_url, provider=tenant_provider, settings=tenant_settings
+    )
+    if refused:
+        return LlmConfig(
+            allowed=False,
+            base_url=final_base,
+            model=final_model,
+            api_key=None,
+            source=source,
+            reason=refused,
+            model_from_tenant=tenant_contributed_model,
+            base_url_from_tenant=tenant_contributed_base_url,
+            api_key_from_tenant=tenant_contributed_key,
+            data_region=region,
+        )
+
     return LlmConfig(
         allowed=True,
         base_url=final_base,
@@ -463,6 +493,7 @@ async def resolve_llm_config(tenant_ref: str | None) -> LlmConfig:
         base_url_from_tenant=tenant_contributed_base_url,
         api_key_from_tenant=tenant_contributed_key,
         daybreak_blue=daybreak_blue,
+        data_region=region,
     )
 
 

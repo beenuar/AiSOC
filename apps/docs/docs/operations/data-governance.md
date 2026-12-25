@@ -63,24 +63,60 @@ flatten "held" to a boolean and treat it as "not expired".
 
 ## Residency
 
-Two fields on the tenant: `data_region`, and `residency_enforced`.
+Two fields on the tenant: `data_region`, and `residency_enforced`. The region
+is either a cloud region (`eu-west-1`, `europe-west4`), which pins to exactly
+that region, or a geography (`eu`, `us`, `uk`, `ca`, `au`, `jp`, `in`, `ap`,
+`sa`, `me`, `af`, `ch`, `kr`, `sg`), which admits any region inside it.
 
-Enforcement is **off by default**, and deliberately so — turning it on
-for an existing tenant whose data already spans regions would break it
-silently. Adopting it is a step you take.
+Enforcement is **off by default**, and deliberately so: turning it on for an
+existing tenant whose data already spans regions would break it silently.
+Adopting it is a step you take, in **Settings → Retention → Data residency**
+or with `PUT /api/v1/governance/residency`.
 
-When it is on:
+The operator declares where the deployment itself runs:
+
+| Setting | Meaning |
+|---|---|
+| `AISOC_DATA_REGION` | Where this deployment keeps tenant data (Postgres, the event lake) |
+| `AISOC_LLM_REGION` | Where this deployment's own model endpoint processes prompts |
+
+A tenant cannot enforce a region that `AISOC_DATA_REGION` is outside of, and
+an unset value is unknown, not assumed: the setting can never promise more
+than the deployment keeps.
+
+When enforcement is on, these are checked before anything leaves:
+
+| Where data goes | Its region comes from | Checked in |
+|---|---|---|
+| Model calls through the tenant's BYOK credential | `settings.data_region` on the credential; else the region Bedrock or Vertex is configured for; else the host (`bedrock-runtime.<region>.amazonaws.com`, `<region>-aiplatform.googleapis.com`, `eu.api.openai.com`) | the API's and the agents' model resolvers, and the agents' model-call chokepoint |
+| Model calls to the deployment's own model | `AISOC_LLM_REGION`, else the host as above | the same, and the API's model-call helper |
+| Saving a BYOK credential | as above | `PUT /api/v1/llm/credentials` refuses it |
+| Archive exports | the policy's `s3_region` | saving the policy, and every sweep |
+| Portability exports | the request's `s3_region` | `POST /api/v1/lake/portability-exports` |
 
 | Situation | Outcome |
 |---|---|
-| Operation targets the tenant's region | Allowed |
-| Operation targets a different region | **Refused**, violation recorded |
-| Operation declares no region | **Refused** — it cannot be shown to respect the constraint |
-| Enforcement on, tenant declares no region | **Refused** — the alternative permits everything under a setting an operator believes is strict |
+| Destination is in the tenant's region | Allowed |
+| Destination is in a different region | **Refused**, violation recorded |
+| Destination's region is unknown | **Refused**: it cannot be shown to respect the constraint |
+| Enforcement on, tenant declares no region | **Refused**: the alternative permits everything under a setting an operator believes is strict |
 
-Violations are written to `residency_violations` **even when the
-operation is refused**. A refusal nobody counted cannot answer "has
-this ever happened", which is the question an auditor asks.
+A refused model call falls back exactly as an air-gap refusal does: triage
+and explain use the deterministic path, and hunts, translation, phishing and
+the knowledge base use their non-model answers.
+
+Violations are written to `residency_violations` **even when the operation is
+refused**, in their own transaction, and listed at
+`GET /api/v1/governance/residency/violations`. A refusal nobody counted cannot
+answer "has this ever happened", which is the question an auditor asks.
+`GET /api/v1/governance/residency` shows each destination against the
+tenant's region, and the MCP tool `aisoc_residency_posture` returns the same.
+
+What is not covered: the agents service reads the tenant's setting from
+Postgres and keeps it for a minute. If it has never been able to read it (no
+database configured) it does not block the call, and logs that it could not.
+Model calls the agents make without naming a tenant carry no tenant's data
+and are not gated.
 
 ## Field-level access
 

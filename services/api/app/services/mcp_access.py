@@ -89,6 +89,8 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_mcp_gateway_policies": "ai_estate:read",
     "aisoc_training_scores": "cases:read",
     "aisoc_intel_actions": "alerts:read",
+    "aisoc_security_lake_deliveries": "settings:read",
+    "aisoc_residency_posture": "settings:read",
     "aisoc_list_investigations": "cases:read",
     "aisoc_get_investigation": "cases:read",
     "aisoc_replay_decision": "cases:read",

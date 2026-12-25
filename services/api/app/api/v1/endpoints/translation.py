@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import uuid
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -122,7 +123,7 @@ def _user_prompt(req: TranslateRequest) -> str:
     )
 
 
-async def _llm_translate(req: TranslateRequest) -> dict[str, Any] | None:
+async def _llm_translate(req: TranslateRequest, *, tenant_id: uuid.UUID | None = None) -> dict[str, Any] | None:
     model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
     # Resolved together with the route: when the call goes to the bundled
     # gateway the bearer is the gateway's master key, not a provider key.
@@ -142,6 +143,7 @@ async def _llm_translate(req: TranslateRequest) -> dict[str, Any] | None:
         # pasted in with a raw log sample attached is refused rather than
         # forwarded.
         body = await safe_chat_completions_request(
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -264,7 +266,7 @@ async def translate_rule(body: TranslateRequest, user: Annotated[AuthUser, Depen
         raise HTTPException(status_code=400, detail="At least one target_format is required.")
 
     try:
-        payload = await _llm_translate(body)
+        payload = await _llm_translate(body, tenant_id=user.tenant_id)
     except AirgapViolation as exc:
         # Surface the misconfig clearly instead of silently falling back —
         # otherwise an operator who flipped on AISOC_AIRGAPPED would see

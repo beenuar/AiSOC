@@ -120,7 +120,7 @@ Analyse the submitted artifact and return ONLY valid JSON with:
 }"""
 
 
-async def _triage(artifact_kind: str, content: str, urls: list[str]) -> TriageResult | None:
+async def _triage(artifact_kind: str, content: str, urls: list[str], *, tenant_id: uuid.UUID | None = None) -> TriageResult | None:
     model = os.getenv("LLM_MODEL") or resolve_model_alias("investigation")
     # Resolved together with the route: when the call goes to the bundled
     # gateway the bearer is the gateway's master key, not a provider key.
@@ -142,6 +142,7 @@ async def _triage(artifact_kind: str, content: str, urls: list[str]) -> TriageRe
         # the single most likely place in the product to ship a raw log or a
         # secret to a third party.
         body = await safe_chat_completions_request(
+            tenant_id=tenant_id,
             api_key=api_key,
             model=model,
             messages=[
@@ -369,7 +370,7 @@ async def submit(
     body: SubmitRequest, db: DBSession, user: Annotated[AuthUser, Depends(require_permission("cases:write"))]
 ) -> SubmissionResponse:
     try:
-        result = await _triage(body.artifact_kind, body.raw_content or "", body.urls)
+        result = await _triage(body.artifact_kind, body.raw_content or "", body.urls, tenant_id=user.tenant_id)
     except AirgapViolation:
         # Air-gapped mode is on but the configured LLM endpoint isn't on the
         # allowlist — fall through to heuristic triage rather than 503-ing
@@ -500,7 +501,7 @@ async def report(
     analysis = await phishing_analysis.analyse_message(message)
 
     try:
-        result = await _triage("email", message.body_text, list(message.urls))
+        result = await _triage("email", message.body_text, list(message.urls), tenant_id=user.tenant_id)
     except AirgapViolation:
         result = None
     if not result:
@@ -988,7 +989,7 @@ async def retriage(
         raise HTTPException(status_code=404, detail="Submission not found.")
 
     try:
-        result = await _triage(existing.artifact_kind, existing.raw_content or "", list(existing.urls or []))
+        result = await _triage(existing.artifact_kind, existing.raw_content or "", list(existing.urls or []), tenant_id=user.tenant_id)
     except AirgapViolation:
         result = None
     if not result:

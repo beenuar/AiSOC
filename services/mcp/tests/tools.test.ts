@@ -72,6 +72,10 @@ const EXPECTED_TOOLS = [
   "aisoc_training_scores",
   // What threat intelligence led to.
   "aisoc_intel_actions",
+  // Findings delivered into the tenant's Security Lake.
+  "aisoc_security_lake_deliveries",
+  // Per-tenant data residency.
+  "aisoc_residency_posture",
 ] as const;
 
 describe("tool registry", () => {

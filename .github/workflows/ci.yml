@@ -600,6 +600,10 @@ jobs:
       # key" differently about the same text is the drift this prevents.
       - name: Verify vendored AI redaction patterns are in sync
         run: python scripts/sync_vendored_ai_redaction.py --check
+      # Data residency: the agents enforce the same region rules as the API at
+      # their model-call chokepoint, from a copy in their own image.
+      - name: Verify the agents' residency region rules match the API's
+        run: python scripts/sync_vendored_residency_regions.py --check
       # The prompt-injection patterns, generated from the agents guard's own
       # rule table rather than hand-copied. The repository scanner (wave-2
       # 7.2) flags an agent-instruction file or a skill whose text tries to

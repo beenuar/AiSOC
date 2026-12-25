@@ -592,6 +592,16 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("INTEL_ACTIONS_ENABLED", "AISOC_INTEL_ACTIONS_ENABLED"),
     )
     INTEL_ACTIONS_INTERVAL_SECONDS: int = 300
+    # Findings delivered into each opted-in tenant's Amazon Security Lake as
+    # OCSF Parquet (app/services/security_lake.py). Tenants opt in through
+    # their own settings, so the worker runs by default and does nothing for
+    # a tenant that has not. Security Lake asks for objects at least five
+    # minutes apart, hence the 900s default.
+    SECURITY_LAKE_EXPORT_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("SECURITY_LAKE_EXPORT_ENABLED", "AISOC_SECURITY_LAKE_EXPORT_ENABLED"),
+    )
+    SECURITY_LAKE_EXPORT_INTERVAL_SECONDS: int = 900
     CASE_AUTO_CLOSE_AFTER_DAYS: int = 7
     CASE_AUTO_CLOSE_INTERVAL_SECONDS: int = 3600
     CASE_AUTO_CLOSE_BATCH_LIMIT: int = 500
@@ -970,6 +980,13 @@ class Settings(BaseSettings):
     # and ``.local`` / ``.internal`` / ``.lan`` hostnames are always
     # implicitly allowed.
     AISOC_AIRGAP_ALLOWLIST: list[str] = []
+    # Where this deployment keeps tenant data (Postgres, the event lake) and
+    # where its own model endpoint processes prompts, as a cloud region
+    # ("eu-west-1") or a geography ("eu"). Declarations by the operator, read
+    # by per-tenant residency (app/services/residency.py). Unset means unknown,
+    # and an unknown region satisfies no tenant that enforces residency.
+    AISOC_DATA_REGION: str = ""
+    AISOC_LLM_REGION: str = ""
 
     @field_validator("AISOC_AIRGAP_ALLOWLIST", mode="before")
     @classmethod

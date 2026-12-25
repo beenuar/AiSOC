@@ -88,6 +88,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per source and with the reasons, also at
   `GET /api/v1/marketplace/executable-gap` and as the MCP tool
   `aisoc_executable_gap`.
+- **Per-tenant data residency is enforced.** A tenant's `data_region` (a
+  cloud region or a geography such as `eu`) now holds model calls, BYOK
+  endpoints and archive and portability exports in region when the tenant
+  enforces it, in the API and at the agents' model-call chokepoint. Every
+  refusal is counted in `residency_violations`. The deployment declares
+  where it stores data and runs its model (`AISOC_DATA_REGION`,
+  `AISOC_LLM_REGION`), and a tenant cannot enforce a region its storage is
+  outside. API under `/api/v1/governance/residency`, MCP tool
+  `aisoc_residency_posture`, a panel under Settings, Retention.
+- **AiSOC findings can be delivered into Amazon Security Lake.** Each alert
+  becomes an OCSF 1.3.0 Detection Finding, written as Zstandard Parquet under
+  the custom source's location and partitioned by region, account and UTC
+  event day, with later changes delivered as updates or closes. Off until a
+  tenant sets the source in Settings; deliveries and failures are logged with
+  row counts and SHA-256. API under `/api/v1/security-lake`, MCP tool
+  `aisoc_security_lake_deliveries`, docs at `integrations/security-lake`.
+  Adds `pyarrow` to the API's dependencies.
 - **Threat intelligence now leads to action.** When an alert's intelligence
   says a user's credentials are exposed, AiSOC proposes a password reset in
   the approval queue; when a domain imitates the brand, it opens a takedown
