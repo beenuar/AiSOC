@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def test_oauth_app_writes_record_one_outcome_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
-<<<<<<< HEAD
     dsn = os.getenv("DATABASE_URL", "")
     if not dsn:
         pytest.skip("requires a migrated test PostgreSQL database")
@@ -32,12 +31,6 @@ async def test_oauth_app_writes_record_one_outcome_per_request(monkeypatch: pyte
         if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
             pytest.fail(f"MSSP_ISOLATION_REQUIRED is set and no database answered: {exc}")
         pytest.skip(f"no database answered at DATABASE_URL ({type(exc).__name__})")
-=======
-    dsn = os.getenv("AISOC_TEST_POSTGRES_DSN", "")
-    if not dsn:
-        pytest.skip("requires a migrated test PostgreSQL database")
-    engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
->>>>>>> fd01fee8f (feat(audit): record OAuth application registration changes)
     tenant, actor = uuid.uuid4(), uuid.uuid4()
     user = CurrentUser(
         user_id=actor,
@@ -75,15 +68,10 @@ async def test_oauth_app_writes_record_one_outcome_per_request(monkeypatch: pyte
                     response = await client.put(path, json={"client_id": name, "client_secret": "unused", "scopes": ["fixture"]})
                     assert response.status_code == 200, response.text
                     assert response.json()["client_id"] == name
-<<<<<<< HEAD
                 result = await client.delete(path)
                 assert result.status_code == 204
                 result = await client.delete(path)
                 assert result.status_code == 204
-=======
-                assert (await client.delete(path)).status_code == 204
-                assert (await client.delete(path)).status_code == 204
->>>>>>> fd01fee8f (feat(audit): record OAuth application registration changes)
 
             async with sessions() as db:
                 rows = (await db.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index))).all()
