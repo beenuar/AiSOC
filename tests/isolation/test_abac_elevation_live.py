@@ -783,7 +783,8 @@ class TestEachServiceStartsWithItsOwnCredential:
         await self._start_api(monkeypatch, declaration)
         async with pool.acquire() as conn:
             identity_id = await conn.fetchval("SELECT id::text FROM workload_identities WHERE secret_prefix = $1", secret[:16])
-        assert (await app_client.delete(f"/api/v1/workload-identities/{identity_id}", headers=admin)).status_code == 204
+        revoked = await app_client.delete(f"/api/v1/workload-identities/{identity_id}", headers=admin)
+        assert revoked.status_code == 204
 
         await self._start_api(monkeypatch, declaration)
 
