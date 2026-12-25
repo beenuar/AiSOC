@@ -207,7 +207,8 @@ async def test_an_unknown_role_is_refused_by_the_api_and_the_table(world) -> Non
         async with seed.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT INTO connectors (id, tenant_id, name, connector_type, category, credential_role) VALUES (:i, :t, 'x', 'crowdstrike', 'edr', 'admin')"
+                    "INSERT INTO connectors (id, tenant_id, name, connector_type, category, credential_role)"
+                    " VALUES (:i, :t, 'x', 'crowdstrike', 'edr', 'admin')"
                 ),
                 {"i": uuid.uuid4(), "t": tenant},
             )
