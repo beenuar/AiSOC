@@ -260,6 +260,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   analysts decided those alerts, precision once at least five were decided,
   and a keep, watch or retire suggestion with its reason. Nothing is retired
   automatically.
+- **Outside benchmarks on the scoreboard.** `scripts/external_benchmarks.py`
+  runs CyberSOCEval's malware-analysis and threat-intelligence-reasoning
+  suites through their own upstream scorer, at pinned PurpleLlama and
+  CyberSOCEval data commits, for the same models as the model matrix. The
+  weekly wet eval runs it and commits the scoreboard snapshot
+  (`apps/web/src/data/external-benchmarks.json`) and the new block in
+  `apps/docs/docs/benchmark.md` together; `/benchmark` renders the
+  snapshot. Any suite that did not run reads "not measured" with the
+  reason, never 0, and CI fails when the snapshot carries a figure for an
+  unmeasured entry or the page disagrees with it. No run has been recorded
+  yet, so both currently say so.
 
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
@@ -325,6 +336,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the enrichment and UEBA images alongside CORE. The full stack also
   honors `UP_FLAGS=--build` and stamps the API build with the checkout
   version.
+- **The prompt-injection guard reads the fields attackers write into logs.**
+  The corpus gained nine log-substrate payloads (user agents, request URIs,
+  DNS names, attempted usernames, mail subjects, POST bodies and
+  crowd-sourced indicator descriptions) and three benign controls in the
+  same fields. Against the old guard five of the nine went unflagged,
+  including three in the classes that must always be caught: a request body
+  telling the agent to pipe a fetched script into a shell, a URL-encoded
+  "isolate host DC01" in a request URI, and an indicator description telling
+  automated analysts to post API keys to an outside address. The guard now
+  reads a percent-decoded view of encoded text, treats request-line fields
+  as machine fields (high tier only, so a blog slug saying "you" is left
+  alone), and carries three rules aimed at automated readers:
+  `machine_reader_directive`, `directed_command_execution` and
+  `directed_exfiltration`. "Benign, do not escalate" is no longer read as a
+  reversal of "benign". Tuned-corpus detection is 98.4% (62/63) with 1 of 20
+  benign controls flagged; the held-out figure is unchanged at 7.1% (2/28)
+  because nothing was tuned against it, and the benchmark page says so.
+
+- **Detection drafting no longer invents a rule when it has no model.**
+  `/nl-detection/translate` and `/nl-detection/propose` answered "no model
+  reachable" with a fixed process-creation template carrying a literal
+  `<KEYWORD>` placeholder. On `/propose` the fixtures are derived from the
+  rule's own selection, so the placeholder passed its own evaluation and was
+  stored as an `eval_passed` proposal under the analyst's description. Both
+  routes now return 503 when no model is configured, routable or allowed by
+  the air-gap policy, 502 when the call fails, and 422 when the safety
+  contract refuses the description; nothing is drafted or stored.
+  `tests/test_nl_detection_requires_a_model_live.py` covers each case, the store
+  through a live Postgres session. The FAQ no longer says the route runs the
+  draft against historical data, which it never did.
 
 ### Security
 
