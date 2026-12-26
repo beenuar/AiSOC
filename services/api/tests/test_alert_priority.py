@@ -109,3 +109,26 @@ class TestUnknownInputsAreRankedNotDropped:
         """Most deployments have no CMDB on day one, and the queue must
         still work."""
         assert score_alert_priority(severity="critical").score == 900
+
+
+class TestExpectedActivityIsOneBoundedFactor:
+    """#2558: a corroborated duty lowers review priority, never severity."""
+
+    def test_a_corroborated_match_lowers_and_is_explained(self) -> None:
+        plain = score_alert_priority(severity="critical")
+        explained = score_alert_priority(
+            severity="critical",
+            expected_activity={"effect": "lower_review_priority", "duty": {"id": "d", "version": 2}},
+        )
+        assert explained.score < plain.score
+        assert explained.rationale[-1]["factor"] == 0.8
+        assert "version 2" in explained.rationale[-1]["reason"]
+
+    def test_it_cannot_drop_an_alert_below_the_tier_beneath(self) -> None:
+        explained_critical = score_alert_priority(severity="critical", expected_activity={"effect": "lower_review_priority"})
+        plain_high = score_alert_priority(severity="high")
+        assert explained_critical.score > plain_high.score
+
+    def test_any_other_effect_changes_nothing(self) -> None:
+        for recorded in (None, {}, {"effect": "none"}, {"effect": "raise"}, "lower_review_priority"):
+            assert score_alert_priority(severity="high", expected_activity=recorded).score == score_alert_priority(severity="high").score

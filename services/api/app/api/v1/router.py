@@ -48,6 +48,7 @@ from app.api.v1.endpoints import (
     email_approval,
     evaluations,
     execution_switches,
+    expected_activity,
     federated,
     feedback,
     forensics,
@@ -351,6 +352,7 @@ api_router.include_router(learning_curve.router)
 api_router.include_router(autonomy_policy.router)
 api_router.include_router(response_schedule.router)
 api_router.include_router(triage_questions.router)
+api_router.include_router(expected_activity.router)
 
 # Business Context Rules — Track 3, T3.5 (v8.0 parallel team plan).
 # YAML rule engine that mutates fused alerts (severity bump, route, suppress,

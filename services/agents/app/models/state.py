@@ -126,6 +126,12 @@ class InvestigationState(BaseModel):
     # `{"block": str, "answered": int, "unanswerable": int, "skipped": [...]}`.
     triage_questions: dict[str, Any] | None = None
 
+    # Expected activity (#2558): whether this finding is a duty an operator
+    # recorded being carried out, computed before the prompt. ``snapshot`` is
+    # what the verdict records, once; ``block`` is the rendered prompt text,
+    # with the operator's reason inside an untrusted envelope.
+    expected_activity: dict[str, Any] | None = None
+
     # The verdict's business-impact element, kept only when every citation it
     # carries resolves to supplied context (rule ids, identity accounts). An
     # uncited impact statement is dropped, not rendered — same discipline as

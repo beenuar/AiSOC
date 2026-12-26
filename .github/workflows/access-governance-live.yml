@@ -208,3 +208,52 @@ jobs:
           set -euo pipefail
           python scripts/check_one_permission_model.py --check
           python scripts/check_one_permission_model.py --self-test
+
+      # Expected activity (#2558): who may record a duty, that a duty cannot
+      # be a blanket exception, that a tenant only reaches its own, that each
+      # change is versioned and audited, and that the preview runs the
+      # evaluator triage runs. A skip is a failure here too.
+      - name: Expected activity is narrow, tenant-scoped, versioned and audited
+        working-directory: services/api
+        env:
+          ISOLATION_IAM_DSN: ${{ env.IAM_DSN }}
+          ISOLATION_IAM_ADMIN_DSN: ${{ env.DATABASE_MIGRATION_URL }}
+          DATABASE_URL: ${{ env.IAM_DSN }}
+        run: |
+          set -euo pipefail
+          summary="$(python -m pytest tests/test_expected_activity_live.py -q --tb=short -p no:cacheprovider 2>&1)" || { printf '%s\n' "$summary"; exit 1; }
+          printf '%s\n' "$summary"
+          if printf '%s' "$summary" | grep -qE '[0-9]+ skipped'; then
+            echo "FAIL: the expected-activity suite skipped. A skip in this job is a failure."
+            exit 1
+          fi
+          printf '%s' "$summary" | grep -qE '[0-9]+ passed' || { echo "FAIL: nothing ran."; exit 1; }
+
+      # Remove the exact-identity rule and require the suite to go red, so a
+      # validator that stopped validating cannot pass as one that works.
+      - name: The gate fails when a duty may name a whole domain
+        working-directory: services/api
+        env:
+          ISOLATION_IAM_DSN: ${{ env.IAM_DSN }}
+          ISOLATION_IAM_ADMIN_DSN: ${{ env.DATABASE_MIGRATION_URL }}
+          DATABASE_URL: ${{ env.IAM_DSN }}
+        run: |
+          set -euo pipefail
+          cp app/api/v1/endpoints/expected_activity.py /tmp/ea.bak
+          python - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path("app/api/v1/endpoints/expected_activity.py")
+          s = p.read_text()
+          needle = 'if value.startswith("@") or "*" in value or "?" in value:'
+          if needle not in s:
+              print("negative control could not find the exact-identity rule to remove")
+              sys.exit(1)
+          p.write_text(s.replace(needle, "if False:", 1))
+          PY
+          if python -m pytest tests/test_expected_activity_live.py -q -p no:cacheprovider >/dev/null 2>&1; then
+            cp /tmp/ea.bak app/api/v1/endpoints/expected_activity.py
+            echo "FAIL: the suite passed with domain-wide duties allowed."
+            exit 1
+          fi
+          cp /tmp/ea.bak app/api/v1/endpoints/expected_activity.py
+          echo "OK: removing the exact-identity rule makes the suite fail, as it must."
