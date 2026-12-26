@@ -261,6 +261,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **A2A, both ways.** AiSOC publishes an Agent Card at
+  `/.well-known/agent-card.json` and answers the A2A 1.0 JSON-RPC binding at
+  `/api/v1/a2a` with two skills: `investigate-case`, whose task is the
+  investigation run itself, and `alert-verdict`. Each skill checks the
+  permission the console action needs. In the other direction, outside agents
+  are registered from their card URL (1.x or 0.3), sent messages on behalf of a
+  case, and polled, with tokens stored encrypted and every step audited. A new
+  Agent-to-Agent console page and the MCP tool `aisoc_agent_delegations` show
+  both.
 - **Training mode.** An analyst can work one of the tenant's own closed
   incidents again from the alerts alone, with nothing that gives the ending
   away, answer the verdict, severity, ATT&CK techniques and response actions,

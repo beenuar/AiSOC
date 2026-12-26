@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **41 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **42 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -149,6 +149,7 @@ graph LR
 | `aisoc_get_rule_fixtures` | A custom rule's fixtures and whether its saved body passes them. |
 | `aisoc_threat_informed_gaps` | Techniques with no executable rule, ranked by the groups that target this tenant. |
 | `aisoc_mcp_gateway_policies` | The MCP gateway's per-agent tool allow-lists. |
+| `aisoc_agent_delegations` | Outside A2A agents and the tasks AiSOC delegated to them. |
 | `aisoc_list_investigations` | Page through agent investigation runs. |
 | `aisoc_get_investigation` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_training_scores` | Training-mode scenarios, and attempts with their scores. |
