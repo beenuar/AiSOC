@@ -19044,6 +19044,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/expected-activity:
+    get:
+      tags:
+      - expected-activity
+      summary: List Expected Activity
+      description: Every duty this tenant recorded, enabled, disabled and expired.
+      operationId: list_expected_activity_api_v1_expected_activity_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DutyOut'
+                type: array
+                title: Response List Expected Activity Api V1 Expected Activity Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - expected-activity
+      summary: Create Expected Activity
+      operationId: create_expected_activity_api_v1_expected_activity_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DutyIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/expected-activity/{duty_id}:
+    put:
+      tags:
+      - expected-activity
+      summary: Update Expected Activity
+      description: Replace a duty. Its version increments, so verdicts that used the
+        old one keep citing it.
+      operationId: update_expected_activity_api_v1_expected_activity__duty_id__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: duty_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Duty Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DutyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - expected-activity
+      summary: Delete Expected Activity
+      operationId: delete_expected_activity_api_v1_expected_activity__duty_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: duty_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Duty Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/expected-activity/preview:
+    get:
+      tags:
+      - expected-activity
+      summary: Preview Expected Activity
+      description: What triage would conclude about this tenant's stored finding with
+        the duties as they are now.
+      operationId: preview_expected_activity_api_v1_expected_activity_preview_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Preview Expected Activity Api V1 Expected Activity
+                  Preview Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/business-context/managed-rules:
     get:
       tags:
@@ -28567,6 +28707,12 @@ components:
           - type: string
           - type: 'null'
           title: Disposition
+        expected_activity:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Expected Activity
         src_ip_class:
           anyOf:
           - type: string
@@ -29035,6 +29181,12 @@ components:
           - type: string
           - type: 'null'
           title: Disposition
+        expected_activity:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Expected Activity
         src_ip_class:
           anyOf:
           - type: string
@@ -34639,6 +34791,151 @@ components:
       - lowConfidence
       - stale
       title: DriftSummary
+    DutyIn:
+      properties:
+        actor:
+          type: string
+          maxLength: 320
+          minLength: 1
+          title: Actor
+          description: One exact identity, as ingest projects it (e.g. an email).
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Actions
+          description: Exact action names, e.g. group.member.add.
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+          description: Glob patterns over the target's name or id.
+        target_exclude:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Target Exclude
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Source Networks
+          description: CIDRs the duty is carried out from.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        enabled:
+          type: boolean
+          title: Enabled
+          default: true
+      type: object
+      required:
+      - actor
+      - actions
+      - target_patterns
+      - reason
+      title: DutyIn
+    DutyOut:
+      properties:
+        actor:
+          type: string
+          maxLength: 320
+          minLength: 1
+          title: Actor
+          description: One exact identity, as ingest projects it (e.g. an email).
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Actions
+          description: Exact action names, e.g. group.member.add.
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+          description: Glob patterns over the target's name or id.
+        target_exclude:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Target Exclude
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Source Networks
+          description: CIDRs the duty is carried out from.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        enabled:
+          type: boolean
+          title: Enabled
+          default: true
+        id:
+          type: string
+          title: Id
+        version:
+          type: integer
+          title: Version
+        created_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        expired:
+          type: boolean
+          title: Expired
+      type: object
+      required:
+      - actor
+      - actions
+      - target_patterns
+      - reason
+      - id
+      - version
+      - created_at
+      - updated_at
+      - expired
+      title: DutyOut
     EdgeCreate:
       properties:
         source_id:
