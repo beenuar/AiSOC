@@ -92,6 +92,10 @@ PUBLIC_MODULES: dict[str, str] = {
 
 #: Individual public routes, each with the reason it is reachable anonymously.
 PUBLIC_ROUTES: dict[str, str] = {
+    "services/api/app/api/v1/endpoints/a2a.py::agent_card": (
+        "the A2A Agent Card: public by protocol, since a calling agent reads it to learn how to authenticate; "
+        "a static description of skills and the auth scheme, no tenant data and no caller input"
+    ),
     # -- service health, declared per service rather than in the shared module
     "services/actions/app/api/router.py::health": "liveness probe returning a static status document",
     "services/actions/app/main.py::health": "liveness probe returning a static status document",

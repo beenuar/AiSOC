@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -23,6 +23,7 @@ from app.core.config import get_settings
 from app.db.rls import TenantDBSession
 from app.models.sla import AlertSLAEvent, TenantSLAConfig
 from app.services import sla as sla_service
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/sla", tags=["sla"])
 
@@ -122,6 +123,7 @@ async def get_kpi_bar_targets(
 @router.put("/kpi-targets", response_model=KpiBarTargetsOut)
 async def put_kpi_bar_targets(
     body: KpiBarTargetsUpdate,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("sla:write"))],
     db: TenantDBSession,
 ) -> KpiBarTargetsOut:
@@ -132,7 +134,21 @@ async def put_kpi_bar_targets(
         merged = await sla_service.patch_tenant_kpi_bar_targets(db, current_user.tenant_id, patch)
     except ValueError:
         raise HTTPException(status_code=404, detail="Tenant not found") from None
-    return KpiBarTargetsOut.model_validate(merged)
+    saved = KpiBarTargetsOut.model_validate(merged)
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="sla.kpi_targets.update",
+        resource="sla_kpi_targets",
+        resource_id=str(current_user.tenant_id),
+        changes=saved.model_dump(),
+    )
+    await db.commit()
+    return saved
 
 
 @router.get("/config", response_model=list[SLAConfigOut])
@@ -149,6 +165,7 @@ async def get_sla_config(
 async def update_sla_config(
     severity: str,
     body: SLAConfigUpdate,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("sla:write"))],
     db: TenantDBSession,
 ) -> SLAConfigOut:
@@ -179,6 +196,19 @@ async def update_sla_config(
     config.mttc_target = body.mttc_target
     config.updated_at = datetime.utcnow()
 
+    await db.flush()
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="sla.config.update",
+        resource="sla_config",
+        resource_id=str(config.id),
+        changes={"severity": config.severity, **body.model_dump()},
+    )
     await db.commit()
     await db.refresh(config)
     return config  # type: ignore[return-value]

@@ -50,6 +50,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_list_alerts`, `aisoc_get_alert`, `aisoc_get_triage_verdict`, `aisoc_rule_precision` | `alerts:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
+| `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step`, `aisoc_agent_delegations` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule` | `rules:read` |
 | `aisoc_list_cases`, `aisoc_get_case`, `aisoc_list_investigations`, `aisoc_get_investigation`, `aisoc_replay_decision`, `aisoc_explain_step` | `cases:read` |
 | `aisoc_query_detections`, `aisoc_get_detection_rule`, `aisoc_executable_gap`, `aisoc_ai_threat_coverage` | `rules:read` |
@@ -126,7 +127,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **41 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **42 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -161,6 +162,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_get_rule_fixtures` | `rule_id` | A custom rule's true-positive and benign fixtures and whether its saved body passes them. |
 | `aisoc_threat_informed_gaps` | `limit?`, `include_covered?` | ATT&CK techniques with no executable rule, ranked by the threat groups that target this tenant's sectors and countries. |
 | `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |
+| `aisoc_agent_delegations` | `case_id?`, `limit?` | Outside A2A agents registered with AiSOC and the tasks delegated to them, with state and answer. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
 | `aisoc_training_scores` | `scope?` | Training-mode scenarios and attempts with scores and breakdowns; answers only once submitted. |
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |

@@ -82,6 +82,8 @@ const EXPECTED_TOOLS = [
   "aisoc_federated_search",
   // The archive as an Iceberg table.
   "aisoc_archive_iceberg",
+  // Outside A2A agents and the work delegated to them.
+  "aisoc_agent_delegations",
 ] as const;
 
 describe("tool registry", () => {

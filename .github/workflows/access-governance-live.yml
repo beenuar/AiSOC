@@ -200,6 +200,33 @@ jobs:
           cp /tmp/deps.bak app/api/v1/deps.py
           echo "OK: removing elevation resolution makes the suite fail, as it must."
 
+      - name: The gate fails when a workload's tenant binding stops being checked
+        working-directory: services/api
+        env:
+          ISOLATION_IAM_DSN: ${{ env.IAM_DSN }}
+          ISOLATION_IAM_ADMIN_DSN: ${{ env.DATABASE_MIGRATION_URL }}
+          DATABASE_URL: ${{ env.IAM_DSN }}
+        run: |
+          set -euo pipefail
+          cp app/api/v1/deps.py /tmp/deps.bak
+          python - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path("app/api/v1/deps.py")
+          s = p.read_text()
+          needle = "    if not workload_identity_service.authorizes_tenant(identity, tenant_id):\n"
+          if needle not in s:
+              print("negative control could not find the tenant binding check to remove")
+              sys.exit(1)
+          p.write_text(s.replace(needle, "    if False:\n", 1))
+          PY
+          if python -m pytest "../../tests/isolation/test_abac_elevation_live.py::TestWorkloadIdentitiesAreBoundToTheirTenants::test_a_workload_bound_to_one_tenant_cannot_act_for_another" -q >/dev/null 2>&1; then
+            cp /tmp/deps.bak app/api/v1/deps.py
+            echo "FAIL: the suite passed with the workload tenant binding never checked."
+            exit 1
+          fi
+          cp /tmp/deps.bak app/api/v1/deps.py
+          echo "OK: removing the tenant binding check makes the suite fail, as it must."
+
       # The one permission path stays single, and the two new properties are
       # checked inside it. Run here as well as in the general gate job so the
       # structural check and the behavioural one fail together.
