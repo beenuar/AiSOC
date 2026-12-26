@@ -29,6 +29,7 @@ else installed.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import logging
@@ -130,17 +131,20 @@ async def authorize(routes: list[Route], host: str, port: int) -> tuple[str | No
 
 
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Copy one direction until either side goes away.
+
+    A peer that drops the connection is how a tunnel ends, not a fault, so
+    those two errors end the copy quietly; anything else propagates.
+    """
     try:
-        while data := await reader.read(65536):
-            writer.write(data)
-            await writer.drain()
-    except (ConnectionError, asyncio.IncompleteReadError):
-        pass
+        with contextlib.suppress(ConnectionError, asyncio.IncompleteReadError):
+            while data := await reader.read(65536):
+                writer.write(data)
+                await writer.drain()
     finally:
-        try:
+        # Closing a socket the peer already dropped can itself raise.
+        with contextlib.suppress(OSError, RuntimeError):
             writer.close()
-        except Exception:  # noqa: BLE001 - closing a socket the peer already dropped
-            pass
 
 
 def _log(decision: str, host: str, port: int, reason: str) -> None:

@@ -41,7 +41,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gate_toolkit import repo_root, self_test_if_requested  # noqa: E402
+
+self_test_if_requested(__file__)
+
+REPO = repo_root()
 FORMAT = "aisoc-offline/1"
 OFFLINE_MODEL_VOLUME = "aisoc-offline-ollama"
 MODELS_ARCHIVE = "models/ollama-models.tar"
