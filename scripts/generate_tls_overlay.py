@@ -35,7 +35,11 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gate_toolkit import repo_root, self_test_main, verdict_args  # noqa: E402
+
+REPO = repo_root()
 BASE = REPO / "docker-compose.yml"
 OUT = REPO / "infra" / "compose" / "docker-compose.tls.yml"
 API_IMAGE = "ghcr.io/beenuar/aisoc-core-api:${AISOC_VERSION:-latest}"
@@ -216,7 +220,13 @@ def _quote(value: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="fail if the committed overlay is out of date")
+    parser.add_argument("--self-test", action="store_true", help="prove --check refuses an empty tree and detects drift")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return _self_test()
+    if not BASE.is_file():
+        print(f"no {BASE.name} under {REPO}: there is no CORE stack to derive the overlay from", file=sys.stderr)
+        return 2
     rendered = render(yaml.safe_load(BASE.read_text()))
     if args.check:
         if not OUT.is_file() or OUT.read_text() != rendered:
@@ -227,6 +237,18 @@ def main(argv: list[str] | None = None) -> int:
     OUT.write_text(rendered)
     print(f"wrote {OUT.relative_to(REPO)}")
     return 0
+
+
+def _self_test() -> int:
+    """The shared empty-tree probe, plus the one case only this script can express: drift."""
+    rendered = render(yaml.safe_load(BASE.read_text())) if BASE.is_file() else ""
+    drifted = rendered.replace("sslmode=verify-full", "sslmode=disable", 1)
+    detects_drift = bool(rendered) and drifted != rendered and OUT.is_file() and OUT.read_text() != drifted
+    return self_test_main(
+        Path(__file__).name,
+        verdict_args(Path(__file__)),
+        extra=(("an overlay that lost verify-full would not match the committed file", detects_drift),),
+    )
 
 
 if __name__ == "__main__":
