@@ -184,6 +184,7 @@ async def test_https_to_a_pinned_address_still_verifies_the_certificate_for_the_
     _Internal.received = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Internal)
     server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     server_ctx.load_cert_chain(cert, key)
     server.socket = server_ctx.wrap_socket(server.socket, server_side=True)
     port = server.server_address[1]
@@ -191,15 +192,17 @@ async def test_https_to_a_pinned_address_still_verifies_the_certificate_for_the_
     thread.start()
     monkeypatch.setenv("AISOC_SSRF_ALLOW_HOSTS", "agent.rebind.test,other.rebind.test")
     _dns(monkeypatch, "agent.rebind.test", ["127.0.0.1"])
+    client_ctx = ssl.create_default_context(cafile=ca)
+    client_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
-        async with httpx.AsyncClient(verify=ssl.create_default_context(cafile=ca), follow_redirects=False) as client:
+        async with httpx.AsyncClient(verify=client_ctx, follow_redirects=False) as client:
             card = await a2a.fetch_card(f"https://agent.rebind.test:{port}/.well-known/agent-card.json", client=client)
         assert card.name == "Remote triage agent"
 
         # A certificate for one name does not satisfy a request for another,
         # even though both are pinned to the same address.
         monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))])
-        async with httpx.AsyncClient(verify=ssl.create_default_context(cafile=ca), follow_redirects=False) as client:
+        async with httpx.AsyncClient(verify=client_ctx, follow_redirects=False) as client:
             with pytest.raises(a2a.A2aClientError):
                 await a2a.fetch_card(f"https://other.rebind.test:{port}/.well-known/agent-card.json", client=client)
     finally:
