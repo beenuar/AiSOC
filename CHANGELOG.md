@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Expected activity** (#2558). A tenant records who is expected to do what,
+  to which targets, from where (`/api/v1/expected-activity`, `settings:write`,
+  every change versioned and audited). Triage assesses each finding against
+  those duties before the model runs and records the assessment with the
+  verdict and on the alert. A match is context only: it blocks auto-close,
+  and a corroborated, uncontradicted match lowers review priority by one
+  bounded, explained factor (x0.8). Severity, status and the vendor's priority
+  are never changed. A preview runs the same evaluator over a stored finding.
+  Domain-wide or wildcard actors and match-everything targets are refused.
+  Docs: [Expected activity](https://beenuar.github.io/AiSOC/docs/console/expected-activity).
+
 ### Fixed
 
 - **Tally surfaces deduplicated.** Serial union-merge conflict resolution had

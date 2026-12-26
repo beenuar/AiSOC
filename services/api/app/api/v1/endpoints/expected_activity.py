@@ -46,9 +46,49 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/expected-activity", tags=["expected-activity"])
 
 MAX_DUTIES_PER_TENANT = 500
-_COLUMNS = """id::text AS id, actor, actions, target_patterns, target_exclude,
-              source_networks::text[] AS source_networks, reason, expires_at, enabled,
-              version, created_by::text AS created_by, created_at, updated_at"""
+
+# Written out in full in each statement: a column list spliced in by string
+# formatting would put a formatted string into `text()`, which the SQL scanner
+# rightly treats as an injection shape even when the pieces are constants.
+_SELECT_ALL = """
+SELECT id::text AS id, actor, actions, target_patterns, target_exclude,
+       source_networks::text[] AS source_networks, reason, expires_at, enabled,
+       version, created_by::text AS created_by, created_at, updated_at
+  FROM expected_activities
+ WHERE tenant_id = CAST(:t AS uuid)
+ ORDER BY created_at
+"""
+
+_SELECT_ENABLED = """
+SELECT id::text AS id, actor, actions, target_patterns, target_exclude,
+       source_networks::text[] AS source_networks, reason, expires_at, enabled,
+       version, created_by::text AS created_by, created_at, updated_at
+  FROM expected_activities
+ WHERE tenant_id = CAST(:t AS uuid) AND enabled
+"""
+
+_INSERT = """
+INSERT INTO expected_activities
+  (tenant_id, actor, actions, target_patterns, target_exclude, source_networks,
+   reason, expires_at, enabled, created_by)
+VALUES
+  (CAST(:t AS uuid), :actor, :actions, :targets, :exclude, CAST(:networks AS cidr[]),
+   :reason, :expires, :enabled, CAST(:by AS uuid))
+RETURNING id::text AS id, actor, actions, target_patterns, target_exclude,
+       source_networks::text[] AS source_networks, reason, expires_at, enabled,
+       version, created_by::text AS created_by, created_at, updated_at
+"""
+
+_UPDATE = """
+UPDATE expected_activities
+   SET actor = :actor, actions = :actions, target_patterns = :targets, target_exclude = :exclude,
+       source_networks = CAST(:networks AS cidr[]), reason = :reason, expires_at = :expires,
+       enabled = :enabled, version = version + 1, updated_at = now()
+ WHERE id = :id AND tenant_id = CAST(:t AS uuid)
+RETURNING id::text AS id, actor, actions, target_patterns, target_exclude,
+       source_networks::text[] AS source_networks, reason, expires_at, enabled,
+       version, created_by::text AS created_by, created_at, updated_at
+"""
 
 
 class DutyIn(BaseModel):
@@ -137,7 +177,7 @@ async def list_expected_activity(user: AuthUser, db: TenantDBSession) -> list[Du
     rows = (
         (
             await db.execute(
-                text(f"SELECT {_COLUMNS} FROM expected_activities WHERE tenant_id = CAST(:t AS uuid) ORDER BY created_at"),  # noqa: S608 - fixed column list
+                text(_SELECT_ALL),
                 {"t": str(user.tenant_id)},
             )
         )
@@ -161,16 +201,7 @@ async def create_expected_activity(payload: DutyIn, user: AuthUser, db: TenantDB
     row = (
         (
             await db.execute(
-                text(
-                    f"""
-                INSERT INTO expected_activities
-                  (tenant_id, actor, actions, target_patterns, target_exclude, source_networks, reason, expires_at, enabled, created_by)
-                VALUES
-                  (CAST(:t AS uuid), :actor, :actions, :targets, :exclude, CAST(:networks AS cidr[]),
-                   :reason, :expires, :enabled, CAST(:by AS uuid))
-                RETURNING {_COLUMNS}
-                """  # noqa: S608 - fixed column list
-                ),
+                text(_INSERT),
                 {
                     "t": str(user.tenant_id),
                     "actor": payload.actor,
@@ -200,16 +231,7 @@ async def update_expected_activity(duty_id: uuid.UUID, payload: DutyIn, user: Au
     row = (
         (
             await db.execute(
-                text(
-                    f"""
-                UPDATE expected_activities
-                   SET actor = :actor, actions = :actions, target_patterns = :targets, target_exclude = :exclude,
-                       source_networks = CAST(:networks AS cidr[]), reason = :reason, expires_at = :expires,
-                       enabled = :enabled, version = version + 1, updated_at = now()
-                 WHERE id = :id AND tenant_id = CAST(:t AS uuid)
-             RETURNING {_COLUMNS}
-                """  # noqa: S608 - fixed column list
-                ),
+                text(_UPDATE),
                 {
                     "id": duty_id,
                     "t": str(user.tenant_id),
@@ -272,7 +294,7 @@ async def preview_expected_activity(user: AuthUser, db: TenantDBSession, alert_i
     rows = (
         (
             await db.execute(
-                text(f"SELECT {_COLUMNS} FROM expected_activities WHERE tenant_id = CAST(:t AS uuid) AND enabled"),  # noqa: S608 - fixed column list
+                text(_SELECT_ENABLED),
                 {"t": str(user.tenant_id)},
             )
         )
