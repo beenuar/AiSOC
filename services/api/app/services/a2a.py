@@ -29,10 +29,16 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
 from app._vendor.ssrf_guard import SSRFError, validate_outbound_url
+from app._vendor.ssrf_guard import _allow_private_by_default as _ssrf_allow_private
+from app._vendor.ssrf_guard import _allowed_hosts as _ssrf_allowed_hosts
+from app._vendor.ssrf_guard import _coerce_ip as _ssrf_coerce_ip
+from app._vendor.ssrf_guard import _is_disallowed_address as _ssrf_disallowed
+from app._vendor.ssrf_guard import _resolve_host_addresses as _ssrf_resolve
 
 PROTOCOL_VERSION = "1.0"
 JSONRPC_BINDING = "JSONRPC"
@@ -266,14 +272,11 @@ def read_card(card: Any, *, card_url: str) -> RemoteCard:
 def _guard(url: str) -> str:
     """The URL as the SSRF guard approved it, or :class:`A2aClientError`.
 
-    Callers send to the returned value, not the string they were given. The
-    guard enforces the scheme allow-list, resolves the host and refuses
-    loopback, private, link-local and cloud-metadata addresses, and redirects
+    The guard enforces the scheme allow-list, resolves the host and refuses
+    loopback, private, link-local and cloud-metadata addresses. Callers do not
+    send to its result directly: :func:`_pin` connects to the address that was
+    checked, so a second DNS answer cannot redirect the request, and redirects
     are off on every client here, so no second URL reaches the wire unseen.
-    CodeQL's ``py/full-ssrf`` does not follow this helper across the function
-    boundary and reports these calls anyway; the same finding on
-    ``services/agents/app/hunt/from_report.py`` was dismissed as a false
-    positive for that reason.
     """
     try:
         return validate_outbound_url(url)
@@ -281,12 +284,68 @@ def _guard(url: str) -> str:
         raise A2aClientError(f"refused to contact {url}: {exc}") from exc
 
 
+@dataclass(frozen=True)
+class _Pinned:
+    """A guarded URL rewritten to connect to the address that was checked.
+
+    The guard resolves a hostname and checks every address. Handing the
+    hostname to the HTTP client would resolve it again, and DNS the remote
+    party controls can answer the check with a public address and the
+    connection with an internal one. So the address that passed is the one
+    connected to, and the hostname travels in ``Host`` and as the TLS server
+    name, so virtual hosting and certificate verification are unchanged.
+    """
+
+    url: str
+    host_header: str
+    sni_hostname: str | None
+
+
+def _pin(url: str) -> _Pinned:
+    """Resolve once, check every answer as the guard does, and pin the first."""
+    safe = _guard(url)
+    parts = urlsplit(safe.strip())
+    host = (parts.hostname or "").lower()
+    port = parts.port
+    netloc_host = f"[{host}]" if ":" in host else host
+    host_header = f"{netloc_host}:{port}" if port else netloc_host
+    if _ssrf_coerce_ip(host) is not None:
+        return _Pinned(url=safe, host_header=host_header, sni_hostname=None)
+    try:
+        addresses = _ssrf_resolve(host)
+    except SSRFError as exc:
+        raise A2aClientError(f"refused to contact {url}: {exc}") from exc
+    if host not in _ssrf_allowed_hosts():
+        allow_private = _ssrf_allow_private()
+        for ip in addresses:
+            blocked, reason = _ssrf_disallowed(ip, allow_private=allow_private)
+            if blocked:
+                raise A2aClientError(f"refused to contact {url}: {host!r} now resolves to a blocked address ({reason})")
+    pinned_ip = str(addresses[0])
+    pinned_netloc = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    if port:
+        pinned_netloc = f"{pinned_netloc}:{port}"
+    return _Pinned(
+        url=urlunsplit((parts.scheme, pinned_netloc, parts.path, parts.query, parts.fragment)),
+        host_header=host_header,
+        sni_hostname=host if parts.scheme.lower() == "https" else None,
+    )
+
+
+def _pinned_extensions(pinned: _Pinned) -> dict[str, Any]:
+    return {"sni_hostname": pinned.sni_hostname} if pinned.sni_hostname else {}
+
+
 async def fetch_card(card_url: str, *, client: httpx.AsyncClient | None = None) -> RemoteCard:
-    safe_card_url = _guard(card_url)
+    pinned = _pin(card_url)
     owns = client is None
     client = client or httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     try:
-        response = await client.get(safe_card_url, headers={"Accept": "application/json"})
+        response = await client.get(
+            pinned.url,
+            headers={"Accept": "application/json", "Host": pinned.host_header},
+            extensions=_pinned_extensions(pinned),
+        )
     except httpx.HTTPError as exc:
         raise A2aClientError(f"could not fetch {card_url}: {exc}") from exc
     finally:
@@ -389,8 +448,8 @@ async def call(
     client: httpx.AsyncClient | None = None,
 ) -> Any:
     """One JSON-RPC call to a remote agent; returns ``result`` or raises."""
-    safe_endpoint = _guard(endpoint_url)
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    pinned = _pin(endpoint_url)
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "Host": pinned.host_header}
     if protocol_version != "0.3":
         headers["A2A-Version"] = PROTOCOL_VERSION
     if token:
@@ -399,7 +458,7 @@ async def call(
     owns = client is None
     client = client or httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     try:
-        response = await client.post(safe_endpoint, json=body, headers=headers)
+        response = await client.post(pinned.url, json=body, headers=headers, extensions=_pinned_extensions(pinned))
     except httpx.HTTPError as exc:
         raise A2aClientError(f"could not reach {endpoint_url}: {exc}") from exc
     finally:
