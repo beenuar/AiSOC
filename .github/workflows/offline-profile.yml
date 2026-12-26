@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: offline-profile-${{ github.ref }}-${{ github.event_name }}
+  group: offline-profile-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
