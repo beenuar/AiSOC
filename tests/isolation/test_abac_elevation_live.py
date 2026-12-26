@@ -421,10 +421,12 @@ class TestWorkloadIdentitiesAuthenticateAService:
 
         secret, prefix, digest = mint_workload_secret()
         async with pool.acquire() as conn:
+            # Deployment-wide, stated: a row that names no tenant authority is
+            # refused by the table, so these fixtures say what they are.
             await conn.execute(
                 """
-                INSERT INTO workload_identities (service, description, scopes, secret_hash, secret_prefix)
-                VALUES ($1, $2, $3::text[], $4, $5)
+                INSERT INTO workload_identities (service, description, scopes, secret_hash, secret_prefix, all_tenants)
+                VALUES ($1, $2, $3::text[], $4, $5, TRUE)
                 """,
                 service,
                 "isolation suite",
@@ -489,6 +491,385 @@ class TestWorkloadIdentitiesAuthenticateAService:
         assert resp.status_code == 403, (
             f"a workload credential scoped to alerts:read created a case ({resp.status_code}); scopes are not enforced"
         )
+
+
+class TestWorkloadIdentitiesAreBoundToTheirTenants:
+    """A workload credential used to act for any tenant it named on the header.
+
+    That is right for the agents worker, which triages every tenant on the
+    deployment, and too much for a workload that serves one tenant or a few:
+    a leaked credential reached every tenant. Each identity now carries
+    either an explicit tenant allowlist or a separately granted
+    deployment-wide flag, and the binding is checked on every request, after
+    the credential and independently of its operation scopes.
+    """
+
+    async def _admin(self, pool) -> tuple[str, dict[str, str]]:  # noqa: ANN001
+        tenant_id, user_id = await _tenant_with_user(pool, role="admin")
+        return tenant_id, _auth(user_id, tenant_id)
+
+    async def _mint(self, app_client, auth: dict[str, str], **authority) -> dict:  # noqa: ANN001
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], **authority},
+        )
+        assert resp.status_code == 201, f"minting a workload identity failed: {resp.status_code} {resp.text}"
+        return resp.json()
+
+    async def _read_alerts(self, app_client, secret: str, tenant_id: str) -> int:  # noqa: ANN001
+        from app.api.v1.deps import SERVICE_TENANT_HEADER
+
+        resp = await app_client.get(
+            "/api/v1/alerts",
+            headers={"Authorization": f"Bearer {secret}", SERVICE_TENANT_HEADER: tenant_id},
+        )
+        return resp.status_code
+
+    async def test_a_workload_bound_to_one_tenant_cannot_act_for_another(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+        tenant_b, _ = await _tenant_with_user(pool, role="viewer")
+        minted = await self._mint(app_client, auth, tenant_ids=[tenant_a])
+
+        observed_1 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_1 == 200
+        status_b = await self._read_alerts(app_client, minted["secret"], tenant_b)
+        assert status_b == 403, f"a workload bound to tenant A acted for tenant B ({status_b})"
+
+    async def test_a_deployment_wide_workload_still_acts_for_every_tenant(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+        tenant_b, _ = await _tenant_with_user(pool, role="viewer")
+        minted = await self._mint(app_client, auth, all_tenants=True)
+
+        observed_2 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_2 == 200
+        observed_3 = await self._read_alerts(app_client, minted["secret"], tenant_b)
+        assert observed_3 == 200
+
+    async def test_minting_without_a_tenant_authority_is_refused(self, app_client, pool) -> None:  # noqa: ANN001
+        """Absent must not be the widest state: naming no tenant is refused, not deployment-wide."""
+        _, auth = await self._admin(pool)
+
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"]},
+        )
+
+        assert resp.status_code == 422, f"a workload identity was minted with no tenant authority ({resp.status_code})"
+
+    async def test_naming_both_a_tenant_list_and_every_tenant_is_refused(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [tenant_a], "all_tenants": True},
+        )
+
+        assert resp.status_code == 422
+
+    async def test_an_administrator_cannot_bind_a_workload_to_a_tenant_outside_their_scope(self, app_client, pool) -> None:  # noqa: ANN001
+        """The escalation a caller-named tenant list opens if nothing intersects it with scope."""
+        _, auth = await self._admin(pool)
+        someone_elses, _ = await _tenant_with_user(pool, role="viewer")
+
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [someone_elses]},
+        )
+
+        assert resp.status_code == 403, f"an administrator bound a workload to another tenant ({resp.status_code})"
+
+    async def test_an_organisation_owner_can_bind_to_a_tenant_in_their_portfolio(self, app_client, pool) -> None:  # noqa: ANN001
+        """The intersection narrows; it must not refuse what the MSSP model grants."""
+        home, owner_id = await _tenant_with_user(pool, role="admin")
+        managed, _ = await _tenant_with_user(pool, role="viewer")
+        unmanaged, _ = await _tenant_with_user(pool, role="viewer")
+        org_id = uuid.uuid4()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO organizations (id, slug, name, home_tenant_id) VALUES ($1, $2, 'Managed security', $3)",
+                org_id,
+                f"wl-binding-{org_id.hex[:8]}",
+                uuid.UUID(home),
+            )
+            await conn.execute("INSERT INTO organization_tenants (org_id, tenant_id) VALUES ($1, $2)", org_id, uuid.UUID(managed))
+            await conn.execute(
+                "INSERT INTO organization_members (id, org_id, user_id, org_role) VALUES ($1, $2, $3, 'owner')",
+                uuid.uuid4(),
+                org_id,
+                uuid.UUID(owner_id),
+            )
+        auth = _auth(owner_id, home)
+
+        managed_resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [managed]},
+        )
+        unmanaged_resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [managed, unmanaged]},
+        )
+
+        assert managed_resp.status_code == 201, f"an owner could not bind to a tenant they manage ({managed_resp.status_code})"
+        assert unmanaged_resp.status_code == 403, "one tenant outside the portfolio did not refuse the whole binding"
+
+    async def test_an_unknown_tenant_is_refused_exactly_like_one_out_of_scope(self, app_client, pool) -> None:  # noqa: ANN001
+        """Same answer for both, so the route cannot be used to learn which tenant ids exist."""
+        _, auth = await self._admin(pool)
+
+        resp = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=auth,
+            json={"service": "agents", "scopes": ["alerts:read"], "tenant_ids": [str(uuid.uuid4())]},
+        )
+
+        assert resp.status_code == 403, f"a workload was bound to a tenant that does not exist ({resp.status_code})"
+
+    async def test_rotation_keeps_the_binding(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+        tenant_b, _ = await _tenant_with_user(pool, role="viewer")
+        minted = await self._mint(app_client, auth, tenant_ids=[tenant_a])
+
+        rotated = await app_client.post(f"/api/v1/workload-identities/{minted['identity']['id']}/rotate", headers=auth)
+        assert rotated.status_code == 200
+        new_secret = rotated.json()["secret"]
+
+        observed_4 = await self._read_alerts(app_client, new_secret, tenant_a)
+        assert observed_4 == 200
+        observed_5 = await self._read_alerts(app_client, new_secret, tenant_b)
+        assert observed_5 == 403
+        assert rotated.json()["identity"]["tenant_ids"] == [tenant_a]
+
+    async def test_issuance_and_rotation_record_the_tenant_scope(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+        minted = await self._mint(app_client, auth, tenant_ids=[tenant_a])
+        identity_id = minted["identity"]["id"]
+        rotated = await app_client.post(f"/api/v1/workload-identities/{identity_id}/rotate", headers=auth)
+        assert rotated.status_code == 200
+        revoked = await app_client.delete(f"/api/v1/workload-identities/{identity_id}", headers=auth)
+        assert revoked.status_code == 204
+
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT action, changes FROM audit_log WHERE resource = 'workload_identity' AND resource_id = $1 ORDER BY created_at",
+                identity_id,
+            )
+        import json
+
+        recorded = {row["action"]: json.loads(row["changes"]) if isinstance(row["changes"], str) else row["changes"] for row in rows}
+        assert set(recorded) == {"workload_identity:create", "workload_identity:rotate", "workload_identity:revoke"}
+        for action, changes in recorded.items():
+            assert changes["tenant_ids"] == [tenant_a], f"{action} did not record the tenant scope: {changes}"
+            assert changes["all_tenants"] is False
+
+    async def test_a_revoked_bound_workload_is_refused_for_its_own_tenant(self, app_client, pool) -> None:  # noqa: ANN001
+        tenant_a, auth = await self._admin(pool)
+        minted = await self._mint(app_client, auth, tenant_ids=[tenant_a])
+        revoked = await app_client.delete(f"/api/v1/workload-identities/{minted['identity']['id']}", headers=auth)
+        assert revoked.status_code == 204
+
+        observed_6 = await self._read_alerts(app_client, minted["secret"], tenant_a)
+        assert observed_6 == 401
+
+
+def _declared_credential(service: str = "agents") -> tuple[str, str]:
+    """A secret as ``scripts/ensure_env.py`` generates it, and the API's declaration of it."""
+    import hashlib
+    import secrets as _secrets
+
+    secret = f"aisoc_wl_{_secrets.token_hex(24)}"
+    return secret, f"{service}:{secret[:16]}:{hashlib.sha256(secret.encode()).hexdigest()}"
+
+
+class TestEachServiceStartsWithItsOwnCredential:
+    """Installation provisions a credential per calling service (#2591).
+
+    Every deployment ran on one shared service token: a leak anywhere was a
+    leak everywhere, nothing said which service acted, and rotating it meant
+    restarting everything. The installer now generates a secret per service
+    and gives the API only its public half; the API records the identity when
+    it starts. These run the API's real startup step against the real table
+    and then authenticate through the real app.
+    """
+
+    @pytest_asyncio.fixture(autouse=True, loop_scope="module")
+    async def _no_provisioned_identities(self, pool):  # noqa: ANN001
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE workload_identities SET revoked_at = now() WHERE description = 'Provisioned at installation' AND revoked_at IS NULL"
+            )
+
+    async def _start_api(self, monkeypatch, *declarations: str) -> None:  # noqa: ANN001
+        from app.main import _provision_workload_identities
+
+        monkeypatch.setenv("AISOC_WORKLOAD_IDENTITIES", ",".join(declarations))
+        await _provision_workload_identities()
+
+    async def _get(self, app_client, secret: str, tenant_id: str, path: str = "/api/v1/alerts") -> int:  # noqa: ANN001
+        from app.api.v1.deps import SERVICE_TENANT_HEADER
+
+        resp = await app_client.get(path, headers={"Authorization": f"Bearer {secret}", SERVICE_TENANT_HEADER: tenant_id})
+        return resp.status_code
+
+    async def test_a_provisioned_credential_authenticates_as_its_service(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, _ = await _tenant_with_user(pool, role="viewer")
+        secret, declaration = _declared_credential()
+
+        await self._start_api(monkeypatch, declaration)
+
+        observed_1 = await self._get(app_client, secret, tenant_id)
+        assert observed_1 == 200
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT service, all_tenants, scopes, last_used_at FROM workload_identities"
+                " WHERE secret_prefix = $1 AND revoked_at IS NULL",
+                secret[:16],
+            )
+        assert row is not None, "startup did not provision the declared credential"
+        assert row["service"] == "agents"
+        assert row["all_tenants"] is True
+        assert row["last_used_at"] is not None, "the request was not attributed to the provisioned identity"
+
+    async def test_the_api_never_holds_the_secret_only_its_digest(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        secret, declaration = _declared_credential()
+        assert secret not in declaration
+
+        await self._start_api(monkeypatch, declaration)
+
+        async with pool.acquire() as conn:
+            stored = await conn.fetchval("SELECT secret_hash FROM workload_identities WHERE secret_prefix = $1", secret[:16])
+        assert stored == declaration.rsplit(":", 1)[1]
+
+    async def test_a_provisioned_service_is_refused_what_its_scopes_do_not_grant(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        from app.api.v1.deps import SERVICE_TENANT_HEADER
+
+        tenant_id, _ = await _tenant_with_user(pool, role="viewer")
+        secret, declaration = _declared_credential()
+        await self._start_api(monkeypatch, declaration)
+
+        resp = await app_client.post(
+            "/api/v1/cases",
+            headers={"Authorization": f"Bearer {secret}", SERVICE_TENANT_HEADER: tenant_id},
+            json={"title": "should not be created", "severity": "low"},
+        )
+
+        assert resp.status_code == 403, f"the agents credential created a case it holds no scope for ({resp.status_code})"
+
+    async def test_revoking_one_service_leaves_the_others_working(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, admin_id = await _tenant_with_user(pool, role="admin")
+        admin = _auth(admin_id, tenant_id)
+        agents_secret, declaration = _declared_credential()
+        await self._start_api(monkeypatch, declaration)
+        other = await app_client.post(
+            "/api/v1/workload-identities",
+            headers=admin,
+            json={"service": "ueba", "scopes": ["alerts:read"], "all_tenants": True},
+        )
+        assert other.status_code == 201
+        other_secret = other.json()["secret"]
+
+        async with pool.acquire() as conn:
+            agents_id = await conn.fetchval(
+                "SELECT id::text FROM workload_identities WHERE secret_prefix = $1 AND revoked_at IS NULL", agents_secret[:16]
+            )
+        revoked = await app_client.delete(f"/api/v1/workload-identities/{agents_id}", headers=admin)
+        assert revoked.status_code == 204
+
+        observed_2 = await self._get(app_client, agents_secret, tenant_id)
+        assert observed_2 == 401
+        observed_3 = await self._get(app_client, other_secret, tenant_id)
+        assert observed_3 == 200, "revoking the agents credential interrupted another service"
+
+    async def test_restarting_the_api_does_not_restore_a_revoked_credential(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, admin_id = await _tenant_with_user(pool, role="admin")
+        admin = _auth(admin_id, tenant_id)
+        secret, declaration = _declared_credential()
+        await self._start_api(monkeypatch, declaration)
+        async with pool.acquire() as conn:
+            identity_id = await conn.fetchval("SELECT id::text FROM workload_identities WHERE secret_prefix = $1", secret[:16])
+        revoked = await app_client.delete(f"/api/v1/workload-identities/{identity_id}", headers=admin)
+        assert revoked.status_code == 204
+
+        await self._start_api(monkeypatch, declaration)
+
+        observed_4 = await self._get(app_client, secret, tenant_id)
+        assert observed_4 == 401, "a restart brought a revoked credential back"
+
+    async def test_a_rotation_reflected_in_the_environment_is_not_provisioned_twice(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, admin_id = await _tenant_with_user(pool, role="admin")
+        admin = _auth(admin_id, tenant_id)
+        secret, declaration = _declared_credential()
+        await self._start_api(monkeypatch, declaration)
+        async with pool.acquire() as conn:
+            identity_id = await conn.fetchval("SELECT id::text FROM workload_identities WHERE secret_prefix = $1", secret[:16])
+
+        rotated = await app_client.post(f"/api/v1/workload-identities/{identity_id}/rotate", headers=admin)
+        assert rotated.status_code == 200
+        new_secret = rotated.json()["secret"]
+        import hashlib
+
+        await self._start_api(monkeypatch, f"agents:{new_secret[:16]}:{hashlib.sha256(new_secret.encode()).hexdigest()}")
+
+        async with pool.acquire() as conn:
+            live = await conn.fetchval(
+                "SELECT count(*) FROM workload_identities"
+                " WHERE service = 'agents' AND description = 'Provisioned at installation' AND revoked_at IS NULL"
+            )
+        assert live == 1, f"a rotation produced {live} live agents identities"
+        observed_5 = await self._get(app_client, new_secret, tenant_id)
+        assert observed_5 == 200
+
+    async def test_an_undeclared_service_is_refused_rather_than_given_a_default_scope(self, monkeypatch) -> None:  # noqa: ANN001
+        _, declaration = _declared_credential(service="fusion")
+
+        with pytest.raises(RuntimeError, match="no provisioned scope set"):
+            await self._start_api(monkeypatch, declaration)
+
+
+class TestTheSharedServiceTokenIsACompatibilityMode:
+    """``AISOC_SHARED_SERVICE_TOKEN=refuse`` turns the shared token off (#2591).
+
+    New installs get ``refuse`` from the installer alongside the per-service
+    credentials; an unset value keeps accepting it, so an upgrade does not lock
+    a running deployment out of its own API.
+    """
+
+    SHARED = "shared-token-under-test-0123456789abcdef"
+
+    async def _call(self, app_client, tenant_id: str) -> int:  # noqa: ANN001
+        from app.api.v1.deps import SERVICE_TENANT_HEADER
+
+        resp = await app_client.get("/api/v1/alerts", headers={"Authorization": f"Bearer {self.SHARED}", SERVICE_TENANT_HEADER: tenant_id})
+        return resp.status_code
+
+    async def test_refuse_turns_the_shared_token_away(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, _ = await _tenant_with_user(pool, role="viewer")
+        monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
+        monkeypatch.setenv("AISOC_SHARED_SERVICE_TOKEN", "refuse")
+
+        observed_6 = await self._call(app_client, tenant_id)
+        assert observed_6 == 401
+
+    async def test_unset_keeps_accepting_it_for_existing_deployments(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, _ = await _tenant_with_user(pool, role="viewer")
+        monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
+        monkeypatch.delenv("AISOC_SHARED_SERVICE_TOKEN", raising=False)
+
+        observed_7 = await self._call(app_client, tenant_id)
+        assert observed_7 == 200
+
+    async def test_an_unrecognised_mode_fails_closed(self, app_client, pool, monkeypatch) -> None:  # noqa: ANN001
+        tenant_id, _ = await _tenant_with_user(pool, role="viewer")
+        monkeypatch.setenv("AISOC_API_SERVICE_TOKEN", self.SHARED)
+        monkeypatch.setenv("AISOC_SHARED_SERVICE_TOKEN", "refsue")
+
+        observed_8 = await self._call(app_client, tenant_id)
+        assert observed_8 == 401
 
 
 async def _role_holding(pool, tenant_id: str, user_id: str, *, permissions: list[str]) -> None:  # noqa: ANN001

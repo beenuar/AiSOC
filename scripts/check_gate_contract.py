@@ -200,6 +200,17 @@ EMPTY_TREE_EXCEPTIONS: dict[str, dict[str, tuple[str, str]]] = {
             "covered instead by test_validate_ignores_refuses_a_missing_policy_file.",
         )
     },
+    "offline_bundle.py": {
+        ANY_SHAPE: (
+            "inconclusive",
+            "Not a check of the repository. It is the operator's tool for the air-gapped profile: build, "
+            "verify and load a bundle of images and models, each a subcommand that names a bundle directory "
+            "and needs a Docker daemon. Run with no arguments it refuses at argparse, before any file is "
+            "opened, so there is no empty-tree verdict to render. What it must get right (refusing an altered "
+            "image or model, loading nothing from a bundle that does not verify) is covered by "
+            "tests/test_offline_bundle.py, including a round trip through a real daemon in offline-profile.yml.",
+        )
+    },
     "openapi_diff.py": {
         ANY_SHAPE: (
             "inconclusive",

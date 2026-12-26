@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from app._health import install_health_routes, register_dependency
+from app.api.v1.endpoints.a2a import well_known_router as a2a_well_known_router
 from app.api.v1.endpoints.scim import ScimAuthFailed
 from app.api.v1.endpoints.scim import router as scim_router
 from app.api.v1.router import api_router
@@ -347,6 +348,36 @@ REQUEST_LATENCY = Histogram(
 )
 
 
+async def _provision_workload_identities() -> None:
+    from app.api.v1.deps import SHARED_SERVICE_TOKEN_MODE_VAR, shared_service_token_mode  # noqa: PLC0415
+    from app.db.database import AsyncSessionLocal  # noqa: PLC0415
+    from app.services.workload_provisioning import DeclarationError, provision_from_environment  # noqa: PLC0415
+
+    mode = shared_service_token_mode()
+    if mode == "accept" and (settings.ENVIRONMENT or "").strip().lower() == "production":
+        logger.warning(
+            "shared service token accepted (compatibility mode)",
+            setting=f"{SHARED_SERVICE_TOKEN_MODE_VAR}=accept",
+            remedy="run make up to issue per-service credentials, then set it to refuse",
+        )
+    else:
+        logger.info("shared service token mode", mode=mode)
+
+    try:
+        async with AsyncSessionLocal() as session:
+            outcomes = await provision_from_environment(session)
+    except DeclarationError as exc:
+        if (settings.ENVIRONMENT or "").strip().lower() == "production":
+            raise RuntimeError(str(exc)) from exc
+        logger.error("workload identity declarations refused", error=str(exc))
+        return
+    except Exception as exc:  # noqa: BLE001 - a schema that predates migration 203 must not stop the API
+        logger.warning("workload identity provisioning skipped", error=str(exc).replace("\n", " ")[:300])
+        return
+    if outcomes:
+        logger.info("workload identities provisioned", outcomes=outcomes)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan handler for startup and shutdown tasks."""
@@ -396,6 +427,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("SQL migrations applied", environment=settings.ENVIRONMENT)
         except Exception as exc:
             logger.warning("SQL migration run failed", error=str(exc))
+
+    # Per-service workload identities declared at installation, and whether
+    # the shared service token is still accepted. A malformed declaration is a
+    # service that would silently keep its old credential, so production
+    # refuses to boot on one; elsewhere it is logged and skipped.
+    await _provision_workload_identities()
 
     # Initialize Neo4j graph layer
     try:
@@ -1110,6 +1147,8 @@ def create_application() -> FastAPI:
 
     # Routers
     app.include_router(api_router)
+    # The A2A Agent Card lives at a fixed path outside /api/v1.
+    app.include_router(a2a_well_known_router)
     app.include_router(saml_router)
     app.include_router(oidc_router)
     # SCIM is mounted at /scim/v2 rather than under /api/v1. An identity

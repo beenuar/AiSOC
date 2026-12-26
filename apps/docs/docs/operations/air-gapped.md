@@ -6,6 +6,89 @@ sidebar_position: 6
 
 # Air-gapped / Local-LLM Mode
 
+There are two things here, and they are not the same:
+
+- **The offline profile** (`infra/compose/docker-compose.offline.yml`) contains
+  the stack at the network level. A service cannot reach the internet whatever
+  its code or configuration does, everything it runs comes from a verified
+  bundle, and the only way out is a gate you configure for your SIEM. Use this
+  for an air-gapped deployment.
+- **The `AISOC_AIRGAPPED` flag** and the older `docker-compose.airgap.yml`
+  overlay make the application itself avoid hosted model providers. That is a
+  second layer, not containment: it relies on every code path honouring it.
+
+## The offline profile
+
+### What contains it
+
+| Layer | What it does |
+|-------|--------------|
+| Stack network created `internal: true` | Docker gives it no route out of the host. A connection to anything outside the stack fails, and outside names do not resolve. |
+| Edge network with address translation off | The console, API, ingest endpoint and live-update channel also join it, so their published ports still accept connections. A connection one of them opens outwards has no way back. |
+| No external DNS | Every service except the gate resolves outside names against `127.0.0.1`, where nothing answers. Docker's resolver still answers the stack's own service names. Without this, a service on a network that is not `internal` would forward every name to the host's resolver, and a DNS query is itself a way out. |
+| `egress-gate` | The only container with a route out. It forwards only to the destinations in `AISOC_OFFLINE_ROUTES` and refuses everything else with 403. Connectors use it as their HTTP(S) proxy. |
+| No downloads | Every service has `pull_policy: never`, and `ollama-pull` no longer pulls. |
+| `offline-verify` | Before the model's users start, it checks the model's files against the bundle's digests and Ollama's own content hashes, and names every missing or altered file if it cannot. The stack then does not start. |
+
+`AISOC_AIRGAPPED=true` is still set on every service that reads it.
+
+### Build a bundle (on a connected machine)
+
+With the images present (`make pull` or a build) and the model pulled into
+the stack's Ollama volume:
+
+```bash
+python3 scripts/offline_bundle.py build --out aisoc-offline \
+  --model llama3.2:3b-instruct-q4_K_M --model-volume aisoc_ollama_data
+python3 scripts/offline_bundle.py verify aisoc-offline
+```
+
+`build` saves every image the offline profile runs and the model's files, and
+writes `manifest.json` with the SHA-256 of every archive, each image's ID and
+the SHA-256 of the model's Ollama manifest. Copy the directory across the gap.
+
+### Load and start it (on the offline host)
+
+```bash
+python3 scripts/offline_bundle.py load aisoc-offline
+AISOC_OFFLINE_ROUTES=siem.corp.example:8089,10.20.0.0/16:443 make up-offline
+```
+
+`load` verifies the bundle first and loads nothing if any archive or model
+file fails. It then loads the images, confirms each has the recorded ID,
+restores the model into the profile's volume and writes
+`offline/manifest.json` for the start-up check.
+
+`AISOC_OFFLINE_ROUTES` takes `host:port`, `cidr:port` or `[ipv6-cidr]:port`,
+comma-separated. A hostname route matches that name exactly. A range route
+matches the address the destination resolves to, and the gate connects to the
+address it checked. The cloud metadata address is refused even inside a
+listed range. Empty refuses everything. A malformed entry stops the gate
+rather than being skipped.
+
+### How it is proven
+
+`.github/workflows/offline-profile.yml` builds a bundle on a runner that has
+internet, deletes every image and the model, loads them from the bundle alone
+and starts the profile. Then, on that host:
+
+- a canary in a service on the stack network, and one in a service on the
+  edge network, cannot resolve or reach the internet, reach the listed SIEM
+  through the gate, and are refused anything else;
+- the same canary on an ordinary network does see the internet, so the
+  checks can fail;
+- one real event goes through ingest, the spine and fusion to an alert;
+- an altered model file stops the start-up check, by name.
+
+`tests/test_offline_profile_compose.py` holds the overlay to these properties
+for every service in the base stack, including ones added later.
+
+What it does not cover: the console's browser and the host itself are outside
+the stack, and a host-level firewall remains the right second layer for the
+host.
+
+## The application flag
+
 AiSOC can run **entirely within your network perimeter** with zero outbound LLM
 calls.  The feature is controlled by a single environment variable and a
 companion Docker Compose overlay that wires in a local inference server (Ollama,
