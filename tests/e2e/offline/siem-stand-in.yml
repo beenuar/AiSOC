@@ -1,0 +1,9 @@
+# CI only: a stand-in for an internal SIEM, for the offline profile's canary
+# (.github/workflows/offline-profile.yml). It sits on `aisoc-routes` alone, so
+# the only way a service in the stack can reach it is through `egress-gate`.
+services:
+  siem-stand-in:
+    image: python:3.12-slim
+    pull_policy: never
+    command: ["python", "-m", "http.server", "8089"]
+    networks: [aisoc-routes]
