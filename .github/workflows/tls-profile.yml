@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tls-profile-${{ github.ref }}-${{ github.event_name }}
+  group: tls-profile-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -155,17 +155,27 @@ jobs:
         run: |
           set -euo pipefail
           image=$(docker compose config --format json | python3 -c "import json,sys;print(json.load(sys.stdin)['services']['kafka']['image'])")
-          probe() { docker run --rm --network "$NET" -v aisoc_pki-api:/pki:ro --entrypoint sh "$image" -c "$1" 2>&1; }
+          # As root (0:0), the owner the API's PKI volume is generated for: the
+          # Kafka image's own user (1000) cannot read it, and a refusal caused
+          # by an unreadable file would pass the two checks below for the wrong
+          # reason. So each refusal is also checked not to be a file error.
+          probe() { docker run --rm --user 0:0 --network "$NET" -v aisoc_pki-api:/pki:ro --entrypoint sh "$image" -c "$1" 2>&1; }
+          not_a_file_error() { if grep -qiE "permission denied|no such file|NoSuchFileException|AccessDeniedException" "$1"; then echo "::error::refused for the wrong reason"; cat "$1"; exit 1; fi; }
           check='timeout 60 kafka-broker-api-versions --bootstrap-server kafka:29092'
           if probe "$check" >/tmp/plain.log; then echo "::error::plaintext accepted"; cat /tmp/plain.log; exit 1; fi
+          not_a_file_error /tmp/plain.log
           echo "plaintext refused"
-          nocert='printf "security.protocol=SSL\nssl.truststore.type=PEM\nssl.truststore.location=/pki/ca.pem\n" > /tmp/c.properties'
+          nocert='test -r /pki/ca.pem && printf "security.protocol=SSL\nssl.truststore.type=PEM\nssl.truststore.location=/pki/ca.pem\n" > /tmp/c.properties'
           if probe "$nocert && $check --command-config /tmp/c.properties" >/tmp/nocert.log; then
             echo "::error::TLS without a client certificate accepted"; cat /tmp/nocert.log; exit 1
           fi
+          not_a_file_error /tmp/nocert.log
+          tail -5 /tmp/nocert.log
           echo "no client certificate refused"
           withcert="$nocert && cat /pki/key.pem /pki/cert.pem > /tmp/ks.pem && printf \"ssl.keystore.type=PEM\nssl.keystore.location=/tmp/ks.pem\n\" >> /tmp/c.properties"
-          probe "$withcert && $check --command-config /tmp/c.properties" | tail -3
+          probe "$withcert && $check --command-config /tmp/c.properties" >/tmp/withcert.log || { cat /tmp/withcert.log; exit 1; }
+          # The broker's own answer: one line per broker, "kafka:29092 (id: 1 rack: ...) -> (".
+          grep -q "kafka:29092 (id:" /tmp/withcert.log || { echo "::error::no broker answer with a certificate"; cat /tmp/withcert.log; exit 1; }
           echo "control, with a certificate: answered"
 
       - name: No datastore port is published to the host

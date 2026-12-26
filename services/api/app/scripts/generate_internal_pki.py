@@ -47,16 +47,15 @@ class Consumer:
     server: bool
     uid: int
     gid: int
-    key_mode: int = 0o600
     keystore: bool = False
 
 
 #: The datastores serve TLS; the services are their clients. The uids are the
-#: users the images run as: postgres:16-alpine (70, and Postgres accepts a key
-#: owned by root with group read), redis:7-alpine (999), confluentinc/cp-kafka
+#: users the images run as: postgres:16-alpine (70; Postgres accepts a key its
+#: own user owns at 0600), redis:7-alpine (999), confluentinc/cp-kafka
 #: (1000), and the AiSOC service images, which run as root.
 CONSUMERS: tuple[Consumer, ...] = (
-    Consumer("postgres", ("postgres", "localhost"), server=True, uid=0, gid=70, key_mode=0o640),
+    Consumer("postgres", ("postgres", "localhost"), server=True, uid=70, gid=70),
     Consumer("redis", ("redis", "localhost"), server=True, uid=999, gid=999),
     Consumer("kafka", ("kafka", "localhost"), server=True, uid=1000, gid=1000, keystore=True),
     *(
@@ -78,29 +77,27 @@ def _pem_key(key: ec.EllipticCurvePrivateKey) -> bytes:
     return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 
 
-#: Certificates, the CA and trust bundles. Not secret, but only the consumer
-#: that owns the directory reads them, so nobody else is given them.
-PUBLIC_MODE = 0o640
+#: Every file is owner-only: each volume belongs to the one consumer that
+#: reads it, so nothing here needs group or other access, keys or not.
+OWNER_ONLY = 0o600
 
 
-def _write(path: Path, data: bytes, *, mode: int, uid: int, gid: int) -> None:
-    """Write atomically, owner-only from the first byte, then widen to ``mode``.
+def _write(path: Path, data: bytes, *, uid: int, gid: int) -> None:
+    """Write atomically and owner-only from the first byte.
 
     Creating the file through ``write_bytes`` and tightening it afterwards
     left every private key readable under the process umask for the moment
-    in between.
+    in between, so the file is created with its final mode and never widened.
     """
-    if mode & 0o007:
-        raise ValueError(f"{path.name}: mode {oct(mode)} would let any local user read it")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, OWNER_ONLY)
     try:
-        os.fchmod(fd, 0o600)
+        # O_CREAT's mode is ignored for a file that already exists.
+        os.fchmod(fd, OWNER_ONLY)
         os.write(fd, data)
     finally:
         os.close(fd)
-    os.chmod(tmp, mode)
     if os.geteuid() == 0:
         os.chown(tmp, uid, gid)
     tmp.replace(path)
@@ -128,8 +125,8 @@ def load_or_create_ca(authority: Path) -> tuple[ec.EllipticCurvePrivateKey, x509
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
         .sign(key, hashes.SHA256())
     )
-    _write(key_path, _pem_key(key), mode=0o600, uid=0, gid=0)
-    _write(cert_path, cert.public_bytes(serialization.Encoding.PEM), mode=PUBLIC_MODE, uid=0, gid=0)
+    _write(key_path, _pem_key(key), uid=0, gid=0)
+    _write(cert_path, cert.public_bytes(serialization.Encoding.PEM), uid=0, gid=0)
     return key, cert
 
 
@@ -202,17 +199,17 @@ def generate(root: Path) -> dict[str, str]:
     for consumer in CONSUMERS:
         directory = root / consumer.name
         cert_path = directory / "cert.pem"
-        public = {"mode": PUBLIC_MODE, "uid": consumer.uid, "gid": consumer.gid}
+        public = {"uid": consumer.uid, "gid": consumer.gid}
         _write(directory / "ca.pem", ca_pem, **public)
         _write(directory / "trust.pem", trust, **public)
         if not _needs_issue(cert_path, ca):
             outcome[consumer.name] = "kept"
             continue
         key_pem, cert_pem = issue(consumer, ca_key, ca)
-        _write(directory / "key.pem", key_pem, mode=consumer.key_mode, uid=consumer.uid, gid=consumer.gid)
+        _write(directory / "key.pem", key_pem, uid=consumer.uid, gid=consumer.gid)
         _write(cert_path, cert_pem + ca_pem, **public)
         if consumer.keystore:
-            _write(directory / "keystore.pem", key_pem + cert_pem + ca_pem, mode=consumer.key_mode, uid=consumer.uid, gid=consumer.gid)
+            _write(directory / "keystore.pem", key_pem + cert_pem + ca_pem, uid=consumer.uid, gid=consumer.gid)
         outcome[consumer.name] = "issued"
     return outcome
 

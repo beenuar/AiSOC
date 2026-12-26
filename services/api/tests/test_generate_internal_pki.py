@@ -154,29 +154,35 @@ def test_an_empty_public_root_bundle_stops_generation(tmp_path: Path, monkeypatc
     assert not (tmp_path / "pki" / "api" / "trust.pem").exists()
 
 
-def test_nothing_in_the_tree_is_readable_by_other_local_users(root: Path) -> None:
-    exposed = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o007]
+def test_nothing_in_the_tree_is_readable_by_anyone_but_its_owner(root: Path) -> None:
+    exposed = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o077]
     assert exposed == []
 
 
-def test_a_key_is_never_created_wider_than_owner_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Under a permissive umask the file must still be born 0600, before its final mode is applied."""
+def test_a_file_is_owner_only_from_its_first_byte(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Under a permissive umask the key is already 0600 when its bytes are written."""
     seen: list[int] = []
-    real_chmod = pki.os.chmod
+    real_write = pki.os.write
 
-    def spy(path, mode, *a, **k):  # noqa: ANN001, ANN002, ANN003
-        seen.append(stat.S_IMODE(pki.os.stat(path).st_mode))
-        return real_chmod(path, mode, *a, **k)
+    def spy(fd: int, data: bytes) -> int:
+        seen.append(stat.S_IMODE(pki.os.fstat(fd).st_mode))
+        return real_write(fd, data)
 
-    monkeypatch.setattr(pki.os, "chmod", spy)
+    monkeypatch.setattr(pki.os, "write", spy)
     old = pki.os.umask(0)
     try:
-        pki._write(tmp_path / "key.pem", b"secret", mode=0o600, uid=0, gid=0)
+        pki._write(tmp_path / "key.pem", b"secret", uid=0, gid=0)
     finally:
         pki.os.umask(old)
     assert seen == [0o600]
+    assert stat.S_IMODE((tmp_path / "key.pem").stat().st_mode) == 0o600
 
 
-def test_a_world_readable_mode_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="any local user"):
-        pki._write(tmp_path / "cert.pem", b"x", mode=0o644, uid=0, gid=0)
+def test_rewriting_a_wider_file_narrows_it(tmp_path: Path) -> None:
+    """A file left from an older layout (0644) is narrowed, not reused with its old mode."""
+    target = tmp_path / "cert.pem"
+    target.write_bytes(b"old")
+    target.with_suffix(".pem.tmp").write_bytes(b"stale")
+    target.with_suffix(".pem.tmp").chmod(0o644)
+    pki._write(target, b"new", uid=0, gid=0)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600 and target.read_bytes() == b"new"
