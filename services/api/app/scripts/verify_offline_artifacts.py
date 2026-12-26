@@ -113,7 +113,7 @@ def main() -> int:
         print("aisoc offline: the stack will not start on artifacts that cannot be verified.", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
-        print("Rebuild the bundle on a connected machine and load it again; see docs/deployment/offline.md.", file=sys.stderr)
+        print("Rebuild the bundle on a connected machine and load it again; see apps/docs/docs/operations/air-gapped.md.", file=sys.stderr)
         return 1
     print(f"aisoc offline: every artifact in {manifest_path} verified.")
     return 0

@@ -6,7 +6,7 @@
 #     -f infra/compose/docker-compose.offline.yml up -d
 #
 # or `make up-offline`. Build the bundle on a connected machine first:
-# docs/deployment/offline.md.
+# apps/docs/docs/operations/air-gapped.md.
 #
 # What makes it offline, independently of any application flag:
 #
