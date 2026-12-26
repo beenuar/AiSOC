@@ -517,6 +517,14 @@ services:
       # variable shipped against a variable nothing ever set.
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
       AISOC_API_SERVICE_TOKEN: ${AISOC_API_SERVICE_TOKEN:-}
+      # The public half (prefix and SHA-256) of each service's workload
+      # credential, from scripts/ensure_env.py. The API records an identity for
+      # each at startup and never holds the secrets themselves.
+      AISOC_WORKLOAD_IDENTITIES: ${AISOC_WORKLOAD_IDENTITIES:-}
+      # `refuse` once every calling service has its own credential, which is
+      # what the installer writes. Unset keeps accepting the shared token so an
+      # upgrade never locks a running stack out of its own API.
+      AISOC_SHARED_SERVICE_TOKEN: ${AISOC_SHARED_SERVICE_TOKEN:-accept}
       AISOC_CONNECTORS_SERVICE_TOKEN: ${AISOC_CONNECTORS_SERVICE_TOKEN:-}
       # The SSRF guard runs in this process too: connector create/update and
       # webhook destinations are validated here before anything is stored or
@@ -994,7 +1002,12 @@ services:
       # secret kinds only, never prompt text. Set to 0 to switch it off.
       AISOC_INGEST_BASE_URL: ${AISOC_INGEST_BASE_URL:-http://ingest-worker:8080}
       AISOC_AGENT_SELF_OBSERVATION: ${AISOC_AGENT_SELF_OBSERVATION:-1}
-      AISOC_API_SERVICE_TOKEN: ${AISOC_API_SERVICE_TOKEN:-}
+      # The agents worker's own workload credential for the API when the
+      # installer has issued one, so it is attributed, scoped, rotated and
+      # revoked on its own; the shared API token only for an .env that
+      # predates it. The variable name is the one every agents call site
+      # already reads, so none of them changed.
+      AISOC_API_SERVICE_TOKEN: ${AISOC_AGENTS_API_CREDENTIAL:-${AISOC_API_SERVICE_TOKEN:-}}
       # Air-gap posture and the SSRF guard, both off by default.
       #
       # Passed through because an operator could not set them at all before:
