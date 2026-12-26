@@ -984,13 +984,21 @@ async def _create_approval(pr: PlaybookRun, step: PlaybookStep, tenant_id: str, 
         logger.warning("Approval step %s cannot open an approval: %s", step.name, exc)
         return None
     api_url = os.getenv("AISOC_API_URL", "http://api:8000")
+    # The API requires a nonempty summary. Shipped playbooks also use
+    # "message" for the question presented to the reviewer.
+    summary = "Approval required to continue the playbook."
+    for field in ("prompt", "reason", "message"):
+        value = step.params.get(field)
+        if isinstance(value, str) and value.strip():
+            summary = value.strip()
+            break
     try:
         response = await http.post(
             f"{api_url}/api/v1/approvals",
             headers=headers,
             json={
                 "title": step.name or f"Approval for {pr.playbook_name}",
-                "description": str(step.params.get("prompt") or step.params.get("reason") or ""),
+                "summary": summary,
                 "requested_by": f"playbook:{pr.playbook_id}",
                 "context": {"run_id": pr.run_id, "step_id": step.id},
             },

@@ -167,6 +167,74 @@ This is identical to the shared-token path on purpose — both now call one
 `_resolve_tenant_for_service`, because two copies of that rule are two chances
 for one of them to treat a missing tenant as no filter.
 
+### Each identity is bound to the tenants it may act for
+
+A verified tenant header is not enough on its own: a workload that serves one
+tenant should not be able to act for another just by naming it. Every identity
+therefore carries one of two tenant authorities, set when it is minted:
+
+- `tenant_ids`: an explicit allowlist. A request naming any other tenant is
+  refused with 403, whatever the credential's operation scopes allow.
+- `all_tenants: true`: deployment-wide, for a worker such as the agents
+  container that triages every tenant. It is a separate, explicit grant.
+
+Minting with neither is refused with 422, and so is naming both. A tenant in
+`tenant_ids` must be one the minter reaches: their own tenant, or one in the
+portfolio their organisation membership grants. Anything else, including a
+tenant that does not exist, is refused with the same 403, so an administrator
+of one tenant cannot mint a credential that acts for another, and the route
+does not reveal which tenant ids exist. Deployment-wide is never the reading of an absent
+list, and the table enforces the same rule with a check constraint, so a row
+with no tenant authority cannot exist. Rotation keeps the binding, and the
+`workload_identity:create`, `:rotate` and `:revoke` audit events record it.
+
+Identities minted before migration 203 were deployment-wide by construction,
+so the migration marks them `all_tenants`. Re-mint any that serve fewer
+tenants with an explicit `tenant_ids` list, then revoke the old one.
+
+### Provisioned at installation, and the shared token as a compatibility mode
+
+An identity used to exist only if an administrator minted one, so every
+deployment kept running on the shared token. Now `make up` (through
+`scripts/ensure_env.py`, which both installers also run) gives each service
+that calls the API its own credential:
+
+1. It generates the service's secret, `AISOC_AGENTS_API_CREDENTIAL` for the
+   agents worker, and compose hands it to that container alone, in the
+   `AISOC_API_SERVICE_TOKEN` slot every agents call site already reads.
+2. It writes the credential's public half (prefix and SHA-256) to
+   `AISOC_WORKLOAD_IDENTITIES` for the API. The API never holds the secret.
+3. When the API starts it records an identity for each declaration
+   ([`workload_provisioning.py`](../../services/api/app/services/workload_provisioning.py)):
+   deployment-wide, with that service's scope set and no other. The agents
+   worker gets exactly what the shared token's `api_service` role confers, so
+   moving it changes who it is, not what it may do. A service with no scope
+   set listed is refused rather than given a default, and a malformed
+   declaration stops a production API from starting.
+4. It sets `AISOC_SHARED_SERVICE_TOKEN=refuse` once every calling service has
+   its own credential. The API then answers the shared token with 401.
+
+Restarting the API never undoes an operator's decision. A declared credential
+that was revoked is not restored (the log says how to issue a new one), and a
+service that already has a provisioned identity with a different secret keeps
+it. That second case is an `.env` behind a rotation: put the new secret in
+`AISOC_AGENTS_API_CREDENTIAL` and run `make up`, which re-declares it.
+
+`AISOC_SHARED_SERVICE_TOKEN` unset means `accept`, so an upgraded deployment
+keeps working until `make up` has issued its credentials. A production API in
+that mode says so in its startup log. Any value other than `accept` or
+`refuse` reads as `refuse`. Deployments that manage secrets themselves (Helm,
+a platform's secret store) opt in by setting the same three variables: the
+agents container's `AISOC_API_SERVICE_TOKEN` to its own `aisoc_wl_` secret,
+the API's `AISOC_WORKLOAD_IDENTITIES` to `agents:<first 16 characters>:<sha256
+hex of the secret>`, and `AISOC_SHARED_SERVICE_TOKEN=refuse`.
+
+Calls between other services (the API to connectors, actions or ueba, for
+example) are checked by the receiving service against its own
+`AISOC_<SERVICE>_SERVICE_TOKEN`, which is already a separate secret per
+receiving service. Workload identities cover calls *into the API*, where the
+one token every caller shared was.
+
 ### Rotation
 
 `POST /workload-identities/{id}/rotate` issues a new secret and keeps the old
@@ -181,8 +249,8 @@ operator believed they had killed it.
 `workload_identities:write` is held only by the wildcard roles (`admin`,
 `platform_admin`) and by no tenant-scoped role. That is a decision rather than
 an oversight: these credentials are deployment-wide and act for whichever
-tenant they name, so minting one from a tenant-scoped session would confer
-cross-tenant authority. `test_workload_credentials_are_a_platform_act_not_a_tenant_one`
+tenant they are bound to, which may be every tenant, so minting one from a
+tenant-scoped session would confer cross-tenant authority. `test_workload_credentials_are_a_platform_act_not_a_tenant_one`
 asserts no non-wildcard role holds it.
 
 Scopes are still bounded by the minter — `authorize_permission_grant` refuses
@@ -198,7 +266,8 @@ mint anything.
 | Offline shape and vocabulary agreement | [`services/api/tests/test_access_governance.py`](../../services/api/tests/test_access_governance.py) |
 | The single-path structural gate | [`scripts/check_one_permission_model.py`](../../scripts/check_one_permission_model.py) |
 | Every state-changing route authorizes | [`scripts/check_route_authz.py`](../../scripts/check_route_authz.py) |
-| Schema | [`services/api/migrations/087_enterprise_iam.sql`](../../services/api/migrations/087_enterprise_iam.sql), [`096_access_governance_permissions.sql`](../../services/api/migrations/096_access_governance_permissions.sql) |
+| Installer half: credentials generated, digests declared, refusal written | [`tests/test_workload_credentials_at_install.py`](../../tests/test_workload_credentials_at_install.py) |
+| Schema | [`services/api/migrations/087_enterprise_iam.sql`](../../services/api/migrations/087_enterprise_iam.sql), [`096_access_governance_permissions.sql`](../../services/api/migrations/096_access_governance_permissions.sql), [`203_workload_identity_tenants.sql`](../../services/api/migrations/203_workload_identity_tenants.sql) |
 
 `ENVIRONMENT=production` in the live job is not incidental. `development` is in
 `AUTH_BYPASS_ENVIRONMENTS`, so an uncredentialed request there resolves to a

@@ -44,6 +44,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+
+from app.services.audit import emit_audit
+
 # Connector type IDs are restricted to alphanumeric, hyphens, and underscores.
 # This prevents path-traversal / partial-SSRF via user-supplied connector_type.
 _CONNECTOR_TYPE_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,100}$")
@@ -69,7 +73,6 @@ def _safe_connector_type(value: str) -> str:
 
 
 import httpx  # noqa: E402
-from fastapi import APIRouter, Depends, HTTPException, status  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 from sqlalchemy import Text, bindparam, case, func, literal_column, select, update  # noqa: E402
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB  # noqa: E402
@@ -858,9 +861,34 @@ def _refuse_internal_destinations(*configs: dict[str, Any] | None) -> None:
                     ) from exc
 
 
+async def _audit_connector(
+    db: DBSession,
+    user: AuthUser,
+    request: Request,
+    connector_id: uuid.UUID,
+    action: str,
+    changes: dict[str, Any] | None = None,
+) -> None:
+    """Record the operation without serializing the connector or its configuration."""
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        # Service principals have no corresponding users row.
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="connector",
+        resource_id=str(connector_id),
+        changes=changes,
+    )
+
+
 @router.post("", response_model=ConnectorResponse, status_code=status.HTTP_201_CREATED)
 async def create_connector(
     request: CreateConnectorRequest,
+    http_request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> ConnectorResponse:
@@ -905,6 +933,8 @@ async def create_connector(
         credential_role=request.credential_role,
     )
     db.add(connector)
+    await db.flush()
+    await _audit_connector(db, current_user, http_request, connector.id, "connectors:create", {"is_enabled": connector.is_enabled})
     await db.commit()
     await db.refresh(connector)
     return _build_connector_response(connector)
@@ -933,6 +963,7 @@ async def get_connector(
 async def update_connector(
     connector_id: uuid.UUID,
     request: UpdateConnectorRequest,
+    http_request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> ConnectorResponse:
@@ -986,10 +1017,15 @@ async def update_connector(
         updates[field] = val
 
     if updates:
+        # Keep only the fixed field names above and the resulting enabled flag.
+        changes: dict[str, Any] = {"fields": sorted(updates)}
+        if request.is_enabled is not None:
+            changes["is_enabled"] = request.is_enabled
         updates["updated_at"] = datetime.now(UTC)
         await db.execute(
             update(Connector).where(Connector.id == connector_id, Connector.tenant_id == current_user.tenant_id).values(**updates)
         )
+        await _audit_connector(db, current_user, http_request, connector_id, "connectors:update", changes)
         await db.commit()
         await db.refresh(connector)
 
@@ -1000,6 +1036,7 @@ async def update_connector(
 async def update_connector_capabilities(
     connector_id: uuid.UUID,
     request: UpdateCapabilitiesRequest,
+    http_request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> ConnectorResponse:
@@ -1036,6 +1073,8 @@ async def update_connector_capabilities(
             detail="Connector not found",
         )
 
+    # None restores the class defaults. Zero explicitly disables all capabilities.
+    allowed_count = None
     if request.allowed_capabilities is not None:
         # Validate every requested capability against the connector class's
         # declared set. We pull from the live catalog (rather than a hard-coded
@@ -1045,6 +1084,7 @@ async def update_connector_capabilities(
         declared_caps_raw = catalog_entry.get("capabilities") or []
         declared_caps = {str(c) for c in declared_caps_raw}
         requested_caps = {str(c) for c in request.allowed_capabilities}
+        allowed_count = len(requested_caps)
         unknown = sorted(requested_caps - declared_caps)
         if unknown:
             raise HTTPException(
@@ -1057,14 +1097,19 @@ async def update_connector_capabilities(
                 ),
             )
 
-    await db.execute(
+    # Catalog validation above can overlap a removal. Record only a saved update.
+    saved = await db.execute(
         update(Connector)
         .where(Connector.id == connector_id, Connector.tenant_id == current_user.tenant_id)
         .values(
             allowed_capabilities=request.allowed_capabilities,
             updated_at=datetime.now(UTC),
         )
+        .returning(Connector.id)
     )
+    if saved.scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
+    await _audit_connector(db, current_user, http_request, connector_id, "connectors:update_capabilities", {"allowed_count": allowed_count})
     await db.commit()
     await db.refresh(connector)
 
@@ -1090,20 +1135,24 @@ async def update_connector_capabilities(
 @router.delete("/{connector_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_connector(
     connector_id: uuid.UUID,
+    http_request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:delete"))],
     db: DBSession,
 ) -> None:
     """Delete a connector instance."""
     result = await db.execute(
-        select(Connector).where(
+        select(Connector)
+        .where(
             Connector.id == connector_id,
             Connector.tenant_id == current_user.tenant_id,
         )
+        .with_for_update()
     )
     connector = result.scalar_one_or_none()
     if connector is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
     await db.delete(connector)
+    await _audit_connector(db, current_user, http_request, connector_id, "connectors:delete", {"is_enabled": connector.is_enabled})
     await db.commit()
 
 
@@ -1496,6 +1545,7 @@ class IngestTokenResponse(BaseModel):
 @router.post("/{connector_id}/push/refresh", response_model=IngestTokenResponse)
 async def refresh_ingest_token(
     connector_id: uuid.UUID,
+    http_request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: DBSession,
 ) -> IngestTokenResponse:
@@ -1506,22 +1556,16 @@ async def refresh_ingest_token(
     invalidates the old one — the typical use case is "I think this URL
     leaked into a Slack message, give me a new one".
     """
-    result = await db.execute(
-        select(Connector).where(
-            Connector.id == connector_id,
-            Connector.tenant_id == current_user.tenant_id,
-        )
-    )
-    connector = result.scalar_one_or_none()
-    if connector is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
-
     new_token = _generate_ingest_token()
-    await db.execute(
+    saved = await db.execute(
         update(Connector)
         .where(Connector.id == connector_id, Connector.tenant_id == current_user.tenant_id)
         .values(ingest_token=new_token, updated_at=datetime.now(UTC))
+        .returning(Connector.id)
     )
+    if saved.scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Connector not found")
+    await _audit_connector(db, current_user, http_request, connector_id, "connectors:refresh_ingest_token")
     await db.commit()
 
     base = (getattr(settings, "INGEST_PUBLIC_URL", "") or "").rstrip("/")
