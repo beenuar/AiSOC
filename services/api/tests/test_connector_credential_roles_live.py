@@ -100,6 +100,16 @@ async def world(monkeypatch: pytest.MonkeyPatch):
         await conn.execute(
             text("INSERT INTO tenants (id, name, slug) VALUES (:id, 'credential roles', :slug)"), {"id": tenant, "slug": "cr-" + tenant.hex}
         )
+        # A real user row for the acting principal: connector changes are
+        # audited against it (audit_log.actor_id references users), as they
+        # are for any administrator in production.
+        await conn.execute(
+            text(
+                "INSERT INTO users (id, tenant_id, email, username, hashed_password, role, is_active) "
+                "VALUES (:id, :tenant, :email, :username, :pw, 'tenant_admin', TRUE)"
+            ),
+            {"id": admin.user_id, "tenant": tenant, "email": admin.email, "username": "cr-" + tenant.hex[:12], "pw": "x" * 60},
+        )
 
     previous = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: admin
