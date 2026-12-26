@@ -1,0 +1,182 @@
+name: Encrypted transport profile
+
+# Proves infra/compose/docker-compose.tls.yml (#2591) on a real Docker host:
+# the stack runs with every Postgres, Redis and Kafka connection encrypted and
+# certificate-authenticated, one real event goes through it, and each
+# datastore refuses a connection that is not. Every refusal is paired with the
+# same probe carrying the right credentials, which must succeed, so a refusal
+# cannot pass because a service was simply down.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - infra/compose/docker-compose.tls.yml
+      - infra/tls/**
+      - docker-compose.yml
+      - scripts/generate_tls_overlay.py
+      - services/api/app/scripts/generate_internal_pki.py
+      - .github/workflows/tls-profile.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tls-profile-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  COMPOSE_PROJECT_NAME: aisoc
+  TLS: -f docker-compose.yml -f infra/compose/docker-compose.tls.yml
+  NET: aisoc_aisoc
+
+jobs:
+  tls:
+    name: Datastores accept only encrypted, certificate-authenticated connections
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: The overlay is what the base stack calls for
+        run: |
+          python -m pip install --quiet pyyaml
+          python3 scripts/generate_tls_overlay.py --check
+
+      - name: Reclaim disk before starting the stack
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+
+      - name: Generate the secrets the stack needs
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          python3 scripts/ensure_env.py
+          python3 scripts/ensure_env.py --check
+          set -a; . ./.env; set +a
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "::add-mask::$REDIS_PASSWORD"
+          echo "PGPW=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          echo "REDISPW=$REDIS_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build the CORE images from this commit
+        run: docker compose build ingest-worker fusion api
+
+      - name: Start the stack under the encrypted-transport profile
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          docker compose $TLS up -d postgres redis zookeeper kafka
+          # shellcheck disable=SC2086
+          docker compose $TLS up -d api ingest-worker fusion
+          # shellcheck disable=SC2086
+          docker compose $TLS logs pki-init
+
+      - name: Wait for the stack to be usable
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            api=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8000/health || echo 000)
+            ing=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8081/health || echo 000)
+            fus=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8003/readyz || echo 000)
+            echo "attempt $i: api=$api ingest=$ing fusion=$fus"
+            [ "$api$ing$fus" = "200200200" ] && exit 0
+            sleep 5
+          done
+          echo "::error::the stack did not become healthy under the TLS profile"
+          # shellcheck disable=SC2086
+          docker compose $TLS logs --tail=80
+          exit 1
+
+      - name: Mint the credentials the pipeline test needs
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          token="$(docker compose $TLS run --rm -T api python -m app.scripts.mint_ingest_token --quiet)"
+          echo "::add-mask::$token"
+          echo "AISOC_INGEST_TOKEN=$token" >> "$GITHUB_ENV"
+          # shellcheck disable=SC2086
+          docker compose $TLS run --rm -T api python -m app.scripts.bootstrap_admin >/dev/null 2>&1 || true
+          # shellcheck disable=SC2086
+          api_token="$(docker compose $TLS run --rm -T api python -m app.scripts.mint_api_token --quiet)"
+          echo "::add-mask::$api_token"
+          echo "AISOC_API_TOKEN=$api_token" >> "$GITHUB_ENV"
+
+      - name: One real event end to end, every hop encrypted
+        run: python3 tests/e2e/golden_pipeline/run_golden_pipeline.py
+
+      - name: The services really did connect over TLS
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          out=$(docker compose $TLS exec -T postgres psql -U aisoc -d aisoc -Atc \
+            "select count(*) filter (where s.ssl), count(*) filter (where not s.ssl) from pg_stat_ssl s join pg_stat_activity a using (pid) where a.client_addr is not null")
+          echo "network sessions encrypted|plaintext: $out"
+          [ "${out#*|}" = "0" ] && [ "${out%|*}" -gt 0 ]
+
+      - name: Postgres refuses plaintext and certificate-less connections
+        run: |
+          set -euo pipefail
+          probe() { docker run --rm --network "$NET" -v aisoc_pki-api:/pki:ro -e PGPASSWORD="$PGPW" postgres:16-alpine \
+            psql "host=postgres user=aisoc dbname=aisoc $1" -Atc 'select 1' 2>&1; }
+          if out=$(probe "sslmode=disable"); then echo "::error::plaintext accepted"; exit 1; fi
+          echo "plaintext: $out"; echo "$out" | grep -q "pg_hba.conf"
+          if out=$(probe "sslmode=require sslrootcert=/pki/ca.pem"); then echo "::error::TLS without a client certificate accepted"; exit 1; fi
+          echo "no client certificate: $out"; echo "$out" | grep -qi "certificate"
+          out=$(probe "sslmode=verify-full sslrootcert=/pki/ca.pem sslcert=/pki/cert.pem sslkey=/pki/key.pem")
+          echo "control, with a certificate: $out"; [ "$out" = "1" ]
+
+      - name: Redis refuses plaintext
+        run: |
+          set -euo pipefail
+          probe() { docker run --rm --network "$NET" -v aisoc_pki-api:/pki:ro redis:7-alpine \
+            sh -c "redis-cli $1 -h redis -a \"$REDISPW\" --no-auth-warning ping" 2>&1 || true; }
+          out=$(probe "")
+          echo "plaintext: $out"; [ "$out" != "PONG" ]
+          out=$(probe "--tls --cacert /pki/ca.pem")
+          echo "control, over TLS: $out"; [ "$out" = "PONG" ]
+
+      - name: Kafka refuses plaintext and certificate-less connections
+        run: |
+          set -euo pipefail
+          image=$(docker compose config --format json | python3 -c "import json,sys;print(json.load(sys.stdin)['services']['kafka']['image'])")
+          probe() { docker run --rm --network "$NET" -v aisoc_pki-api:/pki:ro --entrypoint sh "$image" -c "$1" 2>&1; }
+          check='timeout 60 kafka-broker-api-versions --bootstrap-server kafka:29092'
+          if probe "$check" >/tmp/plain.log; then echo "::error::plaintext accepted"; cat /tmp/plain.log; exit 1; fi
+          echo "plaintext refused"
+          nocert='printf "security.protocol=SSL\nssl.truststore.type=PEM\nssl.truststore.location=/pki/ca.pem\n" > /tmp/c.properties'
+          if probe "$nocert && $check --command-config /tmp/c.properties" >/tmp/nocert.log; then
+            echo "::error::TLS without a client certificate accepted"; cat /tmp/nocert.log; exit 1
+          fi
+          echo "no client certificate refused"
+          withcert="$nocert && cat /pki/key.pem /pki/cert.pem > /tmp/ks.pem && printf \"ssl.keystore.type=PEM\nssl.keystore.location=/tmp/ks.pem\n\" >> /tmp/c.properties"
+          probe "$withcert && $check --command-config /tmp/c.properties" | tail -3
+          echo "control, with a certificate: answered"
+
+      - name: No datastore port is published to the host
+        run: |
+          set -euo pipefail
+          for port in 5432 6379 9092; do
+            if timeout 3 bash -c "echo > /dev/tcp/127.0.0.1/$port" 2>/dev/null; then
+              echo "::error::port $port is reachable from the host"; exit 1
+            fi
+          done
+          echo "5432, 6379 and 9092 are closed on the host"
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          # shellcheck disable=SC2086
+          docker compose $TLS ps || true
+          # shellcheck disable=SC2086
+          docker compose $TLS logs --tail=120 || true
