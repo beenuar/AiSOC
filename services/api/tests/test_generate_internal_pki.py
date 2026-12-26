@@ -12,6 +12,7 @@ import ssl
 import stat
 import threading
 from pathlib import Path
+from typing import cast
 
 import pytest
 from app.scripts import generate_internal_pki as pki
@@ -27,6 +28,7 @@ def root(tmp_path: Path) -> Path:
 def _handshake(root: Path, server: str, client: str, *, server_hostname: str, client_cert: bool = True) -> str:
     """A real TLS handshake on 127.0.0.1; returns the client CN the server saw, or raises."""
     server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     server_ctx.load_cert_chain(root / server / "cert.pem", root / server / "key.pem")
     server_ctx.load_verify_locations(root / server / "ca.pem")
     server_ctx.verify_mode = ssl.CERT_REQUIRED
@@ -39,8 +41,13 @@ def _handshake(root: Path, server: str, client: str, *, server_hostname: str, cl
         conn, _ = listener.accept()
         try:
             with server_ctx.wrap_socket(conn, server_side=True) as tls:
-                subject = dict(x[0] for x in tls.getpeercert()["subject"])
-                seen["cn"] = subject["commonName"]
+                peer = tls.getpeercert()
+                if peer is None:
+                    raise ssl.SSLError("the client presented no certificate")
+                # `getpeercert()` types every value as a union; "subject" is
+                # always relative distinguished names of (attribute, value).
+                rdns = cast("tuple[tuple[tuple[str, str], ...], ...]", peer["subject"])
+                seen["cn"] = dict(rdn[0] for rdn in rdns)["commonName"]
                 tls.sendall(b"ok")
         except (ssl.SSLError, OSError) as exc:
             seen["error"] = str(exc)
@@ -48,6 +55,7 @@ def _handshake(root: Path, server: str, client: str, *, server_hostname: str, cl
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()
     client_ctx = ssl.create_default_context(cafile=str(root / client / "ca.pem"))
+    client_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if client_cert:
         client_ctx.load_cert_chain(root / client / "cert.pem", root / client / "key.pem")
     try:
@@ -132,3 +140,43 @@ def test_the_kafka_keystore_is_key_then_chain(root: Path) -> None:
     keystore = (root / "kafka" / "keystore.pem").read_text()
     assert keystore.index("PRIVATE KEY") < keystore.index("BEGIN CERTIFICATE")
     assert keystore.count("BEGIN CERTIFICATE") == 2
+
+
+def test_an_empty_public_root_bundle_stops_generation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A trust.pem with only the internal CA would break every public HTTPS call later, far from here."""
+    import certifi
+
+    empty = tmp_path / "empty.pem"
+    empty.write_bytes(b"")
+    monkeypatch.setattr(certifi, "where", lambda: str(empty))
+    with pytest.raises(RuntimeError, match="holds no certificates"):
+        pki.generate(tmp_path / "pki")
+    assert not (tmp_path / "pki" / "api" / "trust.pem").exists()
+
+
+def test_nothing_in_the_tree_is_readable_by_other_local_users(root: Path) -> None:
+    exposed = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o007]
+    assert exposed == []
+
+
+def test_a_key_is_never_created_wider_than_owner_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Under a permissive umask the file must still be born 0600, before its final mode is applied."""
+    seen: list[int] = []
+    real_chmod = pki.os.chmod
+
+    def spy(path, mode, *a, **k):  # noqa: ANN001, ANN002, ANN003
+        seen.append(stat.S_IMODE(pki.os.stat(path).st_mode))
+        return real_chmod(path, mode, *a, **k)
+
+    monkeypatch.setattr(pki.os, "chmod", spy)
+    old = pki.os.umask(0)
+    try:
+        pki._write(tmp_path / "key.pem", b"secret", mode=0o600, uid=0, gid=0)
+    finally:
+        pki.os.umask(old)
+    assert seen == [0o600]
+
+
+def test_a_world_readable_mode_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="any local user"):
+        pki._write(tmp_path / "cert.pem", b"x", mode=0o644, uid=0, gid=0)

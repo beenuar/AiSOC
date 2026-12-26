@@ -78,10 +78,28 @@ def _pem_key(key: ec.EllipticCurvePrivateKey) -> bytes:
     return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 
 
+#: Certificates, the CA and trust bundles. Not secret, but only the consumer
+#: that owns the directory reads them, so nobody else is given them.
+PUBLIC_MODE = 0o640
+
+
 def _write(path: Path, data: bytes, *, mode: int, uid: int, gid: int) -> None:
+    """Write atomically, owner-only from the first byte, then widen to ``mode``.
+
+    Creating the file through ``write_bytes`` and tightening it afterwards
+    left every private key readable under the process umask for the moment
+    in between.
+    """
+    if mode & 0o007:
+        raise ValueError(f"{path.name}: mode {oct(mode)} would let any local user read it")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(data)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, data)
+    finally:
+        os.close(fd)
     os.chmod(tmp, mode)
     if os.geteuid() == 0:
         os.chown(tmp, uid, gid)
@@ -111,7 +129,7 @@ def load_or_create_ca(authority: Path) -> tuple[ec.EllipticCurvePrivateKey, x509
         .sign(key, hashes.SHA256())
     )
     _write(key_path, _pem_key(key), mode=0o600, uid=0, gid=0)
-    _write(cert_path, cert.public_bytes(serialization.Encoding.PEM), mode=0o644, uid=0, gid=0)
+    _write(cert_path, cert.public_bytes(serialization.Encoding.PEM), mode=PUBLIC_MODE, uid=0, gid=0)
     return key, cert
 
 
@@ -159,12 +177,20 @@ def issue(consumer: Consumer, ca_key: ec.EllipticCurvePrivateKey, ca: x509.Certi
 
 
 def public_roots() -> bytes:
-    try:
-        import certifi  # noqa: PLC0415 - present in the API image through httpx
+    """The public roots every client keeps trusting alongside the internal CA.
 
-        return Path(certifi.where()).read_bytes()
-    except (ImportError, OSError):
-        return b""
+    Not optional. A ``trust.pem`` holding only the internal CA would leave
+    every service that points ``SSL_CERT_FILE`` at it unable to reach any
+    public endpoint (a connector calling its vendor, an intel feed), and it
+    would fail later and far from here. So a missing bundle stops generation.
+    ``certifi`` is in the API's locked set through httpx.
+    """
+    import certifi  # noqa: PLC0415 - only the PKI init container needs it
+
+    roots = Path(certifi.where()).read_bytes()
+    if b"BEGIN CERTIFICATE" not in roots:
+        raise RuntimeError(f"the public root bundle at {certifi.where()} holds no certificates")
+    return roots
 
 
 def generate(root: Path) -> dict[str, str]:
@@ -176,7 +202,7 @@ def generate(root: Path) -> dict[str, str]:
     for consumer in CONSUMERS:
         directory = root / consumer.name
         cert_path = directory / "cert.pem"
-        public = {"mode": 0o644, "uid": consumer.uid, "gid": consumer.gid}
+        public = {"mode": PUBLIC_MODE, "uid": consumer.uid, "gid": consumer.gid}
         _write(directory / "ca.pem", ca_pem, **public)
         _write(directory / "trust.pem", trust, **public)
         if not _needs_issue(cert_path, ca):

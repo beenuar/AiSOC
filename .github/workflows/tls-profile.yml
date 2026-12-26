@@ -63,7 +63,12 @@ jobs:
           cp .env.example .env
           python3 scripts/ensure_env.py
           python3 scripts/ensure_env.py --check
-          set -a; . ./.env; set +a
+          # Read the two values, never source the file: .env is Compose
+          # syntax, and an unquoted value with spaces (SSO_LOGIN_LABEL) is not
+          # a shell statement.
+          POSTGRES_PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | tail -n 1)"
+          REDIS_PASSWORD="$(sed -n 's/^REDIS_PASSWORD=//p' .env | tail -n 1)"
+          test -n "$POSTGRES_PASSWORD" && test -n "$REDIS_PASSWORD"
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$REDIS_PASSWORD"
           echo "PGPW=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
