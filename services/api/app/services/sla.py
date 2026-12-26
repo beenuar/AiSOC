@@ -98,8 +98,8 @@ async def patch_tenant_kpi_bar_targets(
     tenant_id: uuid.UUID,
     patch: dict[str, float],
 ) -> dict[str, float]:
-    """Persist merged KPI bar targets on the tenant row."""
-    result = await db.execute(select(Tenant).where(Tenant.id == tenant_id))
+    """Stage the merged targets so the caller can commit them with the audit event."""
+    result = await db.execute(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
     tenant = result.scalar_one_or_none()
     if tenant is None:
         raise ValueError("tenant not found")
@@ -110,7 +110,7 @@ async def patch_tenant_kpi_bar_targets(
     tenant.settings = settings
     tenant.updated_at = datetime.now(UTC)
     flag_modified(tenant, "settings")
-    await db.commit()
+    await db.flush()
     return merged_bar
 
 
