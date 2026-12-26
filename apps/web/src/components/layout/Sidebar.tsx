@@ -363,6 +363,14 @@ const navSections: NavSection[] = [
         icon: <ShieldIcon />,
       },
       {
+        // #2558: duties triage checks findings against. Reading and editing
+        // need settings:read and settings:write, which only admins hold.
+        label: 'Expected activity',
+        href: '/settings/expected-activity',
+        icon: <ShieldIcon />,
+        adminOnly: true,
+      },
+      {
         label: 'Compliance',
         href: '/compliance',
         icon: <ShieldIcon />,

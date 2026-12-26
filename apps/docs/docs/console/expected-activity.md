@@ -38,7 +38,9 @@ still shown to the model and the analyst, but it moves nothing.
 
 ## Recording a duty
 
-Duties live under **`/api/v1/expected-activity`**. Reading them needs
+In the console, administrators record, edit and delete duties under
+**Settings > Expected activity**, which also runs the preview below. Duties live
+under **`/api/v1/expected-activity`**. Reading them needs
 `settings:read` and changing them needs `settings:write`; by default only the
 `admin` and `tenant_admin` roles hold both. A worked example:
 
@@ -124,6 +126,10 @@ at the time; the worker logs `expected_activity.load_failed` with the error.
 
 - **The verdict.** The investigation's verdict event carries the full
   assessment under `expected_activity`.
+- **The investigation rail.** The alert's details show which duty and version
+  matched, what supported or contradicted it, and any fields the event did not
+  carry. Nothing is shown when triage recorded nothing or the tenant has no
+  duties.
 - **The alert.** `GET /api/v1/alerts/{id}` returns the recorded assessment as
   `expected_activity`; it is `null` until a live triage run records one. Shadow
   and replay runs never write it.

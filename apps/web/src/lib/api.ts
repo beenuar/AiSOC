@@ -1922,6 +1922,67 @@ export interface BusinessContextRail {
   impactCitations: string[];
 }
 
+/** One fact that supported or contradicted an expected-activity match, and where it came from. */
+export interface ExpectedActivityFact {
+  fact: string;
+  source: string;
+}
+
+/**
+ * What triage concluded about expected activity for this alert (#2558),
+ * recorded once with the verdict. Null until a live triage run records one.
+ * Context only: it never closes an alert or changes its severity, and a
+ * corroborated, uncontradicted match lowers review priority by one factor.
+ */
+export interface ExpectedActivityRail {
+  status: string;
+  effect: string;
+  observed: { actor?: string | null; action?: string | null; target?: string | null };
+  duty: { id: string; version: number; actor?: string | null; reason?: string | null } | null;
+  supporting: ExpectedActivityFact[];
+  contradicting: ExpectedActivityFact[];
+  missing: string[];
+  evaluatedAt?: string | null;
+}
+
+/** Map the recorded snapshot; anything malformed reads as "not recorded", never as a match. */
+export function toExpectedActivityRail(raw: unknown): ExpectedActivityRail | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.status !== "string") return null;
+  const facts = (v: unknown): ExpectedActivityFact[] =>
+    Array.isArray(v)
+      ? v
+          .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+          .map((f) => ({ fact: String(f.fact ?? ""), source: String(f.source ?? "") }))
+          .filter((f) => f.fact.length > 0)
+      : [];
+  const observed = (r.observed && typeof r.observed === "object" ? r.observed : {}) as Record<string, unknown>;
+  const dutyRaw = r.duty && typeof r.duty === "object" ? (r.duty as Record<string, unknown>) : null;
+  return {
+    status: r.status,
+    effect: typeof r.effect === "string" ? r.effect : "none",
+    observed: {
+      actor: (observed.actor as string | null | undefined) ?? null,
+      action: (observed.action as string | null | undefined) ?? null,
+      target: (observed.target as string | null | undefined) ?? null,
+    },
+    duty:
+      dutyRaw && dutyRaw.id != null
+        ? {
+            id: String(dutyRaw.id),
+            version: Number(dutyRaw.version ?? 0),
+            actor: (dutyRaw.actor as string | null | undefined) ?? null,
+            reason: (dutyRaw.reason as string | null | undefined) ?? null,
+          }
+        : null,
+    supporting: facts(r.supporting),
+    contradicting: facts(r.contradicting),
+    missing: Array.isArray(r.missing) ? r.missing.map(String) : [],
+    evaluatedAt: typeof r.evaluated_at === "string" ? r.evaluated_at : null,
+  };
+}
+
 /** One knowledge-base chunk the runbook matcher resolved for an alert (#2310). */
 export interface AlertRunbookChunk {
   doc_id: string;
@@ -2000,6 +2061,7 @@ export interface Alert {
   miniTimeline?: MiniTimelineEvent[];
   recommendedActions?: RecommendedAction[];
   businessContext?: BusinessContextRail | null;
+  expectedActivity?: ExpectedActivityRail | null;
   // ─── Automated triage ────────────────────────────────────────────────────
   //
   // `services/agents` auto-triages every fused alert and writes the verdict
@@ -2210,6 +2272,8 @@ function normalizeAlert(raw: unknown): Alert {
         }
       : null;
 
+  const expectedActivity = toExpectedActivityRail(r.expected_activity ?? r.expectedActivity);
+
   const recommendedRaw =
     r.recommended_actions ?? r.recommendedActions ?? r.ai_recommendations ?? r.aiRecommendations;
   let recommendedActions: RecommendedAction[] | undefined;
@@ -2300,6 +2364,7 @@ function normalizeAlert(raw: unknown): Alert {
     miniTimeline,
     recommendedActions,
     businessContext,
+    expectedActivity,
     aiScore: pickNum("ai_score", "aiScore"),
     aiSummary: pickStr("ai_summary", "aiSummary"),
     // `?? null` and not `?? undefined`: the column is nullable because NULL
