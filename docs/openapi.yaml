@@ -24410,15 +24410,26 @@ paths:
       tags:
       - Deployment
       summary: Create Airgap Bundle
-      description: Trigger creation of an offline update bundle for air-gapped deployments.
+      description: 'Refuse offline bundle creation until a component accepts the work.
+
+
+        This route previously returned 202 with a generated job ID and
+
+        ``status="queued"``, but no store, worker or queue ever received the work
+
+        and there is no job lookup to correlate against. Returning 202 here would
+
+        promise an artifact nothing can produce, so the request fails explicitly
+
+        until a real producer exists.'
       operationId: create_airgap_bundle_api_v1_deployment_airgap_bundle_post
       responses:
-        '202':
-          description: Successful Response
+        '501':
+          description: 'Offline bundle creation is unavailable: this release has no
+            bundle producer, so no job was created or queued.'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/BundleJob'
+              schema: {}
       security:
       - HTTPBearer: []
   /api/v1/system/version:
@@ -31154,33 +31165,6 @@ components:
       - updated_count
       - changes
       title: BulkTriageResponse
-    BundleJob:
-      properties:
-        job_id:
-          type: string
-          title: Job Id
-        status:
-          type: string
-          title: Status
-        created_at:
-          type: string
-          title: Created At
-        estimated_size_mb:
-          type: integer
-          title: Estimated Size Mb
-        includes:
-          items:
-            type: string
-          type: array
-          title: Includes
-      type: object
-      required:
-      - job_id
-      - status
-      - created_at
-      - estimated_size_mb
-      - includes
-      title: BundleJob
     BundleListResponse:
       properties:
         items:
@@ -32710,6 +32694,13 @@ components:
             type: array
           - type: 'null'
           title: Allowed Capabilities
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          default: response
         freshness:
           anyOf:
           - $ref: '#/components/schemas/FreshnessSLOResponse'
@@ -33607,6 +33598,16 @@ components:
             type: string
           type: array
           title: Tags
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          description: 'telemetry: the credential may perform read-only verbs only,
+            and response verbs are refused with a diagnostic. response: every verb
+            the connector''s executor implements.'
+          default: response
       type: object
       required:
       - name
@@ -50497,6 +50498,14 @@ components:
             type: array
           - type: 'null'
           title: Tags
+        credential_role:
+          anyOf:
+          - type: string
+            enum:
+            - telemetry
+            - response
+          - type: 'null'
+          title: Credential Role
       type: object
       title: UpdateConnectorRequest
       description: 'Partial update of a saved connector.
@@ -52156,6 +52165,20 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Expires In Days
+        tenant_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+            maxItems: 500
+            minItems: 1
+          - type: 'null'
+          title: Tenant Ids
+        all_tenants:
+          type: boolean
+          title: All Tenants
+          default: false
       type: object
       required:
       - service
