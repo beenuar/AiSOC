@@ -43,6 +43,7 @@ const routeLabels: Record<string, { title: string; description: string }> = {
   '/response/cloud': { title: 'Cloud Containment', description: 'The same response verbs on AWS, Azure and GCP' },
   '/marketplace': { title: 'Marketplace', description: 'Plugins, integrations, and content packs' },
   '/honeytokens': { title: 'Honeytokens', description: 'Deception assets and trip-wire alerts' },
+  '/a2a': { title: 'Agent-to-Agent', description: 'AiSOC as an A2A agent, and the outside agents it delegates to' },
   '/ai-estate': { title: 'AI Estate', description: 'Observed AI apps, agents, MCP servers, keys and grants' },
   '/training': { title: 'Training', description: 'Work closed incidents again, blind, and see how you did' },
   '/purple-team': { title: 'Purple Team', description: 'Adversary emulation and detection coverage' },

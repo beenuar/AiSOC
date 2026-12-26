@@ -256,14 +256,17 @@ async def test_decision_audit_identifies_the_verdict_once(env, decision, verdict
                 await conn.execute(
                     text(
                         "SELECT action, resource, actor_id, changes, entry_hash FROM audit_log "
-                        "WHERE tenant_id = :tenant AND resource_id = :approval"
+                        "WHERE tenant_id = :tenant AND resource_id = :approval ORDER BY chain_index"
                     ),
                     {"tenant": env["tenant"], "approval": approval["id"]},
                 )
             ).all()
 
-    # The decision and the generic HTTP writer must not both append a row.
-    (event,) = await history()
+    # Each operation appends once, in the order it committed.
+    created, event = await history()
+    assert created.action == "approvals:create"
+    assert created.actor_id == env["ids"]["requester"]
+    assert created.changes == {"status": "pending", "risk_level": "critical"}
     assert event.action == "approvals:decide"
     assert event.resource == "approval"
     assert event.actor_id == env["ids"]["approver"]
@@ -295,7 +298,7 @@ async def test_dispatch_retry_is_distinct_from_the_recorded_decision(env, monkey
             text("SELECT action FROM audit_log WHERE tenant_id = :tenant AND resource_id = :approval ORDER BY chain_index"),
             {"tenant": env["tenant"], "approval": approval["id"]},
         )
-        assert events.scalars().all() == ["approvals:decide", "approvals:redispatch"]
+        assert events.scalars().all() == ["approvals:create", "approvals:decide", "approvals:redispatch"]
 
 
 # ── F09 — the named approver ─────────────────────────────────────────────────
