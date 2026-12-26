@@ -51786,6 +51786,20 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Expires In Days
+        tenant_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+            maxItems: 500
+            minItems: 1
+          - type: 'null'
+          title: Tenant Ids
+        all_tenants:
+          type: boolean
+          title: All Tenants
+          default: false
       type: object
       required:
       - service
