@@ -187,3 +187,6 @@ plugins/*/go/*-test
 # only exists on a host that has actually been upgraded, which is never a
 # contributor's checkout.
 /backups/
+
+# Written by `scripts/offline_bundle.py load` for the offline profile's start-up check.
+/offline/

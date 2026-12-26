@@ -364,6 +364,7 @@ async def get_approval(
 @router.post("", response_model=ApprovalResponse, status_code=status.HTTP_201_CREATED)
 async def create_approval(
     body: ApprovalCreateRequest,
+    request: Request,
     user: Annotated[AuthUser, Depends(require_permission("approvals:write"))],
     db: TenantDBSession,
 ) -> ApprovalResponse:
@@ -390,6 +391,21 @@ async def create_approval(
         status="pending",
     )
     db.add(row)
+    await db.flush()
+    # The service principal has a synthetic UUID, while audit_log.actor_id
+    # references users. Keep its verified email as the service identity.
+    await emit_audit(
+        db=db,
+        tenant_id=row.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="approvals:create",
+        resource="approval",
+        resource_id=str(row.id),
+        changes={"status": row.status, "risk_level": row.risk_level},
+    )
     await db.commit()
     await db.refresh(row)
 

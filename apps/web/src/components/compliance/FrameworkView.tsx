@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ComplianceHeatmap } from './ComplianceHeatmap';
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { apiHeaders, apiFetch } from '@/lib/api';
+import { useEvidenceExport } from './useEvidenceExport';
 
 interface Evidence {
   id: string;
@@ -78,7 +79,7 @@ export function FrameworkView({ framework }: Props) {
   });
 
   const [collecting, setCollecting] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, handleExport } = useEvidenceExport(framework);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('controls');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -94,24 +95,6 @@ export function FrameworkView({ framework }: Props) {
       await mutate(`/api/v1/compliance/${framework}/heatmap`);
     } finally {
       setCollecting(false);
-    }
-  }
-
-  async function handleExport() {
-    setExporting(true);
-    try {
-      const res = await apiFetch(`/api/v1/compliance/${framework}/export?fmt=json`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const exportData = await res.json();
-
-      const html = buildExportHtml(exportData);
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.write(html);
-        win.document.close();
-      }
-    } finally {
-      setExporting(false);
     }
   }
 
@@ -365,74 +348,4 @@ export function FrameworkView({ framework }: Props) {
       )}
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-// PDF export HTML builder
-// ---------------------------------------------------------------------------
-function buildExportHtml(data: {
-  report_type: string;
-  framework_name: string;
-  generated_at: string;
-  summary: FrameworkSummary;
-  controls: Array<{
-    control_id: string;
-    category: string;
-    title: string;
-    description: string | null;
-    evidence: Array<{
-      type: string;
-      title: string;
-      description: string | null;
-      status: string;
-      collected_at: string;
-    }>;
-    latest_status: string;
-  }>;
-}): string {
-  const rows = data.controls
-    .map(
-      (ctrl) => `
-      <tr>
-        <td style="padding:6px;border:1px solid #ddd;font-family:monospace;font-size:12px">${ctrl.control_id}</td>
-        <td style="padding:6px;border:1px solid #ddd;font-size:12px">${ctrl.category}</td>
-        <td style="padding:6px;border:1px solid #ddd;font-size:12px">${ctrl.title}</td>
-        <td style="padding:6px;border:1px solid #ddd;font-size:12px">${ctrl.latest_status}</td>
-        <td style="padding:6px;border:1px solid #ddd;font-size:11px">${ctrl.evidence.map((e) => `${e.title} (${e.status})`).join('; ') || '—'}</td>
-      </tr>`
-    )
-    .join('');
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${data.report_type}</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 24px; color: #111; }
-    h1 { font-size: 20px; margin-bottom: 4px; }
-    .sub { color: #666; font-size: 13px; margin-bottom: 20px; }
-    .summary { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-    .stat { background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; padding: 10px 16px; text-align: center; }
-    .stat .val { font-size: 22px; font-weight: bold; }
-    .stat .lbl { font-size: 11px; color: #666; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th { background: #f0f0f0; padding: 6px; border: 1px solid #ddd; text-align: left; font-size: 12px; }
-    @media print { body { padding: 0; } }
-  </style>
-</head>
-<body>
-  <h1>${data.report_type}</h1>
-  <div class="sub">Generated ${new Date(data.generated_at).toLocaleString()}</div>
-  <div class="summary">
-    ${Object.entries(data.summary)
-      .map(([k, v]) => `<div class="stat"><div class="val">${v}</div><div class="lbl">${k}</div></div>`)
-      .join('')}
-  </div>
-  <table>
-    <thead><tr><th>Control ID</th><th>Category</th><th>Title</th><th>Status</th><th>Evidence</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table>
-</body>
-</html>`;
 }

@@ -1,0 +1,248 @@
+###############################################################################
+# AiSOC: offline profile, network-enforced (#2592)
+#
+#   python3 scripts/offline_bundle.py load <bundle>       # on the offline host
+#   docker compose -f docker-compose.yml \
+#     -f infra/compose/docker-compose.offline.yml up -d
+#
+# or `make up-offline`. Build the bundle on a connected machine first:
+# apps/docs/docs/operations/air-gapped.md.
+#
+# What makes it offline, independently of any application flag:
+#
+# * `aisoc` is created `internal: true`: Docker gives it no route out of the
+#   host, so a service on it cannot open a connection to anything outside the
+#   stack, whatever its code or configuration tries.
+# * The four services people and sensors reach from outside (the console, the
+#   API, the ingest endpoint and the live-update channel) also join
+#   `aisoc-edge`, whose bridge has address translation off: published ports
+#   still accept connections, and a connection a container opens outwards has
+#   no way back.
+# * `egress-gate` is the only container on a network with a route out, and it
+#   forwards only to AISOC_OFFLINE_ROUTES (your SIEM, an EDR console on the
+#   LAN). Connectors reach those through it; everything else gets a 403.
+# * Every service but the gate resolves external names against 127.0.0.1,
+#   where nothing answers. Docker's own resolver still answers the stack's
+#   service names, but on a network that is not `internal` it would otherwise
+#   forward every other name to the host's resolver, and a DNS query is
+#   itself a way out.
+# * Nothing is pulled: every service has `pull_policy: never`, and
+#   `ollama-pull` no longer downloads. `offline-verify` checks the model
+#   against the bundle's digests before the services that use it start, and
+#   names every missing or altered file if it cannot.
+#
+# AISOC_AIRGAPPED=true is still set on every service that reads it, as a
+# second layer, not as the containment.
+###############################################################################
+
+networks:
+  aisoc:
+    internal: true
+  aisoc-edge:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+  aisoc-routes:
+    driver: bridge
+
+volumes:
+  # A fixed name, so `offline_bundle.py load` restores the model into the
+  # volume this profile mounts whatever the compose project is called.
+  ollama_data:
+    name: aisoc-offline-ollama
+
+services:
+  offline-verify:
+    dns: ["127.0.0.1"]
+    image: ghcr.io/beenuar/aisoc-core-api:${AISOC_VERSION:-latest}
+    pull_policy: never
+    entrypoint: ["python", "-m", "app.scripts.verify_offline_artifacts"]
+    environment:
+      AISOC_OFFLINE_MANIFEST: /offline/manifest.json
+      AISOC_OFFLINE_MODEL_ROOT: /ollama
+      AISOC_LLM_LOCAL_MODEL: ${AISOC_LLM_LOCAL_MODEL:-llama3.2:3b-instruct-q4_K_M}
+    volumes:
+      - ollama_data:/ollama:ro
+      - ./offline:/offline:ro
+    networks: [aisoc]
+    restart: "no"
+
+  egress-gate:
+    image: ghcr.io/beenuar/aisoc-core-api:${AISOC_VERSION:-latest}
+    pull_policy: never
+    entrypoint: ["python", "-m", "app.scripts.egress_gate"]
+    environment:
+      # Comma-separated host:port, cidr:port or [ipv6-cidr]:port. Empty
+      # refuses everything.
+      AISOC_OFFLINE_ROUTES: ${AISOC_OFFLINE_ROUTES:-}
+    networks: [aisoc, aisoc-routes]
+    restart: unless-stopped
+
+  ollama-pull:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo 'aisoc offline: the model comes from the bundle; nothing is downloaded.'"]
+
+  postgres:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  redis:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  zookeeper:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  kafka:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  kafka-ui:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  clickhouse:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  opensearch:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  qdrant:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  neo4j:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  api:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    networks: [aisoc, aisoc-edge]
+    environment:
+      AISOC_AIRGAPPED: "true"
+
+  ingest-worker:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    networks: [aisoc, aisoc-edge]
+
+  enrichment:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  fusion:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  agents:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    depends_on:
+      offline-verify:
+        condition: service_completed_successfully
+    environment:
+      AISOC_AIRGAPPED: "true"
+
+  ollama:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    depends_on:
+      offline-verify:
+        condition: service_completed_successfully
+
+  litellm:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    depends_on:
+      offline-verify:
+        condition: service_completed_successfully
+
+  osquery-tls:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  actions:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  connectors:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    environment:
+      AISOC_AIRGAPPED: "true"
+      HTTP_PROXY: http://egress-gate:3128
+      HTTPS_PROXY: http://egress-gate:3128
+      http_proxy: http://egress-gate:3128
+      https_proxy: http://egress-gate:3128
+      NO_PROXY: "localhost,127.0.0.1,actions,agents,alertmanager,api,clickhouse,connectors,enrichment,escalations,fusion,grafana,honeytokens,ingest-worker,kafka,kafka-ui,litellm,mcp,neo4j,ollama,ollama-pull,opensearch,osquery-tls,otel-collector,postgres,prometheus,purple-team,qdrant,realtime,redis,slack-bot,teams-bot,tempo,threatintel,ueba,web,zookeeper"
+      no_proxy: "localhost,127.0.0.1,actions,agents,alertmanager,api,clickhouse,connectors,enrichment,escalations,fusion,grafana,honeytokens,ingest-worker,kafka,kafka-ui,litellm,mcp,neo4j,ollama,ollama-pull,opensearch,osquery-tls,otel-collector,postgres,prometheus,purple-team,qdrant,realtime,redis,slack-bot,teams-bot,tempo,threatintel,ueba,web,zookeeper"
+
+  threatintel:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    environment:
+      AISOC_AIRGAPPED: "true"
+
+  ueba:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  honeytokens:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  purple-team:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  realtime:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    networks: [aisoc, aisoc-edge]
+
+  slack-bot:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  teams-bot:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  escalations:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  mcp:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  web:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+    networks: [aisoc, aisoc-edge]
+
+  prometheus:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  alertmanager:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  otel-collector:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  tempo:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  grafana:
+    dns: ["127.0.0.1"]
+    pull_policy: never
