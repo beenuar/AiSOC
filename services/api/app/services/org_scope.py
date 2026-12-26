@@ -184,6 +184,70 @@ async def resolve_portfolio_scope(db: AsyncSession, user_id: uuid.UUID) -> Portf
     )
 
 
+async def portfolio_scope_among(db: AsyncSession, user_id: uuid.UUID, candidates: Sequence[uuid.UUID]) -> PortfolioScope:
+    """The operator's portfolio, restricted to ``candidates``.
+
+    The same answer as :func:`resolve_portfolio_scope` intersected with
+    ``candidates``, for a handler that already holds a caller-named tenant
+    list and only needs to know which of those the operator may reach. Every
+    statement filters on those tenant ids, so it reads nothing about tenants
+    nobody asked about, and a request handler may call it.
+    """
+    wanted = {uuid.UUID(str(t)) for t in candidates}
+    if not wanted:
+        return EMPTY_SCOPE
+    membership = (
+        await db.execute(
+            select(OrganizationMember, Organization)
+            .join(Organization, Organization.id == OrganizationMember.org_id)
+            .where(
+                OrganizationMember.user_id == user_id,
+                Organization.is_active.is_(True),
+            )
+            .order_by(Organization.created_at)
+        )
+    ).first()
+    if membership is None:
+        return EMPTY_SCOPE
+    member, org = membership
+    role = str(member.org_role)
+    in_portfolio = {
+        uuid.UUID(str(t))
+        for t in (
+            await db.execute(
+                select(OrganizationTenant.tenant_id).where(
+                    OrganizationTenant.org_id == org.id,
+                    OrganizationTenant.tenant_id.in_(sorted(wanted)),
+                )
+            )
+        ).scalars()
+    }
+    if role in PORTFOLIO_WIDE_ROLES:
+        reachable = in_portfolio
+    else:
+        granted = {
+            uuid.UUID(str(t))
+            for t in (
+                await db.execute(
+                    select(OrganizationMemberTenant.tenant_id).where(
+                        OrganizationMemberTenant.org_id == org.id,
+                        OrganizationMemberTenant.user_id == user_id,
+                        OrganizationMemberTenant.tenant_id.in_(sorted(wanted)),
+                    )
+                )
+            ).scalars()
+        }
+        reachable = granted & in_portfolio
+    return PortfolioScope(
+        org_id=uuid.UUID(str(org.id)),
+        org_slug=str(org.slug),
+        org_name=str(org.name),
+        org_role=role,
+        tenant_ids=frozenset(reachable),
+        portfolio_wide=False,
+    )
+
+
 def require_scope(scope: PortfolioScope) -> list[uuid.UUID]:
     """Return the tenant list for a query, or refuse to build one.
 
