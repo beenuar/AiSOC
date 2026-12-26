@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bounded, explained factor (x0.8). Severity, status and the vendor's priority
   are never changed. A preview runs the same evaluator over a stored finding.
   Domain-wide or wildcard actors and match-everything targets are refused.
-  Docs: [Expected activity](https://beenuar.github.io/AiSOC/docs/console/expected-activity).
+  Docs: `apps/docs/docs/console/expected-activity.md`.
 
 ### Fixed
 
