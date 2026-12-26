@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- **`POST /api/v1/deployment/airgap/bundle` answers 501, and the `BundleJob`
+  schema is gone** (#2609, resolving #2607). The endpoint answered 202 with a
+  `BundleJob` for a job that nothing in the platform ever ran, so a client
+  polling it waited forever. This release has no bundle producer, so the
+  route now refuses with 501 and creates no job, and the schema describing a
+  job that never existed is removed rather than kept as a promise. No console code called the endpoint; a generated SDK client that
+  referenced `BundleJob` loses that type.
+
 ### Fixed
 
 - **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
