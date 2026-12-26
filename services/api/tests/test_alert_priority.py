@@ -8,6 +8,8 @@ order they were raised.
 
 from __future__ import annotations
 
+from typing import Any
+
 from app.services.alert_priority import (
     MAX_SCORE,
     AssetContext,
@@ -130,5 +132,11 @@ class TestExpectedActivityIsOneBoundedFactor:
         assert explained_critical.score > plain_high.score
 
     def test_any_other_effect_changes_nothing(self) -> None:
-        for recorded in (None, {}, {"effect": "none"}, {"effect": "raise"}, "lower_review_priority"):
+        recorded_values: list[dict[str, Any] | None] = [None, {}, {"effect": "none"}, {"effect": "raise"}]
+        for recorded in recorded_values:
             assert score_alert_priority(severity="high", expected_activity=recorded).score == score_alert_priority(severity="high").score
+
+    def test_a_malformed_record_changes_nothing(self) -> None:
+        """A column written by an older or foreign writer is read defensively, not trusted to be a dict."""
+        malformed: Any = "lower_review_priority"
+        assert score_alert_priority(severity="high", expected_activity=malformed).score == score_alert_priority(severity="high").score

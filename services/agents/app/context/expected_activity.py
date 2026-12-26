@@ -144,12 +144,17 @@ def _text(value: Any) -> str | None:
     return value.strip().lower() if isinstance(value, str) and value.strip() else None
 
 
+def _part(act: dict[str, Any], key: str) -> dict[str, Any]:
+    value = act.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def observe(alert: dict[str, Any]) -> dict[str, Any]:
     """Actor, action and target as ingest projected them, and where each came from."""
     act = _activity(alert)
-    actor = act.get("actor") if isinstance(act.get("actor"), dict) else {}
-    resource = act.get("resource") if isinstance(act.get("resource"), dict) else {}
-    location = act.get("location") if isinstance(act.get("location"), dict) else {}
+    actor = _part(act, "actor")
+    resource = _part(act, "resource")
+    location = _part(act, "location")
     return {
         "actor": _text(actor.get("id")) or _text(actor.get("email")) or _text(actor.get("name")),
         "actor_kind": _text(actor.get("kind")),

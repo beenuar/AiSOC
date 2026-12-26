@@ -272,7 +272,8 @@ def score_alert_priority(
             )
 
     if isinstance(expected_activity, dict) and expected_activity.get("effect") == "lower_review_priority":
-        duty = expected_activity.get("duty") if isinstance(expected_activity.get("duty"), dict) else {}
+        recorded_duty = expected_activity.get("duty")
+        duty: dict[str, Any] = recorded_duty if isinstance(recorded_duty, dict) else {}
         score *= _EXPECTED_ACTIVITY_FACTOR
         rationale.append(
             {

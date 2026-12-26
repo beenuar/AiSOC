@@ -204,9 +204,11 @@ class TestATenantOnlyReachesItsOwn:
         duty_id = (await app_client.post("/api/v1/expected-activity", json=_duty(), headers=_auth(owner, owner_tenant))).json()["id"]
 
         other_headers = _auth(other, other_tenant)
-        assert (await app_client.get("/api/v1/expected-activity", headers=other_headers)).json() == []
-        assert (await app_client.put(f"/api/v1/expected-activity/{duty_id}", json=_duty(), headers=other_headers)).status_code == 404
-        assert (await app_client.delete(f"/api/v1/expected-activity/{duty_id}", headers=other_headers)).status_code == 404
+        listed = await app_client.get("/api/v1/expected-activity", headers=other_headers)
+        changed = await app_client.put(f"/api/v1/expected-activity/{duty_id}", json=_duty(), headers=other_headers)
+        deleted = await app_client.delete(f"/api/v1/expected-activity/{duty_id}", headers=other_headers)
+        assert listed.json() == []
+        assert (changed.status_code, deleted.status_code) == (404, 404)
 
         still_there = await app_client.get("/api/v1/expected-activity", headers=_auth(owner, owner_tenant))
         assert [(d["id"], d["version"]) for d in still_there.json()] == [(duty_id, 1)]
