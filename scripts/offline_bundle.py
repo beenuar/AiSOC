@@ -193,9 +193,12 @@ def verify(bundle: Path) -> list[str]:
             for member in tar.getmembers():
                 if member.isfile() and "/blobs/sha256-" in f"/{member.name}":
                     handle = tar.extractfile(member)
+                    if handle is None:
+                        continue
                     digest = hashlib.sha256()
-                    for chunk in iter(lambda h=handle: h.read(1024 * 1024), b""):
-                        digest.update(chunk)
+                    with handle:
+                        while chunk := handle.read(1024 * 1024):
+                            digest.update(chunk)
                     present[member.name.rsplit("sha256-", 1)[1]] = digest.hexdigest()
         for hex_digest in sorted(wanted):
             if hex_digest not in present:

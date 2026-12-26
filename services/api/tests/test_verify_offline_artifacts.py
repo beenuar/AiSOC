@@ -95,3 +95,13 @@ def test_every_problem_is_reported_at_once(tmp_path: Path) -> None:
         blob.unlink()
 
     assert len(v.verify(bundle, tmp_path, MODEL)) == 2
+
+
+def test_a_model_entry_with_no_name_is_reported_not_skipped(tmp_path: Path) -> None:
+    """An unnamed entry cannot be checked; reading past it would let an unverified model through."""
+    bundle = _stage(tmp_path)
+    data = json.loads(bundle.read_text())
+    data["models"].append({"manifest": data["models"][0]["manifest"], "manifest_sha256": "0" * 64})
+    bundle.write_text(json.dumps(data))
+    problems = v.verify(bundle, tmp_path, MODEL)
+    assert any("with no name" in p for p in problems), problems

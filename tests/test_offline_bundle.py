@@ -131,7 +131,12 @@ def test_load_refuses_a_bundle_that_does_not_verify_and_loads_nothing(tmp_path: 
     bundle = _bundle(tmp_path, models_tar, manifest)
     (bundle / "images" / "api.tar").write_bytes(b"something else")
     calls: list[tuple[str, ...]] = []
-    monkeypatch.setattr(ob, "_docker", lambda *args, **_: calls.append(args) or b"")
+
+    def record(*args: str, **_: object) -> bytes:
+        calls.append(args)
+        return b""
+
+    monkeypatch.setattr(ob, "_docker", record)
 
     with pytest.raises(ob.BundleError, match="nothing was loaded"):
         ob.load(bundle, "vol", tmp_path / "out.json", None)

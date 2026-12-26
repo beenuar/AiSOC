@@ -63,7 +63,10 @@ def verify(manifest_path: Path, model_root: Path, required_model: str | None) ->
         return [f"the offline manifest is format {manifest.get('format')!r}, expected {FORMAT!r}"]
 
     problems: list[str] = []
-    models = {m.get("name"): m for m in manifest.get("models") or [] if isinstance(m, dict)}
+    entries = [m for m in manifest.get("models") or [] if isinstance(m, dict)]
+    models = {m["name"]: m for m in entries if isinstance(m.get("name"), str) and m["name"]}
+    if len(models) != len(entries):
+        problems.append(f"the offline manifest has {len(entries) - len(models)} model entry(ies) with no name, which cannot be checked")
     if required_model and required_model not in models:
         problems.append(
             f"this deployment uses model {required_model!r}, and the bundle does not carry it (it carries {sorted(models) or 'none'})"
