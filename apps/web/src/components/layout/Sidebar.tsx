@@ -322,6 +322,11 @@ const navSections: NavSection[] = [
         icon: <EyeIcon />,
       },
       {
+        label: 'Agent-to-Agent',
+        href: '/a2a',
+        icon: <EyeIcon />,
+      },
+      {
         label: 'Purple Team',
         href: '/purple-team',
         icon: <ShieldIcon />,
@@ -361,6 +366,14 @@ const navSections: NavSection[] = [
         label: 'Two-factor auth',
         href: '/settings/mfa',
         icon: <ShieldIcon />,
+      },
+      {
+        // #2558: duties triage checks findings against. Reading and editing
+        // need settings:read and settings:write, which only admins hold.
+        label: 'Expected activity',
+        href: '/settings/expected-activity',
+        icon: <ShieldIcon />,
+        adminOnly: true,
       },
       {
         label: 'Compliance',

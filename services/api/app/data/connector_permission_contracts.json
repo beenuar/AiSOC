@@ -1,0 +1,44 @@
+{
+  "source": "docs/security/connector-least-privilege.md",
+  "note": "The vendor permissions a telemetry credential and a response credential need, for the connectors the least-privilege reference documents. Quoted from that page; tests/test_connector_permission_contracts.py keeps the two in agreement.",
+  "contracts": [
+    {
+      "vendor": "AWS",
+      "connector_types": ["aws_cloudtrail", "aws_cloudtrail_s3", "aws_guardduty", "aws_security_hub"],
+      "telemetry": ["cloudtrail:LookupEvents", "guardduty:GetFindings", "guardduty:ListFindings", "securityhub:GetFindings"],
+      "response": [
+        "ec2:AuthorizeSecurityGroupIngress / RevokeSecurityGroupIngress scoped to a quarantine security group",
+        "iam:UpdateAccessKey scoped to the target user path"
+      ],
+      "never": ["*:*", "iam:CreateUser", "org-wide admin"]
+    },
+    {
+      "vendor": "Okta",
+      "connector_types": ["okta"],
+      "telemetry": ["okta.logs.read", "okta.users.read", "okta.sessions.read"],
+      "response": ["okta.users.manage, limited to session revocation and suspend, scoped to a non-admin group where possible"],
+      "never": ["super-admin API token"]
+    },
+    {
+      "vendor": "CrowdStrike Falcon",
+      "connector_types": ["crowdstrike"],
+      "telemetry": ["Detections READ", "Hosts READ", "Event streams READ"],
+      "response": ["Host containment WRITE (network-contain)", "Real Time Response only if host-isolation playbooks are enabled"],
+      "never": ["Falcon administrator", "API client management"]
+    },
+    {
+      "vendor": "GitHub",
+      "connector_types": ["github"],
+      "telemetry": ["read:audit_log (org)", "repo:read metadata", "read:org"],
+      "response": ["a fine-grained token limited to the specific repositories and actions involved"],
+      "never": ["classic PAT with full repo + admin:org unless a specific action requires it"]
+    },
+    {
+      "vendor": "Splunk / Elastic (SIEM)",
+      "connector_types": ["splunk", "elastic"],
+      "telemetry": ["search/query role on the relevant indexes only"],
+      "response": ["write scope only if a notable-update action is enabled"],
+      "never": ["admin", "sc_admin"]
+    }
+  ]
+}

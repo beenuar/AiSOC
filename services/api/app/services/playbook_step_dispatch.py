@@ -49,6 +49,8 @@ from app.models.connector import Connector
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services import actions_client, playbook_references
 from app.services.agent_tools import vendor_aliases
+from app.services.connector_credential_role import CredentialRoleRefused
+from app.services.connector_credential_role import permits as credential_permits
 
 logger = structlog.get_logger(__name__)
 
@@ -181,7 +183,27 @@ async def dispatch_step(
             detail="A verb must be in both the Capability enum and KNOWN_CAPABILITIES to reach an executor.",
         )
 
-    connector = await _pick_connector(db, tenant_id=tenant_id, capability=capability, implementers=implementers, pinned=vendor_id)
+    try:
+        connector = await _pick_connector(db, tenant_id=tenant_id, capability=capability, implementers=implementers, pinned=vendor_id)
+    except CredentialRoleRefused as exc:
+        log.warning("playbook_step.credential_role_refused", connectors=[str(c.id) for c in exc.connectors])
+        return StepDispatchReport(
+            capability=capability,
+            status="credential_refused",
+            executed=False,
+            vendor_id=vendor_id,
+            summary=f"'{capability}' needs a response credential, and this tenant's connectors for it hold telemetry-only ones.",
+            detail=str(exc),
+        )
+    except actions_client.ActionsServiceError as exc:
+        log.warning("playbook_step.registry_unreachable", error=str(exc)[:300])
+        return StepDispatchReport(
+            capability=capability,
+            status="failed",
+            executed=False,
+            summary=f"Could not ask the action registry whether '{capability}' is read-only, so a telemetry credential was not used.",
+            detail=exc.upstream_detail,
+        )
     if connector is None:
         configured = ", ".join(sorted(implementers))
         return StepDispatchReport(
@@ -360,6 +382,10 @@ async def _pick_connector(
 ) -> Connector | None:
     """The tenant's enabled connector for this verb, or ``None``.
 
+    Raises :class:`CredentialRoleRefused` when every connector that could
+    perform the verb holds a ``telemetry`` credential and the verb is not
+    read-only.
+
     A pinned vendor is honoured only if the tenant actually has it. Honouring
     a pin without checking is how a "dry run" ends up calling somebody's
     firewall, and how an action reports against a vendor that was never
@@ -396,6 +422,8 @@ async def _pick_connector(
         .scalars()
         .all()
     )
+    read_only: frozenset[str] | None = None
+    refused: list[Connector] = []
     for connector in rows:
         if pinned and connector.connector_type not in pinned_types:
             continue
@@ -413,7 +441,25 @@ async def _pick_connector(
                 capability=capability,
             )
             continue
+        role = connector.credential_role or "response"
+        if role != "response":
+            # A telemetry credential performs read-only verbs only. Asked of
+            # the registry, which fails closed: unreachable means refused.
+            if read_only is None:
+                read_only = await actions_client.read_only_capabilities()
+            if not credential_permits(role, capability, read_only):
+                logger.info(
+                    "playbook_step.telemetry_credential_skipped",
+                    vendor_id=connector.connector_type,
+                    capability=capability,
+                )
+                refused.append(connector)
+                continue
         return connector
+    if refused:
+        # Something could have performed the verb and was held back only by
+        # its credential role: say so, rather than reporting "no integration".
+        raise CredentialRoleRefused(capability, refused)
     return None
 
 

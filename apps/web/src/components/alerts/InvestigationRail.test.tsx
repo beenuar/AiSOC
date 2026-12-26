@@ -860,3 +860,61 @@ describe('InvestigationRail — story is the primary view', () => {
     expect(screen.getByLabelText('Attack story')).toBeInTheDocument();
   });
 });
+
+// ─── Expected activity (#2558) ──────────────────────────────────────────────
+
+describe('InvestigationRail - expected activity', () => {
+  const MATCH = {
+    status: 'match',
+    effect: 'lower_review_priority',
+    observed: { actor: 'jordan.lee@example.com', action: 'group.member.add', target: 'finance-payroll' },
+    duty: { id: 'd-1', version: 3, actor: 'jordan.lee@example.com', reason: 'Finance IT administrator' },
+    supporting: [{ fact: 'source_in_expected_network', source: 'duty.source_networks' }],
+    contradicting: [],
+    missing: [],
+  };
+
+  it('names the duty and version a corroborated match used, and that it never closes the alert', () => {
+    swrState.data = buildAlert({ expectedActivity: MATCH });
+    renderDetails(vi.fn());
+    const panel = screen.getByRole('region', { name: 'Expected activity' });
+    expect(within(panel).getByText('Matches a recorded duty')).toBeInTheDocument();
+    expect(within(panel).getByText('d-1')).toBeInTheDocument();
+    expect(within(panel).getByText(/version 3/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Supports: source is inside the duty/)).toBeInTheDocument();
+    expect(within(panel).getByText(/never closes an alert/)).toBeInTheDocument();
+  });
+
+  it('shows a contradiction and says nothing was lowered', () => {
+    swrState.data = buildAlert({
+      expectedActivity: {
+        ...MATCH,
+        effect: 'none',
+        supporting: [],
+        contradicting: [{ fact: 'anonymising_network', source: 'ingest ip_class=tor' }],
+      },
+    });
+    renderDetails(vi.fn());
+    const panel = screen.getByRole('region', { name: 'Expected activity' });
+    expect(within(panel).getByText(/Contradicts: source is an anonymising network/)).toBeInTheDocument();
+    expect(within(panel).getByText(/review priority, severity and status are unchanged/)).toBeInTheDocument();
+  });
+
+  it('names the fields the event did not carry', () => {
+    swrState.data = buildAlert({
+      expectedActivity: { ...MATCH, status: 'missing_fields', effect: 'none', duty: null, supporting: [], missing: ['action', 'target'] },
+    });
+    renderDetails(vi.fn());
+    expect(screen.getByText('action, target')).toBeInTheDocument();
+  });
+
+  it('renders nothing when triage recorded nothing, or the tenant has nothing configured', () => {
+    swrState.data = buildAlert({ expectedActivity: null });
+    const { unmount } = renderDetails(vi.fn());
+    expect(screen.queryByRole('region', { name: 'Expected activity' })).toBeNull();
+    unmount();
+    swrState.data = buildAlert({ expectedActivity: { ...MATCH, status: 'not_configured', effect: 'none', duty: null, supporting: [] } });
+    renderDetails(vi.fn());
+    expect(screen.queryByRole('region', { name: 'Expected activity' })).toBeNull();
+  });
+});
