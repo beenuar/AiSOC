@@ -617,7 +617,7 @@ Workaround: install pnpm manually, then re-run this script:
 # Python is a hard prerequisite on Windows for the same reason it is on the
 # `make up` path: three steps of this install are Python programs that the
 # Unix path runs and this one must not diverge from —
-# `scripts/ensure_env.py` (the fifteen generated secrets),
+# `scripts/ensure_env.py` (every generated secret),
 # `scripts/resolve_port_conflicts.py` (moving a published port off whatever
 # already holds it) and the golden-pipeline runner that proves the install.
 #

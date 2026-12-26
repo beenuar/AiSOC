@@ -145,9 +145,12 @@ restarting everything at once. **A per-service credential now exists** —
 [`workload_identity.py`](../../services/api/app/services/workload_identity.py)
 behind `/api/v1/workload-identities`, so a service can hold its own scoped,
 individually rotatable credential, bound to an explicit list of tenants or
-explicitly granted every tenant (one naming neither is refused). The shared token remains the default a
-stock deployment boots with, and moving a deployment off it is a migration
-you perform rather than something that has happened to you.
+explicitly granted every tenant (one naming neither is refused). **It is
+what a new install starts with:** `make up` issues the agents worker its own
+credential, gives the API only its digest, and turns the shared token off
+(`AISOC_SHARED_SERVICE_TOKEN=refuse`). An upgraded deployment keeps accepting
+the shared token until `make up` has issued its credentials, and says so in
+its startup log. [How it works](access-governance.md#provisioned-at-installation-and-the-shared-token-as-a-compatibility-mode).
 
 This area had a worse defect that is fixed: the API once posted to the
 connectors service with **no `Authorization` header at all** from two modules,
