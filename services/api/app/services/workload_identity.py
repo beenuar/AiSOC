@@ -170,6 +170,25 @@ async def rotate(db: AsyncSession, row: WorkloadIdentity, *, grace: timedelta = 
     return secret
 
 
+def tenant_scope(row: WorkloadIdentity) -> dict[str, Any]:
+    """Which tenants the workload may act for, as the API and the audit trail show it."""
+    return {
+        "all_tenants": bool(row.all_tenants),
+        "tenant_ids": None if row.all_tenants else sorted(str(t) for t in (row.tenant_ids or [])),
+    }
+
+
+def authorizes_tenant(row: WorkloadIdentity, tenant_id: uuid.UUID) -> bool:
+    """Whether this workload may act for ``tenant_id``.
+
+    Deployment-wide authority is the explicit flag, never the absence of a
+    list: a row with no flag and no list authorizes nothing.
+    """
+    if row.all_tenants:
+        return True
+    return tenant_id in set(row.tenant_ids or [])
+
+
 def describe(row: WorkloadIdentity) -> dict[str, Any]:
     """The row as an API response. No secret material, ever."""
     return {
@@ -177,6 +196,7 @@ def describe(row: WorkloadIdentity) -> dict[str, Any]:
         "service": row.service,
         "description": row.description,
         "scopes": list(row.scopes or []),
+        **tenant_scope(row),
         "secret_prefix": row.secret_prefix,
         "rotation_pending_until": row.previous_expires_at.isoformat() if row.previous_expires_at else None,
         "expires_at": row.expires_at.isoformat() if row.expires_at else None,

@@ -48,6 +48,7 @@ from app.services.alert_source_link import (
     links_for_alert,
     record_writeback,
 )
+from app.services.connector_credential_role import refusal_diagnostic
 
 logger = structlog.get_logger(__name__)
 
@@ -412,6 +413,23 @@ async def _write_one(
         )
 
     auth_config: dict[str, Any] = {}
+    if connector is not None and (connector.credential_role or "response") != "response":
+        # Writing a disposition back changes the vendor's record. The alert
+        # arrived through this connector, which is exactly why its credential
+        # is likely the read-only one: refused before it is decrypted.
+        return await _record(
+            db,
+            tenant_id=tenant_id,
+            link=link,
+            disposition=disposition,
+            outcome=WritebackOutcome(
+                vendor=link.vendor,
+                external_id=link.external_id,
+                status="skipped",
+                executed=False,
+                detail=refusal_diagnostic(CAPABILITY, [connector]),
+            ),
+        )
     if connector is not None:
         try:
             auth_config = get_vault().decrypt_dict(connector.auth_config or {})

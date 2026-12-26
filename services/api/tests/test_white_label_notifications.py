@@ -127,6 +127,15 @@ def mailer(monkeypatch: pytest.MonkeyPatch) -> _RecordingMailer:
     # The realtime fan-out is a different notification path with its own
     # tests; leaving it pointed at nothing keeps this one offline.
     monkeypatch.setattr(endpoint.settings, "REALTIME_BASE_URL", "", raising=False)
+
+    # Creating an approval now writes its audit event in the same transaction
+    # (#2597). That chain lives in audit_chain_head, which exists only after
+    # the Postgres migrations, not in this SQLite schema. The audit write
+    # itself is covered against Postgres by test_approval_request_audit_live.
+    async def _emit(**_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(endpoint, "emit_audit", _emit)
     return recorder
 
 

@@ -50,6 +50,7 @@ from app.core.security import create_access_token, create_refresh_token
 from app.db.rls import TenantDBSession
 from app.models.responder import PasskeyChallenge, PasskeyCredential
 from app.models.tenant import User
+from app.services.audit import emit_audit
 from app.services.login_throttle import client_ip, get_login_throttle
 
 logger = logging.getLogger(__name__)
@@ -260,6 +261,7 @@ async def passkey_register_begin(
 @router.post("/register/finish", response_model=PasskeyCredentialOut)
 async def passkey_register_finish(
     body: FinishRequest,
+    request: Request,
     user: SessionUser,
     db: TenantDBSession,
 ) -> PasskeyCredentialOut:
@@ -310,6 +312,18 @@ async def passkey_register_finish(
         is_discoverable=getattr(verified, "credential_backed_up", True),
     )
     db.add(row)
+    await db.flush()
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="passkey.registered",
+        resource="passkey",
+        resource_id=str(row.id),
+        request=request,
+    )
     await db.commit()
     await db.refresh(row)
 
@@ -677,6 +691,7 @@ async def list_my_credentials(
 @router.delete("/credentials/{credential_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def revoke_credential(
     credential_id: uuid.UUID,
+    request: Request,
     user: SessionUser,
     db: TenantDBSession,
 ) -> None:
@@ -691,11 +706,14 @@ async def revoke_credential(
 
     row = (
         await db.execute(
-            select(PasskeyCredential).where(
+            select(PasskeyCredential)
+            .where(
                 PasskeyCredential.id == credential_id,
                 PasskeyCredential.user_id == user.user_id,
                 PasskeyCredential.revoked_at.is_(None),
             )
+            # Concurrent requests must not both record the same revocation.
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if row is None:
@@ -704,4 +722,15 @@ async def revoke_credential(
             detail="Passkey not found or already revoked",
         )
     row.revoked_at = _now()
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="passkey.revoked",
+        resource="passkey",
+        resource_id=str(row.id),
+        request=request,
+    )
     await db.commit()

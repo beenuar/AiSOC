@@ -30,17 +30,18 @@ import logging
 import re
 import secrets
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.core.config import settings
 from app.core.logging import safe_log_value
 from app.db.rls import TenantDBSession
 from app.models.inbox import TenantInboxToken
+from app.services.audit import emit_audit
 
 logger = logging.getLogger(__name__)
 
@@ -475,6 +476,33 @@ async def list_tokens(
     return [_to_list_item(row) for row in rows]
 
 
+async def _audit_inbox_token(
+    db: TenantDBSession,
+    current_user: AuthUser,
+    request: Request,
+    row: TenantInboxToken,
+    action: Literal["inbox_token.mint", "inbox_token.rotate", "inbox_token.revoke"],
+    *,
+    previous_fingerprint: str | None = None,
+) -> None:
+    # The primary key is the credential. Use only the fingerprint shown in the wizard.
+    changes = {"template_id": row.template_id}
+    if previous_fingerprint is not None:
+        changes["previous_fingerprint"] = previous_fingerprint
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="inbox_token",
+        resource_id=_fingerprint(row.token),
+        changes=changes,
+    )
+
+
 @router.post(
     "/tokens",
     response_model=InboxTokenResponse,
@@ -482,6 +510,7 @@ async def list_tokens(
 )
 async def mint_token(
     body: InboxTokenCreate,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: TenantDBSession,
 ) -> InboxTokenResponse:
@@ -511,6 +540,7 @@ async def mint_token(
         created_at=datetime.now(UTC),
     )
     db.add(row)
+    await _audit_inbox_token(db, current_user, request, row, "inbox_token.mint")
     await db.commit()
     await db.refresh(row)
 
@@ -529,6 +559,7 @@ async def mint_token(
 @router.post("/tokens/{token_fingerprint}/rotate", response_model=InboxTokenResponse)
 async def rotate_token(
     token_fingerprint: str,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: TenantDBSession,
 ) -> InboxTokenResponse:
@@ -554,12 +585,15 @@ async def rotate_token(
             detail="Invalid fingerprint",
         )
 
+    # Serialize rotation and revocation so only one can record a transition from active.
     result = await db.execute(
-        select(TenantInboxToken).where(
+        select(TenantInboxToken)
+        .where(
             TenantInboxToken.tenant_id == current_user.tenant_id,
             TenantInboxToken.token.like(f"%{suffix}"),
             TenantInboxToken.revoked_at.is_(None),
         )
+        .with_for_update()
     )
     matches = result.scalars().all()
     if not matches:
@@ -582,7 +616,8 @@ async def rotate_token(
     )
     db.add(new_row)
 
-    await db.execute(update(TenantInboxToken).where(TenantInboxToken.token == old.token).values(revoked_at=datetime.now(UTC)))
+    old.revoked_at = datetime.now(UTC)
+    await _audit_inbox_token(db, current_user, request, new_row, "inbox_token.rotate", previous_fingerprint=_fingerprint(old.token))
     await db.commit()
     await db.refresh(new_row)
 
@@ -601,6 +636,7 @@ async def rotate_token(
 @router.delete("/tokens/{token_fingerprint}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def revoke_token(
     token_fingerprint: str,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("connectors:write"))],
     db: TenantDBSession,
 ) -> None:
@@ -617,11 +653,13 @@ async def revoke_token(
         )
 
     result = await db.execute(
-        select(TenantInboxToken).where(
+        select(TenantInboxToken)
+        .where(
             TenantInboxToken.tenant_id == current_user.tenant_id,
             TenantInboxToken.token.like(f"%{suffix}"),
             TenantInboxToken.revoked_at.is_(None),
         )
+        .with_for_update()
     )
     matches = result.scalars().all()
     if not matches:
@@ -633,7 +671,8 @@ async def revoke_token(
         )
     target = matches[0]
 
-    await db.execute(update(TenantInboxToken).where(TenantInboxToken.token == target.token).values(revoked_at=datetime.now(UTC)))
+    target.revoked_at = datetime.now(UTC)
+    await _audit_inbox_token(db, current_user, request, target, "inbox_token.revoke")
     await db.commit()
 
     logger.info(

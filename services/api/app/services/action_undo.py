@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app._vendor.action_contracts.capability_contracts import contract_for_action_type
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services import actions_client
+from app.services.connector_credential_role import CredentialRoleRefused
 from app.services.playbook_step_dispatch import _operational_config, _pick_connector
 
 logger = structlog.get_logger(__name__)
@@ -146,13 +147,18 @@ async def _resolve_reversal_credentials(
     contract = contract_for_action_type(str(record.get("action_type") or ""))
     reverse_capability = (contract.reverse_capability if contract else "") or str(record.get("action_type") or "")
 
-    connector = await _pick_connector(
-        db,
-        tenant_id=tenant_id,
-        capability=reverse_capability,
-        implementers=[vendor_id],
-        pinned="",
-    )
+    try:
+        connector = await _pick_connector(
+            db,
+            tenant_id=tenant_id,
+            capability=reverse_capability,
+            implementers=[vendor_id],
+            pinned="",
+        )
+    except CredentialRoleRefused as exc:
+        raise UndoNotPossible(422, str(exc)) from exc
+    except actions_client.ActionsServiceError as exc:
+        raise UndoNotPossible(503, "the action registry could not say whether the reversal is read-only") from exc
     if connector is None:
         raise UndoNotPossible(
             422,

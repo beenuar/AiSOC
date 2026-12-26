@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services import actions_client
+from app.services.connector_credential_role import CredentialRoleRefused
 from app.services.playbook_step_dispatch import _executor_for, _operational_config, _pick_connector
 
 
@@ -49,7 +50,12 @@ async def resolve_action_credentials(
     implementers = await actions_client.vendors_for_capability(capability)
     if not implementers:
         return None
-    connector = await _pick_connector(db, tenant_id=tenant_id, capability=capability, implementers=implementers, pinned=pinned_vendor)
+    try:
+        connector = await _pick_connector(db, tenant_id=tenant_id, capability=capability, implementers=implementers, pinned=pinned_vendor)
+    except CredentialRoleRefused as exc:
+        # A refusal, not "no integration": the action must not run as a
+        # simulation that implies nothing was configured.
+        raise CredentialsUnavailable(str(exc)) from exc
     if connector is None:
         return None
     vendor_id = _executor_for(connector.connector_type, implementers, pinned=pinned_vendor)

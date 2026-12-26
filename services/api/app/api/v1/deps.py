@@ -470,6 +470,27 @@ def resolve_service_token() -> str:
     return token
 
 
+#: Whether the API accepts the shared service token.
+#:
+#: ``accept`` is the compatibility mode for deployments that predate
+#: per-service identities, and what an unset variable means, so an upgrade
+#: cannot lock a running stack out of its own API. ``refuse`` is what
+#: ``scripts/ensure_env.py`` writes once it has generated a credential for
+#: every service that calls the API. Any other value reads as ``refuse``.
+SHARED_SERVICE_TOKEN_MODE_VAR = "AISOC_SHARED_SERVICE_TOKEN"
+SHARED_SERVICE_TOKEN_MODES = ("accept", "refuse")
+
+
+def shared_service_token_mode() -> str:
+    """``accept`` or ``refuse``. An unrecognised value reads as ``refuse``.
+
+    Fail closed: a typo in a hardening switch must not quietly mean the
+    permissive setting. Startup logs the value it found so the typo is seen.
+    """
+    raw = (os.getenv(SHARED_SERVICE_TOKEN_MODE_VAR) or "accept").strip().lower()
+    return raw if raw in SHARED_SERVICE_TOKEN_MODES else "refuse"
+
+
 async def _resolve_service_principal(
     token: str,
     declared_tenant: str | None,
@@ -500,6 +521,19 @@ async def _resolve_service_principal(
     expected = resolve_service_token()
     if not expected or not hmac.compare_digest(token, expected):
         return None
+
+    # Checked only once the token has matched, so a deployment that refuses
+    # the shared token answers every other credential exactly as before.
+    if shared_service_token_mode() == "refuse":
+        logger.warning("deps.shared_service_token_refused mode=refuse")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=(
+                "the shared service token is disabled on this deployment "
+                f"({SHARED_SERVICE_TOKEN_MODE_VAR}=refuse); present this service's own workload credential"
+            ),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     tenant_id = await _resolve_tenant_for_service(declared_tenant, db)
 
@@ -580,6 +614,21 @@ async def _resolve_workload_principal(secret: str, declared_tenant: str | None, 
     # Tenant *after* the credential check, so an unauthenticated caller
     # cannot probe which tenant ids exist by watching 403 against 401.
     tenant_id = await _resolve_tenant_for_service(declared_tenant, db)
+
+    # The binding, checked independently of the operation scopes: a workload
+    # serving one tenant must not act for another whatever it is scoped to
+    # do. Deployment-wide authority is the explicit flag, never the absence
+    # of a list.
+    if not workload_identity_service.authorizes_tenant(identity, tenant_id):
+        logger.warning(
+            "deps.workload_named_a_tenant_it_is_not_bound_to service=%s identity=%s",
+            identity.service,
+            identity.id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="this workload credential is not authorized for that tenant",
+        )
 
     await workload_identity_service.touch(db, identity.id)
 

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { apiFetch, authedFetcher } from '@/lib/api';
+import { useEvidenceExport } from './useEvidenceExport';
 
 interface ControlOut {
   id: string;
@@ -83,7 +84,7 @@ function SummaryCard({ label, value, color }: { label: string; value: number; co
 export function SOC2View() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [collecting, setCollecting] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, handleExport } = useEvidenceExport('soc2', { credentials: 'include' });
   const [categoryFilter, setCategoryFilter] = useState('');
 
   const { data, error, isLoading, mutate } = useSWR<SOC2Response>(
@@ -102,26 +103,6 @@ export function SOC2View() {
       await mutate();
     } finally {
       setCollecting(false);
-    }
-  };
-
-  const handleExport = async () => {
-    setExporting(true);
-    try {
-      const res = await apiFetch('/api/v1/compliance/soc2/export', { credentials: 'include' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      // Generate a printable HTML page for PDF export
-      const html = buildPDFHtml(json);
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.write(html);
-        win.document.close();
-        win.focus();
-        setTimeout(() => win.print(), 500);
-      }
-    } finally {
-      setExporting(false);
     }
   };
 
@@ -313,73 +294,4 @@ export function SOC2View() {
       )}
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-// PDF export helper — generates a printable HTML document
-// ---------------------------------------------------------------------------
-
-function buildPDFHtml(data: any): string {
-  const controlRows = (data.controls ?? [])
-    .map(
-      (c: any) => `
-    <tr>
-      <td class="ctrl-id">${c.control_id}</td>
-      <td>${c.title}</td>
-      <td>${c.category}</td>
-      <td class="status-${c.latest_status}">${c.latest_status}</td>
-      <td>${(c.evidence ?? []).map((e: any) => e.title).join('<br/>')}</td>
-    </tr>`
-    )
-    .join('');
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>SOC 2 Evidence Report</title>
-  <style>
-    body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 2cm; }
-    h1 { font-size: 20px; margin-bottom: 4px; }
-    .meta { color: #555; font-size: 11px; margin-bottom: 24px; }
-    .summary { display: flex; gap: 24px; margin-bottom: 24px; }
-    .summary-item { border: 1px solid #ddd; border-radius: 8px; padding: 12px 20px; }
-    .summary-item .val { font-size: 28px; font-weight: bold; }
-    .summary-item .lbl { font-size: 11px; color: #666; }
-    table { width: 100%; border-collapse: collapse; }
-    th { background: #f0f0f0; text-align: left; padding: 8px; font-size: 11px; }
-    td { padding: 7px 8px; border-bottom: 1px solid #eee; vertical-align: top; font-size: 11px; }
-    .ctrl-id { font-family: monospace; font-weight: bold; color: #4f46e5; }
-    .status-collected { color: #16a34a; font-weight: 600; }
-    .status-approved { color: #059669; font-weight: 600; }
-    .status-review { color: #d97706; font-weight: 600; }
-    .status-rejected { color: #dc2626; font-weight: 600; }
-    .status-missing { color: #9ca3af; }
-    @media print { body { margin: 1cm; } }
-  </style>
-</head>
-<body>
-  <h1>SOC 2 Type I Evidence Report</h1>
-  <p class="meta">Generated: ${data.generated_at} · Tenant: ${data.tenant_id}</p>
-  <div class="summary">
-    <div class="summary-item"><div class="val">${data.summary?.pct ?? 0}%</div><div class="lbl">Readiness</div></div>
-    <div class="summary-item"><div class="val">${data.summary?.total ?? 0}</div><div class="lbl">Total Controls</div></div>
-    <div class="summary-item"><div class="val">${data.summary?.collected ?? 0}</div><div class="lbl">Collected</div></div>
-    <div class="summary-item"><div class="val">${data.summary?.review ?? 0}</div><div class="lbl">Needs Review</div></div>
-    <div class="summary-item"><div class="val">${data.summary?.approved ?? 0}</div><div class="lbl">Approved</div></div>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>Control</th>
-        <th>Title</th>
-        <th>Category</th>
-        <th>Status</th>
-        <th>Evidence</th>
-      </tr>
-    </thead>
-    <tbody>${controlRows}</tbody>
-  </table>
-</body>
-</html>`;
 }

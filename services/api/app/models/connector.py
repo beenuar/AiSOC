@@ -74,6 +74,9 @@ class Connector(Base):
     # ``BaseConnector.effective_capabilities()`` before tools are surfaced
     # to the agent layer via ``GET /api/v1/agents/tools``.
     allowed_capabilities: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    # What the stored credential is for: ``telemetry`` (read-only verbs) or
+    # ``response`` (every verb the executor implements). See migration 204.
+    credential_role: Mapped[str] = mapped_column(Text, nullable=False, default="response", server_default="response")
     tags: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(

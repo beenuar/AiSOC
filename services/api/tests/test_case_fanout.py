@@ -57,6 +57,7 @@ def _make_connector(
     connector_config: dict[str, Any] | None = None,
     is_enabled: bool = True,
     tenant_id: uuid.UUID | None = None,
+    credential_role: str = "response",
 ) -> SimpleNamespace:
     """Build a minimal ORM-shaped Connector stub.
 
@@ -73,6 +74,7 @@ def _make_connector(
         is_enabled=is_enabled,
         auth_config=auth_config or {"api_token": "vault:v1:zzz"},
         connector_config=connector_config or {"site_url": "https://example.atlassian.net"},
+        credential_role=credential_role,
     )
 
 
@@ -644,3 +646,31 @@ def test_fanout_result_serializable_for_api_response() -> None:
     assert str(cid) in payload
     assert "AIS-1" in payload
     assert '"status":"ok"' in payload
+
+
+async def test_a_telemetry_credential_does_not_push_a_ticket() -> None:
+    """A ticket write is not telemetry (#2593): refused before the credential is decrypted."""
+    from app.models.connector import Connector
+
+    connector = Connector(
+        id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        name="Jira (read)",
+        connector_type="jira",
+        auth_config={},
+        credential_role="telemetry",
+    )
+
+    from app.services import case_fanout as fanout
+
+    result = await fanout._push_one_case(
+        db=MagicMock(),
+        connector=connector,
+        case_payload={"title": "t"},
+        case_id=None,
+        pushed_by="analyst",
+        timeout_seconds=1.0,
+    )
+
+    assert result.status == "skipped"
+    assert "telemetry-only" in (result.error or "")

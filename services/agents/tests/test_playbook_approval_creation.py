@@ -154,6 +154,37 @@ async def test_the_approval_is_created(api_stub: type[_ApiStub], suspensions: li
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"prompt": "Proceed?", "reason": "Review needed"}, "Proceed?"),
+        ({"prompt": "  ", "reason": "Review needed"}, "Review needed"),
+        ({"message": "Continue the run?"}, "Continue the run?"),
+        ({}, "Approval required to continue the playbook."),
+    ],
+)
+async def test_approval_summary_matches_the_api_contract(
+    params: dict[str, str], expected: str, monkeypatch: pytest.MonkeyPatch, suspensions: list[dict[str, Any]]
+) -> None:
+    pr, step = _run()
+    step.params = params
+    monkeypatch.setattr(engine_module.peer_tokens, "api_bearer_headers", lambda _: {})
+    bodies: list[dict[str, Any]] = []
+
+    def receive(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json={"id": "approval-0001"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(receive)) as http:
+        await engine_module._suspend_for_approval(pr, step, 0, http)
+
+    (body,) = bodies
+    assert body["summary"] == expected
+    assert "description" not in body
+    assert suspensions[0]["approval_id"] == "approval-0001"
+
+
+@pytest.mark.asyncio
 async def test_it_presents_the_token_the_api_accepts(api_stub: type[_ApiStub], suspensions: list[dict[str, Any]]) -> None:
     pr, step = _run()
     async with httpx.AsyncClient() as http:

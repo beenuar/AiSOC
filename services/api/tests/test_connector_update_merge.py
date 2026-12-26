@@ -155,6 +155,11 @@ async def live(monkeypatch: pytest.MonkeyPatch):
                 email="connector-edit@example.test",
                 resolved_permissions=frozenset({"connectors:read", "connectors:write"}),
             )
+            # The audit event references this operator through audit_log.actor_id.
+            await db.execute(
+                text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
+                {"id": principal.user_id, "t": TENANT, "e": principal.email},
+            )
             app = FastAPI()
             app.include_router(router, prefix="/api/v1")
             app.dependency_overrides[get_current_user] = lambda: principal

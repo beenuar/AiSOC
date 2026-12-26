@@ -286,13 +286,16 @@ async def _fetch_run(
     db: TenantDBSession,
     run_id: uuid.UUID,
     tenant_id: uuid.UUID,
+    *,
+    for_update: bool = False,
 ) -> InvestigationRun:
-    result = await db.execute(
-        select(InvestigationRun).where(
-            InvestigationRun.id == run_id,
-            InvestigationRun.tenant_id == tenant_id,
-        )
+    query = select(InvestigationRun).where(
+        InvestigationRun.id == run_id,
+        InvestigationRun.tenant_id == tenant_id,
     )
+    if for_update:
+        query = query.with_for_update()
+    result = await db.execute(query)
     run = result.scalar_one_or_none()
     if run is None:
         raise HTTPException(
@@ -1035,6 +1038,7 @@ def _build_summary_markdown(
 async def close_investigation(
     run_id: uuid.UUID,
     body: CloseRequest,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("cases:write"))],
     db: TenantDBSession,
 ) -> ClosedSummary:
@@ -1045,7 +1049,9 @@ async def close_investigation(
 
     Status transitions: ``running | completed | failed`` → ``closed``
     """
-    run = await _fetch_run(db, run_id, current_user.tenant_id)
+    # Concurrent closes must agree on which request first closed the run.
+    run = await _fetch_run(db, run_id, current_user.tenant_id, for_update=True)
+    operation = "regenerate_summary" if run.status == "closed" else "close"
 
     # Load all events for summary generation
     events_result = await db.execute(
@@ -1071,13 +1077,26 @@ async def close_investigation(
     run.status = "closed"
     run.completed_at = run.completed_at or datetime.now(UTC)
 
+    await db.flush()
+    artifact_id = artifact.id
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        action="investigation.close",
+        resource="investigation_run",
+        resource_id=str(run_id),
+        changes={"operation": operation, "artifact_id": str(artifact_id)},
+        request=request,
+    )
     await db.commit()
-    await db.refresh(artifact)
 
     return ClosedSummary(
         run_id=run_id,
         status="closed",
-        artifact_id=artifact.id,
+        artifact_id=artifact_id,
         summary_markdown=summary_md,
     )
 
@@ -1093,7 +1112,7 @@ async def _audit_export(
     await emit_audit(
         db=db,
         tenant_id=current_user.tenant_id,
-        actor_id=current_user.user_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
         actor_email=current_user.email,
         api_key_prefix=current_user.api_key_prefix,
         action="investigation.export",

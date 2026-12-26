@@ -50,12 +50,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.compliance import FRAMEWORKS
+from app.services.audit import emit_audit
 
 logger = logging.getLogger(__name__)
 
@@ -509,6 +510,7 @@ async def framework_collect(
 @router.get("/{framework}/export", summary="Export this framework's evidence")
 async def framework_export(
     framework: str,
+    request: Request,
     db: DBSession,
     user: Annotated[AuthUser, Depends(require_permission("reports:read"))],
     fmt: str = Query("csv", pattern="^(csv|json)$"),
@@ -540,6 +542,25 @@ async def framework_export(
         }
         for r in rows
     ]
+    response = _evidence_file(key, fmt, records)
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        # A service key can read reports without a corresponding users row.
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="compliance:export_evidence",
+        resource="compliance_framework",
+        resource_id=key,
+        changes={"format": fmt, "evidence_count": len(records)},
+        request=request,
+    )
+    await db.commit()
+    return response
+
+
+def _evidence_file(key: str, fmt: str, records: list[dict[str, Any]]) -> Response:
     stamp = datetime.now(UTC).strftime("%Y%m%d")
 
     if fmt == "json":

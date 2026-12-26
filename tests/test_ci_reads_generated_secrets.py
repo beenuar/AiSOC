@@ -59,7 +59,9 @@ check_published_secrets = _load("check_published_secrets")
 
 #: `${VAR:-literal}` in `docker-compose.yml`, which is where the value a
 #: variable used to ship as still lives.
-_DEFAULT_RE = re.compile(r"\$\{([A-Z0-9_]+):-([^}]+)\}")
+#: A default that is itself an interpolation (`${A:-${B:-}}`) names another
+#: variable rather than shipping a literal, so it is not harvested.
+_DEFAULT_RE = re.compile(r"\$\{([A-Z0-9_]+):-(?!\$\{)([^}]+)\}")
 
 
 def _former_literals() -> dict[str, str]:

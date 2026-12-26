@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import os
 import re
 import secrets
@@ -118,6 +119,14 @@ GENERATED: dict[str, tuple[Callable[[], str], str]] = {
     "AISOC_AGENTS_SERVICE_TOKEN": (
         lambda: secrets.token_urlsafe(32),
         "Shared bearer between the API and the agents service. Gates triage context, MCP tools and SIEM writeback.",
+    ),
+    # The agents worker's own credential for the API, a workload identity
+    # rather than the shared token, so it can be attributed, scoped, rotated
+    # and revoked on its own. Only the agents container receives the secret;
+    # the API is given its public half in AISOC_WORKLOAD_IDENTITIES below.
+    "AISOC_AGENTS_API_CREDENTIAL": (
+        lambda: f"{WORKLOAD_PREFIX}{secrets.token_hex(24)}",
+        "The agents service's own workload credential for the API. Revoke or rotate it at /api/v1/workload-identities.",
     ),
     "AISOC_API_SERVICE_TOKEN": (
         lambda: secrets.token_urlsafe(32),
@@ -229,6 +238,78 @@ FIRST_INSTALL: dict[str, tuple[Callable[[], str], str]] = {
 }
 
 
+#: The prefix every workload secret carries. Mirrors ``WORKLOAD_KEY_PREFIX``
+#: in ``services/api/app/services/workload_identity.py``.
+WORKLOAD_PREFIX = "aisoc_wl_"
+
+#: ``service -> the .env key holding its workload credential for the API``.
+#: Each service named here is declared to the API by digest, and the API
+#: provisions its identity at startup with that service's scope set.
+WORKLOAD_CREDENTIALS: dict[str, str] = {
+    "agents": "AISOC_AGENTS_API_CREDENTIAL",
+}
+
+DECLARATIONS_KEY = "AISOC_WORKLOAD_IDENTITIES"
+SHARED_MODE_KEY = "AISOC_SHARED_SERVICE_TOKEN"
+
+
+def _value(text: str, key: str) -> str:
+    for _lineno, name, value in parse_env(text):
+        if name == key:
+            return value.strip()
+    return ""
+
+
+def declarations(text: str) -> str:
+    """The public half of every workload credential in ``text``.
+
+    ``service:<prefix>:<sha256 hex>``, comma-separated. A digest is all the
+    API needs to recognise a credential, so the API never holds the secret
+    of a service that calls it.
+    """
+    entries = []
+    for service, key in WORKLOAD_CREDENTIALS.items():
+        secret = _value(text, key)
+        if secret.startswith(WORKLOAD_PREFIX):
+            digest = hashlib.sha256(secret.encode()).hexdigest()
+            entries.append(f"{service}:{secret[: len(WORKLOAD_PREFIX) + 7]}:{digest}")
+    return ",".join(entries)
+
+
+def derived_changes(text: str) -> dict[str, tuple[str, str]]:
+    """``key -> (value, why)`` for derived settings that are missing or stale.
+
+    The declarations always follow the credentials, so a credential replaced
+    after a rotation is re-declared on the next run. The shared-token mode is
+    only ever *added*: it is written as ``refuse`` once every calling service
+    has its own credential, and an operator's explicit value is left alone.
+    """
+    changes: dict[str, tuple[str, str]] = {}
+    declared = declarations(text)
+    if declared and _value(text, DECLARATIONS_KEY) != declared:
+        changes[DECLARATIONS_KEY] = (
+            declared,
+            "Public half (prefix and SHA-256) of each service's workload credential, for the API. Derived; not secret.",
+        )
+    every_service_has_one = all(_value(text, key).startswith(WORKLOAD_PREFIX) for key in WORKLOAD_CREDENTIALS.values())
+    if every_service_has_one and not _value(text, SHARED_MODE_KEY):
+        changes[SHARED_MODE_KEY] = (
+            "refuse",
+            "Every service that calls the API has its own credential, so the shared service token is refused. "
+            "Set to accept only for a caller that cannot move yet.",
+        )
+    return changes
+
+
+def _set_plain(text: str, key: str, value: str, why: str) -> str:
+    """Like :func:`fill`, for a value that is not a secret."""
+    pattern = _assignment(key)
+    if pattern.search(text):
+        return pattern.sub(lambda m: f"{m.group(1)}{value}", text, count=1)
+    suffix = "" if text.endswith("\n") else "\n"
+    return f"{text}{suffix}\n# {why}\n# Written by scripts/ensure_env.py.\n{key}={value}\n"
+
+
 def _assignment(key: str) -> re.Pattern[str]:
     return re.compile(rf"^(\s*(?:export\s+)?{re.escape(key)}\s*=)(.*)$", re.MULTILINE)
 
@@ -285,6 +366,10 @@ def main(argv: list[str] | None = None) -> int:
         if pending:
             print("ensure_env: these are unset or still placeholders: " + ", ".join(pending))
             return 1
+        stale = derived_changes(text)
+        if stale:
+            print("ensure_env: these derived settings are missing or out of date: " + ", ".join(stale))
+            return 1
         print("ensure_env: OK — every generated secret has a real value")
         return 0
 
@@ -297,6 +382,11 @@ def main(argv: list[str] | None = None) -> int:
             generator, why = FIRST_INSTALL[key]
             text = fill(text, key, generator(), why)
         pending = pending + first
+
+    derived = derived_changes(text)
+    for key, (value, why) in derived.items():
+        text = _set_plain(text, key, value, why)
+    pending = pending + list(derived)
 
     if pending or created:
         env_path.write_text(text, encoding="utf-8")

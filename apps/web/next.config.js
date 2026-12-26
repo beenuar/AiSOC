@@ -190,6 +190,13 @@ const nextConfig = {
         source: '/auth/:path*',
         destination: `${API_HOST}/auth/:path*`,
       },
+      // A2A discovery. Other agents look for the Agent Card at this fixed
+      // path on the origin they were given, which is the console's; the card
+      // is served by the API (services/api/app/api/v1/endpoints/a2a.py).
+      {
+        source: '/.well-known/agent-card.json',
+        destination: `${API_HOST}/.well-known/agent-card.json`,
+      },
       // WebSocket / SSE — realtime gateway.
       {
         source: '/ws/:path*',
