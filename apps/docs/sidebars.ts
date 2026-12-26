@@ -80,6 +80,7 @@ const sidebars: SidebarsConfig = {
         "console/public-replay",
         "console/tenant-skills",
         "console/triage-context",
+        "console/expected-activity",
         "console/users-administration",
       ],
     },
@@ -297,6 +298,7 @@ const sidebars: SidebarsConfig = {
       label: "Integrations",
       items: [
         "integrations/mcp",
+        "integrations/a2a",
         "integrations/siem-writeback",
         "integrations/security-lake",
         "integrations/misp-push",

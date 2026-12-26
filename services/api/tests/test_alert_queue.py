@@ -92,6 +92,7 @@ def _alert(
     first_seen: datetime | None = None,
     assigned_at: datetime | None = None,
     snoozed_until: datetime | None = None,
+    expected_activity: dict[str, Any] | None = None,
 ) -> SimpleNamespace:
     """Build a stand-in for the ``Alert`` ORM object.
 
@@ -121,6 +122,7 @@ def _alert(
         first_seen=first_seen or datetime.now(UTC) - timedelta(minutes=10),
         assigned_at=assigned_at,
         snoozed_until=snoozed_until,
+        expected_activity=expected_activity,
     )
 
 

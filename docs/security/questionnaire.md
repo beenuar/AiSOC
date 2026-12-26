@@ -144,9 +144,13 @@ restarting everything at once. **A per-service credential now exists** —
 `workload_identities` is issued and verified by
 [`workload_identity.py`](../../services/api/app/services/workload_identity.py)
 behind `/api/v1/workload-identities`, so a service can hold its own scoped,
-individually rotatable credential. The shared token remains the default a
-stock deployment boots with, and moving a deployment off it is a migration
-you perform rather than something that has happened to you.
+individually rotatable credential, bound to an explicit list of tenants or
+explicitly granted every tenant (one naming neither is refused). **It is
+what a new install starts with:** `make up` issues the agents worker its own
+credential, gives the API only its digest, and turns the shared token off
+(`AISOC_SHARED_SERVICE_TOKEN=refuse`). An upgraded deployment keeps accepting
+the shared token until `make up` has issued its credentials, and says so in
+its startup log. [How it works](access-governance.md#provisioned-at-installation-and-the-shared-token-as-a-compatibility-mode).
 
 This area had a worse defect that is fixed: the API once posted to the
 connectors service with **no `Authorization` header at all** from two modules,
@@ -192,10 +196,13 @@ Disk-level encryption for the datastores is a property of your infrastructure.
 
 **In transit?**
 Browser-to-edge TLS is your terminator's job; the compose stack serves plain
-HTTP behind a reverse proxy. **Service-to-service traffic inside the container
-network is plaintext on the default stack** — stated rather than implied, and
-a deployment needing mutual TLS between services should supply it at the
-platform layer.
+HTTP behind a reverse proxy. **On the default stack, traffic inside the
+container network is plaintext.** The encrypted-transport profile
+(`make up-tls`) makes every connection to Postgres, Redis and Kafka TLS,
+verified against a private CA, and the datastores refuse plaintext and, for
+Postgres and Kafka, any client without a CA-signed certificate. HTTP between
+AiSOC's own services stays authenticated but unencrypted under that profile.
+[How it works](../../apps/docs/docs/operations/encrypted-transport.md).
 
 **Key management and rotation?**
 Rotation under envelope mode is a *re-wrap*, not a re-encrypt: the data key is

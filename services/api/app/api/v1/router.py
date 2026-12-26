@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    a2a,
     access_conditions,
     access_review,
     action_undo,
@@ -48,6 +49,7 @@ from app.api.v1.endpoints import (
     email_approval,
     evaluations,
     execution_switches,
+    expected_activity,
     federated,
     feedback,
     forensics,
@@ -351,6 +353,7 @@ api_router.include_router(learning_curve.router)
 api_router.include_router(autonomy_policy.router)
 api_router.include_router(response_schedule.router)
 api_router.include_router(triage_questions.router)
+api_router.include_router(expected_activity.router)
 
 # Business Context Rules — Track 3, T3.5 (v8.0 parallel team plan).
 # YAML rule engine that mutates fused alerts (severity bump, route, suppress,
@@ -532,6 +535,8 @@ api_router.include_router(mcp_gateway.router)
 api_router.include_router(training.router)
 # Threat intelligence turned into governed action: leaked credentials, brand impersonation.
 api_router.include_router(intel_actions.router)
+# A2A, both ways: AiSOC's JSON-RPC endpoint and its registry of outside agents.
+api_router.include_router(a2a.router)
 api_router.include_router(ai_chat_compliance.router)
 
 # Case war rooms — depth 9.4. One action opens a Slack channel for a case,

@@ -35,15 +35,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.api.v1.endpoints.api_keys import VALID_SCOPES
 from app.core.role_grants import RoleGrantDenied, authorize_permission_grant
 from app.models.enterprise_iam import WorkloadIdentity
+from app.models.tenant import Tenant
 from app.services import workload_identity as service
 from app.services.audit import emit_audit
+from app.services.org_scope import narrow, portfolio_scope_among
 
 router = APIRouter(prefix="/workload-identities", tags=["workload-identities"])
 
@@ -70,6 +73,19 @@ class WorkloadIn(BaseModel):
     description: str | None = Field(None, max_length=500)
     scopes: list[str] = Field(default_factory=list, max_length=40)
     expires_in_days: int | None = Field(None, ge=1, le=3650)
+    # Which tenants the workload may act for: a list, or the separately
+    # granted deployment-wide flag. Exactly one is required, so naming
+    # neither is refused rather than read as "every tenant".
+    tenant_ids: list[uuid.UUID] | None = Field(None, min_length=1, max_length=500)
+    all_tenants: bool = False
+
+    @model_validator(mode="after")
+    def _one_tenant_authority(self) -> WorkloadIn:
+        if self.all_tenants and self.tenant_ids:
+            raise ValueError("give tenant_ids or all_tenants, not both")
+        if not self.all_tenants and not self.tenant_ids:
+            raise ValueError("a workload must name the tenants it may act for (tenant_ids) or be granted all_tenants explicitly")
+        return self
 
     @field_validator("service")
     @classmethod
@@ -85,6 +101,36 @@ class WorkloadCreated(BaseModel):
     identity: dict[str, Any]
     secret: str
     warning: str = "Store this now. It is shown once and is not recoverable."
+
+
+async def _refuse_unreachable_tenants(
+    tenant_ids: list[uuid.UUID], reachable: set[uuid.UUID], current_user: AuthUser, db: AsyncSession
+) -> None:
+    """Refuse to bind a workload to a tenant the minter cannot reach.
+
+    ``reachable`` is the caller-named list intersected with the minter's
+    organisation portfolio; their own tenant is always reachable. Without
+    this an administrator of one tenant could mint a credential that acts
+    for another.
+
+    An unknown tenant and one outside the caller's scope get the same 403, so
+    the route cannot be used to learn which tenant ids exist.
+    """
+    if current_user.tenant_id in tenant_ids:
+        reachable = reachable | {current_user.tenant_id}
+    if any(t not in reachable for t in tenant_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="cannot bind a workload to a tenant outside your scope",
+        )
+    # In scope implies it exists, since a portfolio is built from real
+    # tenants; checked anyway so a dangling grant cannot bind to nothing.
+    known = set((await db.execute(select(Tenant.id).where(Tenant.id.in_(tenant_ids)))).scalars())
+    if len(known) != len(tenant_ids):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="cannot bind a workload to a tenant outside your scope",
+        )
 
 
 def _authorize_scopes(scopes: list[str], current_user: AuthUser) -> None:
@@ -144,6 +190,13 @@ async def create_workload_identity(
 ) -> WorkloadCreated:
     """Mint a credential for one internal service."""
     _authorize_scopes(body.scopes, current_user)
+    tenant_ids = sorted(set(body.tenant_ids or []))
+    if tenant_ids:
+        # Intersected here, in the handler, so the binding can only shrink
+        # what the minter already reaches: their own tenant and their
+        # organisation's portfolio.
+        reachable = set(narrow(await portfolio_scope_among(db, current_user.user_id, tenant_ids), tenant_ids).tenant_ids)
+        await _refuse_unreachable_tenants(tenant_ids, reachable, current_user, db)
 
     secret, prefix, digest = service.mint_workload_secret()
     row = WorkloadIdentity(
@@ -153,6 +206,8 @@ async def create_workload_identity(
         secret_hash=digest,
         secret_prefix=prefix,
         expires_at=(datetime.now(UTC) + timedelta(days=body.expires_in_days)) if body.expires_in_days else None,
+        tenant_ids=tenant_ids or None,
+        all_tenants=body.all_tenants,
     )
     db.add(row)
     await db.flush()
@@ -168,7 +223,7 @@ async def create_workload_identity(
         resource_id=str(row.id),
         # The prefix, never the secret. `emit_audit` redacts on key names
         # and would not know this one.
-        changes={"service": body.service, "scopes": row.scopes, "secret_prefix": prefix},
+        changes={"service": body.service, "scopes": row.scopes, "secret_prefix": prefix, **service.tenant_scope(row)},
         request=request,
     )
     await db.commit()
@@ -203,7 +258,7 @@ async def rotate_workload_identity(
         action="workload_identity:rotate",
         resource="workload_identity",
         resource_id=str(row.id),
-        changes={"service": row.service, "secret_prefix": row.secret_prefix},
+        changes={"service": row.service, "secret_prefix": row.secret_prefix, **service.tenant_scope(row)},
         request=request,
     )
     await db.commit()
@@ -245,7 +300,7 @@ async def revoke_workload_identity(
             action="workload_identity:revoke",
             resource="workload_identity",
             resource_id=str(row.id),
-            changes={"service": row.service, "secret_prefix": row.secret_prefix},
+            changes={"service": row.service, "secret_prefix": row.secret_prefix, **service.tenant_scope(row)},
             request=request,
         )
         await db.commit()

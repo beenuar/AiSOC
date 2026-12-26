@@ -126,6 +126,7 @@ _metrics: dict[str, Any] = {
     # is the same defect one level up: a *conclusion* whose provenance
     # resolves to nothing, rather than an indicator or a tool result.
     "unsupported_decisive_claims": 0,
+    "expected_activity_close_blocked": 0,
     # Phase 7. A closure the tenant's policy allowed and measured performance
     # did not: either this model/prompt/class has never been graded closing
     # alerts, under the strict posture, or it has been graded and fell short.
@@ -390,6 +391,12 @@ def _build_alert_context(state: InvestigationState, *, nonce: str) -> str:
     questions = (state.triage_questions or {}).get("block")
     if questions:
         preamble.append(str(questions))
+
+    # Expected activity (#2558): computed before this prompt, and already
+    # wrapped by its renderer, so it is not sanitised again here.
+    expected = (state.expected_activity or {}).get("block")
+    if expected:
+        preamble.append(str(expected))
 
     # Not sanitised again on the way in: the retrieval already capped and
     # sanitised each chunk, and `render_runbooks` fences the result. Running
@@ -961,6 +968,18 @@ async def run_auto_triage(state: InvestigationState) -> InvestigationState:
             unsupported=[c.phrase for c in claim_support.unsupported][:10],
             contradicted=[c.phrase for c in claim_support.contradicted][:10],
             contradicted_by=list(claim_support.contradicted_by)[:10],
+        )
+
+    # Expected activity (#2558) is context for a reviewer and a reason to
+    # look later, never a reason to close: a duty that matched is exactly what
+    # a compromised administrator account produces, so an alert it matched is
+    # always left for a person.
+    if should_auto_close and ((state.expected_activity or {}).get("snapshot") or {}).get("status") == "match":
+        _metrics["expected_activity_close_blocked"] += 1
+        should_auto_close = False
+        state.add_finding(
+            "Auto-close blocked: the actor, action and target match a recorded expected activity, "
+            "which lowers review priority at most and never closes a finding. Routed to manual review."
         )
 
     # Prompt-injection L0 demotion: a high-severity injection signal always

@@ -8,6 +8,7 @@
  * tools so an agent reading the listing top-to-bottom builds an
  * intuition of how to navigate the surface.
  */
+import { a2aDelegationsTool } from "./a2a.js";
 import { cloudContainmentMatrixTool, listActionsTool, previewActionTool } from "./actions.js";
 import { scaleReportTool } from "./scaleReport.js";
 import { caseSharesTool } from "./caseShares.js";
@@ -89,6 +90,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   aisocAgentsObservedTool,
   // The MCP gateway's per-agent allow-lists. Read-only.
   mcpGatewayPoliciesTool,
+  // Outside A2A agents and the work delegated to them. Read-only.
+  a2aDelegationsTool,
   crawlTransparencyTool,
   // The dated scale report. Read-only.
   scaleReportTool,

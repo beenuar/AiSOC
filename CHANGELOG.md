@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BREAKING
+
+- **`POST /api/v1/deployment/airgap/bundle` answers 501, and the `BundleJob`
+  schema is gone** (#2609, resolving #2607). The endpoint answered 202 with a
+  `BundleJob` for a job that nothing in the platform ever ran, so a client
+  polling it waited forever. This release has no bundle producer, so the
+  route now refuses with 501 and creates no job, and the schema describing a
+  job that never existed is removed rather than kept as a promise. No console code called the endpoint; a generated SDK client that
+  referenced `BundleJob` loses that type.
+
+### Added
+
+- **Expected activity** (#2558). A tenant records who is expected to do what,
+  to which targets, from where (`/api/v1/expected-activity`, `settings:write`,
+  every change versioned and audited). Triage assesses each finding against
+  those duties before the model runs and records the assessment with the
+  verdict and on the alert. A match is context only: it blocks auto-close,
+  and a corroborated, uncontradicted match lowers review priority by one
+  bounded, explained factor (x0.8). Severity, status and the vendor's priority
+  are never changed. A preview runs the same evaluator over a stored finding.
+  Domain-wide or wildcard actors and match-everything targets are refused.
+  Docs: `apps/docs/docs/console/expected-activity.md`.
+
 ### Fixed
 
 - **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
@@ -251,6 +274,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the console's AI estate page, `GET /api/v1/ai-security/aisoc-agents` and the
   MCP tool `aisoc_aisoc_agents_observed` show what was seen. On by default;
   `AISOC_AGENT_SELF_OBSERVATION=0` switches it off.
+- **A2A, both ways.** AiSOC publishes an Agent Card at
+  `/.well-known/agent-card.json` and answers the A2A 1.0 JSON-RPC binding at
+  `/api/v1/a2a` with two skills: `investigate-case`, whose task is the
+  investigation run itself, and `alert-verdict`. Each skill checks the
+  permission the console action needs. In the other direction, outside agents
+  are registered from their card URL (1.x or 0.3), sent messages on behalf of a
+  case, and polled, with tokens stored encrypted and every step audited. A new
+  Agent-to-Agent console page and the MCP tool `aisoc_agent_delegations` show
+  both.
 - **Training mode.** An analyst can work one of the tenant's own closed
   incidents again from the alerts alone, with nothing that gives the ending
   away, answer the verdict, severity, ATT&CK techniques and response actions,

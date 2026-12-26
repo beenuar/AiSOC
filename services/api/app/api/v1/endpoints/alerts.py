@@ -100,6 +100,11 @@ class AlertResponse(BaseModel):
     confidence_label: str | None = None
     confidence_rationale: list | None = None
     disposition: str | None = None
+    # What triage concluded about expected activity (#2558), recorded once
+    # with the verdict: status, the duty id and version it matched, what
+    # supported or contradicted it, and what was missing. NULL until a live
+    # triage run records one.
+    expected_activity: dict | None = None
     # Anonymizer or hosting class of the source address, stamped at ingest
     # from a pinned local dataset (depth plan wave 2, 1.6). NULL means the
     # dataset had no entry, which is the ordinary case: three of the five

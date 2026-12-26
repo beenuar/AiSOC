@@ -152,6 +152,7 @@ def _literal_for(
     exact_len: int | None = None,
     shape: tuple[str, int] | None = None,
     ordinal: int = 0,
+    min_items: int | None = None,
 ) -> str:
     """A syntactically valid value for a NOT NULL column with no default.
 
@@ -232,7 +233,24 @@ def _literal_for(
         return "'198.51.100.1'::inet"
     if data_type == "ARRAY":
         # udt_name for an array is the element type prefixed with '_'.
-        return f"'{{}}'::{udt.lstrip('_')}[]"
+        element = udt.lstrip("_")
+        if min_items:
+            # A CHECK such as `cardinality(actions) >= 1` (expected_activities,
+            # #2558) refuses the empty array, and the constraint is the
+            # invariant, so the seeder is taught it rather than it relaxed.
+            sample = {
+                "text": f"'p{ordinal:02d}{nonce}'",
+                "varchar": f"'p{ordinal:02d}{nonce}'",
+                "cidr": "'198.51.100.0/24'",
+                "inet": "'198.51.100.1'",
+                "uuid": f"'{uuid.uuid4()}'",
+                "int2": "1",
+                "int4": "1",
+                "int8": "1",
+            }.get(element)
+            if sample is not None:
+                return f"ARRAY[{', '.join([sample] * min_items)}]::{element}[]"
+        return f"'{{}}'::{element}[]"
     if data_type == "USER-DEFINED":
         labels = enum_labels.get(udt) or []
         if labels:
@@ -284,6 +302,30 @@ async def _check_exact_lengths(conn, table: str) -> dict[str, int]:
     out: dict[str, int] = {}
     for row in rows:
         match = _EXACT_LEN.search(row["def"])
+        if match:
+            out[row["col"]] = int(match.group(1))
+    return out
+
+
+_MIN_CARDINALITY = re.compile(r"cardinality\s*\(\s*[\w\".]+\s*\)\s*>=\s*(\d+)")
+
+
+async def _check_array_minimums(conn, table: str) -> dict[str, int]:
+    """column -> the fewest elements its CHECK constraint allows."""
+    rows = await conn.fetch(
+        """
+        SELECT a.attname AS col, pg_get_constraintdef(c.oid) AS def
+          FROM pg_constraint c
+          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+         WHERE c.contype = 'c'
+           AND c.conrelid = to_regclass('public.' || quote_ident($1))
+           AND array_length(c.conkey, 1) = 1
+        """,
+        table,
+    )
+    out: dict[str, int] = {}
+    for row in rows:
+        match = _MIN_CARDINALITY.search(row["def"])
         if match:
             out[row["col"]] = int(match.group(1))
     return out
@@ -401,6 +443,7 @@ async def _seed_row(conn, table: str, tenant: uuid.UUID, enum_labels: dict[str, 
     vocab = await _check_vocabularies(conn, table)
     exact = await _check_exact_lengths(conn, table)
     shapes = await _check_pattern_shapes(conn, table)
+    minimums = await _check_array_minimums(conn, table)
     cross = await _cross_column_check_columns(conn, table)
     tenant_type = await conn.fetchval(
         """
@@ -427,6 +470,7 @@ async def _seed_row(conn, table: str, tenant: uuid.UUID, enum_labels: dict[str, 
                 exact_len=exact.get(col["column_name"]),
                 shape=shapes.get(col["column_name"]),
                 ordinal=ordinal,
+                min_items=minimums.get(col["column_name"]),
             )
             if literal == "DEFAULT":
                 continue

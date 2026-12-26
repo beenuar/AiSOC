@@ -19044,6 +19044,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/expected-activity:
+    get:
+      tags:
+      - expected-activity
+      summary: List Expected Activity
+      description: Every duty this tenant recorded, enabled, disabled and expired.
+      operationId: list_expected_activity_api_v1_expected_activity_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DutyOut'
+                type: array
+                title: Response List Expected Activity Api V1 Expected Activity Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - expected-activity
+      summary: Create Expected Activity
+      operationId: create_expected_activity_api_v1_expected_activity_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DutyIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/expected-activity/{duty_id}:
+    put:
+      tags:
+      - expected-activity
+      summary: Update Expected Activity
+      description: Replace a duty. Its version increments, so verdicts that used the
+        old one keep citing it.
+      operationId: update_expected_activity_api_v1_expected_activity__duty_id__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: duty_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Duty Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DutyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DutyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - expected-activity
+      summary: Delete Expected Activity
+      operationId: delete_expected_activity_api_v1_expected_activity__duty_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: duty_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Duty Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/expected-activity/preview:
+    get:
+      tags:
+      - expected-activity
+      summary: Preview Expected Activity
+      description: What triage would conclude about this tenant's stored finding with
+        the duties as they are now.
+      operationId: preview_expected_activity_api_v1_expected_activity_preview_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Preview Expected Activity Api V1 Expected Activity
+                  Preview Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/business-context/managed-rules:
     get:
       tags:
@@ -24410,15 +24550,26 @@ paths:
       tags:
       - Deployment
       summary: Create Airgap Bundle
-      description: Trigger creation of an offline update bundle for air-gapped deployments.
+      description: 'Refuse offline bundle creation until a component accepts the work.
+
+
+        This route previously returned 202 with a generated job ID and
+
+        ``status="queued"``, but no store, worker or queue ever received the work
+
+        and there is no job lookup to correlate against. Returning 202 here would
+
+        promise an artifact nothing can produce, so the request fails explicitly
+
+        until a real producer exists.'
       operationId: create_airgap_bundle_api_v1_deployment_airgap_bundle_post
       responses:
-        '202':
-          description: Successful Response
+        '501':
+          description: 'Offline bundle creation is unavailable: this release has no
+            bundle producer, so no job was created or queued.'
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/BundleJob'
+              schema: {}
       security:
       - HTTPBearer: []
   /api/v1/system/version:
@@ -26429,6 +26580,195 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/a2a:
+    post:
+      tags:
+      - a2a
+      summary: A2A JSON-RPC endpoint (protocol 1.0)
+      operationId: a2a_rpc_api_v1_a2a_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - HTTPBearer: []
+  /api/v1/a2a/remote-agents:
+    get:
+      tags:
+      - a2a
+      summary: List Remote Agents
+      operationId: list_remote_agents_api_v1_a2a_remote_agents_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RemoteAgentOut'
+                type: array
+                title: Response List Remote Agents Api V1 A2A Remote Agents Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - a2a
+      summary: Register Remote Agent
+      operationId: register_remote_agent_api_v1_a2a_remote_agents_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoteAgentIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAgentOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/a2a/remote-agents/{agent_id}:
+    delete:
+      tags:
+      - a2a
+      summary: Delete Remote Agent
+      operationId: delete_remote_agent_api_v1_a2a_remote_agents__agent_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Agent Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/a2a/remote-agents/{agent_id}/delegations:
+    post:
+      tags:
+      - a2a
+      summary: Delegate
+      operationId: delegate_api_v1_a2a_remote_agents__agent_id__delegations_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Agent Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/A2aDelegationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/a2a/delegations:
+    get:
+      tags:
+      - a2a
+      summary: List Delegations
+      operationId: list_delegations_api_v1_a2a_delegations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Case Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/A2aDelegationOut'
+                title: Response List Delegations Api V1 A2A Delegations Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/a2a/delegations/{delegation_id}/refresh:
+    post:
+      tags:
+      - a2a
+      summary: Refresh Delegation
+      description: Ask the remote agent where its task stands, and record the answer.
+      operationId: refresh_delegation_api_v1_a2a_delegations__delegation_id__refresh_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: delegation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Delegation Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/A2aDelegationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/ai-chat-compliance/config:
     get:
       tags:
@@ -26854,6 +27194,23 @@ paths:
                 title: Response Get Scale Report Api V1 Performance Scale Report Get
       security:
       - HTTPBearer: []
+  /.well-known/agent-card.json:
+    get:
+      tags:
+      - a2a
+      summary: AiSOC's A2A Agent Card
+      description: 'Public by design: a card says what the agent can do and how to
+        authenticate, nothing more.'
+      operationId: agent_card__well_known_agent_card_json_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Agent Card  Well Known Agent Card Json Get
   /auth/saml/login:
     get:
       tags:
@@ -27686,6 +28043,63 @@ paths:
       - HTTPBearer: []
 components:
   schemas:
+    A2aDelegationOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        remoteAgentId:
+          type: string
+          title: Remoteagentid
+        caseId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Caseid
+        requestText:
+          type: string
+          title: Requesttext
+        remoteTaskId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Remotetaskid
+        contextId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contextid
+        state:
+          type: string
+          title: State
+        responseText:
+          type: string
+          title: Responsetext
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        createdAt:
+          type: string
+          title: Createdat
+        updatedAt:
+          type: string
+          title: Updatedat
+      type: object
+      required:
+      - id
+      - remoteAgentId
+      - caseId
+      - requestText
+      - remoteTaskId
+      - contextId
+      - state
+      - responseText
+      - error
+      - createdAt
+      - updatedAt
+      title: A2aDelegationOut
     AcknowledgeRequest:
       properties:
         note:
@@ -28567,6 +28981,12 @@ components:
           - type: string
           - type: 'null'
           title: Disposition
+        expected_activity:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Expected Activity
         src_ip_class:
           anyOf:
           - type: string
@@ -29035,6 +29455,12 @@ components:
           - type: string
           - type: 'null'
           title: Disposition
+        expected_activity:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Expected Activity
         src_ip_class:
           anyOf:
           - type: string
@@ -30891,33 +31317,6 @@ components:
       - updated_count
       - changes
       title: BulkTriageResponse
-    BundleJob:
-      properties:
-        job_id:
-          type: string
-          title: Job Id
-        status:
-          type: string
-          title: Status
-        created_at:
-          type: string
-          title: Created At
-        estimated_size_mb:
-          type: integer
-          title: Estimated Size Mb
-        includes:
-          items:
-            type: string
-          type: array
-          title: Includes
-      type: object
-      required:
-      - job_id
-      - status
-      - created_at
-      - estimated_size_mb
-      - includes
-      title: BundleJob
     BundleListResponse:
       properties:
         items:
@@ -32447,6 +32846,13 @@ components:
             type: array
           - type: 'null'
           title: Allowed Capabilities
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          default: response
         freshness:
           anyOf:
           - $ref: '#/components/schemas/FreshnessSLOResponse'
@@ -33344,6 +33750,16 @@ components:
             type: string
           type: array
           title: Tags
+        credential_role:
+          type: string
+          enum:
+          - telemetry
+          - response
+          title: Credential Role
+          description: 'telemetry: the credential may perform read-only verbs only,
+            and response verbs are refused with a diagnostic. response: every verb
+            the connector''s executor implements.'
+          default: response
       type: object
       required:
       - name
@@ -34108,6 +34524,30 @@ components:
       required:
       - child_tenant_id
       title: DelegationCreate
+    DelegationIn:
+      properties:
+        text:
+          type: string
+          maxLength: 20000
+          minLength: 1
+          title: Text
+        caseId:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Caseid
+        contextId:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Contextid
+          description: Continue an earlier exchange with this agent.
+      type: object
+      required:
+      - text
+      title: DelegationIn
     DelegationOut:
       properties:
         child_tenant_id:
@@ -34639,6 +35079,151 @@ components:
       - lowConfidence
       - stale
       title: DriftSummary
+    DutyIn:
+      properties:
+        actor:
+          type: string
+          maxLength: 320
+          minLength: 1
+          title: Actor
+          description: One exact identity, as ingest projects it (e.g. an email).
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Actions
+          description: Exact action names, e.g. group.member.add.
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+          description: Glob patterns over the target's name or id.
+        target_exclude:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Target Exclude
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Source Networks
+          description: CIDRs the duty is carried out from.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        enabled:
+          type: boolean
+          title: Enabled
+          default: true
+      type: object
+      required:
+      - actor
+      - actions
+      - target_patterns
+      - reason
+      title: DutyIn
+    DutyOut:
+      properties:
+        actor:
+          type: string
+          maxLength: 320
+          minLength: 1
+          title: Actor
+          description: One exact identity, as ingest projects it (e.g. an email).
+        actions:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Actions
+          description: Exact action names, e.g. group.member.add.
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+          description: Glob patterns over the target's name or id.
+        target_exclude:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Target Exclude
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Source Networks
+          description: CIDRs the duty is carried out from.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        enabled:
+          type: boolean
+          title: Enabled
+          default: true
+        id:
+          type: string
+          title: Id
+        version:
+          type: integer
+          title: Version
+        created_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        expired:
+          type: boolean
+          title: Expired
+      type: object
+      required:
+      - actor
+      - actions
+      - target_patterns
+      - reason
+      - id
+      - version
+      - created_at
+      - updated_at
+      - expired
+      title: DutyOut
     EdgeCreate:
       properties:
         source_id:
@@ -44246,6 +44831,73 @@ components:
       required:
       - reason
       title: ReleaseRequest
+    RemoteAgentIn:
+      properties:
+        cardUrl:
+          type: string
+          maxLength: 2000
+          minLength: 8
+          title: Cardurl
+          description: URL of the agent's Agent Card.
+        name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Name
+          description: Defaults to the name on the card.
+        token:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Token
+          description: Bearer token AiSOC presents to the agent. Stored encrypted,
+            never returned.
+      type: object
+      required:
+      - cardUrl
+      title: RemoteAgentIn
+    RemoteAgentOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        cardUrl:
+          type: string
+          title: Cardurl
+        endpointUrl:
+          type: string
+          title: Endpointurl
+        protocolVersion:
+          type: string
+          title: Protocolversion
+        hasToken:
+          type: boolean
+          title: Hastoken
+        skills:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Skills
+        createdAt:
+          type: string
+          title: Createdat
+      type: object
+      required:
+      - id
+      - name
+      - cardUrl
+      - endpointUrl
+      - protocolVersion
+      - hasToken
+      - skills
+      - createdAt
+      title: RemoteAgentOut
     ReopenCaseRequest:
       properties:
         reason:
@@ -50143,6 +50795,14 @@ components:
             type: array
           - type: 'null'
           title: Tags
+        credential_role:
+          anyOf:
+          - type: string
+            enum:
+            - telemetry
+            - response
+          - type: 'null'
+          title: Credential Role
       type: object
       title: UpdateConnectorRequest
       description: 'Partial update of a saved connector.
@@ -51802,6 +52462,20 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Expires In Days
+        tenant_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+            maxItems: 500
+            minItems: 1
+          - type: 'null'
+          title: Tenant Ids
+        all_tenants:
+          type: boolean
+          title: All Tenants
+          default: false
       type: object
       required:
       - service
