@@ -59,6 +59,7 @@ from app.core.config import settings
 from app.core.connectors_auth import connectors_headers
 from app.models.connector import Connector
 from app.security.credential_vault import CredentialVaultError, get_vault
+from app.services.connector_credential_role import refusal_diagnostic
 
 logger = logging.getLogger(__name__)
 
@@ -330,6 +331,19 @@ async def fanout_create_case(
     return results
 
 
+def _telemetry_refusal(connector: Connector) -> FanoutResult | None:
+    """A ticket write is not telemetry: a ``telemetry`` credential is refused before it is decrypted."""
+    if (connector.credential_role or "response") == "response":
+        return None
+    return FanoutResult(
+        connector_id=connector.id,
+        connector_type=connector.connector_type,
+        connector_name=connector.name,
+        status="skipped",
+        error=refusal_diagnostic("push_case", [connector]),
+    )
+
+
 async def _push_one_case(
     *,
     db: AsyncSession,
@@ -340,6 +354,9 @@ async def _push_one_case(
     timeout_seconds: float,
 ) -> FanoutResult:
     """Inner per-connector push for ``fanout_create_case``."""
+    refusal = _telemetry_refusal(connector)
+    if refusal is not None:
+        return refusal
     try:
         decrypted_auth = get_vault().decrypt_dict(connector.auth_config or {})
     except CredentialVaultError as exc:
@@ -517,6 +534,9 @@ async def _push_one_status_change(
     timeout_seconds: float,
 ) -> FanoutResult:
     """Inner per-connector push for ``fanout_status_change``."""
+    refusal = _telemetry_refusal(connector)
+    if refusal is not None:
+        return refusal
     try:
         decrypted_auth = get_vault().decrypt_dict(connector.auth_config or {})
     except CredentialVaultError as exc:

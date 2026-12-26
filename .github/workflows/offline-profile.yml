@@ -1,0 +1,235 @@
+name: Offline profile
+
+# Proves the network-enforced offline profile (#2592) end to end on a real
+# Docker host. A connected phase builds and pulls what the stack runs and
+# packs it into a bundle; then every image and the model are deleted, the
+# bundle is the only source they come back from, and the stack is started
+# under infra/compose/docker-compose.offline.yml. With it running:
+#
+#   * a canary inside a service on the internal network, and one inside a
+#     service that also takes inbound traffic, cannot resolve or reach the
+#     internet, can reach the listed SIEM through the egress gate, and are
+#     refused everything else by it;
+#   * one real event goes through ingest, the spine and fusion to an alert,
+#     with no internet route;
+#   * an altered model file stops the start-up check, by name.
+#
+# The runner itself has internet, which is the point: the containment has to
+# hold on a host where egress would otherwise succeed.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - infra/compose/docker-compose.offline.yml
+      - docker-compose.yml
+      - scripts/offline_bundle.py
+      - services/api/app/scripts/egress_gate.py
+      - services/api/app/scripts/verify_offline_artifacts.py
+      - tests/e2e/offline/**
+      - tests/test_offline_bundle.py
+      - .github/workflows/offline-profile.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-profile-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  COMPOSE_PROJECT_NAME: aisoc
+  # Small enough to pull on a runner; the profile does not care which model.
+  AISOC_LLM_LOCAL_MODEL: qwen2.5:0.5b
+  OFFLINE: -f docker-compose.yml -f infra/compose/docker-compose.offline.yml -f tests/e2e/offline/siem-stand-in.yml
+  AISOC_OFFLINE_ROUTES: siem-stand-in:8089
+
+jobs:
+  offline:
+    name: Offline profile holds with the internet one hop away
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Reclaim disk before starting the stack
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h / | awk 'NR==2{print "free: " $4}'
+
+      - name: Generate the secrets the stack needs
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          python3 scripts/ensure_env.py
+          python3 scripts/ensure_env.py --check
+
+      # ---- Connected phase: what a machine with internet prepares ---------
+
+      - name: Build and pull what the offline subset runs
+        run: |
+          set -euo pipefail
+          docker compose build ingest-worker fusion api
+          docker compose pull postgres redis zookeeper kafka ollama
+          docker pull python:3.12-slim
+
+      - name: Pull the model into the connected stack's volume
+        run: |
+          set -euo pipefail
+          docker compose up -d ollama
+          for i in $(seq 1 30); do docker compose exec -T ollama ollama list >/dev/null 2>&1 && break; sleep 2; done
+          docker compose exec -T ollama ollama pull "$AISOC_LLM_LOCAL_MODEL"
+          docker compose stop ollama
+
+      - name: Build the offline bundle
+        run: |
+          set -euo pipefail
+          images=""
+          for svc in postgres redis zookeeper kafka ollama api ingest-worker fusion; do
+            images="$images --image $(docker compose config --format json | python3 -c "import json,sys;print(json.load(sys.stdin)['services']['$svc']['image'])")"
+          done
+          # shellcheck disable=SC2086
+          python3 scripts/offline_bundle.py build --out "$RUNNER_TEMP/bundle" $images --image python:3.12-slim \
+            --model "$AISOC_LLM_LOCAL_MODEL" --model-volume aisoc_ollama_data
+          python3 scripts/offline_bundle.py verify "$RUNNER_TEMP/bundle"
+          du -sh "$RUNNER_TEMP/bundle"
+
+      - name: The bundle tool round-trips through this Docker daemon
+        env:
+          AISOC_OFFLINE_DOCKER_TESTS: '1'
+          AISOC_OFFLINE_TEST_IMAGE: python:3.12-slim
+        run: |
+          python -m pip install --quiet pytest
+          python -m pytest tests/test_offline_bundle.py -v --tb=short
+
+      # ---- The offline host: nothing but the bundle ------------------------
+
+      - name: Delete every image and the model, then load them from the bundle alone
+        run: |
+          set -euo pipefail
+          docker compose down -v --remove-orphans
+          python3 - <<'PY'
+          import json, os, subprocess
+          manifest = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "bundle", "manifest.json")))
+          for image in manifest["images"]:
+              subprocess.run(["docker", "image", "rm", "-f", image["ref"]], check=True)
+          PY
+          python3 scripts/offline_bundle.py load "$RUNNER_TEMP/bundle"
+
+      - name: Start the offline profile
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE up -d postgres redis zookeeper kafka offline-verify egress-gate siem-stand-in
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE up -d ollama api ingest-worker fusion
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE ps
+
+      - name: The start-up check verified the model
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE logs offline-verify | tee /tmp/verify.log
+          grep -q "every artifact in /offline/manifest.json verified" /tmp/verify.log
+
+      - name: Wait for the stack to be usable
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            api=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8000/health || echo 000)
+            ing=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8081/health || echo 000)
+            # shellcheck disable=SC2086
+            fus=$(docker compose $OFFLINE exec -T fusion python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8003/readyz',timeout=5).status)" 2>/dev/null || echo 000)
+            echo "attempt $i: api=$api ingest=$ing fusion=$fus"
+            [ "$api$ing$fus" = "200200200" ] && exit 0
+            sleep 5
+          done
+          echo "::error::the offline stack did not become healthy"
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE logs --tail=80
+          exit 1
+
+      - name: The networks are the ones the profile declares
+        run: |
+          set -euo pipefail
+          [ "$(docker network inspect aisoc_aisoc --format '{{.Internal}}')" = "true" ]
+          [ "$(docker network inspect aisoc_aisoc-edge --format '{{index .Options "com.docker.network.bridge.enable_ip_masquerade"}}')" = "false" ]
+          echo "aisoc is internal; aisoc-edge has address translation off"
+
+      - name: Egress canary from a service on the internal network only
+        run: |
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE exec -T fusion python - internal < tests/e2e/offline/canary.py
+
+      - name: Egress canary from a service that also takes inbound traffic
+        run: |
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE exec -T api python - edge < tests/e2e/offline/canary.py
+
+      - name: The canary fails when the containment is removed
+        run: |
+          set -euo pipefail
+          docker run -d --name canary-control --network bridge python:3.12-slim sleep 600
+          docker exec -i canary-control python - control < tests/e2e/offline/canary.py > /tmp/control.log 2>&1 || true
+          docker rm -f canary-control
+          cat /tmp/control.log
+          # Not just "it failed": the internet checks themselves must be the
+          # ones that fail on a network with a route out.
+          grep -q "FAIL \[control\] an internet name does not resolve" /tmp/control.log
+          grep -q "FAIL \[control\] no direct connection to 1.1.1.1:443" /tmp/control.log
+          echo "confirmed: on a network with a route out, the canary sees the internet"
+
+      - name: Mint the credentials the pipeline test needs
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          token="$(docker compose $OFFLINE run --rm -T api python -m app.scripts.mint_ingest_token --quiet)"
+          echo "::add-mask::$token"
+          echo "AISOC_INGEST_TOKEN=$token" >> "$GITHUB_ENV"
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE run --rm -T api python -m app.scripts.bootstrap_admin >/dev/null 2>&1 || true
+          # shellcheck disable=SC2086
+          api_token="$(docker compose $OFFLINE run --rm -T api python -m app.scripts.mint_api_token --quiet)"
+          echo "::add-mask::$api_token"
+          echo "AISOC_API_TOKEN=$api_token" >> "$GITHUB_ENV"
+
+      - name: One real event end to end, offline
+        run: python3 tests/e2e/golden_pipeline/run_golden_pipeline.py
+
+      - name: An altered model file stops the start-up check, by name
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE stop ollama
+          # shellcheck disable=SC2086
+          blob=$(docker compose $OFFLINE run --rm -T --entrypoint python offline-verify -c "import pathlib;print(sorted(pathlib.Path('/ollama/models/blobs').iterdir(), key=lambda p: p.stat().st_size)[0].name)")
+          docker run --rm -v aisoc-offline-ollama:/ollama python:3.12-slim sh -c "printf x >> /ollama/models/blobs/$blob"
+          # shellcheck disable=SC2086
+          if docker compose $OFFLINE run --rm -T offline-verify > /tmp/altered.log 2>&1; then
+            cat /tmp/altered.log
+            echo "::error::the start-up check passed on an altered model file"
+            exit 1
+          fi
+          cat /tmp/altered.log
+          grep -q "${blob/sha256-/sha256:}" /tmp/altered.log
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE ps || true
+          # shellcheck disable=SC2086
+          docker compose $OFFLINE logs --tail=120 || true

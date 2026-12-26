@@ -1,6 +1,11 @@
 ###############################################################################
 # AiSOC — Air-gapped / Local-LLM overlay
 #
+# This overlay sets application flags; it does not contain the stack at the
+# network level, and it pulls a model at start-up. For an air-gapped
+# deployment use infra/compose/docker-compose.offline.yml (`make up-offline`),
+# which does both: apps/docs/docs/operations/air-gapped.md.
+#
 # Extends infra/compose/docker-compose.demo.yml to run entirely without external LLM calls.
 # Adds an Ollama service with a pinned model and sets AISOC_AIRGAPPED=true on
 # every service that calls an LLM.

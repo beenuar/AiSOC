@@ -411,7 +411,9 @@ route around. Three things hang off that single path:
 * **Time-boxed elevation.** A grant confers its permissions until it expires
   and not one request longer.
 * **Workload identities.** A non-human caller is a first-class principal with
-  its own scopes, rather than a human account with a shared password.
+  its own scopes and its own tenant binding (a list of tenants, or an
+  explicit grant of all of them), rather than a human account with a shared
+  password.
 
 All three have readers on the live path and a live-Postgres job behind them
 ([`access-governance-live.yml`](../../.github/workflows/access-governance-live.yml),

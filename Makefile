@@ -79,7 +79,7 @@ CONSOLE_URL = $(shell sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail 
 CONSOLE_PORT = $(shell grep -m1 'web: 3000 was in use, published on' docker-compose.ports.yml 2>/dev/null | tr -cd '0-9 ' | tr ' ' '\n' | grep -v '^$$' | tail -n1)
 console_url = $(if $(strip $(CONSOLE_URL)),$(strip $(CONSOLE_URL)),http://localhost:$(if $(strip $(CONSOLE_PORT)),$(strip $(CONSOLE_PORT)),3000))
 
-.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-tls _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
+.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-tls up-offline _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
         bootstrap ingest-token api-token test test-unit test-integration test-e2e stats papers \
         papers-install demo-script replay-eval replay-eval-verify \
         upgrade llm-reload _schema_guard _wait_postgres _upgrade_backup _migrate
@@ -256,6 +256,23 @@ up-gpu: env _gpu_preflight _ports _refresh _schema_guard
 
 _gpu_preflight:
 	@python3 scripts/check_gpu_runtime.py
+
+# The network-enforced offline profile, from a bundle loaded with
+# `python3 scripts/offline_bundle.py load <bundle>`. No pull, no model download:
+# apps/docs/docs/operations/air-gapped.md.
+#
+# COMPOSE is set for the target and so for its prerequisites: the schema guard
+# must start Postgres under the overlay too, or it would create the stack
+# network without `internal: true` before the overlay is ever applied.
+up-offline: COMPOSE = docker compose -f docker-compose.yml $(shell test -f docker-compose.ports.yml && printf -- '-f docker-compose.ports.yml') -f infra/compose/docker-compose.offline.yml
+up-offline: env _ports _schema_guard
+	$(COMPOSE) up -d
+	@$(MAKE) --no-print-directory _wait COMPOSE="$(COMPOSE)"
+	@echo ""
+	@echo "  Console:  $(console_url)"
+	@echo "  API:      http://localhost:8000"
+	@echo "  Egress:   only through egress-gate, to AISOC_OFFLINE_ROUTES"
+	@echo ""
 
 # Every Postgres, Redis and Kafka connection over TLS with certificates from a
 # private CA, and the datastores refusing plaintext:
