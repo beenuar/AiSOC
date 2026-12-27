@@ -403,10 +403,14 @@ async def run_hunt(
     from the body. A caller-supplied tenant on a route like this is the
     shape that has gone wrong here before.
     """
+    # Agents serves this as POST /api/v1/hunt behind
+    # require_console_or_service_auth, which refuses a service token that does
+    # not name its tenant on X-AiSOC-Tenant-ID.
     response = await _agents_proxy(
         "POST",
-        "/hunt",
+        "/api/v1/hunt",
         json={"hypothesis": body.hypothesis, "tenant_id": str(current_user.tenant_id)},
+        headers={"X-AiSOC-Tenant-ID": str(current_user.tenant_id)},
         timeout=120.0,
     )
     if response.status_code >= 400:

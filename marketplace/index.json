@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-24T22:29:45Z",
+  "generated": "2026-12-27T12:01:02Z",
   "categories": [
     {
       "id": "playbooks",
@@ -20,29 +20,29 @@
     }
   ],
   "stats": {
-    "total": 7592,
+    "total": 7594,
     "playbooks": 89,
     "playbook_packs": 64,
     "detections": 7409,
-    "plugins": 94,
-    "verified": 1470,
+    "plugins": 96,
+    "verified": 1472,
     "community": 2,
     "by_tier": {
       "beta": 7,
       "community": 2,
       "imported": 6113,
-      "stable": 1470
+      "stable": 1472
     },
     "detections_by_tier": {
       "community": 2,
       "imported": 6113,
       "stable": 1294
     },
-    "executable": 3707,
+    "executable": 3709,
     "quarantined": 3885,
     "executable_detections": 3524,
     "reference_only_detections": 3885,
-    "not_a_detection": 183
+    "not_a_detection": 185
   },
   "mitre_coverage": {
     "unique_techniques": 404,
@@ -254193,6 +254193,31 @@
       "sha256": "3d4447da53a7739868330e95c2ae0c49f098c39faba3fe2077e5ddcd45a415c7"
     },
     {
+      "id": "crowdsec",
+      "type": "plugin",
+      "name": "CrowdSec Connector",
+      "description": "CrowdSec Security Engine alerts from the Local API: the behaviour scenario that matched, the source address with its country and ASN, and the remediation decisions taken. Reads with a machine login (a bouncer key can only read decisions), pages the window to the end, and leaves community blocklist pulls out. Severity follows the remediation: ban high, other decisions medium, none low, simulation info.",
+      "version": "1.0.0",
+      "author": "AiSOC Core Team",
+      "tags": [
+        "network",
+        "ips",
+        "behaviour-detection",
+        "crowdsec"
+      ],
+      "plugin_type": "connector",
+      "license": "AGPL-3.0-only",
+      "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/crowdsec.py",
+      "min_aisoc_version": "25.1.0",
+      "sdks": [],
+      "mitre_techniques": [],
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "path": "plugins/crowdsec/plugin.yaml",
+      "sha256": "10fe53af3b5b49cd8b8ccb245646e87ce7adb4972504d92fe0fa744e51c606dd"
+    },
+    {
       "id": "data_lake",
       "type": "plugin",
       "name": "Security Data Lake (query in place)",
@@ -254754,6 +254779,33 @@
       "tier": "stable",
       "path": "plugins/jamf-mdm/plugin.yaml",
       "sha256": "113d7837194d69250a9ca9ae2643f532247fee8b3c64f3ba9aa63f495390b9dc"
+    },
+    {
+      "id": "jamf_pro",
+      "type": "plugin",
+      "name": "Jamf Pro Connector",
+      "description": "Managed Mac context from Jamf Pro's computer inventory: device owner, OS version, FileVault state of the boot volume, serial and last contact. Read with an API client whose role holds only the Read Computers privilege. Device context, not events; the jamf-mdm plugin is the response side.",
+      "version": "1.0.0",
+      "author": "AiSOC Core Team",
+      "tags": [
+        "mdm",
+        "device",
+        "endpoint",
+        "macos",
+        "filevault",
+        "jamf"
+      ],
+      "plugin_type": "connector",
+      "license": "AGPL-3.0-only",
+      "homepage": "https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/jamf_pro.py",
+      "min_aisoc_version": "25.1.0",
+      "sdks": [],
+      "mitre_techniques": [],
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "path": "plugins/jamf_pro/plugin.yaml",
+      "sha256": "67398a329b1f5123339beb92e1062adbd5d39367b215da848517358b767dbc72"
     },
     {
       "id": "kubernetes-audit",

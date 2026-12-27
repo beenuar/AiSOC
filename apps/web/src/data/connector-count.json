@@ -1,14 +1,14 @@
 {
-  "count": 100,
+  "count": 102,
   "categories": {
     "ai": 1,
     "cloud": 18,
     "edr": 16,
     "hr": 2,
     "iam": 7,
-    "mdm": 1,
+    "mdm": 2,
     "ndr": 4,
-    "network": 8,
+    "network": 9,
     "saas": 22,
     "siem": 18,
     "vcs": 3

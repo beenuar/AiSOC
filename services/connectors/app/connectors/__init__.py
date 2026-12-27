@@ -42,6 +42,7 @@ from app.connectors.cloudflare_zt import CloudflareZTConnector
 from app.connectors.confluence_audit import ConfluenceAuditConnector
 from app.connectors.cortex_xdr import CortexXDRConnector
 from app.connectors.cortex_xsiam import CortexXSIAMConnector
+from app.connectors.crowdsec import CrowdSecConnector
 from app.connectors.crowdstrike import CrowdStrikeConnector
 from app.connectors.darktrace import DarktraceConnector
 from app.connectors.data_lake import DataLakeConnector
@@ -66,6 +67,7 @@ from app.connectors.google_workspace import GoogleWorkspaceConnector
 from app.connectors.greynoise import GreyNoiseConnector
 from app.connectors.huntress import HuntressConnector
 from app.connectors.imperva import ImpervaConnector
+from app.connectors.jamf_pro import JamfProConnector
 from app.connectors.jira_connector import JiraConnector
 from app.connectors.jumpcloud import JumpCloudConnector
 from app.connectors.kubernetes_audit import KubernetesAuditConnector
@@ -152,6 +154,7 @@ _CONNECTOR_CLASSES: tuple[type[BaseConnector], ...] = (
     ConfluenceAuditConnector,
     CortexXDRConnector,
     CortexXSIAMConnector,
+    CrowdSecConnector,
     CrowdStrikeConnector,
     DarktraceConnector,
     DatadogConnector,
@@ -174,6 +177,7 @@ _CONNECTOR_CLASSES: tuple[type[BaseConnector], ...] = (
     GreyNoiseConnector,
     HuntressConnector,
     ImpervaConnector,
+    JamfProConnector,
     JiraConnector,
     JumpCloudConnector,
     KubernetesAuditConnector,
@@ -293,6 +297,7 @@ __all__ = [
     "ConnectorSchema",
     "CortexXDRConnector",
     "CortexXSIAMConnector",
+    "CrowdSecConnector",
     "CrowdStrikeConnector",
     "DatadogCloudSIEMConnector",
     "DatadogConnector",
@@ -309,6 +314,7 @@ __all__ = [
     "GitHubConnector",
     "GoogleWorkspaceConnector",
     "HuntressConnector",
+    "JamfProConnector",
     "JiraConnector",
     "KubernetesAuditConnector",
     "LaceworkConnector",

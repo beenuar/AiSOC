@@ -6,7 +6,7 @@
 > async coroutines, valid capabilities, secret fields marked `secret`).
 > Live-vendor sandbox smoke is a separate wave; this gates the contract.
 
-**100 / 100 connectors conform** to the runtime contract.
+**102 / 102 connectors conform** to the runtime contract.
 
 | connector | category | fields | vaulted | caps | test_connection | fetch_alerts | normalize |
 |-----------|----------|-------:|--------:|-----:|:---------------:|:------------:|:---------:|
@@ -35,6 +35,7 @@
 | confluence_audit | saas | 3 | 1 | 2 | ✅ | ✅ | ✅ |
 | cortex_xdr | edr | 3 | 2 | 3 | ✅ | ✅ | ✅ |
 | cortex_xsiam | siem | 3 | 2 | 5 | ✅ | ✅ | ✅ |
+| crowdsec | network | 3 | 1 | 2 | ✅ | ✅ | ✅ |
 | crowdstrike | edr | 3 | 1 | 6 | ✅ | ✅ | ✅ |
 | darktrace | ndr | 4 | 2 | 3 | ✅ | ✅ | ✅ |
 | data_lake | siem | 16 | 3 | 1 | ✅ | ✅ | ✅ |
@@ -59,6 +60,7 @@
 | greynoise | saas | 2 | 1 | 2 | ✅ | ✅ | ✅ |
 | huntress | edr | 2 | 2 | 1 | ✅ | ✅ | ✅ |
 | imperva | network | 3 | 1 | 3 | ✅ | ✅ | ✅ |
+| jamf_pro | mdm | 3 | 1 | 1 | ✅ | ✅ | — |
 | jira | saas | 3 | 1 | 3 | ✅ | ✅ | ✅ |
 | jumpcloud | iam | 1 | 1 | 2 | ✅ | ✅ | ✅ |
 | kubernetes_audit | cloud | 5 | 1 | 2 | ✅ | ✅ | ✅ |

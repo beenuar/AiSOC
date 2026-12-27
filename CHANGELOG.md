@@ -26,6 +26,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threshold alerts in the notifications guide; upgrade rows for v23, v24 and
   v25; and the encrypted transport page, which existed but was missing from
   the sidebar.
+- **The GitHub Action can read secret scanning** (#1518). A new optional
+  `secret-scanning-token` input takes a GitHub App or fine-grained personal
+  access token with only "Secret scanning alerts: read" and uses it for that
+  source alone; `GITHUB_TOKEN` has no route to those alerts. This
+  repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
+  so the digest covers all three sources once that secret is set, and still
+  reports itself incomplete when it is not.
+- **CrowdSec connector** (requested in #356). Reads Security Engine alerts
+  from the Local API with a machine login, since a bouncer key can read only
+  decisions: the scenario that matched, the source address with country and
+  ASN, and the remediation taken, which sets severity (ban high, other
+  decisions medium, none low, simulation info). Community blocklist pulls are
+  left out. LAPI has no cursor, so a full page narrows the window to the oldest
+  alert it held and reads again until a page comes back short. Registered,
+  classified for ingest as vendor-judged, documented, and in the marketplace;
+  the registry now holds 101 connectors.
+- **Jamf Pro connector** (requested in #356). Device context for Mac fleets,
+  on the same contract as Microsoft Intune: Jamf Pro's computer inventory
+  (`/api/v4/computers-inventory`, OAuth client credentials, Read Computers
+  only) becomes `workforce_devices` rows with owner, OS, serial, last contact
+  and a three-state FileVault reading of the boot volume. It reads every page
+  of the fleet and invents no compliance verdict Jamf Pro does not publish.
+  The registry now holds 102 connectors.
 
 ### Fixed
 
@@ -42,6 +65,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the credential in a follow-up, once API images that know the `actions`
   scope set are published: an API image that predates it refuses to start on
   a declaration it cannot honour.
+- **Five cross-service calls reached routes that do not exist.** Found by
+  comparing every outbound HTTP call in the Python, Go and TypeScript services
+  with the target service's assembled route table, hidden routes included:
+  - **Natural-language hunting** from the console and the MCP `aisoc_run_hunt`
+    tool: the API proxied `POST /api/v1/agents/hunt` to agents `/hunt`, which
+    agents does not serve, and without the `X-AiSOC-Tenant-ID` agents requires
+    of a service token. It now calls `POST /api/v1/hunt` for the caller's
+    tenant.
+  - **Live posture for effective permissions** (behind
+    `AISOC_EFFECTIVE_PERMISSIONS_LIVE=1`): the resource fetch dropped the
+    connectors service's `/api/v1` prefix and sent neither credential nor
+    tenant. It now uses the same headers as every other API-to-connectors call.
+  - **Playbook manager verification links** pointed at `http://localhost:8001`
+    on every compose install: agents read neither variable compose set. They
+    are now built on `AISOC_CONSOLE_URL`, which compose hands to agents, and the
+    console forwards `/api/v1/playbook-verifications` to agents.
+    `AISOC_AGENTS_PUBLIC_URL` still overrides it.
+  - **The hosted demo's investigation kickoff** posted to agents
+    `/investigate`; it now uses `POST /api/v1/cases/{id}/investigate` with the
+    request body, credential and tenant the API's own launch sends.
+  - An unused agents helper that read `GET /api/v1/cases/{id}/alerts`, a method
+    the API does not serve on that path, is removed.
 - **The actions service gets its own credential for the API.** `make up`
   now generates `AISOC_ACTIONS_API_CREDENTIAL`, declares its digest to the API
   beside the agents one in `AISOC_WORKLOAD_IDENTITIES`, and compose hands the
@@ -50,6 +95,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an upgrade. Deployments that manage secrets themselves set the same
   variables; the security guide and the workload identities page describe
   both provisioned services.
+
+### Security
+
+- **axios floor raised to 1.22.0** (GHSA-26pv-57r2-4g6r: `allowAbsoluteUrls`
+  bypass from a slash-only `baseURL`). axios reaches the tree only through
+  the web console's Storybook test runner, a development dependency, and the
+  lock now resolves 1.23.0. The pnpm audit drops the finding.
+- **Seven dependency advisories triaged with their reachability recorded.**
+  Four in domutils and three in css-what, all moderate, all fixed only in new
+  majors (domutils 4.1.0, css-what 8.1.0) that no consumer here accepts yet:
+  cheerio 1.2.0 and cheerio-select 2.1.0 pin domutils ^3 and css-what ^6, and
+  svgo 4.1.0 pins css-what ^7. Every copy resolves under the docs-site build
+  (Docusaurus) or the console's test snapshot serializer, parsing the
+  repository's own HTML and CSS; nothing ships them. They join the two
+  domutils entries already recorded on the same basis, with the same
+  2027-01-31 expiry, in `scripts/security_audit_ignores.txt`.
 
 ## [25.0.0] - 2026-12-27
 

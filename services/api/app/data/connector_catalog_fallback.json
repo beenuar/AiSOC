@@ -1128,6 +1128,41 @@
   {
     "capabilities": [
       "pull_alerts",
+      "pivot_ip"
+    ],
+    "category": "network",
+    "connector_id": "crowdsec",
+    "connector_name": "CrowdSec",
+    "description": "CrowdSec Security Engine alerts from the Local API: the scenario that matched, the source address, and the remediation decisions taken.",
+    "docs_url": "/docs/connectors/crowdsec",
+    "fields": [
+      {
+        "default": "http://localhost:8080",
+        "help_text": "Where the Local API listens, e.g. http://crowdsec.internal:8080.",
+        "label": "Local API URL",
+        "name": "lapi_url",
+        "required": false,
+        "type": "string"
+      },
+      {
+        "help_text": "A machine registered for AiSOC: `cscli machines add aisoc --auto` prints the id and password.",
+        "label": "Machine ID",
+        "name": "machine_id",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "help_text": "The password `cscli machines add` generated. A bouncer API key cannot read alerts.",
+        "label": "Machine password",
+        "name": "machine_password",
+        "required": true,
+        "type": "secret"
+      }
+    ]
+  },
+  {
+    "capabilities": [
+      "pull_alerts",
       "isolate_host",
       "unisolate_host",
       "kill_process",
@@ -2249,6 +2284,38 @@
         "name": "site_id",
         "required": false,
         "type": "string"
+      }
+    ]
+  },
+  {
+    "capabilities": [
+      "pull_device_inventory"
+    ],
+    "category": "mdm",
+    "connector_id": "jamf_pro",
+    "connector_name": "Jamf Pro",
+    "description": "Jamf Pro computer inventory as device context: owner, OS version, FileVault state and last contact for every managed Mac.",
+    "docs_url": "/docs/connectors/jamf-pro",
+    "fields": [
+      {
+        "help_text": "Your instance, e.g. https://yourcompany.jamfcloud.com.",
+        "label": "Jamf Pro URL",
+        "name": "instance_url",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "help_text": "Settings \u2192 API roles and clients. The role needs only the Read Computers privilege.",
+        "label": "API client ID",
+        "name": "client_id",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "label": "API client secret",
+        "name": "client_secret",
+        "required": true,
+        "type": "secret"
       }
     ]
   },

@@ -1,0 +1,31 @@
+id: crowdsec
+name: CrowdSec Connector
+version: "1.0.0"
+plugin_type: connector
+tier: stable
+description: >
+  CrowdSec Security Engine alerts from the Local API: the behaviour scenario
+  that matched, the source address with its country and ASN, and the
+  remediation decisions taken. Reads with a machine login (a bouncer key can
+  only read decisions), pages the window to the end, and leaves community
+  blocklist pulls out. Severity follows the remediation: ban high, other
+  decisions medium, none low, simulation info.
+author: AiSOC Core Team
+tags: [network, ips, behaviour-detection, crowdsec]
+homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/crowdsec.py
+license: AGPL-3.0-only
+min_aisoc_version: "25.1.0"
+config_schema:
+  type: object
+  required: [machine_id, machine_password]
+  properties:
+    lapi_url:
+      type: string
+      description: Where the Local API listens. Defaults to http://localhost:8080.
+    machine_id:
+      type: string
+      description: A machine registered for AiSOC with `cscli machines add aisoc --auto`.
+    machine_password:
+      type: string
+      description: The password `cscli machines add` generated.
+      secret: true

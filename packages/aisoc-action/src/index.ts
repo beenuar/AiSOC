@@ -37,9 +37,13 @@ async function run(): Promise<void> {
 
   const ctx = getContext();
   const client = new GitHubClient(token);
+  // Optional, and used for the secret-scanning route only: GITHUB_TOKEN
+  // cannot read those alerts at all.
+  const secretToken = getInput("secret-scanning-token");
+  const secretClient = secretToken ? new GitHubClient(secretToken) : client;
 
   info(`AiSOC: triaging security signals for ${ctx.owner}/${ctx.repo} (sources: ${sources.join(", ")})`);
-  const { alerts, notes, scanned, skipped } = await fetchAlerts(client, ctx.owner, ctx.repo, sources);
+  const { alerts, notes, scanned, skipped } = await fetchAlerts(client, ctx.owner, ctx.repo, sources, secretClient);
   if (skipped.length) {
     warning(
       `AiSOC: ${skipped.length} of ${sources.length} declared source(s) could not be read (${skipped.join(", ")}). ` +

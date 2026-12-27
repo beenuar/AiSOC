@@ -10,8 +10,8 @@
     "aliases": 2,
     "canonical-fold": 5,
     "profile": 7,
-    "registry": 100,
-    "total": 112
+    "registry": 102,
+    "total": 114
   },
   "generatedFrom": [
     "services/connectors/app/connectors/__init__.py",
@@ -46,6 +46,7 @@
     "confluence_audit",
     "cortex_xdr",
     "cortex_xsiam",
+    "crowdsec",
     "crowdstrike",
     "crowdstrike_falcon",
     "darktrace",
@@ -74,6 +75,7 @@
     "huntress",
     "ibm_qradar",
     "imperva",
+    "jamf_pro",
     "jira",
     "jumpcloud",
     "kubernetes_audit",
@@ -160,6 +162,7 @@
     "confluence_audit": "registry",
     "cortex_xdr": "registry",
     "cortex_xsiam": "registry",
+    "crowdsec": "registry",
     "crowdstrike": "registry",
     "crowdstrike_falcon": "profile",
     "darktrace": "registry",
@@ -188,6 +191,7 @@
     "huntress": "registry",
     "ibm_qradar": "canonical-fold",
     "imperva": "registry",
+    "jamf_pro": "registry",
     "jira": "registry",
     "jumpcloud": "registry",
     "kubernetes_audit": "registry",

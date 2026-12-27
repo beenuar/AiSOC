@@ -73,27 +73,6 @@ async def fetch_case(case_id: str, api_token: str = "") -> dict[str, Any]:
         return {"error": str(exc)}
 
 
-async def fetch_related_alerts(
-    case_id: str,
-    limit: int = 20,
-    api_token: str = "",
-) -> list[dict[str, Any]]:
-    """Fetch alerts related to a case."""
-    headers = {"Authorization": f"Bearer {api_token}"} if api_token else {}
-    try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-            resp = await client.get(
-                f"{_API_URL}/api/v1/cases/{case_id}/alerts",
-                params={"limit": limit},
-                headers=headers,
-            )
-            resp.raise_for_status()
-            return resp.json().get("alerts", [])
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("fetch_related_alerts failed", case_id=case_id, error=str(exc))
-        return []
-
-
 # ---------------------------------------------------------------------------
 # MITRE ATT&CK lookup (local data, no network)
 # ---------------------------------------------------------------------------

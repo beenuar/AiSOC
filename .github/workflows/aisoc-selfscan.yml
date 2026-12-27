@@ -30,9 +30,10 @@ permissions:
 # Secret scanning is deliberately absent above and cannot be added: GitHub
 # documents that its alerts "cannot be read with this permission and require a
 # GitHub App or a personal access token", so `GITHUB_TOKEN` has no route to
-# them at all. The digest reports itself incomplete rather than grading as
-# though it had looked, which is the honest state until someone supplies an
-# app or a PAT.
+# them at all. Set the repository secret AISOC_SECRET_SCANNING_TOKEN to a
+# fine-grained token with only "Secret scanning alerts: read" on this
+# repository and the action uses it for that one route. Unset, the digest
+# reports itself incomplete rather than grading as though it had looked.
 
 concurrency:
   group: aisoc-selfscan-${{ github.ref }}
@@ -50,5 +51,6 @@ jobs:
         with:
           mode: ${{ github.event_name == 'schedule' && 'digest' || 'pr-comment' }}
           min-severity: low
+          secret-scanning-token: ${{ secrets.AISOC_SECRET_SCANNING_TOKEN }}
           # Non-blocking: this is informational triage, not a hard gate.
           fail-on: none

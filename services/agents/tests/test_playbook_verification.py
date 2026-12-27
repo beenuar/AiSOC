@@ -635,3 +635,32 @@ async def test_a_manager_named_on_the_step_beats_the_directory(
 
     assert _wire.rows[0]["verification_manager"] == "carol@corp.test"
     assert sent[-1]["target"] == "carol@corp.test"
+
+
+# ---------------------------------------------------------------------------
+# Where the answer links point
+# ---------------------------------------------------------------------------
+#
+# The links reach a manager on another machine, from Slack or email. They
+# pointed at AISOC_AGENTS_PUBLIC_URL, then CONSOLE_PUBLIC_BASE_URL, then
+# http://localhost:8001; compose set neither variable for agents, so every
+# link went to localhost. AISOC_CONSOLE_URL is the console origin an operator
+# actually sets (.env.example, compose), and the console proxies the
+# verification prefix to agents.
+
+
+def test_answer_links_follow_the_console_origin_an_operator_sets(monkeypatch) -> None:
+    from app.playbook import engine
+
+    monkeypatch.delenv("AISOC_AGENTS_PUBLIC_URL", raising=False)
+    monkeypatch.delenv("CONSOLE_PUBLIC_BASE_URL", raising=False)
+    monkeypatch.setenv("AISOC_CONSOLE_URL", "https://soc.example.com/")
+    assert engine._verification_public_url() == "https://soc.example.com"
+
+
+def test_an_explicit_agents_url_still_wins(monkeypatch) -> None:
+    from app.playbook import engine
+
+    monkeypatch.setenv("AISOC_AGENTS_PUBLIC_URL", "https://agents.example.com")
+    monkeypatch.setenv("AISOC_CONSOLE_URL", "https://soc.example.com")
+    assert engine._verification_public_url() == "https://agents.example.com"
