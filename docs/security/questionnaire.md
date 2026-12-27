@@ -196,10 +196,13 @@ Disk-level encryption for the datastores is a property of your infrastructure.
 
 **In transit?**
 Browser-to-edge TLS is your terminator's job; the compose stack serves plain
-HTTP behind a reverse proxy. **Service-to-service traffic inside the container
-network is plaintext on the default stack** — stated rather than implied, and
-a deployment needing mutual TLS between services should supply it at the
-platform layer.
+HTTP behind a reverse proxy. **On the default stack, traffic inside the
+container network is plaintext.** The encrypted-transport profile
+(`make up-tls`) makes every connection to Postgres, Redis and Kafka TLS,
+verified against a private CA, and the datastores refuse plaintext and, for
+Postgres and Kafka, any client without a CA-signed certificate. HTTP between
+AiSOC's own services stays authenticated but unencrypted under that profile.
+[How it works](../../apps/docs/docs/operations/encrypted-transport.md).
 
 **Key management and rotation?**
 Rotation under envelope mode is a *re-wrap*, not a re-encrypt: the data key is
