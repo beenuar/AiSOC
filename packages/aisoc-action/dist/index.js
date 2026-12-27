@@ -338,7 +338,7 @@ async function safe(fetchFn, label, notes, scanned, skipped) {
     return [];
   }
 }
-async function fetchAlerts(client, owner, repo, sources) {
+async function fetchAlerts(client, owner, repo, sources, secretClient = client) {
   const alerts = [];
   const notes = [];
   const scanned = [];
@@ -366,7 +366,7 @@ async function fetchAlerts(client, owner, repo, sources) {
   }
   if (sources.includes("secret-scanning")) {
     const rows = await safe(
-      () => client.paginate(`/repos/${owner}/${repo}/secret-scanning/alerts${q}`),
+      () => secretClient.paginate(`/repos/${owner}/${repo}/secret-scanning/alerts${q}`),
       "Secret scanning",
       notes,
       scanned,
@@ -505,8 +505,10 @@ async function run() {
   }
   const ctx = getContext();
   const client = new GitHubClient(token);
+  const secretToken = getInput("secret-scanning-token");
+  const secretClient = secretToken ? new GitHubClient(secretToken) : client;
   info(`AiSOC: triaging security signals for ${ctx.owner}/${ctx.repo} (sources: ${sources.join(", ")})`);
-  const { alerts, notes, scanned, skipped } = await fetchAlerts(client, ctx.owner, ctx.repo, sources);
+  const { alerts, notes, scanned, skipped } = await fetchAlerts(client, ctx.owner, ctx.repo, sources, secretClient);
   if (skipped.length) {
     warning(
       `AiSOC: ${skipped.length} of ${sources.length} declared source(s) could not be read (${skipped.join(", ")}). A source that returns nothing because the token cannot read it is not a source that found nothing \u2014 the posture grade is scoped to ${scanned.length ? scanned.join(", ") : "no readable source"}.`

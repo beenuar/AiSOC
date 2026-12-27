@@ -10,6 +10,10 @@ inputs:
     description: "Token with security-events:read and (for PR comments) pull-requests:write."
     required: false
     default: ${{ github.token }}
+  secret-scanning-token:
+    description: "Optional. A GitHub App token or fine-grained personal access token with Secret scanning alerts: read, used for that source only. GITHUB_TOKEN cannot read secret-scanning alerts, so without this the source is reported as skipped."
+    required: false
+    default: ""
   mode:
     description: "job-summary | pr-comment | digest"
     required: false

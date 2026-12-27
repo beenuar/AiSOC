@@ -26,12 +26,15 @@ Coverage is explicit and honest:
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 import structlog
+
+from app.core.connectors_auth import connectors_headers
 
 logger = structlog.get_logger()
 
@@ -180,16 +183,28 @@ class HttpResourceConfigFetcher:
     (same trust model as ``/test`` and federated ``/query``).
     """
 
-    def __init__(self, base_url: str, auth_config: dict[str, Any], connector_config: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        auth_config: dict[str, Any],
+        connector_config: dict[str, Any] | None = None,
+        *,
+        tenant_id: uuid.UUID | str,
+    ) -> None:
         self._base = base_url.rstrip("/")
         self._auth = auth_config
         self._config = connector_config or {}
+        self._tenant_id = tenant_id
 
     async def __call__(self, connector_id: str, resource_id: str, at_ts: str) -> dict[str, Any]:
-        url = f"{self._base}/connectors/{connector_id}/resource_config"
+        # The connectors service mounts its router under /api/v1 behind
+        # require_console_or_service_auth, which wants a credential and, for a
+        # service token, the tenant it acts for (app/core/connectors_auth.py).
+        url = f"{self._base}/api/v1/connectors/{connector_id}/resource_config"
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 url,
+                headers=connectors_headers(self._tenant_id),
                 json={
                     "auth_config": self._auth,
                     "connector_config": self._config,
