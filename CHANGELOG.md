@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threshold alerts in the notifications guide; upgrade rows for v23, v24 and
   v25; and the encrypted transport page, which existed but was missing from
   the sidebar.
+- **The GitHub Action can read secret scanning** (#1518). A new optional
+  `secret-scanning-token` input takes a GitHub App or fine-grained personal
+  access token with only "Secret scanning alerts: read" and uses it for that
+  source alone; `GITHUB_TOKEN` has no route to those alerts. This
+  repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
+  so the digest covers all three sources once that secret is set, and still
+  reports itself incomplete when it is not.
 
 ### Fixed
 
