@@ -1811,8 +1811,17 @@ def _verification_public_url() -> str:
     lives here, and routing the click through a second service would mean a
     second hop that can be configured, deployed and broken independently of
     the thing it exists to resume.
+
+    The console origin is the default because it is the address an operator
+    publishes and sets (``AISOC_CONSOLE_URL``), and the console forwards this
+    route's prefix to agents. ``AISOC_AGENTS_PUBLIC_URL`` overrides it for a
+    deployment that publishes agents on its own.
     """
-    return os.getenv("AISOC_AGENTS_PUBLIC_URL", "").strip() or os.getenv("CONSOLE_PUBLIC_BASE_URL", "").strip() or "http://localhost:8001"
+    for name in ("AISOC_AGENTS_PUBLIC_URL", "AISOC_CONSOLE_URL", "CONSOLE_PUBLIC_BASE_URL"):
+        value = os.getenv(name, "").strip()
+        if value:
+            return value.rstrip("/")
+    return "http://localhost:8001"
 
 
 def _verification_ttl(step: PlaybookStep) -> float:
