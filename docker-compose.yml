@@ -1480,6 +1480,9 @@ services:
       # require_service_auth returns 503 on every mutating route without it
       # in any other environment, which is the intended failure.
       AISOC_ACTIONS_SERVICE_TOKEN: ${AISOC_ACTIONS_SERVICE_TOKEN:-}
+      # Its own workload credential for the API, for ChatOps timeline writes
+      # (scope `cases:note`). The API holds only its digest.
+      AISOC_API_SERVICE_TOKEN: ${AISOC_ACTIONS_API_CREDENTIAL:-}
       AISOC_DEV_MODE: ${AISOC_DEV_MODE:-0}
       # AWS response verbs (deactivate an access key, revoke role sessions,
       # quarantine an instance) sign with stored keys by default. Set to 1 on

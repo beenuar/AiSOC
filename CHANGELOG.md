@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the credential in a follow-up, once API images that know the `actions`
   scope set are published: an API image that predates it refuses to start on
   a declaration it cannot honour.
+- **The actions service gets its own credential for the API.** `make up`
+  now generates `AISOC_ACTIONS_API_CREDENTIAL`, declares its digest to the API
+  beside the agents one in `AISOC_WORKLOAD_IDENTITIES`, and compose hands the
+  secret to the actions container alone, so ChatOps verification prompts and
+  replies reach the case timeline on a fresh install and after `make up` on
+  an upgrade. Deployments that manage secrets themselves set the same
+  variables; the security guide and the workload identities page describe
+  both provisioned services.
 
 ## [25.0.0] - 2026-12-27
 

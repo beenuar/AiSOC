@@ -13,17 +13,22 @@ tenants it may act for, and is rotated or revoked on its own.
 
 ## What an install starts with
 
-`make up` generates the agents worker's credential on the host, hands the
-secret only to the agents service, and gives the API just its public half in
-`AISOC_WORKLOAD_IDENTITIES`, one declaration per service:
+`make up` generates a credential on the host for each service that calls the
+API, hands each secret only to its own service, and gives the API just their
+public halves in `AISOC_WORKLOAD_IDENTITIES`, one declaration per service:
 
 ```text
-agents:aisoc_wl_1a2b3c4:<sha256 hex of the secret>
+agents:aisoc_wl_1a2b3c4:<sha256 hex of the secret>,actions:aisoc_wl_5d6e7f8:<sha256 hex of the secret>
 ```
 
+| Service | `.env` key | Scopes it is provisioned with |
+|---|---|---|
+| agents | `AISOC_AGENTS_API_CREDENTIAL` | what the shared token's `api_service` role confers, no more |
+| actions | `AISOC_ACTIONS_API_CREDENTIAL` | `cases:note` alone, to put a ChatOps verification prompt and its reply on the case timeline |
+
 When the API starts it records an identity for each declaration, with the
-minimum scopes listed for that service and deployment-wide reach, because the
-agents worker serves every tenant. Recording is idempotent and conservative:
+minimum scopes listed for that service and deployment-wide reach, because both
+services work for every tenant. Recording is idempotent and conservative:
 
 - a declaration that is already recorded, current or superseded, is left alone;
 - a declaration whose credential was **revoked** is never brought back by a
@@ -31,10 +36,14 @@ agents worker serves every tenant. Recording is idempotent and conservative:
 - a service that already has an active identity with a different secret is left
   alone and logged, because that is a `.env` out of step with a rotation.
 
-The agents service is the one service that calls the API with the shared
-token for nearly everything, so it is the one provisioned in this release. The
-actions service still reads the shared token, for a timeline call to a route
-that does not exist yet.
+The actions service's credential reaches one route,
+`POST /api/v1/cases/{id}/timeline`. It takes the two ChatOps event types only,
+records each as a system note, and refuses every other caller, analysts
+included, because a system note renders unattributed.
+
+An API image older than the release that added the actions scope set refuses
+to start on an `actions` declaration it cannot honour. Upgrade the images and
+the repository together, as `make up` does.
 
 ## The shared service token
 
@@ -45,9 +54,9 @@ that does not exist yet.
 | `refuse` | The API refuses the shared token. New installs set this. |
 | `accept` | The API accepts it. An upgrade leaves the variable unset, which reads as `accept`, so a running stack is never locked out of its own API. A production API says so in its startup log. |
 
-Any other value reads as `refuse`. After an upgrade, once the agents service
-is running on its own credential, set `AISOC_SHARED_SERVICE_TOKEN=refuse` and
-restart the API.
+Any other value reads as `refuse`. After an upgrade, once the agents and
+actions services are running on their own credentials, set
+`AISOC_SHARED_SERVICE_TOKEN=refuse` and restart the API.
 
 ## Which tenants an identity may act for
 
