@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **axios floor raised to 1.22.0** (GHSA-26pv-57r2-4g6r: `allowAbsoluteUrls`
+  bypass from a slash-only `baseURL`). axios reaches the tree only through
+  the web console's Storybook test runner, a development dependency, and the
+  lock now resolves 1.23.0. The pnpm audit drops the finding.
+
 ## [25.0.0] - 2026-12-27
 
 ### BREAKING
