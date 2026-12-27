@@ -223,6 +223,11 @@ var connectorOCSFClass = map[string]connectorClass{
 	// detections), so 2001 is what promotes it at all; 4001 would archive
 	// every one of them to the lake and alert on none.
 	"vectra_ai": {classUID: classSecurityFinding},
+	// crowdsec reads /v1/alerts from the Local API: each record is a
+	// behaviour scenario the Security Engine already matched on a protected
+	// host, usually with the remediation it took attached. A detection, not a
+	// flow or a log line, so 2001.
+	"crowdsec": {classUID: classSecurityFinding},
 	// sophos_central reads /siem/v1/alerts, the alert half of the SIEM
 	// Integration API and not /siem/v1/events: every record is an alert
 	// Sophos itself raised against a device — a threat, a blocked exploit, a
@@ -403,9 +408,6 @@ var connectorOCSFClass = map[string]connectorClass{
 	"darktrace":        {genericReason: "NDR model breaches: already judged by the vendor"},
 	"greynoise":        {genericReason: "threat-intel verdicts on an address already observed"},
 	"wazuh":            {genericReason: "agent alerts above a rule-level threshold: judged by the vendor's ruleset"},
-	// A CrowdSec alert is a behaviour scenario that already matched on the
-	// protected host, usually with the remediation it took attached.
-	"crowdsec": {genericReason: "scenario matches the Security Engine raised, with their remediation: judged by the vendor"},
 	// Falco's connector drops anything below the configured priority, so
 	// what reaches ingest is a rule hit the operator asked to see.
 	"falco": {genericReason: "rule hits above a configured priority: the rule is the judgement"},
