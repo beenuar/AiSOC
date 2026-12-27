@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The GitHub Action can read secret scanning** (#1518). A new optional
+  `secret-scanning-token` input takes a GitHub App or fine-grained personal
+  access token with only "Secret scanning alerts: read" and uses it for that
+  source alone; `GITHUB_TOKEN` has no route to those alerts. This
+  repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
+  so the digest covers all three sources once that secret is set, and still
+  reports itself incomplete when it is not.
+- **Both SDKs reach rule exceptions and expected activity.** The Python
+  client gains `rule_exceptions` and `expected_activity`, the TypeScript
+  client `ruleExceptions` and `expectedActivity`, covering list, create,
+  delete, the exception field list and both previews, with expected-activity
+  update as a `PUT`. `packages/sdk-surface.json` declares both namespaces, so
+  `scripts/check_sdk_surface.py` holds each path to `docs/openapi.yaml`.
+- **Three read-only MCP tools**: `aisoc_list_rule_exceptions` (`rules:read`),
+  `aisoc_list_expected_activity` and `aisoc_preview_expected_activity`
+  (`settings:read`), mapped to the scopes the REST routes require. The server
+  now advertises 45 tools. Writing either stays a console or REST action with
+  an author and a reason; `services/mcp/tests/tuning.test.ts` asserts the tool
+  file calls no writing method.
+- **Documentation for the v25.0.0 surfaces**: new pages for workload
+  identities, connector credential roles and detection exceptions; Slack
+  threshold alerts in the notifications guide; upgrade rows for v23, v24 and
+  v25; and the encrypted transport page, which existed but was missing from
+  the sidebar.
 - **CrowdSec connector** (requested in #356). Reads Security Engine alerts
   from the Local API with a machine login, since a bouncer key can read only
   decisions: the scenario that matched, the source address with country and
@@ -35,6 +59,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threshold alerts in the notifications guide; upgrade rows for v23, v24 and
   v25; and the encrypted transport page, which existed but was missing from
   the sidebar.
+
+### Fixed
+
+- **Five cross-service calls reached routes that do not exist.** Found by
+  comparing every outbound HTTP call in the Python, Go and TypeScript services
+  with the target service's assembled route table, hidden routes included:
+  - **Natural-language hunting** from the console and the MCP `aisoc_run_hunt`
+    tool: the API proxied `POST /api/v1/agents/hunt` to agents `/hunt`, which
+    agents does not serve, and without the `X-AiSOC-Tenant-ID` agents requires
+    of a service token. It now calls `POST /api/v1/hunt` for the caller's
+    tenant.
+  - **Live posture for effective permissions** (behind
+    `AISOC_EFFECTIVE_PERMISSIONS_LIVE=1`): the resource fetch dropped the
+    connectors service's `/api/v1` prefix and sent neither credential nor
+    tenant. It now uses the same headers as every other API-to-connectors call.
+  - **Playbook manager verification links** pointed at `http://localhost:8001`
+    on every compose install: agents read neither variable compose set. They
+    are now built on `AISOC_CONSOLE_URL`, which compose hands to agents, and the
+    console forwards `/api/v1/playbook-verifications` to agents.
+    `AISOC_AGENTS_PUBLIC_URL` still overrides it.
+  - **The hosted demo's investigation kickoff** posted to agents
+    `/investigate`; it now uses `POST /api/v1/cases/{id}/investigate` with the
+    request body, credential and tenant the API's own launch sends.
+  - An unused agents helper that read `GET /api/v1/cases/{id}/alerts`, a method
+    the API does not serve on that path, is removed.
 
 ## [25.0.0] - 2026-12-27
 

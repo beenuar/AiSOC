@@ -70,6 +70,31 @@ describe("fetchAlerts", () => {
     expect(skipped).toEqual(["Secret scanning"]);
   });
 
+  it("reads secret scanning with its own token when one is given, and only that route", async () => {
+    // GitHub's GITHUB_TOKEN has no route to secret-scanning alerts; they need a
+    // GitHub App or a personal access token. The narrower credential is used for
+    // that one route so it is never sent for the others.
+    const main: string[] = [];
+    const secret: string[] = [];
+    const record = (into: string[]): OctokitLike => ({
+      paginate: async (route: string) => {
+        into.push(route);
+        return route.includes("secret-scanning") ? [SECRET] : [];
+      },
+    });
+    const { scanned, skipped } = await fetchAlerts(
+      record(main),
+      "o",
+      "r",
+      ["dependabot", "code-scanning", "secret-scanning"],
+      record(secret),
+    );
+    expect(secret).toEqual(["/repos/o/r/secret-scanning/alerts?state=open"]);
+    expect(main.some((r) => r.includes("secret-scanning"))).toBe(false);
+    expect(scanned).toContain("Secret scanning");
+    expect(skipped).toEqual([]);
+  });
+
   it("reports a source that answered with nothing as read, not skipped", async () => {
     const octokit: OctokitLike = { paginate: async () => [] };
     const { alerts, skipped, scanned } = await fetchAlerts(octokit, "o", "r", ["dependabot", "code-scanning"]);

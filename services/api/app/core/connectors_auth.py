@@ -21,6 +21,10 @@ Only the catalog proxy in ``app/api/v1/endpoints/connectors.py`` sent either.
   SIEM sweep were answered 401 by every SIEM**. The console reported no
   results, which is indistinguishable from a SIEM that held none.
 * ``case_fanout.py`` pushed cases and polled their status the same way.
+* ``effective_permissions/posture_loader.py``, the live-posture resource
+  fetch, did too, and also dropped the ``/api/v1`` prefix, so it was refused
+  twice over. It was found by comparing every outbound call with the far
+  side's assembled route table rather than by a report.
 
 Both were written after the catalog proxy was fixed, which is the shape this
 module exists to stop: a fix applied where a report pointed, while its

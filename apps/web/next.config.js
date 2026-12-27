@@ -259,6 +259,14 @@ const nextConfig = {
         source: '/api/v1/purple-team',
         destination: `${PURPLE_TEAM_HOST}/api/v1/purple-team`,
       },
+      // Signed answer links a playbook sends a manager to confirm or deny a
+      // step. Agents builds them on the console origin (AISOC_CONSOLE_URL),
+      // so the console has to forward them; the API catch-all below does not
+      // serve this prefix.
+      {
+        source: '/api/v1/playbook-verifications/:path*',
+        destination: `${AGENTS_HOST}/api/v1/playbook-verifications/:path*`,
+      },
       // Hunt search + saved searches (singular /hunt, distinct from /hunts corpus)
       {
         source: '/api/v1/hunt/:path*',

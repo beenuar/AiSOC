@@ -156,7 +156,7 @@ async def _maybe_live_snapshot(db: AsyncSession, tenant_id: Any, provider: str, 
         if row is None:
             return None
         auth = get_vault().decrypt_dict(row.auth_config or {})
-        fetcher = HttpResourceConfigFetcher(settings.CONNECTORS_SERVICE_URL, auth, row.connector_config or {})
+        fetcher = HttpResourceConfigFetcher(settings.CONNECTORS_SERVICE_URL, auth, row.connector_config or {}, tenant_id=tenant_id)
         collected = await collect_snapshot(provider, principal_id, fetcher=fetcher)
         if not collected:
             return None
