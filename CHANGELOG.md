@@ -43,6 +43,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope set are published: an API image that predates it refuses to start on
   a declaration it cannot honour.
 
+### Security
+
+- **axios floor raised to 1.22.0** (GHSA-26pv-57r2-4g6r: `allowAbsoluteUrls`
+  bypass from a slash-only `baseURL`). axios reaches the tree only through
+  the web console's Storybook test runner, a development dependency, and the
+  lock now resolves 1.23.0. The pnpm audit drops the finding.
+- **Seven dependency advisories triaged with their reachability recorded.**
+  Four in domutils and three in css-what, all moderate, all fixed only in new
+  majors (domutils 4.1.0, css-what 8.1.0) that no consumer here accepts yet:
+  cheerio 1.2.0 and cheerio-select 2.1.0 pin domutils ^3 and css-what ^6, and
+  svgo 4.1.0 pins css-what ^7. Every copy resolves under the docs-site build
+  (Docusaurus) or the console's test snapshot serializer, parsing the
+  repository's own HTML and CSS; nothing ships them. They join the two
+  domutils entries already recorded on the same basis, with the same
+  2027-01-31 expiry, in `scripts/security_audit_ignores.txt`.
+
 ## [25.0.0] - 2026-12-27
 
 ### BREAKING
