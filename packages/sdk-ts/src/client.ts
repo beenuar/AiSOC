@@ -170,6 +170,87 @@ class DetectionsClient extends ResourceClient {
   }
 }
 
+/** A tenant-scoped exception on a built-in single-event detection rule. */
+export interface RuleException {
+  id: string;
+  name: string;
+  reason: string;
+  /** Every condition must match exactly, including its type: "443" does not match 443. */
+  conditions: Record<string, string | number | boolean>;
+  expires_at?: string | null;
+  created_by?: string;
+  suppressed_count: number;
+}
+
+class RuleExceptionsClient extends ResourceClient {
+  async list(ruleId: string): Promise<RuleException[]> {
+    return this.request<RuleException[]>("GET", `/api/v1/rules/${ruleId}/exceptions`);
+  }
+
+  async create(
+    ruleId: string,
+    data: { name: string; reason: string; conditions: RuleException["conditions"]; expires_at?: string },
+  ): Promise<RuleException> {
+    return this.request<RuleException>("POST", `/api/v1/rules/${ruleId}/exceptions`, data);
+  }
+
+  async delete(ruleId: string, exceptionId: string): Promise<void> {
+    return this.request<void>("DELETE", `/api/v1/rules/${ruleId}/exceptions/${exceptionId}`);
+  }
+
+  /** Field names seen on the tenant's recent alerts for the rule, with their types. */
+  async fields(ruleId: string): Promise<Record<string, string>> {
+    return this.request<Record<string, string>>("GET", `/api/v1/rules/${ruleId}/exceptions/fields`);
+  }
+
+  /** How many of up to 500 alerts from the last 30 days the conditions would have suppressed. */
+  async preview(ruleId: string, conditions: RuleException["conditions"]): Promise<{ scanned: number; matched: number }> {
+    return this.request<{ scanned: number; matched: number }>("POST", `/api/v1/rules/${ruleId}/exceptions/preview`, { conditions });
+  }
+}
+
+/** A duty triage checks findings against: who is expected to do what, to which targets. */
+export interface ExpectedActivityDuty {
+  id: string;
+  actor: string;
+  actions: string[];
+  target_patterns: string[];
+  target_exclude: string[];
+  source_networks: string[];
+  reason: string;
+  expires_at: string | null;
+  enabled: boolean;
+  version: number;
+  expired: boolean;
+}
+
+export type ExpectedActivityInput = Omit<ExpectedActivityDuty, "id" | "version" | "expired" | "target_exclude" | "source_networks" | "expires_at" | "enabled"> &
+  Partial<Pick<ExpectedActivityDuty, "target_exclude" | "source_networks" | "expires_at" | "enabled">>;
+
+class ExpectedActivityClient extends ResourceClient {
+  async list(): Promise<ExpectedActivityDuty[]> {
+    return this.request<ExpectedActivityDuty[]>("GET", "/api/v1/expected-activity");
+  }
+
+  async create(data: ExpectedActivityInput): Promise<ExpectedActivityDuty> {
+    return this.request<ExpectedActivityDuty>("POST", "/api/v1/expected-activity", data);
+  }
+
+  /** Replaces the duty and increments its version. */
+  async update(id: string, data: ExpectedActivityInput): Promise<ExpectedActivityDuty> {
+    return this.request<ExpectedActivityDuty>("PUT", `/api/v1/expected-activity/${id}`, data);
+  }
+
+  async delete(id: string): Promise<void> {
+    return this.request<void>("DELETE", `/api/v1/expected-activity/${id}`);
+  }
+
+  /** What triage would record for a stored alert with the duties as they are now. */
+  async preview(alertId: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>("GET", "/api/v1/expected-activity/preview", undefined, { alert_id: alertId });
+  }
+}
+
 class ConnectorsClient extends ResourceClient {
   async list(params?: PaginationParams): Promise<Page<Connector>> {
     return this.request<Page<Connector>>("GET", "/api/v1/connectors", undefined, params as Record<string, unknown>);
@@ -328,6 +409,10 @@ export class AiSOCClient {
   readonly onCall: OnCallClient;
   /** The live-action registry: discovery and dry-run. */
   readonly liveActions: LiveActionsClient;
+  /** Tenant-scoped exceptions on built-in single-event rules. */
+  readonly ruleExceptions: RuleExceptionsClient;
+  /** Duties triage checks findings against. */
+  readonly expectedActivity: ExpectedActivityClient;
 
   constructor(opts: AiSOCClientOptions) {
     const args: [string, string, Record<string, string>, (typeof globalThis.fetch) | undefined] = [
@@ -346,6 +431,8 @@ export class AiSOCClient {
     this.push = new PushClient(...args);
     this.onCall = new OnCallClient(...args);
     this.liveActions = new LiveActionsClient(...args);
+    this.ruleExceptions = new RuleExceptionsClient(...args);
+    this.expectedActivity = new ExpectedActivityClient(...args);
   }
 
   /**

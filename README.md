@@ -149,6 +149,8 @@ eleven steps, five diagrams, every box linking to the code — and [mirrors to t
 | **core** | `make up` | 16 | ~8 GB | The full alerting pipeline: ingest → detect → correlate → alert → triage → console, plus the LLM gateway, a local model, the CISA KEV threat feed, and the connector and response services the agent's vendor tools reach |
 | **full** | `make up-full` | 22 | ~12 GB | Core plus event lake, entity graph, full-text search, enrichment |
 | **demo** | `make up && make demo` | 16 | ~8 GB | Core plus labelled synthetic data |
+| **offline** | `make up-offline` | 17 | ~8 GB | Core on a network with no route out: a verified bundle of images and models, and an egress gate that reaches only the destinations you list ([air-gapped](apps/docs/docs/operations/air-gapped.md)) |
+| **tls** | `make up-tls` | 16 | ~8 GB | Core with Postgres, Redis and Kafka on mutually authenticated TLS only, from an internal CA it issues ([encrypted transport](apps/docs/docs/operations/encrypted-transport.md)) |
 
 CORE is the smallest deployment that takes a real event and produces a real alert, and **it needs no credentials to do either.**
 
@@ -179,7 +181,7 @@ Agents triage alerts and investigate incidents. What they can and cannot do:
 - **They read** the alert, its correlated siblings, entity context, and prior verdicts for the same signature.
 - **They call typed tools** — lake queries, graph traversals, enrichment lookups. The model picks the tool and passes arguments; it never writes SQL.
 - **Everything is logged** to the Investigation Ledger — prompts, tool calls, citations, verdict, token cost — and exports as a signed bundle.
-- **Grounding is checked.** A verdict citing an indicator the evidence never contained is demoted to human review rather than auto-closed.
+- **Grounding is checked.** A verdict citing an indicator the evidence never contained is demoted to human review rather than auto-closed, and a finding that matches a recorded duty ([expected activity](apps/docs/docs/console/expected-activity.md)) is context for the model, never a reason to close it.
 - **A prompt is validated before it is sent.** Raw logs, OCSF payloads and secret-shaped values are refused, not redacted after the fact.
 - **No vendor is touched without a human**, unless a tenant has explicitly granted autonomy for that verb. Every response step is graded against its own capability contract at dispatch, so approving a playbook never authorises whatever its steps happen to contain, and an approver must hold the required permission tier and must not be the person who requested the action.
 
@@ -227,7 +229,7 @@ Secrets are generated per deployment and never committed; connector credentials 
 SAML and OIDC sign-in with per-connection tenant and group mapping, SCIM provisioning, and console
 **MFA** — TOTP with recovery codes, enforceable per tenant. Attribute conditions, time-boxed
 elevation and workload identities run inside the one permission path, where a condition can only narrow a permission and never
-grant one. ([SSO](apps/docs/docs/operations/enterprise-sso.md) · [access governance](docs/security/access-governance.md))
+grant one. The agents service calls the API on its own tenant-bound credential, and a connector credential marked `telemetry` can never take a response action. ([SSO](apps/docs/docs/operations/enterprise-sso.md) · [access governance](docs/security/access-governance.md) · [workload identities](apps/docs/docs/operations/workload-identities.md) · [credential roles](apps/docs/docs/operations/connector-credential-roles.md))
 
 **A service with no credential refuses to serve rather than serving unauthenticated.** The [changelog](CHANGELOG.md) records each fix; report via [SECURITY.md](SECURITY.md).
 

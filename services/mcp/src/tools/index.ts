@@ -47,6 +47,11 @@ import { lakeQueryTool, lakeSchemaTool } from "./lake.js";
 import { getReplayReportTool, listReplayReportsTool } from "./replay.js";
 import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
+import {
+  listExpectedActivityTool,
+  listRuleExceptionsTool,
+  previewExpectedActivityTool,
+} from "./tuning.js";
 import { crawlTransparencyTool, listVulnerabilityIntelTool } from "./vulnintel.js";
 import type { ToolDefinition } from "./types.js";
 
@@ -70,6 +75,11 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getRuleFixturesTool,
   drillTargetsTool,
   threatInformedGapsTool,
+  // A rule's tenant exceptions, the duties triage checks findings against,
+  // and what triage would record for one stored alert. Read-only.
+  listRuleExceptionsTool,
+  listExpectedActivityTool,
+  previewExpectedActivityTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,
