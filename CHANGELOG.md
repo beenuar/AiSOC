@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.1.0] - 2026-12-27
+
 ### Added
 
 - **Both SDKs reach rule exceptions and expected activity.** The Python
@@ -52,6 +54,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Triage no longer fails on an alert with no vendor risk score** (#2620,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). Fusion sends
+  `risk_score: null` when the vendor published none, and the triage node read
+  it with a default that never applies to a present key, then compared `None`
+  with a float. A missing or non-numeric score is now treated as absent.
+- **Specialist verdicts survive a reply cut at the token cap** (#2621,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). The cloud,
+  phishing, identity and insider-threat specialists lost their verdict when
+  the model's JSON was cut mid-string at `max_tokens`, and the response cache
+  replayed the cut reply. A truncated reply is now closed only where it was
+  opened and accepted only if `verdict` and `confidence` survived; a cut reply
+  is no longer cached.
+- **Enrichment presents threatintel's own service token** (#2622,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). Every feed lookup
+  answered 401 on installs where the installer generated a per-service token
+  for threatintel; enrichment now reads `AISOC_THREATINTEL_SERVICE_TOKEN`
+  ahead of the shared one.
+- **IP enrichment from ingest declares the event's tenant** (#2623,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). Enrichment refuses
+  a service token that names no tenant, so activity geography, ASN and
+  reputation were never filled. The lookup now carries
+  `X-AiSOC-Tenant-ID`, and the result cache is keyed per tenant.
+- **The insights cost-join guard stopped grading the CI runner** (#2627). Its
+  2-second statement timeout failed twice on loaded runners with the correct
+  plan. Measured on its fixture, the correct join takes about 0.4 s and the
+  unmaterialized regression about 41 s; the bound is now 10 s, and with
+  `AS MATERIALIZED` removed the test still fails.
 - **The API takes ChatOps verification events on the case timeline, from the
   actions service alone.** The actions service posted them to
   `POST /api/v1/cases/{id}/timeline`, a route the API did not serve, with no

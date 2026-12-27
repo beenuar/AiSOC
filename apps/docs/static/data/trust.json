@@ -1,7 +1,7 @@
 {
   "benchmark": {
-    "agentVersion": "v25.0.0",
-    "commit": "7692a6be",
+    "agentVersion": "v25.1.0",
+    "commit": "1c580c4e",
     "date": "2026-12-27",
     "kind": "substrate",
     "mitreAccuracy": 0.97
