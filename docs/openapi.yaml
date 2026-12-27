@@ -2093,11 +2093,17 @@ paths:
 
         Written as a system row in the comment store, which is what the timeline
 
-        reads, so it shows as "System note" and never as an analyst''s comment.
+        reads. A system row renders as an unattributed "System note" and the
 
-        The author is the calling service when the caller is a workload
+        post-mortem leaves it out of the analyst record, so who may write one is
 
-        credential, otherwise the signed-in user.'
+        the whole question (GHSA-9mc5-hqgh-j6wf was a client-settable flag that
+
+        let any case writer author them). Only the actions service''s own workload
+
+        credential may: ``cases:note`` alone is not enough, because analysts hold
+
+        it too.'
       operationId: append_timeline_event_api_v1_cases__case_id__timeline_post
       security:
       - HTTPBearer: []
