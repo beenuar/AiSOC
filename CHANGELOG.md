@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **ChatOps verification prompts and replies reach the case timeline.** The
+  actions service posted them to `POST /api/v1/cases/{id}/timeline`, a route
+  the API did not serve, with no tenant and with no credential for the API in
+  its container, so every one was lost to a warning. The API now serves that
+  route for the two ChatOps event types alone, recording each as a system
+  note under the permission `cases:note`. The actions service has its own
+  provisioned workload credential, `AISOC_ACTIONS_API_CREDENTIAL`, scoped to
+  `cases:note` and nothing else, which `make up` generates and declares
+  beside the agents one; the shared service token's role is unchanged.
+  `services/api/tests/test_chatops_timeline_live.py` proves the write, the
+  closed event set, that the credential cannot post an analyst comment, and
+  that another tenant's case is not found.
+
 ## [25.0.0] - 2026-12-27
 
 ### BREAKING

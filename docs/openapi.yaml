@@ -2084,6 +2084,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/cases/{case_id}/timeline:
+    post:
+      tags:
+      - cases
+      summary: Append a system event to the case timeline
+      description: 'Record a ChatOps verification prompt or reply as a system note.
+
+
+        Written as a system row in the comment store, which is what the timeline
+
+        reads, so it shows as "System note" and never as an analyst''s comment.
+
+        The author is the calling service when the caller is a workload
+
+        credential, otherwise the signed-in user.'
+      operationId: append_timeline_event_api_v1_cases__case_id__timeline_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Case Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TimelineSystemEventRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
     get:
       tags:
       - cases
@@ -50000,6 +50043,24 @@ components:
       - diff_vs_prev_attempt
       title: TimelineNode
       description: One node in the scrubbable investigation timeline.
+    TimelineSystemEventRequest:
+      properties:
+        event_type:
+          type: string
+          enum:
+          - chatops.verify.prompted
+          - chatops.verify.responded
+          title: Event Type
+        content:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Content
+      type: object
+      required:
+      - event_type
+      - content
+      title: TimelineSystemEventRequest
     TokenResponse:
       properties:
         access_token:

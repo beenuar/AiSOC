@@ -1411,6 +1411,77 @@ async def evidence_report(case_id: str, db: DBSession, user: CaseReader) -> Evid
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+class TimelineSystemEventRequest(BaseModel):
+    # The event types are a closed set on purpose: this route exists so the
+    # actions service can record a ChatOps verification prompt and its reply,
+    # and a wider set would turn a narrow credential into a way to write
+    # anything onto a case.
+    event_type: Literal["chatops.verify.prompted", "chatops.verify.responded"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post(
+    "/{case_id}/timeline",
+    response_model=CommentResponse,
+    status_code=201,
+    summary="Append a system event to the case timeline",
+)
+async def append_timeline_event(
+    case_id: str,
+    body: TimelineSystemEventRequest,
+    db: DBSession,
+    user: Annotated[AuthUser, Depends(require_permission("cases:note"))],
+) -> CommentResponse:
+    """Record a ChatOps verification prompt or reply as a system note.
+
+    Written as a system row in the comment store, which is what the timeline
+    reads, so it shows as "System note" and never as an analyst's comment.
+    The author is the calling service when the caller is a workload
+    credential, otherwise the signed-in user.
+    """
+    cid = await _resolve_case_id(case_id, db, user.tenant_id)
+    exists = (
+        await db.execute(
+            text("SELECT 1 FROM aisoc_cases WHERE id = :id AND tenant_id = :tenant_id").bindparams(id=cid, tenant_id=user.tenant_id)
+        )
+    ).fetchone()
+    if not exists:
+        raise HTTPException(status_code=404, detail="Case not found.")
+
+    service = getattr(user, "workload_service", None)
+    author = f"service:{service}" if service else (getattr(user, "email", None) or "system")
+    row = (
+        await db.execute(
+            text("""
+                INSERT INTO aisoc_case_comments
+                    (id, case_id, tenant_id, author, body, is_system, created_at)
+                VALUES
+                    (:id, :case_id, :tenant_id, :author, :body, TRUE, :now)
+                RETURNING *
+            """).bindparams(
+                id=uuid.uuid4(),
+                case_id=cid,
+                tenant_id=user.tenant_id,
+                author=author,
+                body=f"[{body.event_type}] {body.content}",
+                now=datetime.now(UTC),
+            )
+        )
+    ).fetchone()
+    if row is None:
+        await db.rollback()
+        raise HTTPException(status_code=503, detail="Database error: INSERT returned no row")
+    await db.commit()
+    return CommentResponse(
+        id=row.id,
+        case_id=row.case_id,
+        author=row.author,
+        body=row.body,
+        is_system=row.is_system,
+        created_at=row.created_at,
+    )
+
+
 @router.get("/{case_id}/timeline", response_model=TimelineResponse, summary="Case activity timeline")
 async def case_timeline(case_id: str, db: DBSession, user: CaseReader) -> TimelineResponse:
     cid = await _resolve_case_id(case_id, db, user.tenant_id)

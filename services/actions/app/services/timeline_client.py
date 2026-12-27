@@ -34,16 +34,19 @@ class TimelineClientError(RuntimeError):
 async def post_timeline_event(
     *,
     case_id: UUID,
+    tenant_id: UUID,
     event_type: str,
     content: str,
-    metadata: dict[str, Any] | None = None,
     timeout: float = 10.0,
 ) -> dict[str, Any]:
-    """Append an event to a case timeline via services/api.
+    """Append a ChatOps event to a case timeline via services/api.
 
-    Returns the parsed response on success. The endpoint requires the
-    ``cases:write`` permission, which is granted to the service token via
-    its API-key scope set.
+    The route takes ``event_type`` and ``content`` and records them as a
+    system note, and requires ``cases:note``. The credential is this
+    service's own workload identity (``AISOC_ACTIONS_API_CREDENTIAL``,
+    provisioned with that scope alone), which serves one tenant per request:
+    the case's tenant, from the signed action or reply, goes in
+    ``X-AiSOC-Tenant-ID``. Returns the parsed response on success.
     """
     settings = get_settings()
     base = settings.AISOC_API_BASE_URL.rstrip("/")
@@ -51,14 +54,11 @@ async def post_timeline_event(
         raise TimelineClientError("AISOC_API_SERVICE_TOKEN is not configured; cannot write ChatOps responses to the case timeline")
 
     url = f"{base}/api/v1/cases/{case_id}/timeline"
-    payload = {
-        "content": content,
-        "event_type": event_type,
-        "metadata": metadata or {},
-    }
+    payload = {"event_type": event_type, "content": content}
     headers = {
         "Authorization": f"Bearer {settings.AISOC_API_SERVICE_TOKEN}",
         "Content-Type": "application/json",
+        "X-AiSOC-Tenant-ID": str(tenant_id),
     }
 
     async with httpx.AsyncClient(timeout=timeout) as client:
