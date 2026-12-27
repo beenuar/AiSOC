@@ -106,7 +106,7 @@ func TestVendorFindingsStillPromoteOnClass(t *testing.T) {
 		// stream, a blocked-message stream and a priority-filtered rule
 		// stream are judgements, and demoting them would have silenced a
 		// medium-severity vendor finding.
-		"netskope", "proofpoint", "abnormal_security", "falco", "email_inbox",
+		"netskope", "proofpoint", "abnormal_security", "falco", "email_inbox", "crowdsec",
 	} {
 		t.Run(connector, func(t *testing.T) {
 			ocsf := normalizeCanonical(t, connector, map[string]interface{}{

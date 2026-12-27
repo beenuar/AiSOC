@@ -402,6 +402,9 @@ var connectorOCSFClass = map[string]connectorClass{
 	"darktrace":        {genericReason: "NDR model breaches: already judged by the vendor"},
 	"greynoise":        {genericReason: "threat-intel verdicts on an address already observed"},
 	"wazuh":            {genericReason: "agent alerts above a rule-level threshold: judged by the vendor's ruleset"},
+	// A CrowdSec alert is a behaviour scenario that already matched on the
+	// protected host, usually with the remediation it took attached.
+	"crowdsec": {genericReason: "scenario matches the Security Engine raised, with their remediation: judged by the vendor"},
 	// Falco's connector drops anything below the configured priority, so
 	// what reaches ingest is a rule hit the operator asked to see.
 	"falco": {genericReason: "rule hits above a configured priority: the rule is the judgement"},

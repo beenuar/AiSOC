@@ -1,5 +1,5 @@
 {
-  "count": 100,
+  "count": 101,
   "categories": {
     "ai": 1,
     "cloud": 18,
@@ -8,7 +8,7 @@
     "iam": 7,
     "mdm": 1,
     "ndr": 4,
-    "network": 8,
+    "network": 9,
     "saas": 22,
     "siem": 18,
     "vcs": 3
