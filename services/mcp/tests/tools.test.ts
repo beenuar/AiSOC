@@ -66,6 +66,11 @@ const EXPECTED_TOOLS = [
   "aisoc_get_rule_fixtures",
   // Coverage gaps ranked by the groups that target this tenant.
   "aisoc_threat_informed_gaps",
+  // A rule's tenant exceptions, and the duties triage checks findings
+  // against, with what triage would record for one stored alert.
+  "aisoc_list_rule_exceptions",
+  "aisoc_list_expected_activity",
+  "aisoc_preview_expected_activity",
   // The MCP gateway's per-agent allow-lists.
   "aisoc_mcp_gateway_policies",
   // Training mode scenarios and scores.

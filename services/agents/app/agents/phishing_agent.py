@@ -9,7 +9,6 @@ indicators and sets a verdict with calibrated confidence.
 
 from __future__ import annotations
 
-import json
 import time
 from typing import Any
 
@@ -21,6 +20,7 @@ from app.investigator.prompt_sanitizer import sanitize_text, wrap_untrusted
 from app.llm import safe_ainvoke
 from app.llm.factory import make_chat_model
 from app.llm.prompt_registry import prompt_text
+from app.llm.structured_output import load_llm_json_object
 from app.models.state import AgentStatus, InvestigationState
 from app.prompt_serialization import format_extra_fields_for_llm, summarize_structure_for_llm
 
@@ -105,21 +105,7 @@ def _build_phishing_context(state: InvestigationState) -> str:
 
 def _parse_response(text: str) -> dict[str, Any]:
     """Extract JSON verdict from LLM output."""
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        lines = cleaned.split("\n")
-        lines = [line for line in lines if not line.strip().startswith("```")]
-        cleaned = "\n".join(lines).strip()
-
-    try:
-        data = json.loads(cleaned)
-    except json.JSONDecodeError:
-        start = cleaned.find("{")
-        end = cleaned.rfind("}") + 1
-        if start >= 0 and end > start:
-            data = json.loads(cleaned[start:end])
-        else:
-            raise
+    data, repaired = load_llm_json_object(text, required=("verdict", "confidence"))
 
     verdict = data.get("verdict", "true_positive")
     if verdict not in ("true_positive", "false_positive", "benign"):
@@ -128,6 +114,8 @@ def _parse_response(text: str) -> dict[str, Any]:
     confidence = max(0.0, min(1.0, float(data.get("confidence", 0.5))))
     indicators = data.get("phishing_indicators", [])
     rationale = str(data.get("rationale", "No rationale provided."))
+    if repaired:
+        rationale += " [reply was cut off and repaired]"
 
     return {
         "verdict": verdict,
@@ -162,7 +150,7 @@ async def run_phishing(
     bundle_lines = prompt_context_lines_for(bundle, state.context_bundle)
     prompt_context = base_context + (("\n" + "\n".join(bundle_lines)) if bundle_lines else "")
 
-    llm = make_chat_model("investigation", temperature=0.0, max_tokens=768)
+    llm = make_chat_model("investigation", temperature=0.0, max_tokens=2048, json_output=True)
 
     t0 = time.monotonic()
     try:

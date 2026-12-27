@@ -25,7 +25,10 @@ def _score_alert(state: InvestigationState) -> tuple[str, float]:
     """
 
     text = alert_text(state.alert_summary, state.raw_alert)
-    risk = state.raw_alert.get("risk_score", 0.0)
+    # Fusion sends risk_score=None when the vendor published no score (#2309);
+    # the key is present, so .get's default never applies.
+    raw_risk = state.raw_alert.get("risk_score")
+    risk = float(raw_risk) if isinstance(raw_risk, int | float) and not isinstance(raw_risk, bool) else 0.0
 
     if any_matched(text, CRITICAL_KEYWORDS):
         return "critical", max(risk, 0.9)

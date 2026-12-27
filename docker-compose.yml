@@ -813,6 +813,8 @@ services:
       DARKEYE_BREACHHOUSE_API_KEY: ${DARKEYE_BREACHHOUSE_API_KEY:-}
       THREATINTEL_SERVICE_URL: ${THREATINTEL_SERVICE_URL:-http://threatintel:8005}
       AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
+      # Outbound feed lookups: threatintel accepts its own token ahead of the shared one.
+      AISOC_THREATINTEL_SERVICE_TOKEN: ${AISOC_THREATINTEL_SERVICE_TOKEN:-}
       # /enrich and /enrich/bulk authenticate their callers
       # (GHSA-qf6m-hgwv-65f9): SECRET_KEY verifies console sessions, the
       # service token above authenticates fusion/agents, and the dev-bypass
