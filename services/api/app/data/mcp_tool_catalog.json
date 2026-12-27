@@ -127,6 +127,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_list_expected_activity",
+      "read_only": false,
+      "default_enabled": false
+    },
+    {
       "name": "aisoc_list_forensic_collections",
       "read_only": true,
       "default_enabled": true
@@ -142,6 +147,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_list_rule_exceptions",
+      "read_only": false,
+      "default_enabled": false
+    },
+    {
       "name": "aisoc_mcp_gateway_policies",
       "read_only": true,
       "default_enabled": true
@@ -150,6 +160,11 @@
       "name": "aisoc_preview_action",
       "read_only": true,
       "default_enabled": true
+    },
+    {
+      "name": "aisoc_preview_expected_activity",
+      "read_only": false,
+      "default_enabled": false
     },
     {
       "name": "aisoc_query_detections",

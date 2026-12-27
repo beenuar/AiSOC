@@ -10,7 +10,8 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any, Optional, Type, TypeVar
+import builtins
+from typing import Any, Optional, Type, TypeVar, cast
 
 import httpx
 from pydantic import TypeAdapter
@@ -152,6 +153,78 @@ class DetectionsClient(_ResourceClient):
         return await self._get(f"/api/v1/detection/rules/{rule_id}", model=DetectionRule)
 
 
+class RuleExceptionsClient(_ResourceClient):
+    """Tenant-scoped exceptions on built-in single-event detection rules.
+
+    Every condition must match exactly, including its type: ``"443"`` does not
+    match ``443``. A rule that correlates several events answers 409.
+    """
+
+    async def list(self, rule_id: str) -> builtins.list[dict[str, Any]]:
+        """The rule's exceptions, each with ``suppressed_count``."""
+        return cast(
+            "builtins.list[dict[str, Any]]", await self._get(f"/api/v1/rules/{rule_id}/exceptions")
+        )
+
+    async def create(
+        self,
+        rule_id: str,
+        *,
+        name: str,
+        reason: str,
+        conditions: dict[str, Any],
+        expires_at: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name, "reason": reason, "conditions": conditions}
+        if expires_at is not None:
+            body["expires_at"] = expires_at
+        return cast("dict[str, Any]", await self._post(f"/api/v1/rules/{rule_id}/exceptions", body))
+
+    async def delete(self, rule_id: str, exception_id: str) -> None:
+        await self._delete(f"/api/v1/rules/{rule_id}/exceptions/{exception_id}")
+
+    async def fields(self, rule_id: str) -> dict[str, str]:
+        """Field names seen on the tenant's recent alerts for the rule, with their types."""
+        return cast("dict[str, str]", await self._get(f"/api/v1/rules/{rule_id}/exceptions/fields"))
+
+    async def preview(self, rule_id: str, conditions: dict[str, Any]) -> dict[str, int]:
+        """``{"scanned": n, "matched": m}`` over up to 500 alerts from the last 30 days."""
+        result = await self._post(
+            f"/api/v1/rules/{rule_id}/exceptions/preview", {"conditions": conditions}
+        )
+        return cast("dict[str, int]", result)
+
+
+class ExpectedActivityClient(_ResourceClient):
+    """Duties triage checks findings against: who is expected to do what, to which targets.
+
+    A match is context for triage. It never closes an alert or changes its
+    severity; corroborated and uncontradicted, it lowers review priority.
+    """
+
+    async def list(self) -> builtins.list[dict[str, Any]]:
+        return cast("builtins.list[dict[str, Any]]", await self._get("/api/v1/expected-activity"))
+
+    async def create(self, **duty: Any) -> dict[str, Any]:
+        """``actor``, ``actions``, ``target_patterns``, ``reason`` and optional
+        ``target_exclude``, ``source_networks``, ``expires_at``, ``enabled``."""
+        return cast("dict[str, Any]", await self._post("/api/v1/expected-activity", duty))
+
+    async def update(self, duty_id: str, **duty: Any) -> dict[str, Any]:
+        """Replaces the duty and increments its version."""
+        return cast("dict[str, Any]", await self._put(f"/api/v1/expected-activity/{duty_id}", duty))
+
+    async def delete(self, duty_id: str) -> None:
+        await self._delete(f"/api/v1/expected-activity/{duty_id}")
+
+    async def preview(self, alert_id: str) -> dict[str, Any]:
+        """What triage would record for a stored alert with the duties as they are now."""
+        return cast(
+            "dict[str, Any]",
+            await self._get("/api/v1/expected-activity/preview", {"alert_id": alert_id}),
+        )
+
+
 class ConnectorsClient(_ResourceClient):
     async def list(self, page: int = 1, page_size: int = 20) -> Page[Connector]:
         return await self._get(
@@ -254,6 +327,8 @@ class AiSOCClient:
         self.connectors: ConnectorsClient
         self.playbooks: PlaybooksClient
         self.api_keys: ApiKeysClient
+        self.rule_exceptions: RuleExceptionsClient
+        self.expected_activity: ExpectedActivityClient
 
     async def __aenter__(self) -> "AiSOCClient":
         self._http = httpx.AsyncClient(
@@ -271,6 +346,8 @@ class AiSOCClient:
         self.connectors = ConnectorsClient(self._http)
         self.playbooks = PlaybooksClient(self._http)
         self.api_keys = ApiKeysClient(self._http)
+        self.rule_exceptions = RuleExceptionsClient(self._http)
+        self.expected_activity = ExpectedActivityClient(self._http)
         return self
 
     async def __aexit__(self, *_: Any) -> None:

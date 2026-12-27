@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Both SDKs reach rule exceptions and expected activity.** The Python
+  client gains `rule_exceptions` and `expected_activity`, the TypeScript
+  client `ruleExceptions` and `expectedActivity`, covering list, create,
+  delete, the exception field list and both previews, with expected-activity
+  update as a `PUT`. `packages/sdk-surface.json` declares both namespaces, so
+  `scripts/check_sdk_surface.py` holds each path to `docs/openapi.yaml`.
+- **Three read-only MCP tools**: `aisoc_list_rule_exceptions` (`rules:read`),
+  `aisoc_list_expected_activity` and `aisoc_preview_expected_activity`
+  (`settings:read`), mapped to the scopes the REST routes require. The server
+  now advertises 45 tools. Writing either stays a console or REST action with
+  an author and a reason; `services/mcp/tests/tuning.test.ts` asserts the tool
+  file calls no writing method.
+- **Documentation for the v25.0.0 surfaces**: new pages for workload
+  identities, connector credential roles and detection exceptions; Slack
+  threshold alerts in the notifications guide; upgrade rows for v23, v24 and
+  v25; and the encrypted transport page, which existed but was missing from
+  the sidebar.
+
 ## [25.0.0] - 2026-12-27
 
 ### BREAKING

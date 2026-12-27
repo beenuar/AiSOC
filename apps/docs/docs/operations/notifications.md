@@ -21,6 +21,7 @@ environment to make them work.
 | **Ticketing** (Jira / ServiceNow / PagerDuty) | The ITSM queue | Playbook `create_ticket` action | `services/actions` |
 | **Honeytoken webhook** | Whatever URL you point it at | A honeytoken being touched | `services/honeytokens` |
 | **Connector-freshness email/webhook** | Tenant owner | A connector going stale | `services/api` |
+| **Slack threshold alerts** | A Slack channel you choose | An alert created at or above a minimum severity, or rising across it | `services/api` |
 
 All of these speak the same operational principle: **the system sends, the
 human decides**. AiSOC never auto-resolves an incident on the back of a
@@ -296,6 +297,21 @@ assert hmac.compare_digest(expected, request.headers["X-AiSOC-Signature"].split(
 There is no extra config — `connector_health` is a built-in topic that any subscribed device receives automatically.
 
 ---
+
+## 8. Slack threshold alerts
+
+An administrator can have alerts posted to a Slack channel without a playbook.
+In **Settings, Notifications**, turn on Slack alerts, paste a Slack incoming
+webhook URL and choose a minimum severity. An alert is posted once when it is
+created at or above that severity, and once when its severity rises across it.
+
+- Only Slack incoming-webhook URLs are accepted. The URL is a credential: it is
+  encrypted at rest and never returned by the API, which only says whether one
+  is configured.
+- Deliveries retry, stay within the tenant, and respect the air-gap setting.
+- Reading the settings needs `settings:read`; changing them needs
+  `settings:write`. The API is `GET` and `PUT`
+  `/api/v1/settings/notifications/slack` (migration 200).
 
 ## Suppression and quiet hours
 
