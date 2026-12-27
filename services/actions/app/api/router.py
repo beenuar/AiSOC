@@ -935,16 +935,12 @@ async def chatops_callback(token: str = Query(..., min_length=8)):
     try:
         await post_timeline_event(
             case_id=claims.case_id,
+            tenant_id=claims.tenant_id,
             event_type="chatops.verify.responded",
-            content=(f"User {claims.user_ref or 'unknown'} responded '{claims.choice}' to the ChatOps verification prompt."),
-            metadata={
-                "action_id": action_id_str,
-                "tenant_id": str(claims.tenant_id),
-                "choice": claims.choice,
-                "user_ref": claims.user_ref,
-                "issued_at": claims.issued_at,
-                "responded_at": int(datetime.now(UTC).timestamp()),
-            },
+            content=(
+                f"User {claims.user_ref or 'unknown'} responded '{claims.choice}' to the ChatOps verification prompt. "
+                f"Action {action_id_str}."
+            ),
         )
     except TimelineClientError as exc:
         timeline_warning = str(exc)

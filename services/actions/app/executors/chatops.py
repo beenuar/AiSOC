@@ -198,22 +198,17 @@ class ChatOpsVerifyExecutor(BaseExecutor):
         # fail the action when this errors.
         timeline_warning: str | None = None
         try:
+            # The timeline keeps text, so what an analyst needs to read the
+            # note later goes in it: who was asked, where, what, and the action.
             await post_timeline_event(
                 case_id=request.incident_id,
+                tenant_id=request.tenant_id,
                 event_type="chatops.verify.prompted",
                 content=(
-                    f"ChatOps verification sent to {user_ref} via {transport}. "
-                    f"Awaiting response (TTL {settings.AISOC_CHATOPS_TIMEOUT_SECONDS}s)."
+                    f"ChatOps verification sent to {user_ref} via {transport}"
+                    f"{f' in {channel}' if channel else ''}: {str(question)[:500]!r}. "
+                    f"Awaiting response (TTL {settings.AISOC_CHATOPS_TIMEOUT_SECONDS}s). Action {request.id}."
                 ),
-                metadata={
-                    "action_id": str(request.id),
-                    "tenant_id": str(request.tenant_id),
-                    "transport": transport,
-                    "channel": channel,
-                    "user_ref": user_ref,
-                    "question": question,
-                    "expires_in_seconds": settings.AISOC_CHATOPS_TIMEOUT_SECONDS,
-                },
             )
         except TimelineClientError as exc:
             timeline_warning = f"timeline prompt-event write failed: {exc}"
