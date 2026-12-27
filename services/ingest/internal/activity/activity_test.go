@@ -481,7 +481,7 @@ func TestOnlyPublicAddressesAreEnriched(t *testing.T) {
 	}
 	for _, ip := range private {
 		loc := Location{IP: ip}
-		enricher.Enrich(context.Background(), &loc)
+		enricher.Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 		if loc.Country != "" || loc.ASN != 0 || loc.ReputationKnown {
 			t.Errorf("%q was enriched: %+v", ip, loc)
 		}
@@ -491,7 +491,7 @@ func TestOnlyPublicAddressesAreEnriched(t *testing.T) {
 	}
 
 	loc := Location{IP: "8.8.8.8"}
-	enricher.Enrich(context.Background(), &loc)
+	enricher.Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 	if loc.CountryCode != "SE" || loc.ASN != 1299 || loc.ASOrg != "Arelion" {
 		t.Errorf("a public address was not enriched: %+v", loc)
 	}
@@ -514,7 +514,7 @@ func TestAnUnreachableEnricherLeavesReputationUnknown(t *testing.T) {
 	defer server.Close()
 
 	loc := Location{IP: "8.8.8.8"}
-	NewIPEnricher(server.URL, "token", time.Minute, time.Second).Enrich(context.Background(), &loc)
+	NewIPEnricher(server.URL, "token", time.Minute, time.Second).Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 	if loc.ReputationKnown {
 		t.Error("reputation_known is true after the service returned 500")
 	}
@@ -531,7 +531,7 @@ func TestTheServiceTokenIsSent(t *testing.T) {
 	defer server.Close()
 
 	loc := Location{IP: "8.8.8.8"}
-	NewIPEnricher(server.URL, "s3cr3t", time.Minute, time.Second).Enrich(context.Background(), &loc)
+	NewIPEnricher(server.URL, "s3cr3t", time.Minute, time.Second).Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 	if auth != "Bearer s3cr3t" {
 		t.Errorf("Authorization = %q, want the service token", auth)
 	}
@@ -549,10 +549,49 @@ func TestTheEnricherCaches(t *testing.T) {
 	enricher := NewIPEnricher(server.URL, "", time.Minute, time.Second)
 	for range 5 {
 		loc := Location{IP: "8.8.8.8"}
-		enricher.Enrich(context.Background(), &loc)
+		enricher.Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 	}
 	if calls != 1 {
 		t.Errorf("the enrichment service was called %d times for one address", calls)
+	}
+}
+
+// services/enrichment scopes a lookup by tenant, so one tenant's cached answer
+// must not serve another and each call must declare its own tenant.
+func TestTheEnricherCacheIsPerTenant(t *testing.T) {
+	var tenants []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenants = append(tenants, r.Header.Get("X-AiSOC-Tenant-ID"))
+		_ = json.NewEncoder(w).Encode(map[string]any{"risk_score": 5.0})
+	}))
+	defer server.Close()
+
+	enricher := NewIPEnricher(server.URL, "", time.Minute, time.Second)
+	for _, tenant := range []string{"tenant-a", "tenant-b", "tenant-a", "tenant-b"} {
+		loc := Location{IP: "8.8.8.8"}
+		enricher.Enrich(context.Background(), tenant, &loc)
+	}
+	if strings.Join(tenants, ",") != "tenant-a,tenant-b" {
+		t.Errorf("tenants declared = %v, want one call each for tenant-a and tenant-b", tenants)
+	}
+}
+
+// A call that declares no tenant is refused 403, so it is not made.
+func TestNoTenantMeansNoEnrichmentCall(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_ = json.NewEncoder(w).Encode(map[string]any{"risk_score": 5.0})
+	}))
+	defer server.Close()
+
+	enricher := NewIPEnricher(server.URL, "token", time.Minute, time.Second)
+	for _, tenant := range []string{"", "   "} {
+		loc := Location{IP: "8.8.8.8"}
+		enricher.Enrich(context.Background(), tenant, &loc)
+	}
+	if calls != 0 {
+		t.Errorf("%d call(s) made with no tenant", calls)
 	}
 }
 
@@ -564,7 +603,7 @@ func TestNoURLMeansNoEnricherAndThatIsSafe(t *testing.T) {
 		t.Fatal("an empty URL produced an enricher")
 	}
 	loc := Location{IP: "8.8.8.8"}
-	enricher.Enrich(context.Background(), &loc)
+	enricher.Enrich(context.Background(), "11111111-1111-1111-1111-111111111111", &loc)
 	if loc.ReputationKnown {
 		t.Error("a nil enricher filled a reputation")
 	}

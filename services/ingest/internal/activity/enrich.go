@@ -116,11 +116,13 @@ func NewIPEnricher(baseURL, serviceToken string, ttl time.Duration, timeout time
 // Enrich fills geography, ASN and reputation on `loc` when its IP is public
 // and something answers. It mutates nothing else and never returns an error:
 // a missed enrichment is a thinner event, not a failed one.
-func (e *IPEnricher) Enrich(ctx context.Context, loc *Location) {
-	if e == nil || loc == nil || !IsPublicIP(loc.IP) {
+func (e *IPEnricher) Enrich(ctx context.Context, tenantID string, loc *Location) {
+	tenantID = strings.TrimSpace(tenantID)
+	// services/enrichment refuses a service token that declares no tenant (403).
+	if e == nil || loc == nil || tenantID == "" || !IsPublicIP(loc.IP) {
 		return
 	}
-	facts, ok := e.lookup(ctx, loc.IP)
+	facts, ok := e.lookup(ctx, tenantID, loc.IP)
 	if !ok {
 		return
 	}
@@ -133,15 +135,16 @@ func (e *IPEnricher) Enrich(ctx context.Context, loc *Location) {
 	loc.ReputationKnown = facts.Known
 }
 
-func (e *IPEnricher) lookup(ctx context.Context, ip string) (ipFacts, bool) {
+func (e *IPEnricher) lookup(ctx context.Context, tenantID, ip string) (ipFacts, bool) {
+	key := tenantID + "|" + ip
 	e.mu.RLock()
-	entry, hit := e.cache[ip]
+	entry, hit := e.cache[key]
 	e.mu.RUnlock()
 	if hit && time.Now().Before(entry.expiry) {
 		return entry.value, true
 	}
 
-	facts, err := e.fetch(ctx, ip)
+	facts, err := e.fetch(ctx, tenantID, ip)
 	if err != nil {
 		// Logged as the reparsed canonical address rather than the caller's
 		// string. The value arrives from a connector-supplied event, and
@@ -155,12 +158,12 @@ func (e *IPEnricher) lookup(ctx context.Context, ip string) (ipFacts, bool) {
 	}
 
 	e.mu.Lock()
-	e.cache[ip] = ipCacheEntry{value: facts, expiry: time.Now().Add(e.ttl)}
+	e.cache[key] = ipCacheEntry{value: facts, expiry: time.Now().Add(e.ttl)}
 	e.mu.Unlock()
 	return facts, true
 }
 
-func (e *IPEnricher) fetch(ctx context.Context, ip string) (ipFacts, error) {
+func (e *IPEnricher) fetch(ctx context.Context, tenantID, ip string) (ipFacts, error) {
 	body, err := json.Marshal(map[string]string{"ioc_type": "ip", "value": ip})
 	if err != nil {
 		return ipFacts{}, err
@@ -173,6 +176,7 @@ func (e *IPEnricher) fetch(ctx context.Context, ip string) (ipFacts, error) {
 	if e.serviceToken != "" {
 		req.Header.Set("Authorization", "Bearer "+e.serviceToken)
 	}
+	req.Header.Set("X-AiSOC-Tenant-ID", tenantID)
 
 	resp, err := e.client.Do(req)
 	if err != nil {
