@@ -223,6 +223,11 @@ var connectorOCSFClass = map[string]connectorClass{
 	// detections), so 2001 is what promotes it at all; 4001 would archive
 	// every one of them to the lake and alert on none.
 	"vectra_ai": {classUID: classSecurityFinding},
+	// crowdsec reads /v1/alerts from the Local API: each record is a
+	// behaviour scenario the Security Engine already matched on a protected
+	// host, usually with the remediation it took attached. A detection, not a
+	// flow or a log line, so 2001.
+	"crowdsec": {classUID: classSecurityFinding},
 	// sophos_central reads /siem/v1/alerts, the alert half of the SIEM
 	// Integration API and not /siem/v1/events: every record is an alert
 	// Sophos itself raised against a device — a threat, a blocked exploit, a

@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
   so the digest covers all three sources once that secret is set, and still
   reports itself incomplete when it is not.
+- **CrowdSec connector** (requested in #356). Reads Security Engine alerts
+  from the Local API with a machine login, since a bouncer key can read only
+  decisions: the scenario that matched, the source address with country and
+  ASN, and the remediation taken, which sets severity (ban high, other
+  decisions medium, none low, simulation info). Community blocklist pulls are
+  left out. LAPI has no cursor, so a full page narrows the window to the oldest
+  alert it held and reads again until a page comes back short. Registered,
+  classified for ingest as vendor-judged, documented, and in the marketplace;
+  the registry now holds 101 connectors.
 
 ### Fixed
 
