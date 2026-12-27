@@ -7,8 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Both SDKs reach rule exceptions and expected activity.** The Python
+  client gains `rule_exceptions` and `expected_activity`, the TypeScript
+  client `ruleExceptions` and `expectedActivity`, covering list, create,
+  delete, the exception field list and both previews, with expected-activity
+  update as a `PUT`. `packages/sdk-surface.json` declares both namespaces, so
+  `scripts/check_sdk_surface.py` holds each path to `docs/openapi.yaml`.
+- **Three read-only MCP tools**: `aisoc_list_rule_exceptions` (`rules:read`),
+  `aisoc_list_expected_activity` and `aisoc_preview_expected_activity`
+  (`settings:read`), mapped to the scopes the REST routes require. The server
+  now advertises 45 tools. Writing either stays a console or REST action with
+  an author and a reason; `services/mcp/tests/tuning.test.ts` asserts the tool
+  file calls no writing method.
+- **Documentation for the v25.0.0 surfaces**: new pages for workload
+  identities, connector credential roles and detection exceptions; Slack
+  threshold alerts in the notifications guide; upgrade rows for v23, v24 and
+  v25; and the encrypted transport page, which existed but was missing from
+  the sidebar.
+- **The GitHub Action can read secret scanning** (#1518). A new optional
+  `secret-scanning-token` input takes a GitHub App or fine-grained personal
+  access token with only "Secret scanning alerts: read" and uses it for that
+  source alone; `GITHUB_TOKEN` has no route to those alerts. This
+  repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
+  so the digest covers all three sources once that secret is set, and still
+  reports itself incomplete when it is not.
+
 ### Fixed
 
+- **The API takes ChatOps verification events on the case timeline, from the
+  actions service alone.** The actions service posted them to
+  `POST /api/v1/cases/{id}/timeline`, a route the API did not serve, with no
+  tenant, so every one was lost to a warning. The API now serves that route
+  for the two ChatOps event types, records each as a system note, and refuses
+  any caller but the actions service's own workload credential: `cases:note`
+  alone is not enough, since analysts hold it and a system note renders
+  unattributed (GHSA-9mc5-hqgh-j6wf). The provisioned scope set for `actions`
+  is `cases:note` and nothing else, and the client now sends the signed
+  tenant and only the fields the route reads. The installer starts issuing
+  the credential in a follow-up, once API images that know the `actions`
+  scope set are published: an API image that predates it refuses to start on
+  a declaration it cannot honour.
 - **Five cross-service calls reached routes that do not exist.** Found by
   comparing every outbound HTTP call in the Python, Go and TypeScript services
   with the target service's assembled route table, hidden routes included:
@@ -32,32 +72,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - An unused agents helper that read `GET /api/v1/cases/{id}/alerts`, a method
     the API does not serve on that path, is removed.
 
-### Added
+### Security
 
-- **The GitHub Action can read secret scanning** (#1518). A new optional
-  `secret-scanning-token` input takes a GitHub App or fine-grained personal
-  access token with only "Secret scanning alerts: read" and uses it for that
-  source alone; `GITHUB_TOKEN` has no route to those alerts. This
-  repository's weekly self-scan passes `secrets.AISOC_SECRET_SCANNING_TOKEN`,
-  so the digest covers all three sources once that secret is set, and still
-  reports itself incomplete when it is not.
-- **Both SDKs reach rule exceptions and expected activity.** The Python
-  client gains `rule_exceptions` and `expected_activity`, the TypeScript
-  client `ruleExceptions` and `expectedActivity`, covering list, create,
-  delete, the exception field list and both previews, with expected-activity
-  update as a `PUT`. `packages/sdk-surface.json` declares both namespaces, so
-  `scripts/check_sdk_surface.py` holds each path to `docs/openapi.yaml`.
-- **Three read-only MCP tools**: `aisoc_list_rule_exceptions` (`rules:read`),
-  `aisoc_list_expected_activity` and `aisoc_preview_expected_activity`
-  (`settings:read`), mapped to the scopes the REST routes require. The server
-  now advertises 45 tools. Writing either stays a console or REST action with
-  an author and a reason; `services/mcp/tests/tuning.test.ts` asserts the tool
-  file calls no writing method.
-- **Documentation for the v25.0.0 surfaces**: new pages for workload
-  identities, connector credential roles and detection exceptions; Slack
-  threshold alerts in the notifications guide; upgrade rows for v23, v24 and
-  v25; and the encrypted transport page, which existed but was missing from
-  the sidebar.
+- **axios floor raised to 1.22.0** (GHSA-26pv-57r2-4g6r: `allowAbsoluteUrls`
+  bypass from a slash-only `baseURL`). axios reaches the tree only through
+  the web console's Storybook test runner, a development dependency, and the
+  lock now resolves 1.23.0. The pnpm audit drops the finding.
+- **Seven dependency advisories triaged with their reachability recorded.**
+  Four in domutils and three in css-what, all moderate, all fixed only in new
+  majors (domutils 4.1.0, css-what 8.1.0) that no consumer here accepts yet:
+  cheerio 1.2.0 and cheerio-select 2.1.0 pin domutils ^3 and css-what ^6, and
+  svgo 4.1.0 pins css-what ^7. Every copy resolves under the docs-site build
+  (Docusaurus) or the console's test snapshot serializer, parsing the
+  repository's own HTML and CSS; nothing ships them. They join the two
+  domutils entries already recorded on the same basis, with the same
+  2027-01-31 expiry, in `scripts/security_audit_ignores.txt`.
 
 ## [25.0.0] - 2026-12-27
 
