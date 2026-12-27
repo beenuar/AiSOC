@@ -126,11 +126,19 @@ async function safe(
   }
 }
 
+/**
+ * `secretClient` reads secret scanning and nothing else. GitHub's built-in
+ * `GITHUB_TOKEN` has no route to secret-scanning alerts (they need a GitHub App
+ * or a personal access token), so a workflow can hand that one credential in
+ * without it being sent for the other sources. Absent, the main client is used
+ * and a refusal is reported as a skipped source, as before.
+ */
 export async function fetchAlerts(
   client: OctokitLike,
   owner: string,
   repo: string,
   sources: string[],
+  secretClient: OctokitLike = client,
 ): Promise<FetchResult> {
   const alerts: Alert[] = [];
   const notes: string[] = [];
@@ -160,7 +168,7 @@ export async function fetchAlerts(
   }
   if (sources.includes("secret-scanning")) {
     const rows = await safe(
-      () => client.paginate(`/repos/${owner}/${repo}/secret-scanning/alerts${q}`),
+      () => secretClient.paginate(`/repos/${owner}/${repo}/secret-scanning/alerts${q}`),
       "Secret scanning",
       notes,
       scanned,

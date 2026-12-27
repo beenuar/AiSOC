@@ -92,6 +92,7 @@ figure until a caller supplies last week's result.
 | Input | Default | Description |
 |---|---|---|
 | `github-token` | `${{ github.token }}` | Needs `security-events: read` for code scanning **and** `vulnerability-alerts: read` for Dependabot; `pull-requests: write` for comments; `issues: write` for the digest. See [Permissions](#permissions). |
+| `secret-scanning-token` | empty | Optional. A GitHub App token or fine-grained personal access token with **Secret scanning alerts: read**, used for the secret-scanning source only. Without it that source is reported as skipped. See [Secret scanning](#secret-scanning). |
 | `mode` | `job-summary` | `job-summary` \| `pr-comment` \| `digest` |
 | `min-severity` | `low` | Lowest severity to include (`info`→`critical`). |
 | `fail-on` | `none` | Fail the job on `needs_review` or `true_positive` findings (gate mode). |
@@ -106,7 +107,7 @@ reachable by `GITHUB_TOKEN` at all.
 |---|---|---|
 | Code scanning | `security-events: read` | yes |
 | Dependabot | `vulnerability-alerts: read` | yes |
-| Secret scanning | — | **no**, needs a GitHub App or a PAT |
+| Secret scanning | — | **no**, needs a GitHub App or a PAT (`secret-scanning-token`) |
 
 Two traps are worth stating outright, because the digest on this repository
 fell into both and reported `grade A (100/100)` for weeks while blind to two of
@@ -126,6 +127,24 @@ A source the action cannot read is reported as skipped, and a digest with any
 skipped source refuses to publish a headline grade: it reads `incomplete (N of
 M sources readable)` and scopes the grade to what answered. Zero findings from
 a source nobody could read is not zero findings.
+
+### Secret scanning
+
+Create a fine-grained personal access token (or a GitHub App installation
+token) for this repository with the single repository permission
+**Secret scanning alerts: read**, store it as a repository secret, and pass it
+in:
+
+```yaml
+- uses: beenuar/AiSOC/packages/aisoc-action@v25.1.0  # the first release with this input
+  with:
+    mode: digest
+    secret-scanning-token: ${{ secrets.AISOC_SECRET_SCANNING_TOKEN }}
+```
+
+The action sends that token for the secret-scanning route only; the other two
+sources keep using `github-token`. An empty value, which is what an unset
+secret expands to, leaves the source reported as skipped.
 
 ## Outputs
 
