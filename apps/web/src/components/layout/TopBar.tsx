@@ -27,6 +27,7 @@ const routeLabels: Record<string, { title: string; description: string }> = {
   '/settings/rbac': { title: 'Roles & Permissions', description: 'Access control and team management' },
   '/settings/mfa': { title: 'Two-factor authentication', description: 'Your second factor, and whether this tenant requires one' },
   '/settings/users': { title: 'Users', description: 'Member and role management' },
+  '/settings/expected-activity': { title: 'Expected activity', description: 'Who is expected to do what, and how triage uses it' },
   '/dashboards/soc-insights': { title: 'SOC Insights', description: 'Operational performance and trends' },
   '/dashboards/operations': { title: 'SOC operations', description: 'Detection pipeline health and throughput' },
   '/dashboard': { title: 'Dashboard', description: 'SOC overview and metrics' },
