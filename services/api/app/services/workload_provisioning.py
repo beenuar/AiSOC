@@ -66,8 +66,13 @@ PROVISIONED_DESCRIPTION = "Provisioned at installation"
 #: confers today and nothing more: moving it to its own credential changes
 #: who it is, not what it may do. A narrower set for the agents worker is a
 #: change to make with its call sites in view, not as a side effect of this.
+#:
+#: ``actions`` calls the API for one thing: putting a ChatOps verification
+#: prompt and its reply on the case timeline. ``cases:note`` is the narrowest
+#: permission that route accepts; it cannot edit, assign or close a case.
 PROVISIONED_SCOPES: dict[str, tuple[str, ...]] = {
     "agents": tuple(sorted(ROLE_PERMISSIONS["api_service"])),
+    "actions": ("cases:note",),
 }
 
 _DECLARATION = re.compile(
