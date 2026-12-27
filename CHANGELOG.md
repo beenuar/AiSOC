@@ -38,15 +38,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anything is stored. Each refusal is logged against the identity, never its
   credential. To narrow an existing identity, mint a replacement with
   `tenant_ids`, move the service over, and revoke the old one.
-- **Each service that calls the API gets its own credential at installation**
-  (#2613, with #2616 resolving #2591). `make up` declares a workload identity
-  per calling service (`AISOC_WORKLOAD_IDENTITIES`) and the API provisions
-  them at start, so a leaked credential names one service and rotates alone.
+- **The agents service gets its own API credential at installation** (#2613,
+  with #2616 resolving #2591). `make up` generates the agents worker's
+  workload credential, hands its secret only to that service and gives the
+  API just its public half (`AISOC_WORKLOAD_IDENTITIES`, one declaration per
+  service), which the API provisions at start with the minimum scopes listed
+  for that service; a revoked credential is never brought back by a restart.
+  The agents worker is now attributed, scoped, rotated and revoked on its own.
   `AISOC_SHARED_SERVICE_TOKEN` sets what the old shared token may still do:
-  new installs set `refuse` once every calling service has its own
-  credential; on an upgrade it is unset, which means `accept`, so a running
-  stack is never locked out of its own API, and a production API says so in
-  its startup log.
+  new installs set `refuse`; on an upgrade it is unset, which means `accept`,
+  so a running stack is never locked out of its own API, and a production API
+  says so in its startup log. The actions service still reads the shared
+  token, for a timeline call to a route that does not exist yet, so under
+  `refuse` that call, which already failed, is now refused at the door.
 - **Telemetry and response credentials are kept apart** (#2614, resolving
   #2593). A connector's credential is marked `telemetry` or `response`
   (migration 204; existing connectors become `response`, so nothing changes on
