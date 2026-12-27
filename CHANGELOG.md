@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Five cross-service calls reached routes that do not exist.** Found by
+  comparing every outbound HTTP call in the Python, Go and TypeScript services
+  with the target service's assembled route table, hidden routes included:
+  - **Natural-language hunting** from the console and the MCP `aisoc_run_hunt`
+    tool: the API proxied `POST /api/v1/agents/hunt` to agents `/hunt`, which
+    agents does not serve, and without the `X-AiSOC-Tenant-ID` agents requires
+    of a service token. It now calls `POST /api/v1/hunt` for the caller's
+    tenant.
+  - **Live posture for effective permissions** (behind
+    `AISOC_EFFECTIVE_PERMISSIONS_LIVE=1`): the resource fetch dropped the
+    connectors service's `/api/v1` prefix and sent neither credential nor
+    tenant. It now uses the same headers as every other API-to-connectors call.
+  - **Playbook manager verification links** pointed at `http://localhost:8001`
+    on every compose install: agents read neither variable compose set. They
+    are now built on `AISOC_CONSOLE_URL`, which compose hands to agents, and the
+    console forwards `/api/v1/playbook-verifications` to agents.
+    `AISOC_AGENTS_PUBLIC_URL` still overrides it.
+  - **The hosted demo's investigation kickoff** posted to agents
+    `/investigate`; it now uses `POST /api/v1/cases/{id}/investigate` with the
+    request body, credential and tenant the API's own launch sends.
+  - An unused agents helper that read `GET /api/v1/cases/{id}/alerts`, a method
+    the API does not serve on that path, is removed.
+
 ### Added
 
 - **Both SDKs reach rule exceptions and expected activity.** The Python

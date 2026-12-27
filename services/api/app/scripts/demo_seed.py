@@ -128,15 +128,24 @@ async def _kickoff_investigation(client: httpx.AsyncClient) -> str | None:
     on a missed kickoff — the demo still works, the visitor just sees a
     cold case until they click "Investigate".
     """
+    # The contract the API's own launch uses (cases.py): agents serves
+    # POST /api/v1/cases/{case_id}/investigate with an InvestigateRequest body
+    # and, for a service token, the tenant on X-AiSOC-Tenant-ID as a UUID.
+    from app.api.v1.dev_auth import DEMO_TENANT_ID
+
+    tenant = str(DEMO_TENANT_ID)
     payload: dict[str, Any] = {
-        "case_id": DEMO_CASE_ID,
-        "mode": "deterministic",
-        "tenant_id": DEMO_TENANT,
-        "metadata": {"source": "demo_seed", "deeplink": True},
+        "alert_summary": f"Demo case {DEMO_CASE_ID}, seeded for the hosted demo.",
+        "raw_alert": {"source": "demo_seed", "case_id": DEMO_CASE_ID},
+        "tenant_id": tenant,
     }
+    headers = {"X-AiSOC-Tenant-ID": tenant}
+    token = (os.getenv("AISOC_AGENTS_SERVICE_TOKEN") or os.getenv("AISOC_SERVICE_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     log.info("kicking off investigation against %s via %s…", DEMO_CASE_ID, AGENTS_API_URL)
     try:
-        r = await client.post(f"{AGENTS_API_URL}/investigate", json=payload)
+        r = await client.post(f"{AGENTS_API_URL}/api/v1/cases/{DEMO_CASE_ID}/investigate", json=payload, headers=headers)
     except httpx.HTTPError as exc:
         log.warning("kickoff request failed: %s", exc)
         return None
