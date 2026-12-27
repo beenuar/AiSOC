@@ -1075,7 +1075,7 @@ func (n *Normalizer) Normalize(raw *RawEvent) (*NormalizedEvent, error) {
 	act := activity.Project(connectorType, raw.Payload, ocsf)
 	if n.ipEnricher != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		n.ipEnricher.Enrich(ctx, &act.Location)
+		n.ipEnricher.Enrich(ctx, raw.TenantID, &act.Location)
 		cancel()
 	}
 	ocsf["activity"] = act
