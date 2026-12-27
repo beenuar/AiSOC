@@ -7,19 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.0.0] - 2026-12-27
+
 ### BREAKING
 
 - **`POST /api/v1/deployment/airgap/bundle` answers 501, and the `BundleJob`
   schema is gone** (#2609, resolving #2607). The endpoint answered 202 with a
   `BundleJob` for a job that nothing in the platform ever ran, so a client
-  polling it waited forever. This release has no bundle producer, so the
-  route now refuses with 501 and creates no job, and the schema describing a
-  job that never existed is removed rather than kept as a promise. No console code called the endpoint; a generated SDK client that
-  referenced `BundleJob` loses that type.
+  polling it waited forever. The route now refuses with 501 and creates no
+  job, and the schema describing a job that never existed is removed rather
+  than kept as a promise. Offline bundles are built, verified and loaded with
+  `scripts/offline_bundle.py` (#2615), not through the API. No console code
+  called the endpoint; a generated SDK client that referenced `BundleJob`
+  loses that type.
+- **Creating a workload identity names the tenants it may act for** (#2612,
+  resolving #2590). `POST /api/v1/workload-identities` now requires exactly one
+  tenant authority, either a non-empty `tenant_ids` allowlist or
+  `all_tenants: true`, and answers 422 with neither or both. A client that
+  created identities without one must add it. Existing identities are migrated
+  to `all_tenants`, so nothing already running loses access on upgrade
+  (migration 203).
 
 ### Added
 
-- **Expected activity** (#2558). A tenant records who is expected to do what,
+- **Workload identities are bound to the tenants they may act for** (#2612,
+  resolving #2590). A request from a workload identity that names a tenant
+  outside its binding is refused with 403, whatever the credential's scopes.
+  A tenant list can only narrow what the minting user reaches: a tenant
+  outside it, or one that does not exist, is refused with the same 403 before
+  anything is stored. Each refusal is logged against the identity, never its
+  credential. To narrow an existing identity, mint a replacement with
+  `tenant_ids`, move the service over, and revoke the old one.
+- **Each service that calls the API gets its own credential at installation**
+  (#2613, with #2616 resolving #2591). `make up` declares a workload identity
+  per calling service (`AISOC_WORKLOAD_IDENTITIES`) and the API provisions
+  them at start, so a leaked credential names one service and rotates alone.
+  `AISOC_SHARED_SERVICE_TOKEN` sets what the old shared token may still do:
+  new installs set `refuse` once every calling service has its own
+  credential; on an upgrade it is unset, which means `accept`, so a running
+  stack is never locked out of its own API, and a production API says so in
+  its startup log.
+- **Telemetry and response credentials are kept apart** (#2614, resolving
+  #2593). A connector's credential is marked `telemetry` or `response`
+  (migration 204; existing connectors become `response`, so nothing changes on
+  upgrade). A telemetry credential cannot start a response action: the
+  playbook, case fan-out and SIEM write-back paths refuse it and say what to
+  configure instead, with the vendor permissions a response credential needs
+  from `connector_permission_contracts.json`.
+- **A network-enforced offline profile** (#2615, resolving #2592).
+  `make up-offline` runs the stack on an internal Docker network with no route
+  out: every service resolves names only locally, images are never pulled, and
+  the only path to the outside is an egress gate that forwards to destinations
+  the operator lists in `AISOC_OFFLINE_ROUTES` and nothing else. Images and
+  models move as a bundle built, verified and loaded with
+  `scripts/offline_bundle.py`; at start the stack checks every image and model
+  against the bundle's manifest and refuses one that differs. A CI workflow
+  brings the profile up, proves no container reaches the internet, and runs a
+  golden event through it offline.
+- **Encrypted, certificate-authenticated transport to the datastores** (#2616,
+  with #2613 resolving #2591). `make up-tls` generates an internal CA and a
+  certificate per service, then runs Postgres, Redis and Kafka on TLS only,
+  with every client verifying the server's name and presenting its own
+  certificate. Postgres refuses plaintext and certificate-less connections from
+  the network, Redis listens only on TLS, and Kafka requires client
+  authentication on its internal listener. Every key and certificate file is
+  readable only by the one service that owns it. A CI workflow proves each
+  refusal and the certificate-holding path against the running containers.
+- **Expected activity** (#2617 and #2618, resolving #2558). A tenant records who is expected to do what,
   to which targets, from where (`/api/v1/expected-activity`, `settings:write`,
   every change versioned and audited). Triage assesses each finding against
   those duties before the model runs and records the assessment with the
@@ -28,71 +82,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bounded, explained factor (x0.8). Severity, status and the vendor's priority
   are never changed. A preview runs the same evaluator over a stored finding.
   Domain-wide or wildcard actors and match-everything targets are refused.
+  In the console, administrators record, edit and delete duties under
+  Settings, Expected activity, which also runs the preview; an alert's
+  investigation rail shows which duty and version matched and what supported
+  or contradicted it (#2618).
   Docs: `apps/docs/docs/console/expected-activity.md`.
-
-### Fixed
-
-- **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
-  stacked up to eleven identical copies of the published MCP tool-count
-  sentence in six documents, twenty-two interleaved count lines in the claim
-  matrix's Summary block, and one duplicated claim row. Each document now
-  states each figure once; the matrix Summary is the canonical four lines,
-  recomputed by `scripts/check_claim_gate_matrix.py` (429 rows — 421 GATED,
-  8 PARTIAL); the duplicate row is gone from the honest index.
-
-### Fixed
-
-- **Backup retention actually prunes, and never silently** (#2565, reported
-  with a three-way reproduction). The pruner's nonrecursive listing answered
-  `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
-  layouts — so nothing under them was ever pruned while the log claimed a
-  cutoff — and the age test compared `LastModified` as text, which inverts
-  under the CLI's v1 wire format. Listing is now paginated structured JSON,
-  instants compare as UTC epochs, only recognized backup basenames are ever
-  candidates, and a failed listing aborts loudly instead of exiting 0. First
-  runs on existing installations report the accumulated backlog and delete
-  nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
-  must not spend years of recovery points on its first scheduled pass.
-  Pinned by a six-test suite the pre-fix script fails 4 of 6.
-- **Community catalog submissions survive the process that accepted them**
-  (#2579, reproduced by its reporter in three independent runs). The plugin,
-  detection and playbook catalogs lived in module-level dicts, so a POST the
-  API answered 201/approved was gone after a restart and the returned id
-  became a 404 — an approval that implied durability without providing it.
-  All three kinds now persist in `community_submissions` (migration 194)
-  through a shared store; every publish writes before the caller hears
-  "approved", install counts and ratings mutate under a row lock so
-  concurrent installs cannot lose updates, and the live suite grades the
-  reporter's exact table by disposing the engine between write and read —
-  the next "process" must serve the same id, status and list.
-
-### Security
-
-- **hono 4.13.28 and postcss-selector-parser 7.2.1** (alerts #307, #305):
-  the two overnight advisories with same-major patches, landed by scoped
-  pnpm overrides capped below the next major, integrity verified against
-  the registry's own records. The domutils pair and the no-fix
-  lightgbm/pillow findings stay suppressed with recorded bases and short
-  expiries; their Dependabot alerts are dismissed with the same reasons.
-
-### Security
-
-- **domutils `getFeed()` (GHSA-67qx-9g9r-35qr).** A second domutils advisory
-  published on 2026-12-22, patched only in 4.1.0 like the first. The same
-  docs-build consumers pin below it and nothing in this tree parses feeds, so
-  it is recorded beside the first entry with the same 2027-01-31 expiry.
-
-### Security
-
-- **2026-12-22 advisory wave.** `es-toolkit` (GHSA-mc5p-3gj7-h877, reached by
-  the console through recharts) is overridden to the patched 1.53.1+ line and
-  locks at 1.54.0. `domutils` (GHSA-42h4-gpjh-8xhf) is patched only in 4.1.0,
-  a major that every consumer here pins below; all of them are docs-build or
-  test tooling, so it is recorded in `scripts/security_audit_ignores.txt` with
-  that basis and a 2027-01-31 expiry.
-
-### Added
-
+- **Tenant-scoped detection exceptions with preview and counts** (#2548, by
+  @madchap via #2525). An analyst can suppress a known, expected pattern on a
+  built-in single-event rule without disabling the rule or editing the shared
+  corpus: every condition must match exactly, including its type, and each
+  exception carries a reason, an optional expiry and an audited removal. The
+  editor suggests fields from the tenant's recent alerts and previews the
+  impact on up to 500 stored alerts from the last 30 days before anything is
+  saved; suppressed hits are counted per exception (migration 201).
+- **Threshold-crossing alerts in Slack** (#2566). Workspace administrators can
+  opt in from Settings, Notifications, store an incoming webhook (encrypted at
+  rest, never returned by the API) and choose a minimum severity. An alert
+  posts when it is created at or above that severity or rises across it;
+  deliveries retry and stay tenant-scoped (migration 200).
+- **Copy an alert's raw event JSON** (#2549, by @madchap). The Raw Event Data
+  panel copies the complete formatted JSON to the clipboard.
+- **The audit trail says what happened, to which record** (#2567, #2569,
+  #2570, #2572, #2583 to #2585, #2587 to #2589, and #2597 to #2606 carried in
+  #2611; nearly all by @samirhvbr). Approval requests, decisions and dispatch
+  retries; investigation closure against summary regeneration; generated
+  investigation reports, evidence bundles and compliance evidence exports;
+  evidence review outcomes; reporting clock starts and filings; escalation
+  routes; effective SLA and KPI targets; autonomy thresholds and shadow mode;
+  response schedules; API keys, passkeys, inbox tokens, OAuth applications,
+  outbound webhooks and connectors are each recorded as their own event against
+  the record's internal id, so a reviewer can follow one object from creation
+  to removal. Middleware and explicit events attribute to the verified
+  principal, so one operator is never described two ways.
 - **A dated scale report.** Built from the committed performance results and
   held against them in CI, it gives each deployment's highest measured ingest
   and pipeline rates with the run behind each, steady-state p95 latency and
@@ -158,77 +179,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant can switch either off. API under `/api/v1/intel-actions`, MCP tool
   `aisoc_intel_actions`, a panel on the Threat Intelligence page, and
   `concepts/intel-actions` in the docs.
-
-### Fixed
-
-- **An approved action now runs with the tenant's integration.** An
-  approval decided in the console submitted the action with only its stored
-  parameters, so every credentialed executor took its simulation branch and
-  an action an analyst had approved, against a tenant whose integration was
-  configured, recorded "Simulation mode". The decision now resolves the
-  tenant's enabled connector for the verb (or the vendor the request pinned)
-  from the vault and passes it for that one execution; nothing secret is
-  stored on the approval or the action record. A credential that will not
-  decrypt, or a registry that cannot say who performs the verb, stops the
-  action before it is submitted.
-- **An evidence collection under way is no longer recorded as failed.** The
-  Defender forensic package and AV scan report `RUNNING` (accepted, not yet
-  finished); the action record turned that into `failed` with "the executor
-  reported no outcome". It now stays `running` with the vendor's job id, and
-  reconcile reads it to completion.
-- **Usage reports flag missing ingest measurements.** A failed event
-  lake read now leaves an explicit gap in the report and CSV. Portfolio
-  totals and reconciliation no longer present incomplete counts as
-  complete measurements.
-- **The AI SDK no longer loses its last batch at exit.** `close()` returned once
-  the worker had taken the last spans, before it had posted them; it now waits
-  for the post.
-- **GCP response verbs could never reach a tenant's GCP credentials.** The
-  GCP arms are registered as vendor `gcp`, a name no connector has, and the
-  credential map had no `gcp` entry, so every GCP step answered "no
-  integration" on a tenant with GCP configured. They now resolve to the GCP
-  connectors and their stored service-account key.
-- **Three of the six compliance tiles in the console now open.** `pci_dss`
-  and `nist_csf` never resolved because the framework slug normaliser
-  removed hyphens but not underscores, and `dora` had no framework behind
-  it. DORA (Articles 10, 11, 17, 19), NIS2 (Article 21(2)(a) and (b),
-  Article 23), CMMC Level 2 (four practices, one attested from the audit
-  log), ISO/IEC 42001 (A.6.2.6, A.6.2.8, A.8.4) and the EU AI Act
-  (Articles 12, 14, 15, 73) are now frameworks, and a test reads the console's tile ids so a tile
-  added without a framework fails CI.
-- **`make doctor` checks whether Fusion is ready to process events.**
-  A detached consumer can still answer `/health` with HTTP 200. The
-  diagnostic now fails when `/readyz` returns 503 and points operators
-  to the subscription and dependency report on the same deployment.
-- **What fusion learns about an alert is now stored on it.** Fusion fills
-  in indicator matches from the tenant's IOC store (with the feed each came
-  from), external threat-intel hits, asset context, the principal's privilege
-  and the attack story, uses them for confidence, and then wrote the alert
-  row without them: `alerts.enrichment_data` had no writer, so the narrative
-  projection and the entity rail always read `{}`. The sink now writes it.
-- **The offline sandbox finishes on legacy terminal encodings.** Help,
-  scenario titles and the demo preamble now print on limited character
-  sets such as CP850. JSON output preserves the original text through
-  Unicode escapes.
-- **Shadow AI seen on the network now reaches the AI inventory.** The
-  recorder turned gateway and DNS telemetry (Cisco Umbrella, Netskope and
-  the other network connectors) into AI app sightings with
-  `discovery_source = 'network'`, a value the table's constraint did not
-  allow, so Postgres rejected every one. Each rejection also discarded the
-  sightings queued after it in the same flush. Migration 190 allows the
-  value, and the recorder now writes each row independently.
-- **Restore rehearsals leave the target stores and files untouched.**
-  `scripts/restore.sh --dry-run` checks the PostgreSQL and ClickHouse
-  dumps without replaying them. It stages plugin artifacts, including
-  encrypted backups, without replacing the installed indexes or packages.
-
-- **Fusion recovers the first events on previously idle partitions.**
-  A restart now consumes retained records on partitions without a valid
-  checkpoint. Existing checkpoints still take precedence. New groups and
-  groups whose offsets expired may process a backlog on startup.
-
-### Added
-
 - **Purple-team drills aimed at what the tenant is exposed to.** A new
   ranking, `GET /api/v1/exposure/drill-targets`, orders ATT&CK techniques by
   the tenant's own cases (90 days), alerts (30 days) and external exposure
@@ -312,7 +262,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are stale.
 - **Custom detection rules carry their own tests, and edits are held to
   them.** A tenant-authored rule now stores true-positive and benign
-  fixtures (migration 189). It cannot be made active without at least one
+  fixtures (migration 199). It cannot be made active without at least one
   of each passing, and a body or language change that breaks any stored
   fixture is refused with the fixture it broke. Enforced at the rules API,
   the console's create, edit and bulk-toggle routes, and proposal promotion
@@ -413,7 +363,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason, never 0, and CI fails when the snapshot carries a figure for an
   unmeasured entry or the page disagrees with it. No run has been recorded
   yet, so both currently say so.
-
 - **Evidence bundles can carry an Ed25519 signature beside the HMAC**
   (#2432). With `EVIDENCE_SIGNER_URL` set, each export is countersigned by
   a signer outside the API process (a sidecar, or one fronting a KMS key),
@@ -437,8 +386,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry's own record), the OpenTelemetry group at 0.303.0/resources 3.2.0,
   eslint 10.17.0 and typescript-eslint 8.76.0 (dev), lockfileVersion 3
   preserved. Minors and patches only; no engines floor moves.
+- **December Python wave 2, folded and uniform** (supersedes Dependabot
+  #2459–#2471). fastapi 0.168.4 across all 13 declaring services (the shared
+  `<0.168` cap moves to `<0.169` everywhere, never per-service);
+  prometheus-client 0.27.0 across all 8, with the two `^0.19` carets and one
+  `<0.26` cap unified to `>=0.19,<0.28`; the `vaid-mint` mint/verify pair
+  moves together to `==0.12.0` (agents mints what actions verifies — the
+  dependency-pins gate exists precisely to refuse the one-sided bump, and
+  did; both suites pass on 0.12, 40 + 32 tests); pydantic-settings 2.16.4,
+  boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
+  them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
+  named packages.
+- **Dependabot singles folded** (#2461, #2462, #2463, #2466 to #2469, #2472 to
+  #2475, #2477): boto3 1.45.3 in the API, langchain 1.5.3 and
+  langgraph-checkpoint 4.4.1 in the agents, redis 8.2.1 in actions and the
+  API, uvicorn 0.58.0 in actions, croniter 8.0.0 and mypy 2.5.0 in the API,
+  eslint-config-next 16.5.3, and the codeql-action, upload-pages-artifact and
+  action-gh-release workflow actions. Each passed the full required fleet.
+
 ### Fixed
 
+- **Tally surfaces deduplicated.** Serial union-merge conflict resolution had
+  stacked up to eleven identical copies of the published MCP tool-count
+  sentence in six documents, twenty-two interleaved count lines in the claim
+  matrix's Summary block, and one duplicated claim row. Each document now
+  states each figure once; the matrix Summary is the canonical four lines,
+  recomputed by `scripts/check_claim_gate_matrix.py` (429 rows — 421 GATED,
+  8 PARTIAL); the duplicate row is gone from the honest index.
+- **Backup retention actually prunes, and never silently** (#2565, reported
+  with a three-way reproduction). The pruner's nonrecursive listing answered
+  `PRE <dir>/` for the nested qdrant/<collection> and clickhouse/<table>
+  layouts — so nothing under them was ever pruned while the log claimed a
+  cutoff — and the age test compared `LastModified` as text, which inverts
+  under the CLI's v1 wire format. Listing is now paginated structured JSON,
+  instants compare as UTC epochs, only recognized backup basenames are ever
+  candidates, and a failed listing aborts loudly instead of exiting 0. First
+  runs on existing installations report the accumulated backlog and delete
+  nothing until the operator sets `BACKUP_PRUNE_BACKLOG=delete` — an upgrade
+  must not spend years of recovery points on its first scheduled pass.
+  Pinned by a six-test suite the pre-fix script fails 4 of 6.
+- **Community catalog submissions survive the process that accepted them**
+  (#2579, reproduced by its reporter in three independent runs). The plugin,
+  detection and playbook catalogs lived in module-level dicts, so a POST the
+  API answered 201/approved was gone after a restart and the returned id
+  became a 404 — an approval that implied durability without providing it.
+  All three kinds now persist in `community_submissions` (migration 202)
+  through a shared store; every publish writes before the caller hears
+  "approved", install counts and ratings mutate under a row lock so
+  concurrent installs cannot lose updates, and the live suite grades the
+  reporter's exact table by disposing the engine between write and read —
+  the next "process" must serve the same id, status and list.
+- **An approved action now runs with the tenant's integration.** An
+  approval decided in the console submitted the action with only its stored
+  parameters, so every credentialed executor took its simulation branch and
+  an action an analyst had approved, against a tenant whose integration was
+  configured, recorded "Simulation mode". The decision now resolves the
+  tenant's enabled connector for the verb (or the vendor the request pinned)
+  from the vault and passes it for that one execution; nothing secret is
+  stored on the approval or the action record. A credential that will not
+  decrypt, or a registry that cannot say who performs the verb, stops the
+  action before it is submitted.
+- **An evidence collection under way is no longer recorded as failed.** The
+  Defender forensic package and AV scan report `RUNNING` (accepted, not yet
+  finished); the action record turned that into `failed` with "the executor
+  reported no outcome". It now stays `running` with the vendor's job id, and
+  reconcile reads it to completion.
+- **Usage reports flag missing ingest measurements.** A failed event
+  lake read now leaves an explicit gap in the report and CSV. Portfolio
+  totals and reconciliation no longer present incomplete counts as
+  complete measurements.
+- **The AI SDK no longer loses its last batch at exit.** `close()` returned once
+  the worker had taken the last spans, before it had posted them; it now waits
+  for the post.
+- **GCP response verbs could never reach a tenant's GCP credentials.** The
+  GCP arms are registered as vendor `gcp`, a name no connector has, and the
+  credential map had no `gcp` entry, so every GCP step answered "no
+  integration" on a tenant with GCP configured. They now resolve to the GCP
+  connectors and their stored service-account key.
+- **Three of the six compliance tiles in the console now open.** `pci_dss`
+  and `nist_csf` never resolved because the framework slug normaliser
+  removed hyphens but not underscores, and `dora` had no framework behind
+  it. DORA (Articles 10, 11, 17, 19), NIS2 (Article 21(2)(a) and (b),
+  Article 23), CMMC Level 2 (four practices, one attested from the audit
+  log), ISO/IEC 42001 (A.6.2.6, A.6.2.8, A.8.4) and the EU AI Act
+  (Articles 12, 14, 15, 73) are now frameworks, and a test reads the console's tile ids so a tile
+  added without a framework fails CI.
+- **`make doctor` checks whether Fusion is ready to process events.**
+  A detached consumer can still answer `/health` with HTTP 200. The
+  diagnostic now fails when `/readyz` returns 503 and points operators
+  to the subscription and dependency report on the same deployment.
+- **What fusion learns about an alert is now stored on it.** Fusion fills
+  in indicator matches from the tenant's IOC store (with the feed each came
+  from), external threat-intel hits, asset context, the principal's privilege
+  and the attack story, uses them for confidence, and then wrote the alert
+  row without them: `alerts.enrichment_data` had no writer, so the narrative
+  projection and the entity rail always read `{}`. The sink now writes it.
+- **The offline sandbox finishes on legacy terminal encodings.** Help,
+  scenario titles and the demo preamble now print on limited character
+  sets such as CP850. JSON output preserves the original text through
+  Unicode escapes.
+- **Shadow AI seen on the network now reaches the AI inventory.** The
+  recorder turned gateway and DNS telemetry (Cisco Umbrella, Netskope and
+  the other network connectors) into AI app sightings with
+  `discovery_source = 'network'`, a value the table's constraint did not
+  allow, so Postgres rejected every one. Each rejection also discarded the
+  sightings queued after it in the same flush. Migration 190 allows the
+  value, and the recorder now writes each row independently.
+- **Restore rehearsals leave the target stores and files untouched.**
+  `scripts/restore.sh --dry-run` checks the PostgreSQL and ClickHouse
+  dumps without replaying them. It stages plugin artifacts, including
+  encrypted backups, without replacing the installed indexes or packages.
+- **Fusion recovers the first events on previously idle partitions.**
+  A restart now consumes retained records on partitions without a valid
+  checkpoint. Existing checkpoints still take precedence. New groups and
+  groups whose offsets expired may process a backlog on startup.
 - **The sandbox now points evaluators to `make up`.** The previous
   command launched the seeded console preview, which skips ingestion
   and Fusion and disables Kafka.
@@ -455,17 +516,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`make smoke` follows the API and ingest ports published by Compose.**
   When a port conflict moves either service, the smoke test reaches the
   running deployment without sending requests to the original port.
-- **December Python wave 2, folded and uniform** (supersedes Dependabot
-  #2459–#2471). fastapi 0.168.4 across all 13 declaring services (the shared
-  `<0.168` cap moves to `<0.169` everywhere, never per-service);
-  prometheus-client 0.27.0 across all 8, with the two `^0.19` carets and one
-  `<0.26` cap unified to `>=0.19,<0.28`; the `vaid-mint` mint/verify pair
-  moves together to `==0.12.0` (agents mints what actions verifies — the
-  dependency-pins gate exists precisely to refuse the one-sided bump, and
-  did; both suites pass on 0.12, 40 + 32 tests); pydantic-settings 2.16.4,
-  boto3 1.45.6 and markdown 3.11.4 land uniformly in every lock that carries
-  them. All locks regenerated with CI's own Poetry 2.4.1, scoped to the
-  named packages.
 - **UEBA never built a baseline for an AI agent.** The `ai_agent` entity
   type was accepted and nothing produced it: an AI runtime event from the
   SDK carries the agent at `actor.process.name`, which no identity field
@@ -495,7 +545,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reversal of "benign". Tuned-corpus detection is 98.4% (62/63) with 1 of 20
   benign controls flagged; the held-out figure is unchanged at 7.1% (2/28)
   because nothing was tuned against it, and the benchmark page says so.
-
 - **Detection drafting no longer invents a rule when it has no model.**
   `/nl-detection/translate` and `/nl-detection/propose` answered "no model
   reachable" with a fixed process-creation template carrying a literal
@@ -508,9 +557,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests/test_nl_detection_requires_a_model_live.py` covers each case, the store
   through a live Postgres session. The FAQ no longer says the route runs the
   draft against historical data, which it never did.
+- **Playbook approvals reach a reviewer** (#2595, by @samirhvbr, carried in
+  #2611). The playbook engine sent `description` to an approval API that
+  requires `summary`, so every request was refused with 422 before a reviewer
+  could see it.
+- **Changing a responsibility rule's owner no longer fails** (#2596, by
+  @samirhvbr). The replacement was inserted before the old row was removed,
+  which violated the one-rule-per-key constraint and answered 500.
+- **Compliance evidence prints on every framework page** (#2603, by
+  @samirhvbr). The SOC 2 page parsed a CSV response as JSON and the other
+  pages read fields the export does not return, so printing failed on both.
+- **An agents service model call leaves no socket behind** (#2610). The
+  pinned OpenAI client built a new HTTP client for every model call and
+  nothing closed it, so each call left a socket for the garbage collector,
+  which closes the socket but leaves it in the event loop's selector; the
+  agents unit tests hung on it intermittently. One client per event loop is
+  now shared and closed with the loop.
+- **A specialist's benign answer no longer overrides `needs_review`** (#2560,
+  by @kaaan11). An alert triage wanted a person to judge now keeps that state.
+- **Replay evaluations carry the recorded analyst outcome** (#2556, by
+  @samirhvbr). A text-to-UUID comparison failed silently, so replays ran with
+  less context than production triage.
+- **Escalations: delivered pages survive a failed tick, the digest counts the
+  whole backlog, and dead letters are counted** (#2555, #2564, #2554, by
+  @samirhvbr). A 503 from a second webhook no longer repages the first case
+  after a restart; 73 unacknowledged HIGH cases read 73, not 50; and the
+  dead-letter count reads `occurred_at`, the column that exists.
+- **Cases: deadlines in UTC, and overview panels opened by case number**
+  (#2553, #2562, by @samirhvbr). Reporting deadlines no longer show the
+  previous day in time zones behind UTC, and the war room, shared links and
+  reporting clocks panels use the case's id when it was opened by number.
+- **`make upgrade` stops when the database dump fails** (#2552, by
+  @samirhvbr), instead of reading `gzip`'s exit status and migrating without a
+  backup. **`make doctor` fails when it cannot count alerts** (#2551, by
+  @samirhvbr).
+- **Encrypted Qdrant backups restore** (#2561, by @samirhvbr). Restore looked
+  for snapshot names without the `qdrant-` prefix backup writes, and exited 0
+  having restored nothing.
+- **A plain-text HEC event keeps its message** (#2563, by @samirhvbr).
+- **Retention saves audit the effective windows** (#2582, by @samirhvbr via
+  #2568), for partial and full saves alike.
+- **The weekly chaos run grades outages again** (#2484). Bring-up treated the
+  model-pull one-shot's normal exit as a failure, so no outage had been graded
+  since 2026-11-23.
 
 ### Security
 
+- **hono 4.13.28 and postcss-selector-parser 7.2.1** (alerts #307, #305):
+  the two overnight advisories with same-major patches, landed by scoped
+  pnpm overrides capped below the next major, integrity verified against
+  the registry's own records. The domutils pair and the no-fix
+  lightgbm/pillow findings stay suppressed with recorded bases and short
+  expiries; their Dependabot alerts are dismissed with the same reasons.
+- **domutils `getFeed()` (GHSA-67qx-9g9r-35qr).** A second domutils advisory
+  published on 2026-12-22, patched only in 4.1.0 like the first. The same
+  docs-build consumers pin below it and nothing in this tree parses feeds, so
+  it is recorded beside the first entry with the same 2027-01-31 expiry.
+- **2026-12-22 advisory wave.** `es-toolkit` (GHSA-mc5p-3gj7-h877, reached by
+  the console through recharts) is overridden to the patched 1.53.1+ line and
+  locks at 1.54.0. `domutils` (GHSA-42h4-gpjh-8xhf) is patched only in 4.1.0,
+  a major that every consumer here pins below; all of them are docs-build or
+  test tooling, so it is recorded in `scripts/security_audit_ignores.txt` with
+  that basis and a 2027-01-31 expiry.
 - **The 2026-12-21 advisory wave against the audit gate** (alerts #299,
   #300). parse5's root copies in the vulnerable `>=8.0.0 <8.1.1` range move
   to 8.1.1 by scoped override (integrity verified against the registry's own

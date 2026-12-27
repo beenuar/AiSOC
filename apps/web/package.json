@@ -1,6 +1,6 @@
 {
   "name": "@aisoc/web",
-  "version": "24.5.0",
+  "version": "25.0.0",
   "private": true,
   "description": "AiSOC SOC Console - Next.js 14 Frontend",
   "license": "AGPL-3.0-only",
