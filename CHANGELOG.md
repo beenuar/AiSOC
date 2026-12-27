@@ -87,6 +87,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     request body, credential and tenant the API's own launch sends.
   - An unused agents helper that read `GET /api/v1/cases/{id}/alerts`, a method
     the API does not serve on that path, is removed.
+- **The actions service gets its own credential for the API.** `make up`
+  now generates `AISOC_ACTIONS_API_CREDENTIAL`, declares its digest to the API
+  beside the agents one in `AISOC_WORKLOAD_IDENTITIES`, and compose hands the
+  secret to the actions container alone, so ChatOps verification prompts and
+  replies reach the case timeline on a fresh install and after `make up` on
+  an upgrade. Deployments that manage secrets themselves set the same
+  variables; the security guide and the workload identities page describe
+  both provisioned services.
 
 ### Security
 

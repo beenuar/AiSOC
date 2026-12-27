@@ -199,16 +199,22 @@ deployment kept running on the shared token. Now `make up` (through
 `scripts/ensure_env.py`, which both installers also run) gives each service
 that calls the API its own credential:
 
-1. It generates the service's secret, `AISOC_AGENTS_API_CREDENTIAL` for the
-   agents worker, and compose hands it to that container alone, in the
-   `AISOC_API_SERVICE_TOKEN` slot every agents call site already reads.
+1. It generates each service's secret, `AISOC_AGENTS_API_CREDENTIAL` for the
+   agents worker and `AISOC_ACTIONS_API_CREDENTIAL` for the actions service,
+   and compose hands each to its own container alone, in the
+   `AISOC_API_SERVICE_TOKEN` slot that service's call sites already read.
 2. It writes the credential's public half (prefix and SHA-256) to
    `AISOC_WORKLOAD_IDENTITIES` for the API. The API never holds the secret.
 3. When the API starts it records an identity for each declaration
    ([`workload_provisioning.py`](../../services/api/app/services/workload_provisioning.py)):
    deployment-wide, with that service's scope set and no other. The agents
    worker gets exactly what the shared token's `api_service` role confers, so
-   moving it changes who it is, not what it may do. A service with no scope
+   moving it changes who it is, not what it may do. The actions service gets
+   `cases:note` alone: it calls the API only to put a ChatOps verification
+   prompt and its reply on the case timeline, through
+   `POST /api/v1/cases/{id}/timeline`, which records them as system notes,
+   accepts no other event type and refuses every caller but this credential.
+   A service with no scope
    set listed is refused rather than given a default, and a malformed
    declaration stops a production API from starting.
 4. It sets `AISOC_SHARED_SERVICE_TOKEN=refuse` once every calling service has
@@ -218,16 +224,21 @@ Restarting the API never undoes an operator's decision. A declared credential
 that was revoked is not restored (the log says how to issue a new one), and a
 service that already has a provisioned identity with a different secret keeps
 it. That second case is an `.env` behind a rotation: put the new secret in
-`AISOC_AGENTS_API_CREDENTIAL` and run `make up`, which re-declares it.
+`AISOC_AGENTS_API_CREDENTIAL` (or `AISOC_ACTIONS_API_CREDENTIAL`) and run
+`make up`, which re-declares it.
 
 `AISOC_SHARED_SERVICE_TOKEN` unset means `accept`, so an upgraded deployment
 keeps working until `make up` has issued its credentials. A production API in
 that mode says so in its startup log. Any value other than `accept` or
 `refuse` reads as `refuse`. Deployments that manage secrets themselves (Helm,
-a platform's secret store) opt in by setting the same three variables: the
-agents container's `AISOC_API_SERVICE_TOKEN` to its own `aisoc_wl_` secret,
-the API's `AISOC_WORKLOAD_IDENTITIES` to `agents:<first 16 characters>:<sha256
-hex of the secret>`, and `AISOC_SHARED_SERVICE_TOKEN=refuse`.
+a platform's secret store) opt in by setting the same variables: each calling
+container's `AISOC_API_SERVICE_TOKEN` to its own `aisoc_wl_` secret, the API's
+`AISOC_WORKLOAD_IDENTITIES` to one comma-separated entry per service,
+`<service>:<first 16 characters>:<sha256 hex of the secret>` (services
+`agents` and `actions`), and `AISOC_SHARED_SERVICE_TOKEN=refuse`. Until the
+actions container has its own secret, its ChatOps timeline notes are not
+written: the reply is still recorded on the action, with the failure as a
+warning.
 
 Calls between other services (the API to connectors, actions or ueba, for
 example) are checked by the receiving service against its own
