@@ -1,0 +1,29 @@
+id: jamf_pro
+name: Jamf Pro Connector
+version: "1.0.0"
+plugin_type: connector
+tier: stable
+description: >
+  Managed Mac context from Jamf Pro's computer inventory: device owner, OS
+  version, FileVault state of the boot volume, serial and last contact. Read
+  with an API client whose role holds only the Read Computers privilege.
+  Device context, not events; the jamf-mdm plugin is the response side.
+author: AiSOC Core Team
+tags: [mdm, device, endpoint, macos, filevault, jamf]
+homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/jamf_pro.py
+license: AGPL-3.0-only
+min_aisoc_version: "25.1.0"
+config_schema:
+  type: object
+  required: [instance_url, client_id, client_secret]
+  properties:
+    instance_url:
+      type: string
+      description: Your Jamf Pro instance, e.g. https://yourcompany.jamfcloud.com.
+    client_id:
+      type: string
+      description: API client ID from Settings → API roles and clients.
+    client_secret:
+      type: string
+      description: The API client's secret. Its role needs only the Read Computers privilege.
+      secret: true
