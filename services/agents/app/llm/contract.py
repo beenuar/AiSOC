@@ -274,7 +274,9 @@ async def safe_ainvoke(llm: Any, messages: Iterable[Any], *, cache_response: boo
 
     if use_cache:
         content = getattr(result, "content", None)
-        if isinstance(content, str) and content:
+        # A reply cut by the token cap must not be replayed to the next identical call.
+        finish = (getattr(result, "response_metadata", None) or {}).get("finish_reason")
+        if isinstance(content, str) and content and finish != "length":
             _RESPONSE_CACHE.store(model=model, prompt=prompt, user_input=user_input, response=content)
     return result
 
