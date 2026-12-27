@@ -288,8 +288,15 @@ async def test_cost_join_stays_bounded_under_runtime_rls_and_generic_plans(api: 
     # taking seconds and then timing out after otherwise successful requests.
     # Bound database work, not HTTP wall time: optional-query timeout must
     # not silently turn this known, measured spend into an empty cost tile.
+    #
+    # The bound sits between the two plans, not near the good one. Measured
+    # on one machine for this fixture: the materialized join answers the
+    # whole request in about 0.4 s, and the same query without
+    # `AS MATERIALIZED` takes about 41 s. At 2 s the guard failed twice on
+    # loaded shared CI runners with the correct plan; 10 s leaves the correct
+    # plan 25x headroom and is still a quarter of the regression's time.
     await api.db.execute(text("SET LOCAL plan_cache_mode = force_generic_plan"))
-    await api.db.execute(text("SET LOCAL statement_timeout = '2s'"))
+    await api.db.execute(text("SET LOCAL statement_timeout = '10s'"))
     response = await api.get()
     cost = next(tile for tile in response["tiles"] if tile["key"] == "agent_cost_per_investigation")
     assert (cost["value"], cost["sample_count"], cost["previous_value"]) == (0.3, 2000, 0.3)
