@@ -184,3 +184,68 @@ async def test_graphql_query(httpx_mock: HTTPXMock):
         result = await client.graphql("{ __typename }")
 
     assert result["data"]["__typename"] == "Query"
+
+
+# ─── Rule exceptions and expected activity (v25) ──────────────────────────────
+
+
+async def test_rule_exception_create_sends_what_the_api_requires(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/rules/r-1/exceptions",
+        json={"id": "e-1", "name": "backup host", "suppressed_count": 0},
+        status_code=201,
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        created = await client.rule_exceptions.create(
+            "r-1",
+            name="backup host",
+            reason="nightly backup",
+            conditions={"src_host": "bk-01", "port": 445},
+        )
+    sent = httpx_mock.get_request()
+    assert sent is not None
+    assert (
+        sent.read()
+        == b'{"name":"backup host","reason":"nightly backup","conditions":{"src_host":"bk-01","port":445}}'
+    )
+    assert created["suppressed_count"] == 0
+
+
+async def test_rule_exception_preview_and_delete(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/rules/r-1/exceptions/preview",
+        json={"scanned": 12, "matched": 3},
+    )
+    httpx_mock.add_response(
+        method="DELETE", url=f"{BASE_URL}/api/v1/rules/r-1/exceptions/e-1", status_code=204
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert await client.rule_exceptions.preview("r-1", {"port": 445}) == {
+            "scanned": 12,
+            "matched": 3,
+        }
+        await client.rule_exceptions.delete("r-1", "e-1")
+
+
+async def test_expected_activity_update_is_a_put_and_preview_names_the_alert(
+    httpx_mock: HTTPXMock,
+) -> None:
+    httpx_mock.add_response(
+        method="PUT",
+        url=f"{BASE_URL}/api/v1/expected-activity/d-1",
+        json={"id": "d-1", "version": 2},
+    )
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/expected-activity/preview?alert_id=a-9",
+        json={"status": "match", "effect": "none"},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        updated = await client.expected_activity.update(
+            "d-1", actor="jordan@example.com", actions=["a"], target_patterns=["t-*"], reason="r"
+        )
+        preview = await client.expected_activity.preview("a-9")
+    assert updated["version"] == 2
+    assert preview["status"] == "match"

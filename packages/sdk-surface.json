@@ -68,6 +68,12 @@
       "gaps": {
         "python": "Discovery and dry-run are exposed in TypeScript for the responder surfaces. Dispatch is deliberately absent from both clients: a live containment goes through the approval path so an approver is bound to it, and the API exposes no un-approved dispatch route to proxy."
       }
+    },
+    "rule-exceptions": {
+      "prefixes": ["/api/v1/rules"]
+    },
+    "expected-activity": {
+      "prefixes": ["/api/v1/expected-activity"]
     }
   }
 }

@@ -258,3 +258,56 @@ describe("injected fetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("rule exceptions", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("creates an exception under the rule with the body the API requires", async () => {
+    const fetchMock = mockFetch({ id: "e-1", suppressed_count: 0 }, 201);
+    const client = makeClient();
+    await client.ruleExceptions.create("r-1", {
+      name: "backup host",
+      reason: "nightly backup",
+      conditions: { src_host: "bk-01", port: 445 },
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://aisoc.test/api/v1/rules/r-1/exceptions");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: "backup host",
+      reason: "nightly backup",
+      conditions: { src_host: "bk-01", port: 445 },
+    });
+  });
+
+  it("previews conditions and deletes by id", async () => {
+    let fetchMock = mockFetch({ scanned: 12, matched: 3 });
+    const client = makeClient();
+    expect(await client.ruleExceptions.preview("r-1", { port: 445 })).toEqual({ scanned: 12, matched: 3 });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/rules/r-1/exceptions/preview");
+    fetchMock = mockFetch(undefined, 204);
+    expect(await client.ruleExceptions.delete("r-1", "e-1")).toBeUndefined();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/rules/r-1/exceptions/e-1");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+  });
+});
+
+describe("expected activity", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("updates a duty with PUT and previews against a stored alert", async () => {
+    let fetchMock = mockFetch({ id: "d-1", version: 2 });
+    const client = makeClient();
+    await client.expectedActivity.update("d-1", {
+      actor: "jordan@example.com",
+      actions: ["isolate_host"],
+      target_patterns: ["lab-*"],
+      reason: "lab rebuilds",
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/expected-activity/d-1");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("PUT");
+    fetchMock = mockFetch({ status: "match" });
+    await client.expectedActivity.preview("a-9");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/expected-activity/preview?alert_id=a-9");
+  });
+});

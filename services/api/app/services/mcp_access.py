@@ -86,6 +86,11 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_executable_gap": "rules:read",
     "aisoc_get_rule_fixtures": "rules:read",
     "aisoc_threat_informed_gaps": "rules:read",
+    # The same scopes the REST routes require: exceptions are read under
+    # the rule, expected activity under settings.
+    "aisoc_list_rule_exceptions": "rules:read",
+    "aisoc_list_expected_activity": "settings:read",
+    "aisoc_preview_expected_activity": "settings:read",
     "aisoc_mcp_gateway_policies": "ai_estate:read",
     "aisoc_training_scores": "cases:read",
     "aisoc_intel_actions": "alerts:read",
