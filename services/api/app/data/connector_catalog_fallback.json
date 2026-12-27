@@ -2289,6 +2289,38 @@
   },
   {
     "capabilities": [
+      "pull_device_inventory"
+    ],
+    "category": "mdm",
+    "connector_id": "jamf_pro",
+    "connector_name": "Jamf Pro",
+    "description": "Jamf Pro computer inventory as device context: owner, OS version, FileVault state and last contact for every managed Mac.",
+    "docs_url": "/docs/connectors/jamf-pro",
+    "fields": [
+      {
+        "help_text": "Your instance, e.g. https://yourcompany.jamfcloud.com.",
+        "label": "Jamf Pro URL",
+        "name": "instance_url",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "help_text": "Settings \u2192 API roles and clients. The role needs only the Read Computers privilege.",
+        "label": "API client ID",
+        "name": "client_id",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "label": "API client secret",
+        "name": "client_secret",
+        "required": true,
+        "type": "secret"
+      }
+    ]
+  },
+  {
+    "capabilities": [
       "pull_alerts",
       "push_case",
       "push_status"

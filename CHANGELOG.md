@@ -16,8 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decisions medium, none low, simulation info). Community blocklist pulls are
   left out. LAPI has no cursor, so a full page narrows the window to the oldest
   alert it held and reads again until a page comes back short. Registered,
-  classified for ingest as vendor-judged, documented, and in the marketplace;
-  the registry now holds 101 connectors.
+  classified for ingest as vendor-judged, documented, and in the marketplace.
+- **Jamf Pro connector** (requested in #356). Device context for Mac fleets,
+  on the same contract as Microsoft Intune: Jamf Pro's computer inventory
+  (`/api/v4/computers-inventory`, OAuth client credentials, Read Computers
+  only) becomes `workforce_devices` rows with owner, OS, serial, last contact
+  and a three-state FileVault reading of the boot volume. It reads every page
+  of the fleet and invents no compliance verdict Jamf Pro does not publish.
+  The registry now holds 102 connectors.
 - **Both SDKs reach rule exceptions and expected activity.** The Python
   client gains `rule_exceptions` and `expected_activity`, the TypeScript
   client `ruleExceptions` and `expectedActivity`, covering list, create,

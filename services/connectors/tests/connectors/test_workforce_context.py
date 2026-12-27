@@ -34,11 +34,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.connectors import _CONNECTOR_CLASSES  # noqa: E402
 from app.connectors.bamboohr import BambooHRConnector  # noqa: E402
+from app.connectors.jamf_pro import JamfProConnector  # noqa: E402
 from app.connectors.microsoft_intune import MicrosoftIntuneConnector  # noqa: E402
 from app.connectors.rippling import RipplingConnector  # noqa: E402
 from app.workforce import WorkforceRecord  # noqa: E402
 
-WORKFORCE_CONNECTOR_IDS = {"bamboohr", "rippling", "microsoft_intune"}
+WORKFORCE_CONNECTOR_IDS = {"bamboohr", "rippling", "microsoft_intune", "jamf_pro"}
 
 
 def _registered() -> set[str]:
@@ -57,8 +58,9 @@ class TestRegistration:
             "bamboohr": {"api_key"},
             "rippling": {"api_token"},
             "microsoft_intune": {"client_secret"},
+            "jamf_pro": {"client_secret"},
         }
-        for cls in (BambooHRConnector, RipplingConnector, MicrosoftIntuneConnector):
+        for cls in (BambooHRConnector, RipplingConnector, MicrosoftIntuneConnector, JamfProConnector):
             declared = {f.name for f in cls.schema().fields if f.type == "secret"}
             assert declared == expected_secret[cls.connector_id], cls.connector_id
 
@@ -71,6 +73,7 @@ class TestRegistration:
         for cls in (BambooHRConnector, RipplingConnector):
             assert Capability.PULL_WORKFORCE in cls.capabilities(), cls.connector_id
         assert Capability.PULL_DEVICE_INVENTORY in MicrosoftIntuneConnector.capabilities()
+        assert Capability.PULL_DEVICE_INVENTORY in JamfProConnector.capabilities()
 
 
 class TestTheRegistryCarriesNoDatabaseDependency:

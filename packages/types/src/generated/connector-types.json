@@ -10,8 +10,8 @@
     "aliases": 2,
     "canonical-fold": 5,
     "profile": 7,
-    "registry": 101,
-    "total": 113
+    "registry": 102,
+    "total": 114
   },
   "generatedFrom": [
     "services/connectors/app/connectors/__init__.py",
@@ -75,6 +75,7 @@
     "huntress",
     "ibm_qradar",
     "imperva",
+    "jamf_pro",
     "jira",
     "jumpcloud",
     "kubernetes_audit",
@@ -190,6 +191,7 @@
     "huntress": "registry",
     "ibm_qradar": "canonical-fold",
     "imperva": "registry",
+    "jamf_pro": "registry",
     "jira": "registry",
     "jumpcloud": "registry",
     "kubernetes_audit": "registry",

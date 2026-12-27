@@ -160,6 +160,7 @@ const sidebars: SidebarsConfig = {
         "connectors/greynoise",
         "connectors/huntress",
         "connectors/imperva",
+        "connectors/jamf-pro",
         "connectors/jira",
         "connectors/jumpcloud",
         "connectors/kubernetes-audit",
