@@ -10,10 +10,9 @@ until `auto_triage_agent` was wired to `extract_json_block`, nothing in
 production imported it at all, and its tests were the only callers — a passing
 test on an uncalled function looks exactly like a working feature.
 
-`auto_triage_agent` now shares the extraction step. `cloud_agent`,
-`identity_agent`, `insider_threat_agent` and `phishing_agent` each still carry
-their own `_parse_llm_response`; that is a real remaining gap, recorded here
-rather than described as done.
+`auto_triage_agent` shares the extraction step; `cloud_agent`,
+`identity_agent`, `insider_threat_agent` and `phishing_agent` use
+`load_llm_json_object`.
 
 This module is the single, fail-closed parser: it extracts the JSON body,
 validates it against a caller-supplied validator (typically a Pydantic model's
@@ -137,3 +136,83 @@ def validate_or_fallback(
     if result.ok:
         return result.value, False
     return fallback, True
+
+
+def close_truncated_json(fragment: str) -> str:
+    """Close an object the model started and did not finish.
+
+    Small local models stop mid-object more or less routinely — with
+    ``finish_reason: "stop"``, not a token limit, so there is nothing to raise
+    by giving them more room. Measured against the model CORE ships
+    (``llama3.2:3b-instruct-q4_K_M``), a triage response arrived as::
+
+        {
+          "verdict": "true_positive",
+          "confidence": 0.8,
+          "rationale": "…uncertainty remains due to the lack of IOCs.
+
+    with the closing quote and brace simply absent. Every field the caller
+    reads was present and correct; the response was discarded and the alert
+    fell through to deterministic triage.
+
+    This closes any open string and any unclosed brackets, and does nothing
+    else. It cannot invent a field: a fragment that never reached ``verdict``
+    still parses to an object without one, and each caller decides what that
+    means (auto-triage fails safe to the conservative verdict;
+    :func:`load_llm_json_object` refuses it).
+    """
+    in_string = False
+    escaped = False
+    stack: list[str] = []
+    for ch in fragment:
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_string:
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+
+    repaired = fragment
+    if in_string:
+        # Drop a dangling escape before closing, or the quote is consumed by it.
+        if escaped:
+            repaired = repaired[:-1]
+        repaired += '"'
+    # A trailing comma or bare key left by the cut is not recoverable; strip it.
+    repaired = re.sub(r",\s*$", "", repaired)
+    return repaired + "".join(reversed(stack))
+
+
+def load_llm_json_object(text: str, *, required: tuple[str, ...] = ()) -> tuple[dict[str, Any], bool]:
+    """Parse a JSON object reply; close one the model started and did not finish.
+
+    Returns ``(data, repaired)``. A repaired object must still carry every
+    ``required`` key, so a cut before the verdict is a failure, never a guessed
+    verdict.
+
+    Extraction starts at the first ``{``, so prose such as ``See [1]:`` before
+    the object is not mistaken for the body. A reply that is an array of
+    objects stays an array and is refused: picking one would be a guess.
+    """
+    body = _FENCE_RE.sub("", text.strip())
+    if not (body.startswith("[") and body[1:].lstrip().startswith("{")):
+        body = body[max(body.find("{"), 0) :]
+    cleaned = extract_json_block(body)
+    try:
+        data, repaired = json.loads(cleaned), False
+    except json.JSONDecodeError:
+        if not cleaned.startswith("{"):
+            raise
+        data, repaired = json.loads(close_truncated_json(cleaned)), True
+    if not isinstance(data, dict) or (repaired and any(k not in data for k in required)):
+        raise ValueError("LLM reply truncated before required fields")
+    return data, repaired

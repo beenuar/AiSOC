@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 from typing import Any
 
@@ -59,6 +58,7 @@ from app.investigator.prompt_sanitizer import sanitize_text, wrap_untrusted
 from app.llm import safe_ainvoke
 from app.llm.factory import make_chat_model
 from app.llm.prompt_registry import prompt_text
+from app.llm.structured_output import close_truncated_json as _close_truncated_json
 from app.llm.structured_output import extract_json_block
 from app.memory.precedent import Precedent
 from app.memory.precedent import render_for_prompt as render_precedent
@@ -471,60 +471,6 @@ def _render_business_context(bc: dict[str, Any] | None) -> str:
         "Omit the object entirely rather than citing anything else."
     )
     return "\n".join(lines)
-
-
-def _close_truncated_json(fragment: str) -> str:
-    """Close an object the model started and did not finish.
-
-    Small local models stop mid-object more or less routinely — with
-    ``finish_reason: "stop"``, not a token limit, so there is nothing to raise
-    by giving them more room. Measured against the model CORE ships
-    (``llama3.2:3b-instruct-q4_K_M``), a triage response arrived as::
-
-        {
-          "verdict": "true_positive",
-          "confidence": 0.8,
-          "rationale": "…uncertainty remains due to the lack of IOCs.
-
-    with the closing quote and brace simply absent. Every field the caller
-    reads was present and correct; the response was discarded and the alert
-    fell through to deterministic triage.
-
-    This closes any open string and any unclosed brackets, and does nothing
-    else. It cannot invent a field: a fragment that never reached ``verdict``
-    still parses to an object without one, and the caller's
-    ``normalize_disposition(..., default=TRUE_POSITIVE)`` fails safe to the
-    conservative verdict exactly as it does for a malformed response today.
-    """
-    in_string = False
-    escaped = False
-    stack: list[str] = []
-    for ch in fragment:
-        if escaped:
-            escaped = False
-            continue
-        if ch == "\\" and in_string:
-            escaped = True
-            continue
-        if ch == '"':
-            in_string = not in_string
-            continue
-        if in_string:
-            continue
-        if ch in "{[":
-            stack.append("}" if ch == "{" else "]")
-        elif ch in "}]" and stack:
-            stack.pop()
-
-    repaired = fragment
-    if in_string:
-        # Drop a dangling escape before closing, or the quote is consumed by it.
-        if escaped:
-            repaired = repaired[:-1]
-        repaired += '"'
-    # A trailing comma or bare key left by the cut is not recoverable; strip it.
-    repaired = re.sub(r",\s*$", "", repaired)
-    return repaired + "".join(reversed(stack))
 
 
 _NEUTRAL_CONFIDENCE = 0.5
