@@ -922,6 +922,11 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8001:8084"
     environment:
+      # Manager-verification links in playbooks are built on the console
+      # origin, which forwards /api/v1/playbook-verifications to agents. Set
+      # AISOC_AGENTS_PUBLIC_URL only if agents is published on its own.
+      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-http://localhost:3000}
+      AISOC_AGENTS_PUBLIC_URL: ${AISOC_AGENTS_PUBLIC_URL:-}
       # Opt-in: 0/off/false spends the token ceiling on answer tokens instead
       # of hidden reasoning (thinking-tier models). Unset = provider default.
       AISOC_LLM_THINKING: ${AISOC_LLM_THINKING:-}
