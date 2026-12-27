@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -98,11 +99,21 @@ func Load() *Config {
 		DarkEyeHIBRAPIKey:      getEnv("DARKEYE_HIBR_API_KEY", ""),
 		DarkEyeBreachHouseKey:  getEnv("DARKEYE_BREACHHOUSE_API_KEY", ""),
 		ThreatIntelURL:         getEnv("THREATINTEL_SERVICE_URL", ""),
-		ServiceToken:           getEnv("AISOC_SERVICE_TOKEN", ""),
+		ServiceToken:           threatIntelToken(),
 		RateLimitRPS:           rateLimitRPS,
 		RateLimitBurst:         rateLimitBurst,
 		LogLevel:               getEnv("LOG_LEVEL", "info"),
 	}
+}
+
+// threatIntelToken is the credential presented to services/threatintel, resolved
+// as that service resolves it: the per-service override, then the shared token,
+// both trimmed.
+func threatIntelToken() string {
+	if specific := strings.TrimSpace(os.Getenv("AISOC_THREATINTEL_SERVICE_TOKEN")); specific != "" {
+		return specific
+	}
+	return strings.TrimSpace(os.Getenv("AISOC_SERVICE_TOKEN"))
 }
 
 func getEnv(key, defaultValue string) string {
