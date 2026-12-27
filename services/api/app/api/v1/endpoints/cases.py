@@ -1435,10 +1435,18 @@ async def append_timeline_event(
     """Record a ChatOps verification prompt or reply as a system note.
 
     Written as a system row in the comment store, which is what the timeline
-    reads, so it shows as "System note" and never as an analyst's comment.
-    The author is the calling service when the caller is a workload
-    credential, otherwise the signed-in user.
+    reads. A system row renders as an unattributed "System note" and the
+    post-mortem leaves it out of the analyst record, so who may write one is
+    the whole question (GHSA-9mc5-hqgh-j6wf was a client-settable flag that
+    let any case writer author them). Only the actions service's own workload
+    credential may: ``cases:note`` alone is not enough, because analysts hold
+    it too.
     """
+    if getattr(user, "workload_service", None) != "actions":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the actions service's workload credential may append timeline system events.",
+        )
     cid = await _resolve_case_id(case_id, db, user.tenant_id)
     exists = (
         await db.execute(
@@ -1448,8 +1456,7 @@ async def append_timeline_event(
     if not exists:
         raise HTTPException(status_code=404, detail="Case not found.")
 
-    service = getattr(user, "workload_service", None)
-    author = f"service:{service}" if service else (getattr(user, "email", None) or "system")
+    author = "service:actions"
     row = (
         await db.execute(
             text("""

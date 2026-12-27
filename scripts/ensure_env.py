@@ -128,13 +128,6 @@ GENERATED: dict[str, tuple[Callable[[], str], str]] = {
         lambda: f"{WORKLOAD_PREFIX}{secrets.token_hex(24)}",
         "The agents service's own workload credential for the API. Revoke or rotate it at /api/v1/workload-identities.",
     ),
-    # The actions service's own workload credential for the API. It calls the
-    # API for one thing, putting a ChatOps verification prompt and its reply
-    # on the case timeline, and is provisioned with `cases:note` alone.
-    "AISOC_ACTIONS_API_CREDENTIAL": (
-        lambda: f"{WORKLOAD_PREFIX}{secrets.token_hex(24)}",
-        "The actions service's own workload credential for the API, for ChatOps timeline writes. Rotate at /api/v1/workload-identities.",
-    ),
     "AISOC_API_SERVICE_TOKEN": (
         lambda: secrets.token_urlsafe(32),
         "Shared bearer a peer service presents to the API. Gates the agent's customer tools, lake pivots and hunts.",
@@ -254,7 +247,6 @@ WORKLOAD_PREFIX = "aisoc_wl_"
 #: provisions its identity at startup with that service's scope set.
 WORKLOAD_CREDENTIALS: dict[str, str] = {
     "agents": "AISOC_AGENTS_API_CREDENTIAL",
-    "actions": "AISOC_ACTIONS_API_CREDENTIAL",
 }
 
 DECLARATIONS_KEY = "AISOC_WORKLOAD_IDENTITIES"

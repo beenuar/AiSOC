@@ -123,6 +123,35 @@ async def test_the_credential_cannot_write_an_ordinary_comment(world) -> None:
     assert resp.status_code == 403, f"the actions credential could write analyst comments ({resp.status_code})"
 
 
+async def test_an_analyst_cannot_author_a_system_note_here(world) -> None:
+    """GHSA-9mc5-hqgh-j6wf's shape: a system row renders unattributed and leaves the post-mortem.
+
+    An analyst holds cases:note, so the permission alone would let any of them
+    write one. The caller here is a real signed-in principal with that
+    permission and no workload identity.
+    """
+    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.main import app
+
+    client, _headers, tenant, case_id, _other, seed = world
+    analyst = CurrentUser(
+        user_id=uuid.uuid4(),
+        tenant_id=tenant,
+        role="infosec",
+        email="analyst@example.test",
+        resolved_permissions=frozenset({"cases:read", "cases:write", "cases:note"}),
+    )
+    app.dependency_overrides[get_current_user] = lambda: analyst
+    try:
+        resp = await client.post(f"/api/v1/cases/{case_id}/timeline", json=_event())
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert resp.status_code == 403, f"an analyst wrote a system note through the ChatOps route ({resp.status_code})"
+    async with seed.connect() as conn:
+        count = (await conn.execute(text("SELECT count(*) FROM aisoc_case_comments WHERE case_id = :c"), {"c": case_id})).scalar_one()
+    assert count == 0
+
+
 async def test_another_tenants_case_is_not_found(world) -> None:
     client, headers, _tenant, _case_id, other_case, seed = world
     resp = await client.post(f"/api/v1/cases/{other_case}/timeline", json=_event(), headers=headers)

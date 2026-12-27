@@ -72,6 +72,10 @@ ADMIN_WRITE_HANDLERS: dict[str, str] = {
     # Whether `resolved` is gated is an admin decision, not an
     # analyst act — an analyst records facts, an admin turns the contract on.
     "put_resolution_policy": "settings:write",
+    # ChatOps system events from the actions service. Narrower than
+    # cases:write, and the handler also refuses any caller that is not the
+    # actions workload credential, because analysts hold cases:note too.
+    "append_timeline_event": "cases:note",
 }
 
 

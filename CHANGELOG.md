@@ -9,18 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **ChatOps verification prompts and replies reach the case timeline.** The
-  actions service posted them to `POST /api/v1/cases/{id}/timeline`, a route
-  the API did not serve, with no tenant and with no credential for the API in
-  its container, so every one was lost to a warning. The API now serves that
-  route for the two ChatOps event types alone, recording each as a system
-  note under the permission `cases:note`. The actions service has its own
-  provisioned workload credential, `AISOC_ACTIONS_API_CREDENTIAL`, scoped to
-  `cases:note` and nothing else, which `make up` generates and declares
-  beside the agents one; the shared service token's role is unchanged.
-  `services/api/tests/test_chatops_timeline_live.py` proves the write, the
-  closed event set, that the credential cannot post an analyst comment, and
-  that another tenant's case is not found.
+- **The API takes ChatOps verification events on the case timeline, from the
+  actions service alone.** The actions service posted them to
+  `POST /api/v1/cases/{id}/timeline`, a route the API did not serve, with no
+  tenant, so every one was lost to a warning. The API now serves that route
+  for the two ChatOps event types, records each as a system note, and refuses
+  any caller but the actions service's own workload credential: `cases:note`
+  alone is not enough, since analysts hold it and a system note renders
+  unattributed (GHSA-9mc5-hqgh-j6wf). The provisioned scope set for `actions`
+  is `cases:note` and nothing else, and the client now sends the signed
+  tenant and only the fields the route reads. The installer starts issuing
+  the credential in a follow-up, once API images that know the `actions`
+  scope set are published: an API image that predates it refuses to start on
+  a declaration it cannot honour.
 
 ## [25.0.0] - 2026-12-27
 
