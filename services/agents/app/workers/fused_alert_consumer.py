@@ -78,10 +78,12 @@ from app.agents.triage_agent import run_triage
 from app.confidence.groundedness import score_groundedness
 from app.context import cloud_posture as cloud_posture_module
 from app.context import dispositions as dispositions_module
+from app.context import expected_activity as expected_activity_module
 from app.context import identity as identity_module
 from app.context import knowledge_base, vendor_evidence
 from app.context import privilege as privilege_module
 from app.context import triage_questions as triage_questions_module
+from app.context.expected_activity_store import ExpectedActivityStore
 from app.context.tenant_skills import select_skill
 from app.context.triage_questions_store import TriageQuestionStore
 from app.core.cost_governor import Decision, get_governor
@@ -630,6 +632,7 @@ class FusedAlertTriageWorker:
         # cache survives between alerts; with one per alert it would read
         # Postgres on every message and the cache would buy nothing.
         self._triage_questions = TriageQuestionStore()
+        self._expected_activity = ExpectedActivityStore()
         # Parity 6.9. Concurrency across entities, order within one.
         # Declared here rather than created in `start` so a test that
         # builds this worker without a broker still has lanes — the same
@@ -1111,6 +1114,21 @@ class FusedAlertTriageWorker:
         # anything here, and the free-text label decides nothing. After the
         # business-context block above, because a rule may have changed the
         # alert the questions are asked of.
+        # Expected activity (#2558): computed before the prompt, without the
+        # model, and recorded once with the verdict. A store that cannot read
+        # its table answers ``LookupFailed``, which the assessment names
+        # rather than treating as "nothing configured".
+        with timer.measure("expected_activity"):
+            try:
+                duties = await self._expected_activity.for_tenant(str(state.tenant_id) if state.tenant_id else None)
+                assessment = expected_activity_module.assess(state.raw_alert or {}, duties)
+                state.expected_activity = {
+                    "snapshot": assessment.to_snapshot(),
+                    "block": assessment.render_for_prompt(nonce=uuid.uuid4().hex),
+                }
+            except Exception as exc:  # noqa: BLE001 - never break triage
+                logger.warning("expected_activity.assess_failed", error=str(exc))
+
         with timer.measure("triage_questions"):
             answers, skipped = await self._answer_triage_questions(state)
         if answers or skipped:
@@ -2239,6 +2257,7 @@ class FusedAlertTriageWorker:
             proposed_actions=recommendations,
             business_context=state.business_context,
             business_impact=state.business_impact,
+            expected_activity=(state.expected_activity or {}).get("snapshot"),
             # Phase 4.5. The reads that happened, as ledger rows, in the same
             # transaction as the verdict they informed. `None` when the
             # pre-fetch is off, which writes no rows and restores the

@@ -547,6 +547,7 @@ def queue_priority(alert: Any, *, asset: Any = None, identity: Any = None) -> in
         )
         if identity is not None
         else None,
+        expected_activity=getattr(alert, "expected_activity", None),
     )
     return result.score
 
@@ -670,6 +671,7 @@ async def build_queue(
             # neutrally and says so in the rationale -- unlike `None`, which
             # omits the question from the basis entirely.
             identity=identity_contexts.get(alert.id, IdentityContext()),
+            expected_activity=alert.expected_activity,
         )
 
         item = QueueItem(

@@ -22,6 +22,9 @@ class Alert(Base):
     severity: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # critical/high/medium/low/info
     status: Mapped[str] = mapped_column(String(30), default="new", index=True)  # new/triaging/in_progress/resolved/fp/closed
     priority: Mapped[int] = mapped_column(Integer, default=50)  # 0-100
+    # What triage concluded about expected activity (#2558), recorded once with
+    # the verdict. Read by the review queue as one bounded factor.
+    expected_activity: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     # Classification
     category: Mapped[str | None] = mapped_column(String(100), nullable=True)

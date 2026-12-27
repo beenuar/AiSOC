@@ -122,11 +122,18 @@ def _worker_written_statuses() -> set[str]:
     test cannot drift from the writer the way the reader's tuple did.
     """
     source = _LEDGER.read_text(encoding="utf-8")
-    start = source.index("UPDATE alerts")
-    body = source[start : start + 2000]
-    case = re.search(r"status\s*=\s*CASE(.*?)END", body, re.DOTALL)
-    assert case, "the worker's `status = CASE` block is no longer where this test looks — re-point it"
-    return set(re.findall(r"THEN\s+'([a-z_]+)'", case.group(1)))
+    # The ledger writes `alerts` more than once (the verdict, and the recorded
+    # expected-activity assessment, #2558); the status is set by exactly one
+    # of those statements, and that is the one read here.
+    cases = []
+    for start in (m.start() for m in re.finditer(r"UPDATE alerts", source)):
+        body = source[start : start + 2000]
+        end = body.find('"""')
+        case = re.search(r"\bstatus\s*=\s*CASE(.*?)END", body[: end if end > 0 else None], re.DOTALL)
+        if case:
+            cases.append(case.group(1))
+    assert len(cases) == 1, f"expected the worker's one `status = CASE` block in ledger.py, found {len(cases)} — re-point this test"
+    return set(re.findall(r"THEN\s+'([a-z_]+)'", cases[0]))
 
 
 class TestTheWriterAndReaderAgree:

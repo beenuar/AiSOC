@@ -111,6 +111,12 @@ _EXPLOITABLE_VULN_FACTOR = 1.15
 #: one is interesting even at low severity.
 _BREAK_GLASS_FACTOR = 1.45
 
+#: A finding triage matched to a recorded, corroborated duty (#2558) ranks
+#: lower in the review queue, never out of it. One bounded factor: the duty
+#: explains the activity, it does not prove it legitimate, so the alert keeps
+#: its severity and status and stays in front of an analyst.
+_EXPECTED_ACTIVITY_FACTOR = 0.8
+
 #: Ceiling. Without it a critical alert on a critical host with a
 #: domain admin and a KEV exposure reaches a number that makes every
 #: other alert look identical by comparison.
@@ -170,6 +176,7 @@ def score_alert_priority(
     severity: str,
     asset: AssetContext | None = None,
     identity: IdentityContext | None = None,
+    expected_activity: dict[str, Any] | None = None,
 ) -> PriorityResult:
     """Priority for one alert, with every factor that moved it.
 
@@ -263,5 +270,19 @@ def score_alert_priority(
                     "reason": "a break-glass account is expected to be dormant, so any activity is notable",
                 }
             )
+
+    if isinstance(expected_activity, dict) and expected_activity.get("effect") == "lower_review_priority":
+        recorded_duty = expected_activity.get("duty")
+        duty: dict[str, Any] = recorded_duty if isinstance(recorded_duty, dict) else {}
+        score *= _EXPECTED_ACTIVITY_FACTOR
+        rationale.append(
+            {
+                "factor": _EXPECTED_ACTIVITY_FACTOR,
+                "reason": (
+                    f"matches expected activity {duty.get('id')} (version {duty.get('version')}), "
+                    "corroborated and not contradicted; recorded with the verdict"
+                ),
+            }
+        )
 
     return PriorityResult(score=min(MAX_SCORE, int(round(score))), base=base, rationale=rationale)

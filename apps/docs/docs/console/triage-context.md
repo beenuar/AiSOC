@@ -31,6 +31,7 @@ that is done differs by source and is described under
 | Tenant skills | Authored over the [tenant-skills API](./tenant-skills.md), backtested, activated — there is no console editor yet | Your own investigation approach for alerts of a given shape |
 | Knowledge-base runbooks | Documents you ingested at `/kb` | Excerpts from your runbooks that mention something this alert mentions, with citations |
 | Business-context rules | Authored on `/settings/business-context`, applied post-fusion → pre-triage | The prompt names which of your rules fired and what they changed (for example `severity medium → critical`), so the model never reasons over a severity nobody chose in the evidence |
+| Expected activity | Duties recorded at [`/api/v1/expected-activity`](./expected-activity.md), assessed before the model runs | Whether the actor, action and target match a recorded duty, with what corroborates or contradicts it. Context only: a match blocks auto-close and can lower review priority by one bounded factor, never severity |
 
 ## Business impact, cited or absent
 

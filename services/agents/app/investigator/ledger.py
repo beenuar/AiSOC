@@ -674,6 +674,7 @@ async def persist_auto_triage(
     business_context: dict[str, Any] | None = None,
     business_impact: dict[str, Any] | None = None,
     vendor_reads: list[dict[str, Any]] | None = None,
+    expected_activity: dict[str, Any] | None = None,
 ) -> bool:
     """Durably record an auto-triage outcome (issue #571) in ONE transaction:
 
@@ -880,6 +881,7 @@ async def persist_auto_triage(
                             # from "an older event predating this field".
                             **({"business_context": business_context} if business_context else {}),
                             **({"business_impact": business_impact} if business_impact else {}),
+                            **({"expected_activity": expected_activity} if expected_activity else {}),
                         }
                     ),
                     first.get("input_hash"),
@@ -905,6 +907,18 @@ async def persist_auto_triage(
                 # pass while the events it explains stayed at one.
                 if not _inserted_a_row(written):
                     llm_exchanges = []
+                elif expected_activity and alert_uuid is not None and not shadow:
+                    # Expected activity (#2558) is recorded on the alert once,
+                    # by the transaction that records the verdict, and only
+                    # from a live run. The queue reads it as one bounded,
+                    # explained factor in `priority_score`; severity, status
+                    # and the vendor's own `priority` are never touched.
+                    await conn.execute(
+                        "UPDATE alerts SET expected_activity = $3::jsonb WHERE id = $1 AND tenant_id = $2",
+                        alert_uuid,
+                        tenant_id,
+                        json.dumps(expected_activity, default=str),
+                    )
                 for exchange in llm_exchanges or []:
                     for kind, text in (
                         ("llm_prompt", exchange.get("prompt")),

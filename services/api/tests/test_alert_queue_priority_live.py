@@ -187,3 +187,42 @@ async def test_no_inventory_scores_severity_alone(db) -> None:
     # omitting the question. The score is still severity alone.
     assert [r["factor"] for r in item.priority_basis["rationale"]] == [1.0]
     assert "unknown" in item.priority_basis["rationale"][0]["reason"]
+
+
+def _expected(effect: str) -> dict:
+    return {"status": "match", "effect": effect, "duty": {"id": "duty-1", "version": 3}, "supporting": [], "contradicting": []}
+
+
+@pytest.mark.asyncio
+async def test_a_recorded_corroborated_duty_ranks_the_alert_lower_and_says_why(db) -> None:
+    """#2558: the assessment triage recorded on the alert is one bounded factor.
+
+    Inserted first, so insertion order argues for the explained alert.
+    """
+    explained = _alert(TENANT, "Group membership changed by finance IT", "host-a")
+    explained.expected_activity = _expected("lower_review_priority")
+    unexplained = _alert(TENANT, "Group membership changed by someone else", "host-b")
+    db.add_all([explained, unexplained])
+    await db.commit()
+
+    resp = await build_queue(db, tenant_id=TENANT, user_id=USER, owner="unassigned")
+    order = [item.id for item in resp.items]
+    assert order.index(unexplained.id) < order.index(explained.id)
+    item = next(i for i in resp.items if i.id == explained.id)
+    assert item.priority_score == 480  # high base 600 x 0.8, never removed from the queue
+    assert item.status == "new" and item.severity == "high"
+    assert any("expected activity duty-1 (version 3)" in r["reason"] for r in item.priority_basis["rationale"])
+
+
+@pytest.mark.asyncio
+async def test_a_contradicted_match_changes_nothing(db) -> None:
+    """The negative control: a match with no relief recorded leaves the score at severity."""
+    alert = _alert(TENANT, "Group membership changed from an unexpected network", "host-c")
+    alert.expected_activity = _expected("none")
+    db.add(alert)
+    await db.commit()
+
+    resp = await build_queue(db, tenant_id=TENANT, user_id=USER, owner="unassigned")
+    item = next(i for i in resp.items if i.id == alert.id)
+    assert item.priority_score == 600
+    assert not any("expected activity" in r["reason"] for r in item.priority_basis["rationale"])
