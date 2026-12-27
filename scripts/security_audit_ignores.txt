@@ -283,3 +283,22 @@ pnpm|GHSA-42h4-gpjh-8xhf|domutils 1.x-3.x under docs-build and test tooling only
 # and cheerio-select 2.x). Nothing in this tree parses RSS or Atom feeds, so
 # getFeed() is never reached. Same basis and expiry as the entry above.
 pnpm|GHSA-67qx-9g9r-35qr|domutils 2.x-3.x getFeed() under Docusaurus build tooling only; no feed parsing anywhere in this tree; patch is a major its consumers pin below|2027-01-31
+# ── 2026-12-27 four more domutils and three css-what advisories, same shape ─
+# Published 2026-12-02 to 12-04 with first patches domutils 4.1.0 and css-what
+# 8.1.0, both new majors. Re-traced with `pnpm why` against this lockfile:
+# every copy resolves under @aisoc/docs (Docusaurus 3.10: cheerio 1.0.0-rc.12,
+# cheerio-select 2.x, css-select 4.x and 5.x, htmlparser2 6.x and 8.x, svgo
+# 3.x) or under @aisoc/web's jest-serializer-html (htmlparser2 3.x, domutils
+# 1.7.0, a test snapshot serializer). No consumer has a release that accepts
+# the patched majors: cheerio 1.2.0 and cheerio-select 2.1.0 still pin
+# domutils ^3 and css-what ^6, and svgo 4.1.0 pins css-what ^7. All of it
+# parses the repository's own HTML and CSS at build or test time; nothing
+# ships it and nothing feeds it outside input. Same basis and expiry as the
+# two entries above; retire them together when Docusaurus moves.
+pnpm|GHSA-f3vc-4w2g-4762|domutils 1.x-3.x text extraction stack depth, docs-build and test tooling only (Docusaurus, jest-serializer-html); patch is a major no consumer accepts; nothing ships|2027-01-31
+pnpm|GHSA-5pwf-qwq7-cwxj|domutils 1.x-3.x findOne() stack depth, docs-build and test tooling only; patch is a major no consumer accepts; nothing ships|2027-01-31
+pnpm|GHSA-pvqx-4ghw-x6gp|domutils 1.x-3.x node position comparison cost, docs-build and test tooling only; patch is a major no consumer accepts; nothing ships|2027-01-31
+pnpm|GHSA-qx47-vpjg-465w|domutils 3.x find()/findAll() cost under Docusaurus build tooling only; patch is a major no consumer accepts; nothing ships|2027-01-31
+pnpm|GHSA-4x64-245j-54h4|css-what 6.x selector re-emission under Docusaurus build tooling only (css-select, cheerio-select, svgo); no consumer accepts 8.x; selectors are the repository's own|2027-01-31
+pnpm|GHSA-2xp8-p559-r942|css-what 6.x parser stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
+pnpm|GHSA-9j36-46c5-8qff|css-what 6.x serializer stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
