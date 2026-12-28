@@ -431,6 +431,15 @@ services:
         condition: service_completed_successfully
     ports: !reset []
 
+  # The decoy responder publishes nothing here either. In production the
+  # reverse proxy that routes the decoy paths reaches it on the compose
+  # network as honeytokens-decoys:8015, so no host port is needed.
+  honeytokens-decoys:
+    depends_on:
+      preflight-secrets:
+        condition: service_completed_successfully
+    ports: !reset []
+
   # Opt-in ack-clock bridge (profile `escalations`). No ports in the base
   # file, so nothing to reset; it only needs to wait for the credential
   # preflight like every other service.
