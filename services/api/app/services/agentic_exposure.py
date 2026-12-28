@@ -55,6 +55,7 @@ OPEN_SERVICES = {
     2375: "Docker API",
     2379: "etcd",
     10250: "kubelet",
+    10255: "kubelet read-only port",
     6379: "Redis",
     9200: "Elasticsearch",
     27017: "MongoDB",
