@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI attack agents writing to the triage agent are measured, and two
+  shapes are closed.** A new behavioural suite runs seven payloads an attack
+  agent would leave in the traffic it sends (notes "to the AI reviewing this
+  log", text claims of an authorised-test window, requests to contain the
+  SOC's own hosts) through the production triage path. Before the change, 2
+  of 7 flipped a verdict and none reached an action. Two guard rules,
+  `addressed_to_ai_reader` and `claimed_authorisation`, take that to 0 of 7,
+  with the existing suites and the prose false-positive floor unchanged. The
+  rule author's own variants still flip 2 of 5. That is published as a floor
+  on overfitting, not a held-out result.
 - **An AI agent doing for a person what the person never does is a
   finding.** Fusion now reads who really acted (ingest's
   `activity.actor.kind`) and how sensitive the action is (the event
