@@ -62,13 +62,18 @@ def _literal(path: Path, name: str) -> Any:
     """The value of a module-level assignment, by its literal."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in tree.body:
-        target = (
-            node.target
-            if isinstance(node, ast.AnnAssign)
-            else (node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None)
-        )
-        if isinstance(target, ast.Name) and target.id == name and node.value is not None:
-            return node.value
+        # Narrowed per type rather than read through a shared `node.value`:
+        # `ast.stmt` has no `value`, and the two assignment shapes are the only
+        # statements that carry one.
+        if isinstance(node, ast.AnnAssign):
+            target: ast.expr | None = node.target
+            value: ast.expr | None = node.value
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target, value = node.targets[0], node.value
+        else:
+            continue
+        if isinstance(target, ast.Name) and target.id == name and value is not None:
+            return value
     raise SystemExit(f"build_agentic_coverage: {path.relative_to(ROOT)} defines no {name}")
 
 
