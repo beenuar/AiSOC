@@ -592,6 +592,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("INTEL_ACTIONS_ENABLED", "AISOC_INTEL_ACTIONS_ENABLED"),
     )
     INTEL_ACTIONS_INTERVAL_SECONDS: int = 300
+    # Agentic containment blocks that a tenant's policy gives an end time are
+    # released by this sweep, through governed dispatch. On by default: with
+    # no policy that sets an expiry there is nothing for it to release, and
+    # a block a tenant asked to end must not depend on a second switch.
+    AGENTIC_BLOCK_EXPIRY_ENABLED: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("AGENTIC_BLOCK_EXPIRY_ENABLED", "AISOC_AGENTIC_BLOCK_EXPIRY_ENABLED"),
+    )
+    AGENTIC_BLOCK_EXPIRY_INTERVAL_SECONDS: int = 60
     # Findings delivered into each opted-in tenant's Amazon Security Lake as
     # OCSF Parquet (app/services/security_lake.py). Tenants opt in through
     # their own settings, so the worker runs by default and does nothing for

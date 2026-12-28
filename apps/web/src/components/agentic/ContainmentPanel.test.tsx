@@ -40,6 +40,7 @@ function policy(overrides: Record<string, unknown> = {}) {
     require_approval: true,
     approval_minutes: 15,
     escalate_after_minutes: null,
+    block_expires_minutes: null,
     version: 0,
     updated_by: null,
     updated_at: null,
@@ -85,6 +86,16 @@ describe('ContainmentPanel', () => {
     containmentTempo.mockResolvedValue({ window_days: 30, totals: { runs: 0, contained: 0, median_time_to_contain_seconds: null, measured: 0, ahead: 0, ahead_rate: null }, scenarios: {}, runs: [] });
   });
 
+  it('offers a block release time only where the scenario can block', async () => {
+    containment.mockResolvedValue({
+      actions: ACTIONS,
+      scenarios: [policy(), policy({ scenario: 'model_api_from_host', label: 'First model API call', allowed_actions: ['isolate_host'], actions: ['isolate_host'] })],
+    });
+    renderPanel();
+    expect(await screen.findByLabelText('Block release minutes for Web shell upgrade chain')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Block release minutes for First model API call')).toBeNull();
+  });
+
   it('shows each scenario off with only the actions it allows', async () => {
     renderPanel();
     const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
@@ -103,6 +114,7 @@ describe('ContainmentPanel', () => {
     fireEvent.click(within(row).getByLabelText('block_ip'));
     fireEvent.change(within(row).getByLabelText('Approval minutes for Web shell upgrade chain'), { target: { value: '10' } });
     fireEvent.change(within(row).getByLabelText('Escalation minutes for Web shell upgrade chain'), { target: { value: '4' } });
+    fireEvent.change(within(row).getByLabelText('Block release minutes for Web shell upgrade chain'), { target: { value: '120' } });
     fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(setContainment).toHaveBeenCalledTimes(1));
     expect(setContainment).toHaveBeenCalledWith('web_shell_chain', {
@@ -111,6 +123,7 @@ describe('ContainmentPanel', () => {
       require_approval: true,
       approval_minutes: 10,
       escalate_after_minutes: 4,
+      block_expires_minutes: 120,
     });
     await waitFor(() => expect(containment).toHaveBeenCalledTimes(2));
   });
@@ -173,8 +186,8 @@ describe('ContainmentPanel', () => {
       totals: { runs: 2, contained: 2, median_time_to_contain_seconds: 90, measured: 2, ahead: 1, ahead_rate: 0.5 },
       scenarios: {},
       runs: [
-        { id: '1', alert_id: 'a1', alert_title: 'Web shell on web-01', scenario: 'web_shell_chain', run_id: 'r1', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 60, attacker_stage_seconds: 150, verdict: 'ahead' },
-        { id: '2', alert_id: 'a2', alert_title: 'Callbacks from api-02', scenario: 'callback_rotation', run_id: 'r2', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 400, attacker_stage_seconds: 150, verdict: 'behind' },
+        { id: '1', alert_id: 'a1', alert_title: 'Web shell on web-01', scenario: 'web_shell_chain', run_id: 'r1', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 60, attacker_stage_seconds: 150, verdict: 'ahead', block_expiries: [{ vendor_id: 'cloudflare', target: '192.0.2.10', expires_at: '2026-12-28T02:00:00Z', state: 'released', detail: null, settled_at: '2026-12-28T02:00:05Z' }] },
+        { id: '2', alert_id: 'a2', alert_title: 'Callbacks from api-02', scenario: 'callback_rotation', run_id: 'r2', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 400, attacker_stage_seconds: 150, verdict: 'behind', block_expiries: [{ vendor_id: 'acme', target: '198.51.100.3', expires_at: '2026-12-28T02:00:00Z', state: 'unsupported', detail: 'no handle', settled_at: null }] },
       ],
     });
     renderPanel();
@@ -182,5 +195,7 @@ describe('ContainmentPanel', () => {
     expect(screen.getByText('Ahead of the attacker')).toBeInTheDocument();
     expect(screen.getByText('Behind the attacker')).toHaveClass('text-red-300');
     expect(screen.getByText('7 min')).toBeInTheDocument();
+    expect(screen.getByText('Block on 192.0.2.10 released')).toBeInTheDocument();
+    expect(screen.getByText('Block on 198.51.100.3 must be removed by hand')).toBeInTheDocument();
   });
 });

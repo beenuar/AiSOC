@@ -67,6 +67,36 @@ default.
   app, once. It must be shorter than the wait. An approval that was decided
   before the escalation time is not escalated.
 
+## Blocks that end
+
+An AI attack agent rotates addresses within minutes, and the addresses it
+leaves behind are reassigned within weeks. A block that never ends turns an
+incident's automation into a permanent outage for whoever gets the address
+next. For a scenario that can block, **Release blocks after** sets how long
+a containment block stands, from 5 minutes to 30 days. Leave it empty and
+blocks stand until someone removes them.
+
+When the time is up, AiSOC releases the block through the same governed
+dispatch every response action takes: `allow_ip` on the vendor that placed
+the block, addressed by the vendor's own handle for it (the rule id, tag or
+address group it reported when it blocked). Releases are supported for
+Cloudflare, PAN-OS, FortiGate and AWS security groups. Governance still
+decides:
+
+- if the tenant does not let playbooks execute, the release is a preview,
+  shown as **previewed only**;
+- if the capability contract holds removing a block for an analyst, the
+  release **waits for an analyst**;
+- if the vendor refuses, the release is **failed**, with the vendor's
+  reason;
+- if the vendor reported nothing a release can address, the block is shown
+  as **must be removed by hand**, and AiSOC does not guess.
+
+Each run in the **Faster than the attacker?** table lists its blocks and
+where each release stands. The API sweeps due releases once a minute
+(`AGENTIC_BLOCK_EXPIRY_ENABLED`, on by default, and
+`AGENTIC_BLOCK_EXPIRY_INTERVAL_SECONDS`).
+
 ## Authorised tests
 
 A red-team or purple-team exercise looks exactly like the intrusion it

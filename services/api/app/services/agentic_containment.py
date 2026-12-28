@@ -36,7 +36,7 @@ import ipaddress
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -152,14 +152,14 @@ def clean_actions(scenario: Scenario, actions: list[str] | tuple[str, ...]) -> l
 
 _POLICIES_SQL = text("""
     SELECT scenario, mode, actions, require_approval, approval_minutes, escalate_after_minutes,
-           version, updated_by::text AS updated_by, updated_at
+           block_expires_minutes, version, updated_by::text AS updated_by, updated_at
       FROM agentic_containment_policies
      WHERE tenant_id = CAST(:t AS uuid)
 """)
 
 _POLICY_SQL = text("""
     SELECT scenario, mode, actions, require_approval, approval_minutes, escalate_after_minutes,
-           version, updated_by::text AS updated_by, updated_at
+           block_expires_minutes, version, updated_by::text AS updated_by, updated_at
       FROM agentic_containment_policies
      WHERE tenant_id = CAST(:t AS uuid) AND scenario = :s
 """)
@@ -167,20 +167,21 @@ _POLICY_SQL = text("""
 _UPSERT_SQL = text("""
     INSERT INTO agentic_containment_policies
         (tenant_id, scenario, mode, actions, require_approval, approval_minutes,
-         escalate_after_minutes, updated_by)
-    VALUES (CAST(:t AS uuid), :s, :mode, :actions, :approval, :minutes, :escalate, CAST(:by AS uuid))
+         escalate_after_minutes, block_expires_minutes, updated_by)
+    VALUES (CAST(:t AS uuid), :s, :mode, :actions, :approval, :minutes, :escalate, :expires, CAST(:by AS uuid))
     ON CONFLICT (tenant_id, scenario) DO UPDATE
        SET mode = EXCLUDED.mode,
            actions = EXCLUDED.actions,
            require_approval = EXCLUDED.require_approval,
            approval_minutes = EXCLUDED.approval_minutes,
            escalate_after_minutes = EXCLUDED.escalate_after_minutes,
+           block_expires_minutes = EXCLUDED.block_expires_minutes,
            updated_by = EXCLUDED.updated_by,
            version = agentic_containment_policies.version + 1,
            updated_at = now()
      WHERE agentic_containment_policies.tenant_id = CAST(:t AS uuid)
     RETURNING scenario, mode, actions, require_approval, approval_minutes, escalate_after_minutes,
-              version, updated_by::text AS updated_by, updated_at
+              block_expires_minutes, version, updated_by::text AS updated_by, updated_at
 """)
 
 
@@ -196,6 +197,7 @@ def _policy_view(scenario: Scenario, row: Any | None) -> dict[str, Any]:
             "require_approval": True,
             "approval_minutes": 15,
             "escalate_after_minutes": None,
+            "block_expires_minutes": None,
             "version": 0,
             "updated_by": None,
             "updated_at": None,
@@ -216,6 +218,7 @@ def _policy_view(scenario: Scenario, row: Any | None) -> dict[str, Any]:
         "require_approval": bool(data["require_approval"]),
         "approval_minutes": int(data["approval_minutes"]),
         "escalate_after_minutes": data.get("escalate_after_minutes"),
+        "block_expires_minutes": data.get("block_expires_minutes"),
         "version": int(data["version"]),
         "updated_by": data.get("updated_by"),
         "updated_at": updated_at.isoformat() if updated_at else None,
@@ -243,6 +246,7 @@ async def set_policy(
     approval_minutes: int,
     escalate_after_minutes: int | None,
     updated_by: str | uuid.UUID | None,
+    block_expires_minutes: int | None = None,
 ) -> dict[str, Any]:
     scenario = SCENARIOS.get(scenario_key)
     if scenario is None:
@@ -256,6 +260,8 @@ async def set_policy(
         raise PolicyError("approval_minutes must be between 1 and 1440")
     if escalate_after_minutes is not None and not 1 <= escalate_after_minutes < approval_minutes:
         raise PolicyError("escalate_after_minutes must be at least 1 and less than approval_minutes")
+    if block_expires_minutes is not None and not 5 <= block_expires_minutes <= 43200:
+        raise PolicyError("block_expires_minutes must be between 5 and 43200 (30 days), or empty for blocks that stand")
     row = (
         await db.execute(
             _UPSERT_SQL,
@@ -267,6 +273,7 @@ async def set_policy(
                 "approval": require_approval,
                 "minutes": approval_minutes,
                 "escalate": escalate_after_minutes,
+                "expires": block_expires_minutes,
                 "by": str(updated_by) if updated_by else None,
             },
         )
@@ -568,6 +575,7 @@ async def decide(db: AsyncSession, tenant_id: str | uuid.UUID, alert: dict[str, 
                 "expires_hours": round(policy["approval_minutes"] / 60.0, 4),
                 "escalate_after_minutes": policy["escalate_after_minutes"],
             },
+            "block_expires_minutes": policy["block_expires_minutes"],
             "policy_version": policy["version"],
             "reason": f"{scenario.key} is {policy['mode']} for this tenant",
         }
@@ -621,13 +629,16 @@ def _clean_record_actions(actions: list[dict[str, Any]]) -> list[dict[str, Any]]
         capability = str(action.get("capability") or "")
         if capability not in ACTIONS:
             raise PolicyError(f"{capability!r} is not a containment action")
-        out.append(
-            {
-                "capability": capability,
-                "executed": action.get("executed") is True,
-                "status": str(action.get("status") or "")[:40],
-            }
-        )
+        cleaned: dict[str, Any] = {
+            "capability": capability,
+            "executed": action.get("executed") is True,
+            "status": str(action.get("status") or "")[:40],
+            "vendor_id": str(action.get("vendor_id") or "")[:64],
+        }
+        raw = action.get("rollback_data")
+        if isinstance(raw, dict):
+            cleaned["rollback_data"] = {str(k)[:40]: (v if isinstance(v, int | None) else str(v)[:200]) for k, v in list(raw.items())[:12]}
+        out.append(cleaned)
     return out
 
 
@@ -669,7 +680,9 @@ async def record_run(
             },
         )
     ).one()
-    return str(row._mapping["id"])
+    record_id = str(row._mapping["id"])
+    await _schedule_expiries(db, str(tenant_id), record_id, scenario, cleaned, finished_at)
+    return record_id
 
 
 def _median(values: list[float]) -> float | None:
@@ -714,6 +727,7 @@ async def tempo(db: AsyncSession, tenant_id: str | uuid.UUID, *, days: int = 30)
             m = s._mapping
             stages.setdefault(m["chain_id"], []).append(m["first_seen"])
 
+    expiries = await expiries_for(db, tenant, [r["id"] for r in rows])
     runs: list[dict[str, Any]] = []
     for r in rows:
         seen = r.get("seen_at")
@@ -739,6 +753,7 @@ async def tempo(db: AsyncSession, tenant_id: str | uuid.UUID, *, days: int = 30)
                 "time_to_contain_seconds": round(ttc, 1) if ttc is not None else None,
                 "attacker_stage_seconds": round(pace, 1) if pace is not None else None,
                 "verdict": verdict,
+                "block_expiries": expiries.get(r["id"], []),
             }
         )
 
@@ -765,3 +780,195 @@ async def tempo(db: AsyncSession, tenant_id: str | uuid.UUID, *, days: int = 30)
         },
         "runs": runs,
     }
+
+
+# ── Blocks that end ─────────────────────────────────────────────────────────
+
+#: How each vendor's block is released: which ``allow_ip`` arm, and which of
+#: its parameters come from the handle the vendor reported when it blocked.
+#: The keys on the right are the ones the executors read (``CloudflareAllowIP``
+#: reads ``rule_id`` and ``cf_zone_id``; ``PanOsAllowIP`` reads ``pan_tag``;
+#: ``FortiGateAllowIP`` reads ``fgt_address_group``; the security-group arm
+#: reads ``aws_security_group_id``, ``port`` and ``protocol``). A vendor not
+#: listed here has no release this module can address, and its block is
+#: recorded as ``unsupported`` rather than guessed at.
+RELEASES: dict[str, tuple[str, dict[str, str]]] = {
+    "cloudflare": ("cloudflare", {"rule_id": "rule_id", "cf_zone_id": "zone_id"}),
+    "panos": ("panos", {"pan_tag": "tag"}),
+    "fortigate": ("fortigate", {"fgt_address_group": "group"}),
+    "aws_sg": ("aws_security_groups", {"aws_security_group_id": "sg_id", "port": "port", "protocol": "protocol"}),
+}
+
+_EXPIRES_SQL = text("""
+    SELECT block_expires_minutes
+      FROM agentic_containment_policies
+     WHERE tenant_id = CAST(:t AS uuid) AND scenario = :s
+""")
+
+_INSERT_EXPIRY_SQL = text("""
+    INSERT INTO agentic_block_expiries
+        (tenant_id, record_id, vendor_id, target, release_params, expires_at, state, detail, settled_at)
+    VALUES (CAST(:t AS uuid), CAST(:record AS uuid), :vendor, :target, CAST(:params AS jsonb), :expires, :state, :detail,
+            CASE WHEN :state = 'pending' THEN NULL ELSE now() END)
+    ON CONFLICT (record_id, vendor_id, target) DO NOTHING
+""")
+
+_CLAIM_DUE_SQL = text("""
+    UPDATE agentic_block_expiries
+       SET state = 'releasing'
+     WHERE id IN (
+            SELECT id FROM agentic_block_expiries
+             WHERE tenant_id = CAST(:t AS uuid) AND state = 'pending' AND expires_at <= :now
+             ORDER BY expires_at
+             LIMIT :n
+             FOR UPDATE SKIP LOCKED)
+       AND tenant_id = CAST(:t AS uuid)
+    RETURNING id::text AS id, vendor_id, target, release_params
+""")
+
+_SETTLE_SQL = text("""
+    UPDATE agentic_block_expiries
+       SET state = :state, detail = :detail, settled_at = now()
+     WHERE id = CAST(:id AS uuid) AND tenant_id = CAST(:t AS uuid) AND state = 'releasing'
+""")
+
+_EXPIRIES_FOR_RECORDS_SQL = text("""
+    SELECT record_id::text AS record_id, vendor_id, target, expires_at, state, detail, settled_at
+      FROM agentic_block_expiries
+     WHERE tenant_id = CAST(:t AS uuid) AND record_id = ANY(CAST(:records AS uuid[]))
+     ORDER BY expires_at
+""")
+
+
+def release_for(action: dict[str, Any]) -> tuple[str, str, dict[str, Any]] | None:
+    """``(allow_ip vendor arm, target, params)`` that releases this block, or ``None``."""
+    handle = action.get("rollback_data") or {}
+    target = str(handle.get("ip") or "").strip()
+    mapping = RELEASES.get(str(handle.get("vendor") or ""))
+    if not target or mapping is None:
+        return None
+    vendor, keys = mapping
+    params = {param: handle[source] for param, source in keys.items() if handle.get(source) not in (None, "")}
+    # Every handle part the arm needs must be there; a release that names the
+    # wrong rule, or no rule, removes nothing or the wrong thing.
+    required = {"cloudflare": {"rule_id", "cf_zone_id"}, "panos": {"pan_tag"}, "fortigate": {"fgt_address_group"}}.get(
+        vendor, {"aws_security_group_id"}
+    )
+    if not required <= params.keys():
+        return None
+    return vendor, target, params
+
+
+async def _schedule_expiries(
+    db: AsyncSession, tenant_id: str, record_id: str, scenario: str, actions: list[dict[str, Any]], finished_at: datetime
+) -> None:
+    blocks = [a for a in actions if a["capability"] == "block_ip" and a["executed"]]
+    if not blocks:
+        return
+    minutes = (await db.execute(_EXPIRES_SQL, {"t": tenant_id, "s": scenario})).scalar()
+    if not minutes:
+        return
+    expires = finished_at + timedelta(minutes=int(minutes))
+    for action in blocks:
+        release = release_for(action)
+        handle = action.get("rollback_data") or {}
+        if release is None:
+            await db.execute(
+                _INSERT_EXPIRY_SQL,
+                {
+                    "t": tenant_id,
+                    "record": record_id,
+                    "vendor": action.get("vendor_id") or str(handle.get("vendor") or "unknown"),
+                    "target": str(handle.get("ip") or "unknown")[:128],
+                    "params": "{}",
+                    "expires": expires,
+                    "state": "unsupported",
+                    "detail": "the vendor reported no handle a release can address; remove this block by hand",
+                },
+            )
+            continue
+        vendor, target, params = release
+        await db.execute(
+            _INSERT_EXPIRY_SQL,
+            {
+                "t": tenant_id,
+                "record": record_id,
+                "vendor": vendor,
+                "target": target,
+                "params": json.dumps(params),
+                "expires": expires,
+                "state": "pending",
+                "detail": None,
+            },
+        )
+
+
+#: What a governed release dispatch reported, as the expiry's final state.
+_RELEASE_STATES = {
+    "executed": "released",
+    "awaiting_completion": "released",
+    "pending_approval": "held",
+    "dry_run": "previewed",
+}
+
+
+async def release_due(
+    db: AsyncSession, tenant_id: str | uuid.UUID, *, now: datetime | None = None, limit: int = 50
+) -> list[dict[str, Any]]:
+    """Release this tenant's blocks whose time is up, through governed dispatch.
+
+    Each due row is claimed (``pending`` to ``releasing``) in the statement
+    that finds it, so two sweeps release a block once. The release is the
+    ``allow_ip`` capability on the vendor that placed the block, dispatched
+    exactly as a playbook step is: the tenant's own switch decides whether it
+    executes or previews, and the capability contract decides whether it
+    needs an analyst. Whatever came back is the row's final state.
+    """
+    from app.services import execution_switches
+    from app.services.playbook_step_dispatch import dispatch_step
+
+    tenant = str(tenant_id)
+    due = [dict(r._mapping) for r in (await db.execute(_CLAIM_DUE_SQL, {"t": tenant, "now": now or datetime.now(UTC), "n": limit})).all()]
+    if not due:
+        return []
+    dry_run = not await execution_switches.execution_permitted(db, uuid.UUID(tenant), "playbook_actions_execute")
+    settled = []
+    for row in due:
+        try:
+            report = await dispatch_step(
+                db,
+                tenant_id=uuid.UUID(tenant),
+                capability="allow_ip",
+                target=row["target"],
+                params=dict(row["release_params"] or {}),
+                vendor_id=row["vendor_id"],
+                confidence=None,
+                dry_run=dry_run,
+                requested_by="agentic-containment:block-expiry",
+            )
+            state = _RELEASE_STATES.get(report.status, "failed")
+            detail = report.summary if state != "failed" else f"{report.summary} {report.detail}".strip()
+        except Exception as exc:  # noqa: BLE001 - one release failing must not strand the others in 'releasing'
+            state, detail = "failed", f"the release could not be dispatched ({type(exc).__name__})"
+        await db.execute(_SETTLE_SQL, {"id": row["id"], "t": tenant, "state": state, "detail": detail[:500]})
+        settled.append({"id": row["id"], "target": row["target"], "vendor_id": row["vendor_id"], "state": state})
+    return settled
+
+
+async def expiries_for(db: AsyncSession, tenant_id: str, record_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    if not record_ids:
+        return {}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in (await db.execute(_EXPIRIES_FOR_RECORDS_SQL, {"t": tenant_id, "records": record_ids})).all():
+        m = dict(r._mapping)
+        out.setdefault(m["record_id"], []).append(
+            {
+                "vendor_id": m["vendor_id"],
+                "target": m["target"],
+                "expires_at": m["expires_at"].isoformat(),
+                "state": m["state"],
+                "detail": m["detail"],
+                "settled_at": m["settled_at"].isoformat() if m["settled_at"] else None,
+            }
+        )
+    return out

@@ -243,6 +243,34 @@ class TestHowItReadsTheResult:
         assert report.executed is True
         assert report.verification == "unverified"
 
+    async def test_an_executed_change_carries_the_vendors_handle_for_it(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Releasing a block later needs the rule the vendor made, not a guess."""
+        handle = {"ip": "203.0.113.9", "zone_id": "z1", "rule_id": "r1", "vendor": "cloudflare"}
+        _wire(
+            monkeypatch,
+            implementers=["crowdstrike"],
+            response={"result": {"status": "succeeded", "details": {"rollback_data": handle}}},
+        )
+        report = await _run()
+        assert report.rollback_data == handle
+        assert report.as_dict()["rollback_data"] == handle
+
+    async def test_a_preview_carries_no_handle_because_nothing_was_changed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _wire(
+            monkeypatch,
+            implementers=["crowdstrike"],
+            response={"result": {"status": "succeeded", "details": {"rollback_data": {"ip": "203.0.113.9"}}}},
+        )
+        report = await _run(dry_run=True)
+        assert report.rollback_data == {}
+        assert "rollback_data" not in report.as_dict()
+
 
 class TestWhatItSendsOn:
     async def test_confidence_and_provenance_reach_the_action_service(

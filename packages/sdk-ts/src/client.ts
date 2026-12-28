@@ -339,6 +339,8 @@ class AgenticClient extends ResourceClient {
       require_approval?: boolean;
       approval_minutes?: number;
       escalate_after_minutes?: number | null;
+      /** Release the scenario's blocks after this many minutes (5 to 43200); null leaves them standing. */
+      block_expires_minutes?: number | null;
     },
   ): Promise<Record<string, unknown>> {
     return this.request("PUT", `/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, change);

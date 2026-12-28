@@ -50,13 +50,17 @@ def build_record(run: Any) -> dict[str, Any] | None:
         result = step.get("result")
         if not isinstance(result, dict) or result.get("capability") not in CONTAINMENT_CAPABILITIES:
             continue
-        actions.append(
-            {
-                "capability": result["capability"],
-                "executed": result.get("executed") is True,
-                "status": str(result.get("status") or "")[:40],
-            }
-        )
+        action: dict[str, Any] = {
+            "capability": result["capability"],
+            "executed": result.get("executed") is True,
+            "status": str(result.get("status") or "")[:40],
+            "vendor_id": str(result.get("vendor_id") or "")[:64],
+        }
+        # The vendor's handle for what it changed, so the API can release a
+        # block when the tenant's policy says it should end.
+        if isinstance(result.get("rollback_data"), dict):
+            action["rollback_data"] = result["rollback_data"]
+        actions.append(action)
     return {
         "tenant_id": str(context.get("tenant_id") or ""),
         "alert_id": alert_id,

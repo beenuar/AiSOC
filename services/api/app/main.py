@@ -41,6 +41,7 @@ from app.services.plugin_manager import get_plugin_manager
 from app.services.schema_skew import readyz_probe
 from app.services.scim.resources import SCIM_CONTENT_TYPE
 from app.services.scim.resources import error_response as scim_error_response
+from app.workers.agentic_block_expiry import run_forever as run_agentic_block_expiry
 from app.workers.approval_expiry import run_forever as run_approval_expiry
 from app.workers.autonomy_drift import run_forever as run_autonomy_drift
 from app.workers.case_auto_close import run_forever as run_case_auto_close
@@ -96,6 +97,7 @@ _OPERATING_MODEL_LOCK_TTL_SECONDS = 300
 
 _CASE_AUTO_CLOSE_LOCK_TTL_SECONDS = 1800
 _INTEL_ACTIONS_LOCK_TTL_SECONDS = 900
+_AGENTIC_BLOCK_EXPIRY_LOCK_TTL_SECONDS = 300
 _SECURITY_LAKE_LOCK_TTL_SECONDS = 1800
 _COMMUNITY_PRECISION_LOCK_TTL_SECONDS = 3600
 # Comfortably past one pass. The scheduler's own poll is 300s and a pass
@@ -722,6 +724,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     else:
         logger.info("intel_actions worker disabled; leaked-credential and brand intelligence will not raise proposals or cases")
 
+    agentic_block_expiry_task: asyncio.Task | None = None
+    if background_workers and settings.AGENTIC_BLOCK_EXPIRY_ENABLED:
+        try:
+            agentic_block_expiry_task = asyncio.create_task(
+                _run_guarded_scheduler_worker(
+                    job_name="agentic_block_expiry",
+                    ttl_seconds=_AGENTIC_BLOCK_EXPIRY_LOCK_TTL_SECONDS,
+                    worker=run_agentic_block_expiry,
+                ),
+                name="agentic_block_expiry_worker",
+            )
+            logger.info("agentic_block_expiry worker started")
+        except Exception as exc:
+            logger.warning("agentic_block_expiry worker failed to start", error=str(exc))
+    else:
+        logger.info("agentic_block_expiry worker disabled; containment blocks will stand until removed")
+
     security_lake_task: asyncio.Task | None = None
     if background_workers and settings.SECURITY_LAKE_EXPORT_ENABLED:
         try:
@@ -946,6 +965,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.debug("intel_actions worker cancelled during shutdown")
         except Exception as exc:
             logger.warning("intel_actions worker shutdown error", error=type(exc).__name__)
+
+    if agentic_block_expiry_task is not None and not agentic_block_expiry_task.done():
+        agentic_block_expiry_task.cancel()
+        try:
+            await agentic_block_expiry_task
+        except asyncio.CancelledError:
+            logger.debug("agentic_block_expiry worker cancelled during shutdown")
+        except Exception as exc:
+            logger.warning("agentic_block_expiry worker shutdown error", error=type(exc).__name__)
 
     if security_lake_task is not None and not security_lake_task.done():
         security_lake_task.cancel()

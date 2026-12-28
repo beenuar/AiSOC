@@ -9474,6 +9474,7 @@ export interface ContainmentPolicy {
   require_approval: boolean;
   approval_minutes: number;
   escalate_after_minutes: number | null;
+  block_expires_minutes: number | null;
   version: number;
   updated_by: string | null;
   updated_at: string | null;
@@ -9491,6 +9492,7 @@ export interface ContainmentPolicyChange {
   require_approval?: boolean;
   approval_minutes?: number;
   escalate_after_minutes?: number | null;
+  block_expires_minutes?: number | null;
 }
 
 export interface AuthorisedTest {
@@ -9540,6 +9542,14 @@ export interface ContainmentRun {
   time_to_contain_seconds: number | null;
   attacker_stage_seconds: number | null;
   verdict: 'ahead' | 'behind' | 'not_contained' | 'not_measured';
+  block_expiries: {
+    vendor_id: string;
+    target: string;
+    expires_at: string;
+    state: 'pending' | 'releasing' | 'released' | 'held' | 'previewed' | 'failed' | 'unsupported';
+    detail: string | null;
+    settled_at: string | null;
+  }[];
 }
 
 export interface ContainmentTempo {

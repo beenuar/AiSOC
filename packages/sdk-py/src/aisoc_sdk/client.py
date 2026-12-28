@@ -287,14 +287,18 @@ class AgenticClient(_ResourceClient):
         require_approval: bool = True,
         approval_minutes: int = 15,
         escalate_after_minutes: int | None = None,
+        block_expires_minutes: int | None = None,
     ) -> dict[str, Any]:
         """Turns containment for one scenario off, to preview, or live, with a
-        subset of the actions it allows. Needs ``settings:write``; audited."""
+        subset of the actions it allows. ``block_expires_minutes`` releases the
+        scenario's blocks after that long (5 to 43200); ``None`` leaves them
+        standing. Needs ``settings:write``; audited."""
         body: dict[str, Any] = {
             "mode": mode,
             "require_approval": require_approval,
             "approval_minutes": approval_minutes,
             "escalate_after_minutes": escalate_after_minutes,
+            "block_expires_minutes": block_expires_minutes,
         }
         if actions is not None:
             body["actions"] = actions

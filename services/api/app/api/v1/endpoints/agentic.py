@@ -106,6 +106,9 @@ class ContainmentPolicyIn(BaseModel):
     require_approval: bool = True
     approval_minutes: int = Field(default=15, ge=1, le=1440)
     escalate_after_minutes: int | None = Field(default=None, ge=1, le=1440)
+    block_expires_minutes: int | None = Field(
+        default=None, ge=5, le=43200, description="How long a containment block stands before it is released; empty means until removed."
+    )
 
 
 class AuthorisedTestIn(BaseModel):
@@ -153,6 +156,7 @@ async def put_containment_policy(
             require_approval=body.require_approval,
             approval_minutes=body.approval_minutes,
             escalate_after_minutes=body.escalate_after_minutes,
+            block_expires_minutes=body.block_expires_minutes,
             updated_by=user.user_id,
         )
     except agentic_containment.PolicyError as exc:
@@ -167,7 +171,18 @@ async def put_containment_policy(
         action="agentic:containment_policy",
         resource="agentic_containment_policy",
         resource_id=scenario,
-        changes={k: policy[k] for k in ("mode", "actions", "require_approval", "approval_minutes", "escalate_after_minutes", "version")},
+        changes={
+            k: policy[k]
+            for k in (
+                "mode",
+                "actions",
+                "require_approval",
+                "approval_minutes",
+                "escalate_after_minutes",
+                "block_expires_minutes",
+                "version",
+            )
+        },
     )
     await db.commit()
     return policy

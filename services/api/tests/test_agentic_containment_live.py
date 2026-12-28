@@ -136,6 +136,7 @@ async def ctx():
                     await conn.execute(text("DELETE FROM agentic_containment_policies WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM authorised_tests WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agent_approvals WHERE tenant_id = :t"), {"t": t})
+                    await conn.execute(text("DELETE FROM agentic_block_expiries WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agentic_containment_records WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM alerts WHERE tenant_id = :t"), {"t": t})
             await owner.dispose()
@@ -471,3 +472,168 @@ async def test_a_record_is_the_engines_alone_and_stays_in_its_tenant(ctx, monkey
 
     ctx.act_as(ctx.other, ADMIN_PERMS)
     assert (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"] == []
+
+
+# ── Blocks that end ─────────────────────────────────────────────────────────
+
+CF_HANDLE = {"ip": "203.0.113.9", "zone_id": "zone-1", "rule_id": "rule-1", "vendor": "cloudflare"}
+
+
+async def _block_record(c: _Ctx, alert_id: str, run_id: str, *, finished: datetime, handle: dict) -> httpx.Response:
+    return await c.client.post(
+        "/api/v1/playbook-steps/containment-records",
+        headers=SERVICE,
+        json={
+            "tenant_id": str(c.tenant),
+            "alert_id": alert_id,
+            "scenario": "web_shell_chain",
+            "run_id": run_id,
+            "status": "completed",
+            "actions": [
+                {"capability": "block_ip", "executed": True, "status": "executed", "vendor_id": "cloudflare", "rollback_data": handle},
+                {"capability": "isolate_host", "executed": True, "status": "executed", "vendor_id": "crowdstrike"},
+            ],
+            "finished_at": finished.isoformat(),
+        },
+    )
+
+
+class _Report:
+    def __init__(self, status: str) -> None:
+        self.status = status
+        self.summary = f"{status} summary"
+        self.detail = ""
+
+
+async def _release(c: _Ctx, tenant: uuid.UUID, *, now: datetime) -> list[dict]:
+    from app.db.database import AsyncSessionLocal
+    from app.db.rls import set_rls_context
+    from app.services import agentic_containment
+
+    async with AsyncSessionLocal() as db:
+        await set_rls_context(db, tenant)
+        settled = await agentic_containment.release_due(db, tenant, now=now)
+        await db.commit()
+    return settled
+
+
+async def test_a_block_ends_when_the_policy_says_through_governed_dispatch(ctx, monkeypatch) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    from app.services import execution_switches, playbook_step_dispatch
+
+    sent: list[dict] = []
+    outcome = {"status": "executed"}
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        sent.append(kwargs)
+        if outcome["status"] == "boom":
+            raise RuntimeError("actions service down")
+        return _Report(outcome["status"])
+
+    async def _permitted(db, tenant_id, switch):  # noqa: ANN001, ANN202
+        return switch == "playbook_actions_execute"
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    monkeypatch.setattr(execution_switches, "execution_permitted", _permitted)
+
+    assert (await _put(ctx, "web_shell_chain", mode="live", actions=["block_ip"], block_expires_minutes=2)).status_code == 422
+    assert (await _put(ctx, "web_shell_chain", mode="live", actions=["block_ip"], block_expires_minutes=60)).status_code == 200
+    assert (await _decide(ctx, WEB_SHELL))["block_expires_minutes"] == 60
+
+    finished = datetime.now(UTC) - timedelta(minutes=5)
+    alert = await _alert(ctx, ctx.tenant, at=finished - timedelta(minutes=1), chain=None, stage=None)
+    assert (await _block_record(ctx, alert, "run-block", finished=finished, handle=CF_HANDLE)).status_code == 201
+    # A vendor that reported no handle: recorded, never guessed at.
+    assert (
+        await _block_record(ctx, alert, "run-sim", finished=finished, handle={"ip": "198.51.100.3", "rule_type": "block_ip"})
+    ).status_code == 201
+
+    runs = {r["run_id"]: r for r in (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]}
+    (pending,) = runs["run-block"]["block_expiries"]
+    assert pending["state"] == "pending" and pending["target"] == "203.0.113.9" and pending["vendor_id"] == "cloudflare"
+    assert datetime.fromisoformat(pending["expires_at"]) == finished + timedelta(minutes=60)
+    (unsupported,) = runs["run-sim"]["block_expiries"]
+    assert unsupported["state"] == "unsupported" and "by hand" in unsupported["detail"]
+
+    # Not yet due: nothing is released.
+    assert await _release(ctx, ctx.tenant, now=finished + timedelta(minutes=59)) == []
+    assert sent == []
+
+    settled = await _release(ctx, ctx.tenant, now=finished + timedelta(minutes=61))
+    assert [s["state"] for s in settled] == ["released"]
+    (call,) = sent
+    assert call["capability"] == "allow_ip" and call["vendor_id"] == "cloudflare" and call["target"] == "203.0.113.9"
+    assert call["params"] == {"rule_id": "rule-1", "cf_zone_id": "zone-1"}
+    assert call["dry_run"] is False and call["requested_by"] == "agentic-containment:block-expiry"
+
+    # Claimed once: a second sweep releases nothing.
+    assert await _release(ctx, ctx.tenant, now=finished + timedelta(minutes=90)) == []
+
+    # The other tenant's sweep never touches this tenant's blocks.
+    assert await _release(ctx, ctx.other, now=finished + timedelta(days=1)) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "state"), [("pending_approval", "held"), ("dry_run", "previewed"), ("failed", "failed"), ("boom", "failed")]
+)
+async def test_a_release_records_what_governance_and_the_vendor_said(ctx, monkeypatch, status, state) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    from app.services import execution_switches, playbook_step_dispatch
+
+    previews: list[bool] = []
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        previews.append(kwargs["dry_run"])
+        if status == "boom":
+            raise RuntimeError("actions service down")
+        return _Report(status)
+
+    async def _not_permitted(db, tenant_id, switch):  # noqa: ANN001, ANN202
+        return False
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    monkeypatch.setattr(execution_switches, "execution_permitted", _not_permitted)
+    assert (await _put(ctx, "web_shell_chain", mode="live", actions=["block_ip"], block_expires_minutes=5)).status_code == 200
+    finished = datetime.now(UTC) - timedelta(minutes=10)
+    alert = await _alert(ctx, ctx.tenant, at=finished, chain=None, stage=None)
+    assert (await _block_record(ctx, alert, f"run-{status}", finished=finished, handle=CF_HANDLE)).status_code == 201
+    settled = await _release(ctx, ctx.tenant, now=datetime.now(UTC))
+    assert [s["state"] for s in settled] == [state]
+    # The tenant does not let playbooks execute, so the release is a preview.
+    assert previews == [True]
+    (run,) = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]
+    assert run["block_expiries"][0]["state"] == state and run["block_expiries"][0]["settled_at"]
+
+
+async def test_no_expiry_means_the_block_stands(ctx, monkeypatch) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    assert (await _put(ctx, "web_shell_chain", mode="live", actions=["block_ip"])).status_code == 200
+    finished = datetime.now(UTC) - timedelta(days=2)
+    alert = await _alert(ctx, ctx.tenant, at=finished, chain=None, stage=None)
+    assert (await _block_record(ctx, alert, "run-stand", finished=finished, handle=CF_HANDLE)).status_code == 201
+    (run,) = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]
+    assert run["block_expiries"] == []
+
+
+async def test_the_worker_releases_due_blocks_in_each_tenant(ctx, monkeypatch) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    from app.services import execution_switches, playbook_step_dispatch
+    from app.workers import agentic_block_expiry
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        return _Report("executed")
+
+    async def _permitted(db, tenant_id, switch):  # noqa: ANN001, ANN202
+        return True
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    monkeypatch.setattr(execution_switches, "execution_permitted", _permitted)
+    assert (await _put(ctx, "web_shell_chain", mode="live", actions=["block_ip"], block_expires_minutes=5)).status_code == 200
+    finished = datetime.now(UTC) - timedelta(minutes=30)
+    alert = await _alert(ctx, ctx.tenant, at=finished, chain=None, stage=None)
+    assert (await _block_record(ctx, alert, "run-worker", finished=finished, handle=CF_HANDLE)).status_code == 201
+
+    released = await agentic_block_expiry.run_once()
+    assert released.get(str(ctx.tenant)) == 1
+    (run,) = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]
+    assert run["block_expiries"][0]["state"] == "released"

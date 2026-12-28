@@ -33557,6 +33557,20 @@ components:
           maxLength: 40
           title: Status
           default: ''
+        vendor_id:
+          type: string
+          maxLength: 64
+          title: Vendor Id
+          default: ''
+        rollback_data:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: 'null'
+          type: object
+          maxProperties: 12
+          title: Rollback Data
       type: object
       required:
       - capability
@@ -33648,6 +33662,15 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Escalate After Minutes
+        block_expires_minutes:
+          anyOf:
+          - type: integer
+            maximum: 43200.0
+            minimum: 5.0
+          - type: 'null'
+          title: Block Expires Minutes
+          description: How long a containment block stands before it is released;
+            empty means until removed.
       type: object
       required:
       - mode

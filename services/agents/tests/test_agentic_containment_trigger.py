@@ -274,9 +274,16 @@ class TestALiveRunIsRecorded:
             calls.append(request)
             if request.url.path == "/api/v1/playbook-steps/dispatch":
                 body = json.loads(request.content)
-                return httpx.Response(
-                    200, json={"capability": body["capability"], "status": "executed", "executed": True, "summary": "done"}
-                )
+                report = {
+                    "capability": body["capability"],
+                    "status": "executed",
+                    "executed": True,
+                    "summary": "done",
+                    "vendor_id": "cloudflare",
+                }
+                if body["capability"] == "block_ip":
+                    report["rollback_data"] = {"ip": "192.0.2.10", "zone_id": "z1", "rule_id": "r1", "vendor": "cloudflare"}
+                return httpx.Response(200, json=report)
             if request.url.path == "/api/v1/playbook-steps/containment-records":
                 return httpx.Response(201, json={"id": "rec-1"})
             return httpx.Response(200, json={})
@@ -311,6 +318,10 @@ class TestALiveRunIsRecorded:
         assert record["run_id"] == run.run_id and record["status"] == "completed"
         assert sorted(a["capability"] for a in record["actions"]) == ["block_ip", "isolate_host"]
         assert all(a["executed"] for a in record["actions"])
+        block = next(a for a in record["actions"] if a["capability"] == "block_ip")
+        assert block["vendor_id"] == "cloudflare"
+        assert block["rollback_data"] == {"ip": "192.0.2.10", "zone_id": "z1", "rule_id": "r1", "vendor": "cloudflare"}
+        assert "rollback_data" not in next(a for a in record["actions"] if a["capability"] == "isolate_host")
         assert record["finished_at"] == run.finished_at
         assert next(r for r in api_calls if r.url.path.endswith("/containment-records")).headers["x-aisoc-service-token"] == "engine-secret"
 

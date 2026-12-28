@@ -41,6 +41,7 @@ function PolicyRow({
   const [approval, setApproval] = useState(policy.require_approval);
   const [minutes, setMinutes] = useState(policy.approval_minutes);
   const [escalate, setEscalate] = useState<string>(policy.escalate_after_minutes ? String(policy.escalate_after_minutes) : '');
+  const [expires, setExpires] = useState<string>(policy.block_expires_minutes ? String(policy.block_expires_minutes) : '');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -61,6 +62,7 @@ function PolicyRow({
         require_approval: approval,
         approval_minutes: minutes,
         escalate_after_minutes: escalate ? Number(escalate) : null,
+        block_expires_minutes: expires ? Number(expires) : null,
       });
       setSaved(true);
       onSaved();
@@ -155,6 +157,25 @@ function PolicyRow({
           />{' '}
           min
         </label>
+        {policy.allowed_actions.includes('block_ip') ? (
+          <label>
+            Release blocks after{' '}
+            <input
+              type="number"
+              min={5}
+              max={43200}
+              value={expires}
+              placeholder="never"
+              onChange={(e) => {
+                setSaved(false);
+                setExpires(e.target.value);
+              }}
+              className="w-20 rounded border border-surface-border bg-surface-card px-1 text-fg-primary"
+              aria-label={`Block release minutes for ${policy.label}`}
+            />{' '}
+            min
+          </label>
+        ) : null}
         <button
           type="button"
           onClick={save}
@@ -358,6 +379,24 @@ function duration(seconds: number | null): string {
   return `${(seconds / 3600).toFixed(1)} h`;
 }
 
+function blockState(b: ContainmentRun['block_expiries'][number]): string {
+  switch (b.state) {
+    case 'pending':
+    case 'releasing':
+      return `Block on ${b.target} releases ${new Date(b.expires_at).toLocaleString()}`;
+    case 'released':
+      return `Block on ${b.target} released`;
+    case 'held':
+      return `Release of ${b.target} waits for an analyst`;
+    case 'previewed':
+      return `Release of ${b.target} previewed only`;
+    case 'failed':
+      return `Release of ${b.target} failed: ${b.detail ?? 'no detail'}`;
+    case 'unsupported':
+      return `Block on ${b.target} must be removed by hand`;
+  }
+}
+
 const VERDICT: Record<ContainmentRun['verdict'], string> = {
   ahead: 'Ahead of the attacker',
   behind: 'Behind the attacker',
@@ -408,7 +447,14 @@ function Tempo() {
                   <td className="py-1 pr-3 text-fg-primary">{r.alert_title ?? r.alert_id}</td>
                   <td className="py-1 pr-3 text-fg-primary">{r.contained ? duration(r.time_to_contain_seconds) : 'not contained'}</td>
                   <td className="py-1 pr-3 text-fg-primary">{duration(r.attacker_stage_seconds)}</td>
-                  <td className={`py-1 text-xs ${r.verdict === 'behind' ? 'text-red-300' : 'text-fg-muted'}`}>{VERDICT[r.verdict]}</td>
+                  <td className={`py-1 text-xs ${r.verdict === 'behind' ? 'text-red-300' : 'text-fg-muted'}`}>
+                    {VERDICT[r.verdict]}
+                    {r.block_expiries.map((b) => (
+                      <span key={`${b.vendor_id}:${b.target}`} className="block">
+                        {blockState(b)}
+                      </span>
+                    ))}
+                  </td>
                 </tr>
               ))}
             </tbody>

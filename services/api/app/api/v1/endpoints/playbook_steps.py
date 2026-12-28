@@ -249,6 +249,9 @@ class ContainmentActionReport(BaseModel):
     capability: str = Field(..., max_length=40)
     executed: bool = False
     status: str = Field(default="", max_length=40)
+    vendor_id: str = Field(default="", max_length=64)
+    #: The vendor's handle for the change, as its executor captured it.
+    rollback_data: dict[str, str | int | None] = Field(default_factory=dict, max_length=12)
 
 
 class ContainmentRunReport(BaseModel):

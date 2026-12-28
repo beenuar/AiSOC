@@ -359,6 +359,7 @@ async def test_agentic_containment_round_trip(httpx_mock: HTTPXMock) -> None:
         "require_approval": True,
         "approval_minutes": 15,
         "escalate_after_minutes": 4,
+        "block_expires_minutes": None,
     }
 
 

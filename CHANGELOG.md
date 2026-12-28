@@ -121,6 +121,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the attacker's median time between stages of its attack story: ahead,
   behind, pace not measured (fewer than two stages), or ran and touched
   nothing. Records come only from the playbook engine's service path.
+- **Containment blocks that end.** A scenario that can block takes a release
+  time (5 minutes to 30 days). When it is up, the API releases the block
+  through governed dispatch, using `allow_ip` on the vendor that placed it and
+  that vendor's own rule id, tag or address group. A preview, an analyst hold,
+  a vendor refusal and a block with no usable handle are each recorded as
+  such, never as released. Cloudflare, PAN-OS, FortiGate and AWS security
+  groups are supported. An executed step's report now carries the vendor's
+  handle for what it changed (`rollback_data`).
 - **Approvals that escalate.** An approval step can name
   `escalate_after_minutes`. When it passes unanswered, the playbook sweeper
   claims it once and the API pushes it to the tenant's active admins and SOC
