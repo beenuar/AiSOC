@@ -34,7 +34,7 @@
     "executable": 3525,
     "onDisk": 7410
   },
-  "gateScripts": 159,
+  "gateScripts": 160,
   "regenerateWith": "python3 scripts/build_trust_page.py",
   "requiredChecks": {
     "branch": "main",

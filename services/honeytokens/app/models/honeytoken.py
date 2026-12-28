@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -104,3 +104,22 @@ class HoneytokenTrigger(Base):
     alert_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class HoneytokenDecoyRoute(Base):
+    """Where one decoy answers. Unique per host and route, across tenants.
+
+    No tenant column, deliberately: see ``alembic/versions/0005_decoy_routes.py``.
+    The decoy's own ``honeytokens`` row carries the tenant.
+    """
+
+    __tablename__ = "honeytoken_decoy_routes"
+    __table_args__ = (UniqueConstraint("host", "route", name="uq_honeytoken_decoy_routes_host_route"),)
+
+    honeytoken_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("honeytokens.id", ondelete="CASCADE"), primary_key=True)
+    host: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The exact path, or the prefix of a decoy that owns a subtree.
+    route: Mapped[str] = mapped_column(Text, nullable=False)
+    decoy: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

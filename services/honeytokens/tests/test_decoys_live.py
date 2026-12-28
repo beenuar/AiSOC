@@ -26,7 +26,7 @@ from app.api import routes
 from app.core.config import settings
 from app.decoys import responder
 from app.decoys.catalog import new_decoy
-from app.models.honeytoken import Honeytoken
+from app.models.honeytoken import Honeytoken, HoneytokenDecoyRoute
 from app.security.service_auth import require_service_auth
 from app.security.tenant_scope import TenantPrincipal, require_console_or_service_auth
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -101,6 +101,12 @@ async def _plant(
     )
     async with sessions() as db:
         db.add(token)
+        await db.flush()
+        db.add(
+            HoneytokenDecoyRoute(
+                honeytoken_id=token.id, host=host, route=decoy.get("prefix") or decoy["path"], decoy=decoy, expires_at=token.expires_at
+            )
+        )
         await db.commit()
         await db.refresh(token)
     return token.id, decoy

@@ -43,8 +43,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
-from app.decoys.catalog import COMMON_HEADERS, DECOY_TOKEN_TYPE, MAX_BODY_BYTES, owns, render
-from app.models.honeytoken import Honeytoken
+from app.decoys.catalog import COMMON_HEADERS, MAX_BODY_BYTES, owns, render
+from app.models.honeytoken import Honeytoken, HoneytokenDecoyRoute
 from app.services.delivery import deliver
 from app.services.outbox import record_attempt
 from app.services.trips import record_trip
@@ -105,20 +105,20 @@ class DecoyIndex:
         self._lock = asyncio.Lock()
 
     async def _load(self) -> None:
+        # Routes, not tokens: a request names a host and a path, and the
+        # route is what leads to a decoy. Whether that decoy is still live
+        # (not revoked) is read from its own row when it is touched.
         now = datetime.now(UTC)
         async with self._sessions() as db:
             rows = (
                 await db.execute(
-                    select(Honeytoken.id, Honeytoken.metadata_).where(
-                        Honeytoken.token_type == DECOY_TOKEN_TYPE,
-                        Honeytoken.status.in_(("active", "triggered")),
-                        or_(Honeytoken.expires_at.is_(None), Honeytoken.expires_at > now),
+                    select(HoneytokenDecoyRoute.honeytoken_id, HoneytokenDecoyRoute.decoy).where(
+                        or_(HoneytokenDecoyRoute.expires_at.is_(None), HoneytokenDecoyRoute.expires_at > now)
                     )
                 )
             ).all()
         by_host: dict[str, list[tuple[uuid.UUID, dict[str, Any]]]] = {}
-        for token_id, metadata in rows:
-            decoy = (metadata or {}).get("decoy")
+        for token_id, decoy in rows:
             if isinstance(decoy, dict) and decoy.get("host") and decoy.get("path"):
                 by_host.setdefault(str(decoy["host"]).lower(), []).append((token_id, decoy))
         self._by_host = by_host
@@ -218,6 +218,17 @@ def create_app(session_factory: async_sessionmaker[AsyncSession] | None = None) 
         if found is None:
             return Response("Not Found\n", status_code=404, media_type="text/plain", headers=COMMON_HEADERS)
         token_id, decoy, others = found
+        # Live means its own row says so: a revoked or expired decoy answers
+        # like a path nobody planted, and records nothing.
+        async with sessions() as db:
+            token = await db.get(Honeytoken, token_id)
+            live = (
+                token is not None
+                and token.status in ("active", "triggered")
+                and (token.expires_at is None or token.expires_at > datetime.now(UTC))
+            )
+        if not live:
+            return Response("Not Found\n", status_code=404, media_type="text/plain", headers=COMMON_HEADERS)
 
         raw = b""
         if request.method in ("POST", "PUT", "PATCH"):

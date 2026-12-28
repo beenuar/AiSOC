@@ -9,13 +9,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.decoys.catalog import DECOY_TOKEN_TYPE, new_decoy
 from app.decoys.catalog import KINDS as DECOY_KINDS
-from app.decoys.catalog import owns as decoy_owns
-from app.models.honeytoken import Honeytoken, HoneytokenTrigger
+from app.models.honeytoken import Honeytoken, HoneytokenDecoyRoute, HoneytokenTrigger
 from app.security.service_auth import require_service_auth
 from app.security.tenant_scope import (
     TenantPrincipal,
@@ -193,27 +193,12 @@ async def decoy_kinds(principal: ScopedPrincipal) -> list[dict[str, str]]:
 
 @router.post("/decoys", status_code=201)
 async def create_decoy(body: CreateDecoyRequest, db: DB, principal: ScopedPrincipal) -> dict[str, Any]:
-    """Plant one decoy. Refused where any live decoy already answers."""
+    """Plant one decoy. Refused where another decoy already answers."""
     tenant_id = scoped_tenant_or_403(principal, body.tenant_id)
     try:
         decoy = new_decoy(body.kind, body.host, marker_domain=settings.decoy_marker_domain)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    # Across tenants, deliberately: two decoys answering one host and path
-    # would leave the responder to pick a tenant, and a touch would be
-    # recorded against whichever it picked.
-    live = (
-        await db.execute(
-            select(Honeytoken.metadata_).where(
-                Honeytoken.token_type == DECOY_TOKEN_TYPE,
-                Honeytoken.status.in_(("active", "triggered")),
-            )
-        )
-    ).scalars()
-    for metadata in live:
-        other = (metadata or {}).get("decoy") or {}
-        if other.get("host") == decoy["host"] and (other.get("path") == decoy["path"] or decoy_owns(other, decoy["path"])):
-            raise HTTPException(status_code=409, detail="A decoy already answers on that host and path.")
     ttl = body.ttl_days if body.ttl_days is not None else settings.token_ttl_days
     token = Honeytoken(
         tenant_id=tenant_id,
@@ -227,7 +212,24 @@ async def create_decoy(body: CreateDecoyRequest, db: DB, principal: ScopedPrinci
         created_by=body.created_by,
     )
     db.add(token)
-    await db.commit()
+    await db.flush()
+    # The route is unique per host and path across tenants, by constraint
+    # (alembic 0005): two plants racing for one path cannot both win, and a
+    # refusal reads no other tenant's rows and names no one.
+    db.add(
+        HoneytokenDecoyRoute(
+            honeytoken_id=token.id,
+            host=decoy["host"],
+            route=decoy.get("prefix") or decoy["path"],
+            decoy=decoy,
+            expires_at=token.expires_at,
+        )
+    )
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="A decoy already answers on that host and path.") from None
     await db.refresh(token)
     return {"token": TokenOut.model_validate(token).model_dump(by_alias=True, mode="json"), "deployment": deployment(decoy)}
 
