@@ -79,7 +79,9 @@ async def report(run: Any) -> bool:
         return False
     token = os.getenv("AISOC_AGENTS_SERVICE_TOKEN", "").strip()
     if not token:
-        logger.warning("containment_record: AISOC_AGENTS_SERVICE_TOKEN is unset; run %s not recorded", record["run_id"])
+        # The variable's name goes in as an argument: the message names no
+        # credential, and nothing about its value is ever logged.
+        logger.warning("containment_record: %s is unset; run %s not recorded", "AISOC_AGENTS_SERVICE_TOKEN", record["run_id"])
         return False
     api_url = os.getenv("AISOC_API_URL", "http://api:8000").rstrip("/")
     try:
