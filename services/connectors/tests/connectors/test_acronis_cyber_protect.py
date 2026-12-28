@@ -15,6 +15,7 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from app.connectors import acronis_cyber_protect
 from app.connectors.acronis_cyber_protect import AcronisCyberProtectConnector, _nanoseconds
 
 DC = "https://eu8-cloud.acronis.com"
@@ -131,7 +132,7 @@ async def test_only_mapped_customers_alerts_are_delivered() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_page_boundary_inside_one_instant_loses_and_repeats_nothing() -> None:
+async def test_a_page_boundary_inside_one_instant_loses_and_repeats_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     same = _iso(3, 123456789)
     rows = (
         [alert(f"a{i}", ACME, _iso(5, i)) for i in range(3)] + [alert(f"s{i}", ACME, same) for i in range(4)] + [alert("z", ACME, _iso(1))]
@@ -139,14 +140,8 @@ async def test_a_page_boundary_inside_one_instant_loses_and_repeats_nothing() ->
     api = Acronis(alerts=rows)
     c = connector(api, ACME)
     # Pages of 4: the first ends inside the instant shared by s0..s3.
-    import app.connectors.acronis_cyber_protect as module
-
-    original = module._PAGE_SIZE
-    module._PAGE_SIZE = 4
-    try:
-        out = await c.fetch_alerts(600)
-    finally:
-        module._PAGE_SIZE = original
+    monkeypatch.setattr(acronis_cyber_protect, "_PAGE_SIZE", 4)
+    out = await c.fetch_alerts(600)
     ids = [e["external_id"] for e in out]
     assert sorted(ids) == sorted(r["id"] for r in rows)
     assert len(ids) == len(set(ids))
