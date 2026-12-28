@@ -421,6 +421,15 @@ UPDATE aisoc_ai_mcp_manifests SET last_seen = NOW()
 WHERE tenant_id = $1 AND server_name = $2 AND version = $3
 """
 
+#: Every other server's latest manifest for the tenant: a tool name that
+#: another server already provides is how a poisoned server shadows a
+#: trusted one.
+_MANIFEST_OTHERS_SQL = """
+SELECT DISTINCT ON (server_name) server_name, tools FROM aisoc_ai_mcp_manifests
+WHERE tenant_id = $1 AND server_name <> $2
+ORDER BY server_name, version DESC
+"""
+
 _MANIFEST_INSERT_SQL = """
 INSERT INTO aisoc_ai_mcp_manifests (tenant_id, server_name, version, tools)
 VALUES ($1, $2, $3, $4::jsonb)
@@ -436,14 +445,44 @@ _STATE_CHANGING_RE = re.compile(
 )
 
 
+def _identity(tool: dict[str, Any]) -> tuple[str, str, str, str]:
+    return (
+        str(tool.get("name")),
+        str(tool.get("description_sha256")),
+        str(tool.get("schema_sha256")),
+        json.dumps(tool.get("annotations") or {}, sort_keys=True),
+    )
+
+
+async def _shadowing(
+    conn: Any, tenant_id: Any, server_name: str, previous: list[dict[str, Any]], current: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Tools this server newly provides that another of the tenant's servers already does."""
+    new_names = {str(t.get("name")) for t in current} - {str(t.get("name")) for t in previous}
+    if not new_names:
+        return []
+    owners: dict[str, list[str]] = {}
+    for row in await conn.fetch(_MANIFEST_OTHERS_SQL, tenant_id, server_name):
+        stored = row["tools"]
+        tools = json.loads(stored) if isinstance(stored, str) else list(stored or [])
+        for tool in tools:
+            name = str(tool.get("name"))
+            if name in new_names:
+                owners.setdefault(name, []).append(str(row["server_name"]))
+    return [{"kind": "tool_name_shadowing", "tool": name, "other_servers": sorted(servers)} for name, servers in sorted(owners.items())]
+
+
 def _manifest_drift(previous: list[dict[str, Any]], current: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What changed between two manifests, as named findings.
 
-    Three shapes, each the brief's own: a description hash that moved on an
-    existing tool, a newly added state-changing tool, and instruction-shaped
-    text flagged in the current manifest (the SDK flags it client-side; the
-    platform repeats it as a finding so it reaches triage even when nothing
-    else drifted).
+    The shapes: a description, input-schema or annotation change on an
+    existing tool (a schema is read by the model as much as a description),
+    a newly added state-changing tool, and instruction-shaped text or hidden
+    characters flagged in the current manifest (the SDK flags them
+    client-side, in the description or the input schema; the platform
+    repeats them as a finding so they reach triage even when nothing else
+    drifted). Shadowing needs the other servers' manifests and is found in
+    the flush.
     """
     findings: list[dict[str, Any]] = []
     prev_by_name = {str(t.get("name")): t for t in previous}
@@ -456,6 +495,10 @@ def _manifest_drift(previous: list[dict[str, Any]], current: list[dict[str, Any]
             continue
         if str(before.get("description_sha256")) != str(tool.get("description_sha256")):
             findings.append({"kind": "description_drift", "tool": name})
+        # Only when both carry a hash: an SDK that starts sending schemas is
+        # not every tool's schema changing.
+        if before.get("schema_sha256") and tool.get("schema_sha256") and before["schema_sha256"] != tool["schema_sha256"]:
+            findings.append({"kind": "schema_drift", "tool": name})
         if dict(before.get("annotations") or {}) != dict(tool.get("annotations") or {}):
             findings.append({"kind": "annotation_drift", "tool": name})
     for tool in current:
@@ -465,6 +508,7 @@ def _manifest_drift(previous: list[dict[str, Any]], current: list[dict[str, Any]
                     "kind": "instruction_shaped_description",
                     "tool": str(tool.get("name")),
                     "patterns": list(tool.get("flagged") or []),
+                    "flagged_in": list(tool.get("flagged_in") or ["description"]),
                     "snippet": str(tool.get("snippet") or "")[:80],
                 }
             )
@@ -996,9 +1040,11 @@ class AiAssetRecorder:
             if row is not None:
                 stored = row["tools"]
                 previous = json.loads(stored) if isinstance(stored, str) else list(stored or [])
-                same = [(str(t.get("name")), str(t.get("description_sha256"))) for t in previous] == [
-                    (str(t.get("name")), str(t.get("description_sha256"))) for t in normalized
-                ]
+                # Everything drift is judged on. Comparing names and description
+                # hashes alone left a change to a tool's annotations or input
+                # schema stored as "the same manifest", so the drift that says
+                # a read-only tool stopped being one could never fire.
+                same = [_identity(t) for t in previous] == [_identity(t) for t in normalized]
                 if same:
                     await conn.execute(
                         _MANIFEST_TOUCH_SQL,
@@ -1020,6 +1066,7 @@ class AiAssetRecorder:
             # flagged descriptions are findings.
             if version == 1:
                 findings = [f for f in findings if f["kind"] == "instruction_shaped_description"]
+            findings += await _shadowing(conn, manifest["tenant_id"], manifest["server_name"], previous, normalized)
             if findings:
                 self._mcp_drift.append(
                     {

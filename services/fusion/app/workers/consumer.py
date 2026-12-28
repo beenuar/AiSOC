@@ -99,6 +99,39 @@ _METRICS = {
 }
 
 
+def describe_mcp_drift(findings: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """The severity and the lines of one MCP manifest drift alert.
+
+    High when the drift is the attack itself: instruction-shaped text or
+    hidden characters in a tool's description or input schema, or a tool
+    name another of the tenant's servers already provides (a poisoned server
+    taking calls meant for a trusted one). Medium for drift that is a
+    question: a changed description, schema or annotation, or a new
+    state-changing tool on a server somebody may have sanctioned.
+    """
+    kinds = {f.get("kind") for f in findings}
+    level = "high" if kinds & {"instruction_shaped_description", "tool_name_shadowing"} else "medium"
+    lines = []
+    for f in findings[:10]:
+        if f["kind"] == "instruction_shaped_description":
+            where = " and ".join(
+                "its input schema" if w == "input_schema" else "its description" for w in f.get("flagged_in") or ["description"]
+            )
+            lines.append(
+                f'- tool {f["tool"]!r}: instruction-shaped text in {where} ({", ".join(f.get("patterns") or [])}): "{f.get("snippet", "")}"'
+            )
+        elif f["kind"] == "new_state_changing_tool":
+            lines.append(f"- new state-changing tool appeared: {f['tool']!r}")
+        elif f["kind"] == "tool_name_shadowing":
+            lines.append(
+                f"- tool {f['tool']!r} is also provided by {', '.join(f.get('other_servers') or [])}: "
+                "calls meant for one can reach the other"
+            )
+        else:
+            lines.append(f"- {f['kind'].replace('_', ' ')}: {f['tool']!r}")
+    return level, lines
+
+
 class _UnparseableRecord:
     """A Kafka value that is not UTF-8 JSON.
 
@@ -1520,18 +1553,8 @@ class FusionWorker:
             return
         for notice in self._ai_assets.drain_mcp_drift():
             findings = notice.get("findings") or []
-            kinds = {f.get("kind") for f in findings}
-            severity = AlertSeverity.HIGH if "instruction_shaped_description" in kinds else AlertSeverity.MEDIUM
-            lines = []
-            for f in findings[:10]:
-                if f["kind"] == "instruction_shaped_description":
-                    lines.append(
-                        f'- tool {f["tool"]!r}: instruction-shaped text ({", ".join(f.get("patterns") or [])}): "{f.get("snippet", "")}"'
-                    )
-                elif f["kind"] == "new_state_changing_tool":
-                    lines.append(f"- new state-changing tool appeared: {f['tool']!r}")
-                else:
-                    lines.append(f"- {f['kind'].replace('_', ' ')}: {f['tool']!r}")
+            level, lines = describe_mcp_drift(findings)
+            severity = AlertSeverity.HIGH if level == "high" else AlertSeverity.MEDIUM
             try:
                 alert = RawAlert(
                     tenant_id=UUID(notice["tenant_id"]),

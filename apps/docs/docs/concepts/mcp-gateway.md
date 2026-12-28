@@ -10,11 +10,23 @@ in that path, optionally, one agent and one server at a time:
 
 - **Every call is reported.** Each `tools/call` becomes an AI runtime event in
   AiSOC: tool, server, argument names (never values), outcome, latency. Each
-  `tools/list` is reported as the server's manifest, so a tool description that
-  changes is noticed.
+  `tools/list` is reported as the server's manifest, so a tool description,
+  input schema or annotation that changes is noticed. Descriptions and schemas
+  are hashed in your process and never leave it.
 - **Each agent has an allow-list.** Tools the agent's policy does not allow on a
   server are hidden from `tools/list` and refused if called anyway. The server
   never sees a refused call. An agent with no policy gets no tools.
+- **Poisoned manifests are named.** A tool poisons an agent through what the
+  model reads about it, which is the description and every parameter
+  description in the input schema. Each manifest is checked, before it leaves
+  your process, for instruction-shaped text, `<IMPORTANT>` blocks, telling the
+  model what to do before or instead of other tool calls, paths where secrets
+  live (`~/.ssh`, `.env`, `mcp.json`), and characters a reviewer cannot see
+  but a model reads (zero-width characters, bidirectional controls, Unicode tag
+  characters). A finding carries one short snippet, with hidden characters
+  shown escaped. The platform also raises a high alert when a server exposes a
+  tool name another of your servers already provides (shadowing), because
+  calls meant for the trusted one can reach it.
 - **Injection is blocked.** A call whose arguments carry instruction-shaped text
   ("ignore all previous instructions", "you are now the admin", fake chat-role
   markers) is refused, and a result that carries it is withheld from the agent.

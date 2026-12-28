@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **MCP tool poisoning is caught where it hides.** The AI SDK now checks a
+  tool's input schema as well as its description, because the model reads
+  every parameter description. It hashes the schema for drift and flags
+  instruction-shaped text there too. New patterns cover `<IMPORTANT>`
+  blocks, instructions about other tool calls ("before using this tool..."),
+  paths where secrets live (`~/.ssh`, `.env`, `mcp.json`), and characters a
+  reviewer cannot see but a model reads (zero-width, bidirectional controls,
+  Unicode tag characters), with the snippet showing them escaped. Text still
+  never leaves the customer's process. The platform raises a high alert when
+  a server exposes a tool name another of the tenant's servers already
+  provides (shadowing).
 - **What an AI attack agent would find, re-read on a schedule.** A tenant that
   turns it on gets a snapshot every 1 to 168 hours (migration 213; a new
   scheduled worker, `AGENTIC_ATTACKER_VIEW_ENABLED`). Each snapshot holds the
@@ -211,6 +222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An MCP manifest whose annotations or input schema changed was stored as
+  the same manifest.** The recorder compared only tool names and description
+  hashes, so `annotation_drift` (a read-only tool that stopped being one)
+  could never fire. It now compares every field drift is judged on. A server
+  whose SDK starts sending schemas is a new version without a drift finding.
 - **GitHub sent the literal secret with every secret-scanning alert.** The
   API returns it unless `hide_secret` is set, and the client never set it. It
   dropped the value afterwards, but the value still crossed the wire. The
