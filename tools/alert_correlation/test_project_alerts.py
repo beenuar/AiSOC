@@ -1,0 +1,124 @@
+import json
+from datetime import UTC, datetime, timedelta
+
+from tools.alert_correlation.project_alerts import candidates, project
+
+ACCOUNT = "123456789012"
+
+
+def record(source="orca", **kwargs):
+    return {
+        "connector_type": source,
+        "id": "alert-1",
+        "severity": "high",
+        "host": None,
+        "actor": None,
+        "payload": None,
+    } | kwargs
+
+
+def test_cloud_account_links_sources_but_is_scoped_by_tenant():
+    soc = {"cloud_provider": "aws", "cloud_account_id": ACCOUNT, "resource_id": "role-7", "resource_type": "AwsIamRole"}
+    orca = record(payload=json.dumps(json.dumps({"soc": soc})))
+    dims = {"userIdentity.arn": f"arn:aws:iam::{ACCOUNT}:role/ops"}
+    vendor = {"caseIndicators": {"alertIndicators": [{"permutations": [{"permutation": dims}]}]}}
+    case = record("coralogix", payload={"vendor": vendor})
+    cloud = project("a", orca)
+    log = project("a", case)
+    assert cloud["accounts"] == log["accounts"] == [{"key": f"a:aws:{ACCOUNT}", "name": ACCOUNT, "provider": "aws"}]
+    assert log["identities"][0]["name"] == dims["userIdentity.arn"]
+    assert cloud["accounts"] != project("b", case)["accounts"]
+    assert cloud["resources"] != project("b", orca)["resources"]
+    assert cloud["resources"] == project("a", orca | {"id": "alert-2"})["resources"]
+
+
+def test_local_names_are_not_portable_and_bad_payload_does_not_hide_host():
+    a = record("jumpcloud", actor="admin", host="web", payload="not-json")
+    b = a | {"connector_type": "azure_defender"}
+    for kind in ("hosts", "identities"):
+        assert project("t", a)[kind]
+        assert project("t", a)[kind] != project("t", b)[kind]
+        assert project("t", a)[kind] != project("other", a)[kind]
+
+
+def test_cluster_needs_region_and_account_and_never_uses_a_pod_name():
+    soc = {"cloud_provider": "aws", "cloud_account_id": ACCOUNT, "k8s": {"cluster": "prod", "pod": "pod-1"}}
+    event = record(payload={"soc": soc})
+    assert not project("t", event)["resources"]
+    soc["region"] = "us-east-1"
+    first = project("t", event)["resources"]
+    assert [x["name"] for x in first] == ["prod"]
+    soc["region"] = "us-west-2"
+    assert project("t", event)["resources"] != first
+    soc["cloud_account_id"] = "unknown"
+    assert not project("t", event)["resources"]
+    assert not project("t", event)["accounts"]
+
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+ARN = f"arn:aws:sts::{ACCOUNT}:assumed-role/ops/session"
+FIRST = record(actor=ARN, incident_id="i1", event_time=NOW)
+SECOND = record("coralogix", actor=ARN, id="alert-2", incident_id="i2", event_time=NOW + timedelta(hours=1))
+
+
+def test_incident_evidence_is_deterministic_and_inclusive():
+    rows = [project("t", event) for event in (FIRST, SECOND)]
+    expected = [{"left": "i1", "right": "i2", "left_alert": "alert-1", "right_alert": "alert-2", "principal": ARN, "seconds": 3600}]
+    assert candidates(rows) == expected
+    assert candidates(rows[::-1]) == expected
+    assert candidates([rows[0], project("other", SECOND)]) == []
+
+
+def test_reject_weak_or_missing_evidence():
+    for changes in [
+        {"incident_id": None},
+        {"incident_id": "i1"},
+        {"id": None},
+        {"id": "alert-1"},
+        {"event_time": None},
+        {"event_time": NOW + timedelta(seconds=3601)},
+        {"connector_type": "orca"},
+        {"connector_type": None},
+        {"actor": ARN + "2"},
+    ]:
+        assert candidates([project("t", FIRST), project("t", SECOND | changes)]) == []
+    for actor in [None, "admin", ACCOUNT, f"arn:aws:iam::{ACCOUNT}:policy/ops"]:
+        payload = {"soc": {"cloud_provider": "aws", "cloud_account_id": ACCOUNT}}
+        rows = [project("t", row | {"actor": actor, "payload": payload}) for row in (FIRST, SECOND)]
+        assert candidates(rows) == []
+
+
+def test_dense_principal_bounds_work_and_skips_same_incident():
+    rows = [project("t", FIRST | {"id": str(i), "incident_id": str(i)}) for i in range(1000)]
+    rows.append(project("t", SECOND | {"incident_id": "999"}))
+    assert len(candidates(rows)) == 1
+    assert candidates(rows)[0]["left"] == "998"
+
+
+def test_source_addresses_are_observations_only():
+    row = project("t", record(src_ip="2001:db8::0001"))
+    assert row["ips"][0]["name"] == "2001:db8::1"
+    assert row["ips"] != project("other", record(src_ip="2001:db8::1"))["ips"]
+    assert not row["identities"]
+    for bad in ["not an ip", "fe80::1%lo0", None, 42]:
+        assert not project("t", record(src_ip=bad))["ips"]
+
+
+def test_case_permutations_keep_account_when_actor_is_ambiguous():
+    def mapped(*arns):
+        vendor = {
+            "caseIndicators": {
+                "alertIndicators": [
+                    {"permutations": [{"permutation": {"userIdentity.arn": arn, "cx_security.source_ip": "2001:db8:0::1"}} for arn in arns]}
+                ]
+            }
+        }
+        return project("t", record("coralogix", payload={"vendor": vendor}))
+
+    same = mapped(ARN, ARN)
+    assert same["identities"][0]["name"] == ARN
+    assert same["ips"][0]["name"] == "2001:db8::1"
+    ambiguous = mapped(ARN, ARN + "2")
+    assert ambiguous["accounts"] == same["accounts"]
+    assert not ambiguous["identities"]
+    assert not mapped(ARN, ARN.replace(ACCOUNT, "234567890123"))["accounts"]

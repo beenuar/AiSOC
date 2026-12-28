@@ -1,0 +1,46 @@
+# Project alerts into the investigation graph
+
+This optional command connects stored alert UUIDs to their incident, host, source address and identity. It can also
+read Orca cloud resources from structured `raw_event.raw_data.soc` and Coralogix dimensions from
+`raw_event.raw_data.vendor.caseIndicators.alertIndicators[].permutations[].permutation`. Both JSON objects and
+JSON-encoded payloads work. The helper returns a single unambiguous actor, source IP and AWS account for feeder
+integrations. Use those values as `username`, `src_ip` and `soc.cloud_account_id` with `soc.cloud_provider=aws`
+when the account is present. No free-text description parsing is involved.
+
+## Run
+
+Use Python 3.11 or later with the API service's asyncpg and Neo4j drivers. Set `DATABASE_URL`, `NEO4J_URI`,
+`NEO4J_USER`, `NEO4J_PASSWORD` and `TENANT_ID` from a trusted deployment. The SQL connection needs read access
+to that tenant's alerts. The graph writer needs access to merge nodes and relationships. Apply the optional
+`indexes.cypher` once with a schema administrator and use the standard Alert id constraint.
+
+From the repository root, preview a two-hour window with
+
+```sh
+python -m tools.alert_correlation.project_alerts "$TENANT_ID" --hours 2 --limit 15000
+```
+
+Preview reads PostgreSQL and asks Neo4j to explain both queries. Only aggregate counts are printed on success.
+Add `--apply` to write. For continuous use, run the command every five minutes with a single writer per tenant.
+For example, in a checkout with credentials injected by the scheduler and the API environment on PATH, use
+
+```cron
+*/5 * * * * cd /opt/aisoc && flock -n /run/aisoc/projection.lock python -m tools.alert_correlation.project_alerts "$TENANT_ID" --hours 2 --limit 15000 --apply
+```
+
+Ensure the lock directory is writable by the job. On Kubernetes use a CronJob with concurrencyPolicy Forbid,
+an active deadline of 240 seconds and a read-only checkout. Inspect nonzero exits. A truncated window, timeout
+or failed transaction may leave earlier batches committed. Replay a smaller window or extend the lookback after
+downtime, up to 168 hours. More than 15,000 alerts in a window requires partitioning outside this tool.
+Windows select by creation time. Late arrivals outside the overlap can miss a match. Writes are additive and
+do not retract old observations or edit PostgreSQL records.
+
+## Interpret links
+
+Each eligible alert takes the closest earlier observation of its exact AWS principal from a different connector
+type and incident within one hour of event time. A SHARED_AWS_PRINCIPAL edge holds both alert UUIDs and the time
+gap. This is evidence for review. A shared account, IP, short name or hostname alone cannot join incidents.
+The command does not merge incidents, assign ownership or trigger response actions. Review the retention and
+access controls for identity and IP data before enabling writes.
+
+Run `python -m pytest -q tools/alert_correlation` for projection and candidate tests.
