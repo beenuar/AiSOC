@@ -38,7 +38,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gate_toolkit import repo_root, self_test_main  # noqa: E402
+
+ROOT = repo_root()
 sys.path.insert(0, str(ROOT / "services" / "fusion"))
 
 from app.services.agentic_tempo import AgenticTempoTracker  # noqa: E402
@@ -369,12 +372,48 @@ def summarise(actors: list[Actor], modes: dict[str, str]) -> dict[str, Any]:
     }
 
 
+def _self_test() -> int:
+    """The scoring the benchmark publishes catches each mistake it reports on.
+
+    Runs without Redis: the tracker's own behaviour is what the CI run with
+    Redis measures. What is checked here is the arithmetic and the labelling
+    that turn its verdicts into the published precision, recall and false
+    positive rates, by feeding ``summarise`` verdicts whose answers are known.
+    """
+    actors = [Actor(label=label, key=f"{label}-{i}") for label, (count, _) in CLASSES.items() for i in range(count)]
+    perfect = {a.key: ("agentic" if a.label in AGENT_CLASSES else "automated") for a in actors}
+    human = next(a.key for a in actors if a.label in HUMAN_CLASSES)
+    scanner = next(a.key for a in actors if a.label in SCANNER_CLASSES)
+    agent = next(a.key for a in actors if a.label in AGENT_CLASSES)
+    clean = summarise(actors, perfect)
+    person = summarise(actors, {**perfect, human: "agentic"})
+    bot = summarise(actors, {**perfect, scanner: "agentic"})
+    missed = summarise(actors, {**perfect, agent: "automated"})
+    extra = [
+        ("every verdict right scores precision and recall 1.0", clean["agentic"]["precision"] == 1.0 and clean["agentic"]["recall"] == 1.0),
+        (
+            "a person called an agent lowers precision and is counted",
+            person["people_called_agents"]["count"] == 1 and person["agentic"]["precision"] < 1.0,
+        ),
+        (
+            "a scanner called an agent is counted as a scanner",
+            bot["scanners_called_agents"]["count"] == 1 and bot["people_called_agents"]["count"] == 0,
+        ),
+        ("a missed agent lowers recall, not precision", missed["agentic"]["recall"] < 1.0 and missed["agentic"]["precision"] == 1.0),
+        ("the result says it is synthetic", clean["synthetic"] is True),
+    ]
+    return self_test_main(Path(__file__).name, ["--check"], extra)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="update the committed result")
     mode.add_argument("--check", action="store_true", help="fail if a fresh run differs from the committed result")
+    mode.add_argument("--self-test", action="store_true", help="prove the scoring catches each mistake it reports")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return _self_test()
     url = os.getenv("AISOC_TEST_REDIS", "").strip()
     if not url:
         print("agentic_tempo benchmark: set AISOC_TEST_REDIS=redis://host:port/db (that database is flushed)")
