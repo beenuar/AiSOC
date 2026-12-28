@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     #: One agent hammering one decoy raises one alert per this many seconds;
     #: every touch is still recorded, up to `decoy_max_touches_recorded`.
     decoy_realert_seconds: float = 900.0
+    #: Regenerate every decoy's content this often (days; 0 turns it off).
+    #: The path stays, so a proxy rule is never touched.
+    decoy_rotate_days: float = 30.0
     decoy_max_touches_recorded: int = 200
     #: Peers whose X-Forwarded-For / X-Forwarded-Host are believed: the
     #: customer's reverse proxy. Anyone else's would let an attacker choose

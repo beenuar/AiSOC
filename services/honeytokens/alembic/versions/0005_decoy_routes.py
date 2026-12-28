@@ -21,8 +21,9 @@ carries the tenant every trip is written under. What a route row holds, the
 host, the path and the decoy's generated content, is what the responder
 serves to anyone who asks for that path anyway.
 
-``decoy`` is a copy of the decoy's generated content, immutable after
-creation, so the responder can render without reading the token table.
+``decoy`` is a copy of the decoy's generated content, so the responder can
+render without reading the token table. It changes only when the decoy is
+rotated, and the decoy's own row changes with it.
 Deleting the honeytoken deletes its route.
 """
 
@@ -48,6 +49,9 @@ def upgrade() -> None:
         sa.Column("route", sa.Text, nullable=False),
         sa.Column("decoy", JSONB, nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        # When the decoy's content was last regenerated (markers, credentials,
+        # listing seed). The path stays, so the proxy rule never changes.
+        sa.Column("rotated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("host", "route", name="uq_honeytoken_decoy_routes_host_route"),
     )

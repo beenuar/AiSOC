@@ -12,6 +12,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_agentic_decoys",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_agentic_framework_coverage",
       "read_only": true,
       "default_enabled": true

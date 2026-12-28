@@ -87,6 +87,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nowhere else. Every response is static and passive, which a new gate
   (`check_decoys_are_passive.py`) enforces. Passwords, bodies and cookies
   are never kept.
+- **A decoy's contents used later give the reader away, decoys rotate, and
+  coverage shows where they are missing.** Fusion watches every event for
+  the hostnames planted in the tenant's decoys and raises a critical
+  `agentic-decoy-marker-used` alert the first time a source names one.
+  Every decoy's credentials, markers and records are regenerated every 30
+  days and on demand, on the same path, and the markers it carried before
+  stay watched. The AI Attack Agents page, `GET /api/v1/agentic/decoys`,
+  both SDKs and the MCP tool `aisoc_agentic_decoys` show which critical and
+  internet-facing assets have a decoy beside them, and each decoy's touches,
+  sources, fake wins and rotations.
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.

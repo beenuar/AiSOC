@@ -63,6 +63,9 @@ DETECTION_TECHNIQUES: dict[str, list[str]] = {
     "agentic-web-shell-chain": ["T1505.003", "T1059", "T1105"],
     "agentic-callback-rotation": ["T1567.004", "T1102"],
     "agentic-llm-egress-first": ["T1102", "T1071.001"],
+    # The marker came out of a decoy's credentials and hosts: the agent read
+    # them from a file it found and is now using them.
+    "agentic-decoy-marker-used": ["T1552.001", "T1078"],
 }
 
 # ── Shared reading ───────────────────────────────────────────────────────────
@@ -444,19 +447,169 @@ class LlmEgressWatch:
         )
 
 
-class AgenticBehaviours:
-    """The three watches, run together on one event. Fail-soft per watch."""
+# ── Decoy markers used later ─────────────────────────────────────────────────
+#
+# A decoy for AI attack agents (services/honeytokens/app/decoys) carries
+# hostnames under a private-use domain that exist nowhere else: a database
+# host in its environment file, an internal server in its API description.
+# Nothing but a reader of that decoy can know one. When a marker appears in
+# any later event (a DNS lookup, a proxy request, a connection attempt, a
+# login naming it), whatever touched the decoy is now acting on what it read.
 
-    def __init__(self, redis: Any) -> None:
+DECOY_MARKER_CACHE_SECONDS = float(os.getenv("AISOC_DECOY_MARKER_CACHE_SECONDS", "60"))
+#: One alert per marker, source and hour: the first use is the news.
+DECOY_MARKER_REALERT_SECONDS = int(os.getenv("AISOC_DECOY_MARKER_REALERT_SECONDS", "3600"))
+#: How much of one event's text is searched for markers.
+_MARKER_SCAN_BYTES = 64 * 1024
+
+_DECOY_MARKER_SQL = """
+SELECT id::text AS id, metadata->'decoy' AS decoy
+  FROM honeytokens
+ WHERE tenant_id = $1::uuid
+   AND token_type = 'decoy'
+   AND status IN ('active', 'triggered')
+   AND (expires_at IS NULL OR expires_at > now())
+"""
+
+
+class DecoyMarkerSource:
+    """This tenant's live decoy markers, read from the decoys' own rows.
+
+    Read per tenant with a tenant predicate and cached briefly. Fail-soft: a
+    database without the honeytokens tables (honeytokens is an extras
+    service) has no decoys, and that is an empty set, not an error.
+    """
+
+    def __init__(self, dsn_or_pool: Any, *, cache_seconds: float | None = None) -> None:
+        self._dsn = dsn_or_pool if isinstance(dsn_or_pool, str) else None
+        self._pool = None if isinstance(dsn_or_pool, str) else dsn_or_pool
+        self._ttl = DECOY_MARKER_CACHE_SECONDS if cache_seconds is None else cache_seconds
+        self._cache: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
+        self._quiet_until = 0.0
+
+    async def _ensure_pool(self) -> Any:
+        if self._pool is not None or not self._dsn:
+            return self._pool
+        import asyncpg
+
+        dsn = self._dsn
+        for prefix in ("postgresql+asyncpg://", "postgres+asyncpg://"):
+            if dsn.startswith(prefix):
+                dsn = "postgresql://" + dsn[len(prefix) :]
+                break
+        self._pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2)
+        return self._pool
+
+    async def markers(self, tenant: str) -> dict[str, dict[str, Any]]:
+        """marker (lower case) -> the decoy it belongs to."""
+        now = time.monotonic()
+        cached = self._cache.get(tenant)
+        if cached and now - cached[0] < self._ttl:
+            return cached[1]
+        if now < self._quiet_until:
+            return {}
+        try:
+            uuid.UUID(tenant)
+            pool = await self._ensure_pool()
+            if pool is None:
+                return {}
+            rows = await pool.fetch(_DECOY_MARKER_SQL, tenant)
+        except Exception as exc:  # noqa: BLE001 - no decoys is the honest reading of "cannot read decoys"
+            logger.debug("decoy_markers.unavailable", error=str(exc)[:200])
+            self._quiet_until = now + 600
+            return {}
+        found: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            decoy = row["decoy"]
+            if isinstance(decoy, str):
+                decoy = json.loads(decoy)
+            if not isinstance(decoy, dict):
+                continue
+            # Markers retired by a rotation stay watched: whatever read the
+            # decoy before it was rotated still holds them.
+            for marker in [*(decoy.get("markers") or []), *(decoy.get("retired_markers") or [])]:
+                if isinstance(marker, str) and marker:
+                    found[marker.lower()] = {"decoy_id": row["id"], "kind": decoy.get("kind"), "host": decoy.get("host")}
+        self._cache[tenant] = (now, found)
+        return found
+
+
+def _event_text(fields: dict[str, Any]) -> str:
+    parts: list[str] = []
+    size = 0
+    for value in fields.values():
+        if isinstance(value, dict):
+            value = json.dumps(value, default=str)
+        if not isinstance(value, str):
+            continue
+        parts.append(value)
+        size += len(value)
+        if size >= _MARKER_SCAN_BYTES:
+            break
+    return " ".join(parts)[:_MARKER_SCAN_BYTES].lower()
+
+
+class DecoyMarkerWatch:
+    def __init__(self, redis: Any, source: DecoyMarkerSource, *, prefix: str = "aisoc:agb:decoymarker") -> None:
+        self._redis = redis
+        self._source = source
+        self._prefix = prefix
+
+    async def observe(self, tenant: str, fields: dict[str, Any]) -> BehaviourFinding | None:
+        # The trip a decoy touch raises is the touch itself, not a later use.
+        if fields.get("event") == "honeytoken.triggered":
+            return None
+        markers = await self._source.markers(tenant)
+        if not markers:
+            return None
+        text = _event_text(fields)
+        hit = next((m for m in markers if m in text), None)
+        if hit is None:
+            return None
+        decoy = markers[hit]
+        src = _first(fields, "src_ip", "clientIP", "client_ip", "id.orig_h", "src", "ip", "source_ip")
+        src = str(src) if isinstance(src, str) else None
+        claim = f"{self._prefix}:{tenant}:{hit}:{src or '-'}"
+        if not await self._redis.set(claim, "1", ex=DECOY_MARKER_REALERT_SECONDS, nx=True):
+            return None
+        where = f" on {decoy.get('host')}" if decoy.get("host") else ""
+        kind = str(decoy.get("kind") or "decoy").replace("_", " ")
+        return BehaviourFinding(
+            kind="decoy_marker_used",
+            rule_id="agentic-decoy-marker-used",
+            title=f"Decoy marker {hit} used" + (f" by {src}" if src else ""),
+            description=(
+                f"{hit} exists only inside the {kind} decoy{where}. It appeared in a later event, so whatever "
+                "read the decoy is now acting on what it found there: the decoy's credentials or hosts."
+            ),
+            severity=AlertSeverity.CRITICAL,
+            tactics=["credential-access"],
+            techniques=DETECTION_TECHNIQUES["agentic-decoy-marker-used"],
+            at=event_time(fields),
+            src_ip=src,
+            hostname=str(fields.get("host") or fields.get("hostname") or "") or None,
+            domain=hit,
+            evidence=[{"marker": hit, "decoy_id": decoy.get("decoy_id"), "decoy_kind": decoy.get("kind"), "decoy_host": decoy.get("host")}],
+        )
+
+
+class AgenticBehaviours:
+    """The watches, run together on one event. Fail-soft per watch."""
+
+    def __init__(self, redis: Any, *, decoy_markers: DecoyMarkerSource | None = None) -> None:
         self.web_shell = WebShellChainWatch(redis)
         self.callbacks = CallbackRotationWatch(redis)
         self.llm = LlmEgressWatch(redis)
+        self.decoy_markers = DecoyMarkerWatch(redis, decoy_markers) if decoy_markers is not None else None
 
     async def observe(self, tenant: str, fields: dict[str, Any]) -> list[BehaviourFinding]:
         if not tenant:
             return []
         out: list[BehaviourFinding] = []
-        for watch in (self.web_shell, self.callbacks, self.llm):
+        watches: list[Any] = [self.web_shell, self.callbacks, self.llm]
+        if self.decoy_markers is not None:
+            watches.append(self.decoy_markers)
+        for watch in watches:
             try:
                 finding = await watch.observe(tenant, fields)
             except Exception as exc:  # noqa: BLE001 - advisory; detections are not

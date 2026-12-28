@@ -99,6 +99,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_agentic_actor_alerts": "alerts:read",
     "aisoc_list_agentic_behaviours": "alerts:read",
     "aisoc_agentic_framework_coverage": "rules:read",
+    "aisoc_agentic_decoys": "alerts:read",
     "aisoc_promote_agentic_actor_indicators": "threat_intel:write",
     "aisoc_security_lake_deliveries": "settings:read",
     "aisoc_residency_posture": "settings:read",

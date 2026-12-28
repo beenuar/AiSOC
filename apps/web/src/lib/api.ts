@@ -9428,6 +9428,40 @@ export interface AgenticCoverage {
   frameworks: AgenticFrameworkCoverage[];
 }
 
+export interface DecoyCoverageAsset {
+  host: string;
+  criticality: string | null;
+  internet_facing: boolean;
+  sources: string[];
+  decoys?: string[];
+  covered?: boolean;
+}
+
+export interface DecoyStats {
+  id: string;
+  kind: string;
+  host: string;
+  path: string | null;
+  status: string;
+  touches: number;
+  sources: number;
+  fake_wins: number;
+  last_touch: string | null;
+  rotations: number;
+  rotated_at: string | null;
+  planted_at: string | null;
+  on_important_asset: boolean;
+}
+
+export interface DecoyCoverage {
+  window_days: number;
+  deployed: boolean;
+  note?: string;
+  totals: { important: number; covered: number | null; decoys: number | null; touched?: number; fake_wins?: number };
+  assets: DecoyCoverageAsset[];
+  decoys: DecoyStats[];
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9486,6 +9520,8 @@ export const agenticApi = {
       { params: { hours: String(hours) } },
     ),
   coverage: () => request<AgenticCoverage>('/api/v1/agentic/coverage'),
+  /** Important assets with and without a decoy beside them, and each decoy's touches. */
+  decoys: (days = 30) => request<DecoyCoverage>('/api/v1/agentic/decoys', { params: { days: String(days) } }),
   /** Records the actor's addresses as indicators in this tenant's store. Needs threat_intel:write. */
   promote: (actorKey: string, hours = 24) =>
     request<AgenticPromotion>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/indicators`, {

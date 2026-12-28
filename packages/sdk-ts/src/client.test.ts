@@ -335,5 +335,12 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/indicators?hours=72");
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
   });
+
+  it("reads decoy coverage for a window", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ deployed: true });
+    await client.agentic.decoys(7);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
+  });
 });
 });

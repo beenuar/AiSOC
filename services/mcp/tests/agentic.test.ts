@@ -11,6 +11,7 @@ import type { AisocClient } from "../src/client.js";
 import type { Logger } from "../src/config.js";
 import {
   agenticActorAlertsTool,
+  agenticDecoysTool,
   agenticFrameworkCoverageTool,
   listAgenticActorsTool,
   listAgenticBehavioursTool,
@@ -77,6 +78,16 @@ describe("aisoc_agentic_framework_coverage", () => {
   });
 });
 
+describe("aisoc_agentic_decoys", () => {
+  it("reads decoy coverage with the window and writes nothing", async () => {
+    const { ctx, get, post } = ctxReturning({ deployed: true });
+    await agenticDecoysTool.handle(ctx, agenticDecoysTool.schema.parse({ days: 7 }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/decoys", { query: { days: "7" } });
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticDecoysTool.schema.parse({ days: 0 })).toThrow();
+  });
+});
+
 describe("aisoc_promote_agentic_actor_indicators", () => {
   it("posts to the actor's indicators route with the window, encoding the key", async () => {
     const { ctx, get, post } = ctxReturning({ indicators: [] });
@@ -108,7 +119,7 @@ describe("aisoc_promote_agentic_actor_indicators", () => {
 
 describe("every agentic tool", () => {
   it("declares itself read-only, and is", () => {
-    for (const t of [listAgenticActorsTool, agenticActorAlertsTool, listAgenticBehavioursTool, agenticFrameworkCoverageTool]) {
+    for (const t of [listAgenticActorsTool, agenticActorAlertsTool, listAgenticBehavioursTool, agenticFrameworkCoverageTool, agenticDecoysTool]) {
       expect(t.metadata.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
     const source = readFileSync(fileURLToPath(new URL("../src/tools/agentic.ts", import.meta.url)), "utf8");

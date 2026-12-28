@@ -354,3 +354,70 @@ async def test_the_existing_token_routes_return_their_metadata(sessions, clean) 
     assert created.json()["metadata"]["placed"] == "ci"
     assert listed.status_code == 200 and listed.json()[0]["metadata"]["placed"] == "ci"
     assert one.status_code == 200 and "token_data" in one.json()["metadata"]
+
+
+async def _route(sessions, token_id: uuid.UUID) -> HoneytokenDecoyRoute:
+    async with sessions() as db:
+        route = await db.get(HoneytokenDecoyRoute, token_id)
+        assert route is not None
+        return route
+
+
+async def test_rotating_changes_what_a_decoy_says_not_where(sessions, clean) -> None:
+    """On demand, through the management route as the console calls it."""
+    from app.main import app as api_app
+
+    token_id, before = await _plant(sessions, "admin_panel")
+
+    async def _db():
+        async with sessions() as session:
+            yield session
+
+    api_app.dependency_overrides[require_service_auth] = lambda: None
+    api_app.dependency_overrides[routes.get_db] = _db
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api_app), base_url="http://api") as client:
+            api_app.dependency_overrides[require_console_or_service_auth] = lambda: TenantPrincipal(
+                tenant_ids=frozenset({OTHER}), subject="x"
+            )
+            foreign = await client.post(f"/api/v1/honeytokens/decoys/{token_id}/rotate")
+            api_app.dependency_overrides[require_console_or_service_auth] = lambda: TenantPrincipal(
+                tenant_ids=frozenset({TENANT}), subject="x"
+            )
+            rotated = await client.post(f"/api/v1/honeytokens/decoys/{token_id}/rotate")
+    finally:
+        api_app.dependency_overrides.clear()
+    assert foreign.status_code == 404
+    assert rotated.status_code == 200 and rotated.json()["rotations"] == 1
+    route = await _route(sessions, token_id)
+    after = route.decoy
+    assert after["path"] == before["path"] and after["prefix"] == before["prefix"]
+    assert set(after["markers"]).isdisjoint(before["markers"])
+    assert set(before["markers"]) <= set(after["retired_markers"])
+    assert after["secrets"]["db_password"] != before["secrets"]["db_password"]
+    async with sessions() as db:
+        token = await db.get(Honeytoken, token_id)
+        assert token is not None and token.metadata_["decoy"] == after
+    async with _client(sessions) as client:
+        console = await client.get(f"{before['prefix']}/admin/console", headers={"Host": "shop.example.com"})
+    assert after["markers"][0] in console.text and before["markers"][0] not in console.text
+
+
+async def test_the_scheduled_pass_rotates_only_what_is_due_and_live(sessions, clean) -> None:
+    from app.decoys.rotation import rotate_due
+
+    due, due_before = await _plant(sessions, "env_file")
+    fresh, fresh_before = await _plant(sessions, "env_file", host="fresh.example.com")
+    revoked, _ = await _plant(sessions, "env_file", host="gone.example.com", status="revoked")
+    async with sessions() as db:
+        await db.execute(
+            sa.text("UPDATE honeytoken_decoy_routes SET created_at = now() - interval '40 days' WHERE honeytoken_id = ANY(:i)"),
+            {"i": [due, revoked]},
+        )
+        await db.commit()
+    assert await rotate_due(sessions, days=30) == 1
+    assert (await _route(sessions, due)).decoy["markers"] != due_before["markers"]
+    assert (await _route(sessions, fresh)).decoy["markers"] == fresh_before["markers"]
+    assert (await _route(sessions, revoked)).rotated_at is None
+    # Rotated just now, so not due again.
+    assert await rotate_due(sessions, days=30) == 0

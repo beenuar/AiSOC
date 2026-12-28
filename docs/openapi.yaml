@@ -3255,6 +3255,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/decoys:
+    get:
+      tags:
+      - agentic
+      summary: Important assets with and without a decoy beside them, and each decoy's
+        touches
+      operationId: get_decoy_coverage_api_v1_agentic_decoys_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 30
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Decoy Coverage Api V1 Agentic Decoys Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:

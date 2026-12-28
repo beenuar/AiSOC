@@ -320,6 +320,11 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/coverage");
   }
 
+  /** Important assets with and without a decoy beside them, and each decoy's touches and fake wins. */
+  async decoys(days = 30): Promise<{ deployed: boolean; totals: Record<string, number | null>; assets: Record<string, unknown>[]; decoys: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/decoys", undefined, { days });
+  }
+
   /** Records the actor's addresses as indicators, tagged agentic-offensive-framework. Needs threat_intel:write. */
   async promote(
     actorKey: string,

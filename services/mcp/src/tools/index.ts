@@ -49,6 +49,7 @@ import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
 import {
   agenticActorAlertsTool,
+  agenticDecoysTool,
   agenticFrameworkCoverageTool,
   listAgenticActorsTool,
   listAgenticBehavioursTool,
@@ -93,6 +94,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   agenticActorAlertsTool,
   listAgenticBehavioursTool,
   agenticFrameworkCoverageTool,
+  agenticDecoysTool,
   promoteAgenticActorIndicatorsTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.

@@ -299,3 +299,14 @@ async def test_agentic_coverage_and_promotion(httpx_mock: HTTPXMock) -> None:
         promoted = await client.agentic.promote("fp:ab12", hours=72)
     assert cov["frameworks"][0]["id"] == "S9069"
     assert promoted["indicators"][0]["created"] is True
+
+
+async def test_agentic_decoys(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/decoys?days=7",
+        json={"deployed": True, "totals": {"covered": 1}, "assets": [], "decoys": []},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.decoys(days=7)
+    assert body["totals"]["covered"] == 1

@@ -268,6 +268,11 @@ class AgenticClient(_ResourceClient):
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/coverage"))
 
+    async def decoys(self, *, days: int = 30) -> dict[str, Any]:
+        """Important assets with and without a decoy beside them, and each
+        decoy's touches, sources, fake wins and rotations in the window."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/decoys", {"days": days}))
+
     async def promote(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
         """Records the actor's addresses as indicators in this tenant's store,
         tagged ``agentic-offensive-framework``. Needs ``threat_intel:write``."""

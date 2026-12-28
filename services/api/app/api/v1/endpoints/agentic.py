@@ -13,6 +13,7 @@ from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
+from app.services.decoy_coverage import decoy_coverage
 
 router = APIRouter(prefix="/agentic", tags=["agentic"])
 
@@ -82,3 +83,12 @@ async def post_agentic_actor_indicators(
     )
     await db.commit()
     return result
+
+
+@router.get("/decoys", summary="Important assets with and without a decoy beside them, and each decoy's touches")
+async def get_decoy_coverage(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> dict[str, Any]:
+    return await decoy_coverage(db, user.tenant_id, days=days)

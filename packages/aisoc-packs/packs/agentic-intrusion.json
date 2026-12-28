@@ -19,13 +19,16 @@
     "T1098",
     "T1567.004",
     "T1102",
-    "T1071.001"
+    "T1071.001",
+    "T1552.001",
+    "T1078"
   ],
   "detections": [
     "agentic-tempo",
     "agentic-web-shell-chain",
     "agentic-callback-rotation",
     "agentic-llm-egress-first",
+    "agentic-decoy-marker-used",
     "det-endpoint-297",
     "det-endpoint-024",
     "det-application-006",

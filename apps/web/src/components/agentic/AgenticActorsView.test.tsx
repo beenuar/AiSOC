@@ -7,6 +7,7 @@ const alerts = vi.fn();
 const behaviours = vi.fn();
 const coverage = vi.fn();
 const promote = vi.fn();
+const decoys = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -17,6 +18,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       behaviours: (hours: number) => behaviours(hours),
       coverage: () => coverage(),
       promote: (key: string, hours: number) => promote(key, hours),
+      decoys: (days: number) => decoys(days),
     },
   };
 });
@@ -77,6 +79,8 @@ describe('AgenticActorsView', () => {
     coverage.mockReset();
     coverage.mockResolvedValue({ rulesets: [], fusion_detections: {}, frameworks: [] });
     promote.mockReset();
+    decoys.mockReset();
+    decoys.mockResolvedValue({ window_days: 30, deployed: true, totals: { important: 0, covered: 0, decoys: 0, touched: 0, fake_wins: 0 }, assets: [], decoys: [] });
   });
 
   it('lists each actor and explains it on demand', async () => {
@@ -261,5 +265,46 @@ describe('AgenticActorsView', () => {
     coverage.mockRejectedValueOnce(new Error('HTTP 403'));
     renderView();
     expect(await screen.findByText(/Framework coverage could not be loaded: HTTP 403/)).toBeInTheDocument();
+  });
+
+  it('shows which important assets have no decoy and how each decoy is doing', async () => {
+    actors.mockResolvedValueOnce(overview);
+    decoys.mockReset();
+    decoys.mockResolvedValueOnce({
+      window_days: 30,
+      deployed: true,
+      totals: { important: 2, covered: 1, decoys: 2, touched: 1, fake_wins: 1 },
+      assets: [
+        { host: 'shop.example.com', criticality: 'critical', internet_facing: true, sources: ['inventory'], decoys: ['env_file'], covered: true },
+        { host: 'payroll.example.com', criticality: 'high', internet_facing: false, sources: ['inventory'], decoys: [], covered: false },
+      ],
+      decoys: [
+        { id: 'd1', kind: 'env_file', host: 'shop.example.com', path: '/.env', status: 'triggered', touches: 3, sources: 2, fake_wins: 1, last_touch: '2026-12-28T09:00:00Z', rotations: 2, rotated_at: '2026-12-20T00:00:00Z', planted_at: '2026-11-01T00:00:00Z', on_important_asset: true },
+        { id: 'd2', kind: 'admin_panel', host: 'unlisted.example.com', path: '/x/admin', status: 'active', touches: 0, sources: 0, fake_wins: 0, last_touch: null, rotations: 0, rotated_at: null, planted_at: '2026-12-01T00:00:00Z', on_important_asset: false },
+      ],
+    });
+    renderView();
+    expect(await screen.findByText(/1 of 2 important assets have a decoy beside them/)).toBeInTheDocument();
+    expect(screen.getByText('payroll.example.com')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Honeytokens' })).toHaveAttribute('href', '/honeytokens');
+    expect(screen.getByText('(not in inventory)')).toBeInTheDocument();
+    expect(screen.getByText('never')).toBeInTheDocument();
+    expect(decoys).toHaveBeenCalledWith(30);
+  });
+
+  it('says decoys are not deployed rather than calling every asset uncovered', async () => {
+    actors.mockResolvedValueOnce(overview);
+    decoys.mockReset();
+    decoys.mockResolvedValueOnce({
+      window_days: 30,
+      deployed: false,
+      note: 'The honeytokens service\'s tables are not in this database.',
+      totals: { important: 4, covered: null, decoys: null },
+      assets: [],
+      decoys: [],
+    });
+    renderView();
+    expect(await screen.findByText(/Decoys are not deployed/)).toBeInTheDocument();
+    expect(screen.queryByText(/important assets have a decoy beside them/)).not.toBeInTheDocument();
   });
 });

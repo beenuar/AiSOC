@@ -11,6 +11,7 @@ import {
   type AgenticFrameworkCoverage,
   type AgenticMode,
   type AgenticPromotion,
+  type DecoyCoverage,
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
 
@@ -370,6 +371,92 @@ function FrameworkCoverage({ framework }: { framework: AgenticFrameworkCoverage 
   );
 }
 
+function DecoysPanel({ data }: { data: DecoyCoverage }) {
+  if (!data.deployed) {
+    return (
+      <p className="text-sm text-fg-muted">
+        Decoys are not deployed: {data.note} {data.totals.important} important asset
+        {data.totals.important === 1 ? '' : 's'} would have none beside them.
+      </p>
+    );
+  }
+  const uncovered = data.assets.filter((a) => !a.covered);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-fg-primary">
+        {data.totals.covered} of {data.totals.important} important assets have a decoy beside them ·{' '}
+        {data.totals.touched ?? 0} of {data.totals.decoys} decoys touched in {data.window_days} days ·{' '}
+        {data.totals.fake_wins ?? 0} fake win{data.totals.fake_wins === 1 ? '' : 's'}
+      </p>
+      {uncovered.length > 0 ? (
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">No decoy beside</h3>
+          <ul className="mt-1 flex flex-wrap gap-2 text-xs">
+            {uncovered.map((a) => (
+              <li key={a.host} className="rounded border border-surface-border px-2 py-0.5 font-mono text-fg-primary">
+                {a.host}
+                <span className="ml-1 text-fg-muted">
+                  {[a.criticality, a.internet_facing ? 'internet-facing' : null].filter(Boolean).join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-fg-muted">
+            Plant one from <Link className="underline" href="/honeytokens">Honeytokens</Link>.
+          </p>
+        </div>
+      ) : null}
+      {data.decoys.length > 0 ? (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-fg-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Decoy</th>
+              <th className="py-1 pr-3 font-normal">Touches</th>
+              <th className="py-1 pr-3 font-normal">Sources</th>
+              <th className="py-1 pr-3 font-normal">Fake wins</th>
+              <th className="py-1 font-normal">Rotated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.decoys.map((d) => (
+              <tr key={d.id} className="border-t border-surface-border">
+                <td className="py-1 pr-3 text-fg-primary">
+                  {d.kind.replace('_', ' ')} <span className="font-mono text-xs text-fg-muted">{d.host}</span>
+                  {d.on_important_asset ? null : <span className="ml-1 text-xs text-fg-muted">(not in inventory)</span>}
+                </td>
+                <td className="py-1 pr-3 text-fg-primary">{d.touches}</td>
+                <td className="py-1 pr-3 text-fg-primary">{d.sources}</td>
+                <td className="py-1 pr-3 text-fg-primary">{d.fake_wins}</td>
+                <td className="py-1 text-xs text-fg-muted">{d.rotated_at ? `${when(d.rotated_at)} (${d.rotations})` : 'never'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-fg-muted">No decoys yet.</p>
+      )}
+    </div>
+  );
+}
+
+function Decoys() {
+  const { data, error } = useSWR('agentic-decoys', () => agenticApi.decoys(30), { shouldRetryOnError: false });
+  return (
+    <section aria-label="Decoys" className="space-y-2">
+      <h2 className="text-sm font-medium text-fg-primary">Decoys</h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          Decoy coverage could not be loaded: {error instanceof Error ? error.message : String(error)}
+        </p>
+      ) : data ? (
+        <DecoysPanel data={data} />
+      ) : (
+        <p className="text-sm text-fg-muted">Loading decoys…</p>
+      )}
+    </section>
+  );
+}
+
 function Coverage() {
   const { data, error } = useSWR('agentic-coverage', () => agenticApi.coverage(), { shouldRetryOnError: false });
   if (error) {
@@ -576,6 +663,8 @@ export function AgenticActorsView() {
           ))}
         </ul>
       ) : null}
+
+      <Decoys />
 
       <Coverage />
     </div>

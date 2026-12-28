@@ -42,6 +42,42 @@ address appears in your web telemetry. It does not count the touch as a
 second web request, because the same request is usually already in your WAF
 or CDN log and counting it twice would make bursts that never happened.
 
+## Markers: the decoy's contents used later
+
+Every decoy carries two hostnames under the marker domain that exist nowhere
+else, as the database host in its environment file and the internal server
+in its API description, for example. Nothing but a reader of that decoy can
+know one. Fusion watches every event for this tenant's markers (read from
+the decoys' own rows and cached for a minute) and raises a critical alert,
+`agentic-decoy-marker-used`, the first time a source names one: a DNS lookup,
+a proxy request, a connection, anything in your telemetry. Whatever read the
+decoy is now acting on what it found there. The alert maps to ATT&CK
+T1552.001 and T1078, and appears under **After the front door** on the AI
+Attack Agents page.
+
+## Rotation
+
+A decoy that says the same thing for a year is one someone learns to spot,
+so every decoy's credentials, markers and listing records are regenerated
+every 30 days (`HONEYTOKEN_DECOY_ROTATE_DAYS`, `0` turns it off) and
+whenever you rotate it from the API
+(`POST /api/v1/honeytokens/decoys/{id}/rotate`). The path stays, so your
+proxy rule never changes. The markers it carried before stay watched: an
+agent that read the decoy before the rotation still gives itself away.
+
+## Coverage and hit rates
+
+The **Decoys** section of the AI Attack Agents page
+(`GET /api/v1/agentic/decoys`, `client.agentic.decoys()`, MCP
+`aisoc_agentic_decoys`) lists your critical and high-criticality inventory
+assets and everything attack-surface discovery found facing the internet,
+and says which have a decoy beside them. For each decoy it shows touches,
+distinct sources, fake wins and when it was last rotated, over the window
+you choose. A decoy nobody touched in a month is not proof of safety, and
+one the same scanner touches daily is noise; these numbers are how to tell.
+Without the honeytokens service it says decoys are not deployed, rather than
+calling every asset uncovered.
+
 ## Fake wins and the tarpit
 
 A login that always succeeds, an upload that is always stored and an API
@@ -101,3 +137,6 @@ path.
 | `HONEYTOKEN_DECOY_TARPIT_SECONDS` | `6` | How long a listing page is held back. |
 | `HONEYTOKEN_DECOY_TARPIT_MAX_CONCURRENT` | `32` | How many may be held at once. |
 | `HONEYTOKEN_DECOY_REALERT_SECONDS` | `900` | How often one agent on one decoy raises a new alert. |
+| `HONEYTOKEN_DECOY_ROTATE_DAYS` | `30` | How often every decoy's content is regenerated. `0` turns it off. |
+| `AISOC_DECOY_MARKERS_ENABLED` (fusion) | `true` | Watch events for decoy markers. |
+| `AISOC_DECOY_MARKER_REALERT_SECONDS` (fusion) | `3600` | How often one source using one marker raises a new alert. |

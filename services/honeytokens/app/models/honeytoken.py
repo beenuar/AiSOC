@@ -122,4 +122,5 @@ class HoneytokenDecoyRoute(Base):
     route: Mapped[str] = mapped_column(Text, nullable=False)
     decoy: Mapped[dict] = mapped_column(JSONB, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

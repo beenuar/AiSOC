@@ -10,6 +10,10 @@
    "T1102",
    "T1567.004"
   ],
+  "agentic-decoy-marker-used": [
+   "T1078",
+   "T1552.001"
+  ],
   "agentic-llm-egress-first": [
    "T1071.001",
    "T1102"
@@ -312,7 +316,9 @@
       "det-application-082",
       "det-application-084"
      ],
-     "fusion_detections": [],
+     "fusion_detections": [
+      "agentic-decoy-marker-used"
+     ],
      "related_techniques": []
     },
     {
@@ -833,7 +839,9 @@
       "det-cloud-038",
       "det-cloud-078"
      ],
-     "fusion_detections": [],
+     "fusion_detections": [
+      "agentic-decoy-marker-used"
+     ],
      "related_techniques": []
     },
     {

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import settings
 from app.decoys.catalog import DECOY_TOKEN_TYPE, new_decoy
 from app.decoys.catalog import KINDS as DECOY_KINDS
+from app.decoys.rotation import rotate_decoy
 from app.models.honeytoken import Honeytoken, HoneytokenDecoyRoute, HoneytokenTrigger
 from app.security.service_auth import require_service_auth
 from app.security.tenant_scope import (
@@ -232,6 +233,19 @@ async def create_decoy(body: CreateDecoyRequest, db: DB, principal: ScopedPrinci
         raise HTTPException(status_code=409, detail="A decoy already answers on that host and path.") from None
     await db.refresh(token)
     return {"token": TokenOut.model_validate(token).model_dump(by_alias=True, mode="json"), "deployment": deployment(decoy)}
+
+
+@router.post("/decoys/{token_id}/rotate")
+async def rotate_decoy_now(token_id: uuid.UUID, db: DB, principal: ScopedPrincipal) -> dict[str, Any]:
+    """New credentials, markers and records on the same path. Earlier markers stay watched."""
+    token = await _owned_token(db, token_id, scoped_tenant_or_403(principal))
+    route = await db.get(HoneytokenDecoyRoute, token.id)
+    if token.token_type != DECOY_TOKEN_TYPE or route is None:
+        raise HTTPException(status_code=404, detail="Decoy not found")
+    if token.status not in ("active", "triggered"):
+        raise HTTPException(status_code=409, detail="Only a live decoy is rotated.")
+    fresh = await rotate_decoy(db, token, route)
+    return {"id": str(token.id), "path": fresh["path"], "rotations": fresh["rotations"], "rotated_at": fresh["rotated_at"]}
 
 
 # The four by-id routes below took no tenant at all and matched on `id`

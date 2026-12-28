@@ -318,7 +318,9 @@ async def test_behaviours_are_counted_per_kind_in_one_tenant(api) -> None:
         "agentic-callback-rotation",
         "agentic-llm-egress-first",
         "weak-signal-credential-and-privilege",
+        "agentic-decoy-marker-used",
     }
+    assert body["agentic-decoy-marker-used"]["alerts"] == 0  # listed with an honest zero before any decoy is planted
     chain = body["agentic-web-shell-chain"]
     assert chain["alerts"] == 1  # the other tenant's chain is not counted
     assert chain["recent"][0]["hosts"] == ["web-01"]

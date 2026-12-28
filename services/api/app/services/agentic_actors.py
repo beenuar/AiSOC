@@ -303,6 +303,10 @@ BEHAVIOURS: dict[str, dict[str, str]] = {
         "label": "Credentials and privileges in a burst",
         "meaning": "One identity changed or minted credentials and granted privileges within the hour.",
     },
+    "agentic-decoy-marker-used": {
+        "label": "A decoy's hostname used later",
+        "meaning": "A hostname that exists only inside one of your decoys appeared in later telemetry: whatever read it is acting on it.",
+    },
 }
 
 _BEHAVIOURS_SQL = text("""

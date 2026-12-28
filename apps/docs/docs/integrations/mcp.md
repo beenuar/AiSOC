@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **50 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **51 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -154,6 +154,7 @@ graph LR
 | `aisoc_list_agentic_actors` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
+| `aisoc_agentic_decoys` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
 | `aisoc_agentic_framework_coverage` | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
 | `aisoc_promote_agentic_actor_indicators` | Writes, so a human approves each call first. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`, needs `threat_intel:write`. Additive and audited; blocks nothing. |
 | `aisoc_mcp_gateway_policies` | The MCP gateway's per-agent tool allow-lists. |

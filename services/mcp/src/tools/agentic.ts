@@ -119,3 +119,28 @@ export const agenticFrameworkCoverageTool: ToolDefinition<typeof AgenticCoverage
     return json(await ctx.client.get<unknown>("/api/v1/agentic/coverage"));
   },
 };
+
+// ---------------------------------------------------------------------------
+// aisoc_agentic_decoys
+// ---------------------------------------------------------------------------
+
+const AgenticDecoysSchema = z
+  .object({
+    days: z.number().int().min(1).max(365).default(30).describe("Window in days (1-365) for touches."),
+  })
+  .strict();
+
+export const agenticDecoysTool: ToolDefinition<typeof AgenticDecoysSchema> = {
+  metadata: {
+    name: "aisoc_agentic_decoys",
+    description:
+      "Which critical or internet-facing assets have a decoy for AI attack agents beside them, and each decoy's touches, distinct sources, fake wins and rotations. Says when decoys are not deployed.",
+    inputSchema: zodToJsonSchema(AgenticDecoysSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticDecoysSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/decoys", { query: { days: String(args.days) } }));
+  },
+};
+

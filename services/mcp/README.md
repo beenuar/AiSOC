@@ -74,6 +74,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_list_expected_activity`, `aisoc_preview_expected_activity` | `settings:read` |
 | `aisoc_list_agentic_actors`, `aisoc_agentic_actor_alerts`, `aisoc_list_agentic_behaviours` | `alerts:read` |
 | `aisoc_agentic_framework_coverage` | `rules:read` |
+| `aisoc_agentic_decoys` | `alerts:read` |
 | `aisoc_promote_agentic_actor_indicators` | `threat_intel:write` |
 | `aisoc_federated_search` | `connectors:read` |
 | `aisoc_archive_iceberg` | `settings:read` |
@@ -131,7 +132,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **50 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **51 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **All but two are read-only.** The exceptions are `aisoc_run_investigation`, which starts an agent run, and `aisoc_promote_agentic_actor_indicators`, which adds indicator rows; both are annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -171,6 +172,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_agentic_actors` | `hours`, `mode` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | `actor_key`, `hours` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | `hours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
+| `aisoc_agentic_decoys` | `days` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
 | `aisoc_agentic_framework_coverage` | none | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
 | `aisoc_promote_agentic_actor_indicators` | `actor_key`, `hours` | Writes. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`. Additive and audited; blocks nothing. |
 | `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |

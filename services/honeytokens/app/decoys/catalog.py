@@ -107,6 +107,25 @@ def new_decoy(kind: str, host: str, *, marker_domain: str, prefix: str | None = 
     }
 
 
+#: How many earlier markers a rotated decoy keeps watching for.
+MAX_RETIRED_MARKERS = 20
+
+
+def rotate(decoy: dict[str, Any], *, marker_domain: str, at: str) -> dict[str, Any]:
+    """The same decoy, on the same path, saying something new.
+
+    A framework that has learned what one decoy looks like, or a prompt that
+    has taught a model to spot it, sees different credentials, hosts and
+    records after a rotation. The path and kind stay, so the customer's proxy
+    rule never changes. The markers it used to carry are kept as
+    ``retired_markers``: an agent that read them before the rotation still
+    gives itself away when it uses them.
+    """
+    fresh = new_decoy(decoy["kind"], decoy["host"], marker_domain=marker_domain, prefix=decoy.get("prefix"))
+    retired = list(dict.fromkeys([*decoy.get("retired_markers", []), *decoy.get("markers", [])]))[-MAX_RETIRED_MARKERS:]
+    return {**fresh, "path": decoy["path"], "retired_markers": retired, "rotated_at": at, "rotations": int(decoy.get("rotations", 0)) + 1}
+
+
 @dataclass(frozen=True)
 class Rendered:
     status: int
