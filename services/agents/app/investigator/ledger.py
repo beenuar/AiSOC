@@ -35,6 +35,7 @@ import structlog
 
 from app.closure.authorization import authorize_auto_closure
 from app.investigator.chatops_notify import notify_chatops
+from app.investigator.output_guard import output_infection
 
 logger = structlog.get_logger()
 
@@ -654,28 +655,6 @@ QUARANTINE_NOTE = (
     "recommendations were dropped. The original is kept in investigation run {run_id} for review."
 )
 INFECTION_TAG = "prompt-infection"
-
-
-def output_infection(rationale: str, findings: list[str] | None, proposed_actions: list[dict[str, Any]] | None) -> list[str]:
-    """High-severity injection signals in a model's OWN output, as ``kind`` names.
-
-    Evidence is fenced and scanned on the way into a prompt; this is the
-    other side. An agent that read a poisoned alert can write the attacker's
-    instructions into its rationale or its recommended actions, and stored on
-    the alert that text is what the next agent reads. Only high-severity
-    signals count: they are the ones the guard trusts enough to demote on.
-    A verdict that quotes an injection payload it found is caught too, on
-    purpose: the quote reaches the next agent all the same, and an alert
-    that carried a payload is one a person should look at.
-    """
-    # Imported here: the envelope module reaches the ledger through its own
-    # imports, so a module-level import is circular for some import orders.
-    from app.prompting.envelope import PromptInjectionGuard  # noqa: PLC0415
-
-    verdict = PromptInjectionGuard().scan(
-        {"rationale": rationale or "", "findings": list(findings or []), "proposed_actions": list(proposed_actions or [])}
-    )
-    return sorted({s.kind for s in verdict.signals if s.severity == "high"})
 
 
 async def persist_auto_triage(

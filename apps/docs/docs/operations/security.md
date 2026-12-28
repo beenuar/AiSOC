@@ -534,6 +534,11 @@ the injection guard reads the verdict's own text there before anything is
 stored, with the same high-severity signals it demotes on when it reads
 evidence. A hit quarantines the verdict as described in the table above.
 
+The investigator's report writer applies the same check to the case
+narrative it writes. A narrative that trips it is rejected like any other
+unusable model response: the case gets the deterministic fallback report,
+and the rejected text is identified by its hash in the run's audit log.
+
 A verdict that quotes an injection payload it found while triaging is
 quarantined too, by design. The quote would reach the next agent just the
 same, and an alert that carried a payload is one a person should read. Nothing

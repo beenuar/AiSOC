@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recommendations are dropped, and the alert's summary is replaced with a note
   naming the signals and the run. The alert is tagged `prompt-infection`, and
   the original is kept whole in the run's ledger. Until now an infected
-  "benign, close it" closed the alert.
+  "benign, close it" closed the alert. The investigator's report writer
+  rejects a case narrative that trips the same check, and writes its
+  deterministic fallback instead.
 - **MCP tool poisoning is caught where it hides.** The AI SDK now checks a
   tool's input schema as well as its description, because the model reads
   every parameter description. It hashes the schema for drift and flags
