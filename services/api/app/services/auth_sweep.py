@@ -59,7 +59,7 @@ CONCURRENCY = 10
 @dataclass(frozen=True)
 class Probe:
     service: str
-    kind: str  # "http", "https" or "tcp"
+    kind: str  # "http" or "tcp"
     request: str  # HTTP path, or the bytes sent over TCP
     #: For HTTP: a key the JSON answer must contain (or "[]" for a JSON list).
     #: For TCP: the prefix of an answer given without a login.
@@ -74,7 +74,11 @@ PROBES: dict[int, Probe] = {
     9200: Probe("Elasticsearch", "http", "/", "cluster_name"),
     5984: Probe("CouchDB", "http", "/_all_dbs", "[]"),
     2375: Probe("Docker API", "http", "/version", "ApiVersion"),
-    10250: Probe("kubelet", "https", "/pods", "items"),
+    # The kubelet's read-only port. Its authenticated port (10250) is HTTPS
+    # with a certificate nothing here can verify, and this sweep does not
+    # turn certificate checks off to ask a question, so 10250 stays scored
+    # by what usually listens there.
+    10255: Probe("kubelet (read-only port)", "http", "/pods", "items"),
     8888: Probe("Jupyter", "http", "/api/kernels", "[]"),
     11434: Probe("Ollama", "http", "/api/tags", "models"),
     8265: Probe("Ray dashboard", "http", "/api/version", "ray_version"),
@@ -92,7 +96,7 @@ BY_NAME: dict[str, Probe] = {
     "elasticsearch": PROBES[9200],
     "couchdb": PROBES[5984],
     "docker": PROBES[2375],
-    "kubelet": PROBES[10250],
+    "kubelet": PROBES[10255],
     "jupyter": PROBES[8888],
     "ollama": PROBES[11434],
     "ray": PROBES[8265],
@@ -161,7 +165,7 @@ async def _tcp(address: str, port: int, probe: Probe) -> tuple[str, str]:
 async def _http(target: str, address: str, port: int, probe: Probe) -> tuple[str, str]:
     host = f"[{address}]" if ":" in address else address
     url = f"{probe.kind}://{host}:{port}{probe.request}"
-    async with httpx.AsyncClient(timeout=TIMEOUT, verify=False, follow_redirects=False) as client:  # noqa: S501 - a status probe of the tenant's own service; no data is trusted
+    async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
         response = await client.get(url, headers={"Host": target, "Accept": "application/json"})
     if response.status_code in (401, 403):
         return "auth_required", f"GET {probe.request} returned {response.status_code}"

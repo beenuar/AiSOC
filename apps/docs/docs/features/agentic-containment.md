@@ -170,7 +170,7 @@ the thing to close first.
 | --- | --- | --- |
 | Internet-facing | 1 | Found by attack-surface discovery |
 | AI service with no login by default | 4 | Ollama (11434), Jupyter (8888), Ray dashboard (8265), Gradio (7860), ComfyUI (8188), Qdrant (6333) |
-| Service with no login by default | 4 | Docker API (2375), etcd (2379), kubelet (10250), Redis (6379), Elasticsearch (9200), MongoDB (27017), Memcached (11211), CouchDB (5984) |
+| Service with no login by default | 4 | Docker API (2375), etcd (2379), kubelet (10250, and its read-only port 10255), Redis (6379), Elasticsearch (9200), MongoDB (27017), Memcached (11211), CouchDB (5984) |
 | Remote access | 3 | SSH, Telnet, RDP, VNC, WinRM |
 | Database listener | 2 | MySQL, PostgreSQL, SQL Server, Oracle |
 | Web or API | 2 | A web service or API endpoint, or 80, 443, 8080, 8443 |
@@ -208,12 +208,16 @@ asked by what usually listens there.
 | Elasticsearch | 9200 | `GET /` |
 | CouchDB | 5984 | `GET /_all_dbs` |
 | Docker API | 2375 | `GET /version` |
-| kubelet | 10250 | `GET /pods` (HTTPS) |
+| kubelet (read-only port) | 10255 | `GET /pods` |
 | Jupyter | 8888 | `GET /api/kernels` |
 | Ollama | 11434 | `GET /api/tags` |
 | Ray dashboard | 8265 | `GET /api/version` |
 | Qdrant | 6333 | `GET /collections` |
 | ComfyUI | 8188 | `GET /system_stats` |
+
+The kubelet's authenticated port (10250) is not asked: it is HTTPS with a
+certificate nothing here can verify, and the sweep does not turn certificate
+checks off to ask a question. It stays scored by what usually listens there.
 
 Each answer is recorded as answers without a login, asks for a login, did not
 answer, answered as something else, or not probed. A service that answered
