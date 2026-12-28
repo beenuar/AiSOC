@@ -356,6 +356,13 @@ class AgenticClient(_ResourceClient):
             await self._delete_json(f"/api/v1/agentic/edge-rules/{quote(rule_id, safe='')}"),
         )
 
+    async def exposure(self, *, limit: int = 50) -> dict[str, Any]:
+        """Internet-facing assets ranked by what an AI attack agent gets from
+        reaching them, each with the reasons that add up to its score."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/exposure", {"limit": str(limit)})
+        )
+
     async def exposed_secrets(self, *, org: str) -> dict[str, Any]:
         """The GitHub organisation's open secret-scanning alerts, the ones an agent can
         reach first, and the verb that takes each kind away."""

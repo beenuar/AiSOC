@@ -15,6 +15,7 @@ import {
   type EdgeRule,
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
+import { AgentExposurePanel } from './AgentExposurePanel';
 import { ContainmentPanel } from './ContainmentPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
 
@@ -738,6 +739,8 @@ export function AgenticActorsView() {
       <Decoys />
 
       <ContainmentPanel />
+
+      <AgentExposurePanel />
 
       <ExposedSecretsPanel />
 

@@ -157,6 +157,40 @@ log keeps only the last four characters of what you supplied. A read that
 could not happen, for example with no GitHub integration, says so and is
 never shown as an empty list.
 
+## What an agent gets from reaching you
+
+An attack agent does not choose targets the way a person does. It sweeps the
+whole external surface in minutes and spends its time where a service answers
+without a login, takes a guessed password, or carries a vulnerability that is
+already being exploited. **What an agent gets from reaching you** scores every
+asset attack-surface discovery found on that basis, so the top of the list is
+the thing to close first.
+
+| Factor | Points | What earns it |
+| --- | --- | --- |
+| Internet-facing | 1 | Found by attack-surface discovery |
+| AI service with no login by default | 4 | Ollama (11434), Jupyter (8888), Ray dashboard (8265), Gradio (7860), ComfyUI (8188), Qdrant (6333) |
+| Service with no login by default | 4 | Docker API (2375), etcd (2379), kubelet (10250), Redis (6379), Elasticsearch (9200), MongoDB (27017), Memcached (11211), CouchDB (5984) |
+| Remote access | 3 | SSH, Telnet, RDP, VNC, WinRM |
+| Database listener | 2 | MySQL, PostgreSQL, SQL Server, Oracle |
+| Web or API | 2 | A web service or API endpoint, or 80, 443, 8080, 8443 |
+| Exploited vulnerability | 5 each, up to 3 | An unremediated finding marked exploited, which the CISA KEV sweep sets |
+| Critical CVSS | 3 each, up to 3 | An unremediated finding at CVSS 9.0 or above |
+| EPSS 0.5 or more | 2 each, up to 3 | An unremediated finding likely to be exploited |
+| Asset criticality | 3, 2 or 1 | Critical, high or medium in the asset inventory |
+
+The vulnerability and criticality factors need the external asset to match an
+inventory asset by address, FQDN or name. Bands are critical (12 or more),
+high (7 to 11), medium (3 to 6) and low. Every point carries its reason, and
+the reasons add up to the score.
+
+Ports are judged by what normally answers on them; the score does not claim
+the service was fingerprinted, and says "by default" for that reason. With no
+vulnerability findings loaded the panel says the scores cover only what each
+asset answers on. With no attack-surface inventory there is nothing to rank,
+and the panel says how to get one rather than showing an empty list. It is an
+order to work in, not a probability of compromise.
+
 ## Authorised tests
 
 A red-team or purple-team exercise looks exactly like the intrusion it
@@ -213,6 +247,7 @@ dry run and is never recorded.
 | `GET /api/v1/agentic/edge-rules` | `alerts:read` | Fingerprint blocks and virtual patches, and where each stands |
 | `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
 | `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
+| `GET /api/v1/agentic/exposure?limit=` | `alerts:read` | Internet-facing assets ranked by what an agent gets from reaching them, with every point's reason |
 | `GET /api/v1/agentic/exposed-secrets?org=` | `alerts:read` | Open secret-scanning alerts, reachable ones first, with the verb for each |
 | `POST /api/v1/agentic/exposed-secrets/contain` | `actions:execute` | Takes one credential away through governed dispatch; audited |
 | `POST /api/v1/approvals/{id}/escalate` | `approvals:write` | Escalates an unanswered approval once (called by the playbook sweeper) |
@@ -220,7 +255,9 @@ dry run and is never recorded.
 Both SDKs expose these calls as `agentic.containment`, `agentic.containment_tempo`
 / `containmentTempo`, `agentic.set_containment`
 / `setContainment`, `agentic.authorised_tests` / `authorisedTests`,
-`agentic.register_test` / `registerTest` and `agentic.end_test` / `endTest`.
+`agentic.register_test` / `registerTest`, `agentic.end_test` / `endTest` and
+`agentic.exposure` / `exposure`.
 The MCP server's `aisoc_agentic_containment` tool reads the policies, the
 tests and the last 30 days of containment speed. It cannot change either: turning containment on, or standing it down,
-is an operator's decision.
+is an operator's decision. The `aisoc_agentic_exposure` tool reads the exposure
+ranking.

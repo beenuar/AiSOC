@@ -3559,6 +3559,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposure:
+    get:
+      tags:
+      - agentic
+      summary: Internet-facing assets ranked by what an AI attack agent gets from
+        reaching them, with every point's reason
+      operationId: get_agentic_exposure_api_v1_agentic_exposure_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Exposure Api V1 Agentic Exposure Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/exposed-secrets:
     get:
       tags:

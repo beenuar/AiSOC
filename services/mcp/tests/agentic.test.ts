@@ -13,6 +13,7 @@ import {
   agenticActorAlertsTool,
   agenticContainmentTool,
   agenticDecoysTool,
+  agenticExposureTool,
   agenticFrameworkCoverageTool,
   exposedSecretsTool,
   listAgenticActorsTool,
@@ -119,6 +120,19 @@ describe("aisoc_agentic_containment", () => {
       },
     });
     expect(agenticContainmentTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_exposure", () => {
+  it("reads the ranked exposure with a bounded limit and never writes", async () => {
+    const { ctx, get, post } = ctxReturning({ assets: [], summary: {} });
+    await agenticExposureTool.handle(ctx, agenticExposureTool.schema.parse({ limit: 5 }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/exposure", { query: { limit: 5 } });
+    expect(post).not.toHaveBeenCalled();
+    expect(agenticExposureTool.schema.parse({}).limit).toBe(50);
+    expect(() => agenticExposureTool.schema.parse({ limit: 0 })).toThrow();
+    expect(() => agenticExposureTool.schema.parse({ tenant_id: "x" })).toThrow();
+    expect(agenticExposureTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

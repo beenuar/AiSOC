@@ -9586,6 +9586,34 @@ export interface EdgeRuleRequest {
   expires_minutes?: number | null;
 }
 
+export interface ExposureReason {
+  factor: string;
+  points: number;
+  detail: string;
+}
+
+export interface ExposedAsset {
+  value: string;
+  asset_type: string;
+  host: string;
+  score: number;
+  band: 'critical' | 'high' | 'medium' | 'low';
+  matched_asset: { id: string; name: string; criticality: string } | null;
+  reasons: ExposureReason[];
+}
+
+export interface AgenticExposure {
+  assets: ExposedAsset[];
+  summary: {
+    assets_scored: number;
+    by_band: Record<'critical' | 'high' | 'medium' | 'low', number>;
+    matched_to_inventory: number;
+    with_vulnerability_data: boolean;
+  };
+  next_step: string;
+  note: string;
+}
+
 export interface ExposedSecret {
   number: number | null;
   secret_type: string;
@@ -9701,6 +9729,8 @@ export const agenticApi = {
     request<ContainmentTempo>('/api/v1/agentic/containment/tempo', { params: { days: String(days) } }),
   authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
   edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
+  /** Internet-facing assets ranked by what an AI attack agent gets from reaching them. */
+  exposure: (limit = 50) => request<AgenticExposure>('/api/v1/agentic/exposure', { params: { limit: String(limit) } }),
   /** Reads the GitHub organisation's open secret-scanning alerts and says which an agent can reach. */
   exposedSecrets: (org: string) => request<ExposedSecrets>('/api/v1/agentic/exposed-secrets', { params: { org } }),
   /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */

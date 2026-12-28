@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Internet-facing assets ranked by what an AI attack agent gets from
+  reaching them.** `GET /api/v1/agentic/exposure` scores every asset
+  attack-surface discovery found: services with no login by default (AI
+  servers such as Ollama and Jupyter, and the Docker API, Redis, kubelet and
+  the like), remote access, database listeners and web or API surface, plus,
+  where the asset matches the inventory, its unremediated exploited, critical
+  and likely-exploited findings and its criticality. Every point carries its
+  reason. The console shows it on the agentic view with the reasons one click
+  away, says when no vulnerability data is loaded, and guides a tenant with no
+  inventory to discovery. Both SDKs (`agentic.exposure`) and a new read-only
+  MCP tool, `aisoc_agentic_exposure`, expose it; the MCP server now advertises
+  54 tools.
 - **AI attack agents are told apart from people and from scanners.** Fusion
   now measures the loop an agentic offensive framework runs, per source of web
   requests: bursts of requests separated by the seconds a model spends

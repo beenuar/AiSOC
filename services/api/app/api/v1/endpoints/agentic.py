@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services import agentic_containment, agentic_edge_rules, exposed_secrets
+from app.services import agentic_containment, agentic_edge_rules, agentic_exposure, exposed_secrets
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -369,6 +369,18 @@ class ContainSecretIn(BaseModel):
     target: str = Field(..., min_length=1, max_length=400, description="The key's id, or for GitHub the token itself.")
     params: dict[str, str] = Field(default_factory=dict, max_length=4, description="e.g. user_name for AWS, project_id for OpenAI.")
     reason: str = Field(..., min_length=1, max_length=500)
+
+
+@router.get(
+    "/exposure",
+    summary="Internet-facing assets ranked by what an AI attack agent gets from reaching them, with every point's reason",
+)
+async def get_agentic_exposure(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+) -> dict[str, Any]:
+    return await agentic_exposure.score(db, user.tenant_id, limit=limit)
 
 
 @router.get(

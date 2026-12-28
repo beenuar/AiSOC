@@ -408,6 +408,17 @@ async def test_agentic_edge_rules(httpx_mock: HTTPXMock) -> None:
     }
 
 
+async def test_agentic_exposure(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/exposure?limit=10",
+        json={"assets": [], "summary": {"assets_scored": 0}},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.exposure(limit=10)
+    assert body["summary"]["assets_scored"] == 0
+
+
 async def test_agentic_exposed_secrets(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

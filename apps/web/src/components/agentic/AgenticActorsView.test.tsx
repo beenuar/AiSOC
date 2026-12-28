@@ -29,6 +29,13 @@ vi.mock('@/lib/api', async (importOriginal) => {
       containmentTempo: (days: number) => containmentTempo(days),
       edgeRules: () => edgeRules(),
       placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
+      exposure: () =>
+        Promise.resolve({
+          assets: [],
+          summary: { assets_scored: 0, by_band: { critical: 0, high: 0, medium: 0, low: 0 }, matched_to_inventory: 0, with_vulnerability_data: false },
+          next_step: 'Nothing to rank yet.',
+          note: '',
+        }),
     },
   };
 });

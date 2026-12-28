@@ -374,6 +374,11 @@ class AgenticClient extends ResourceClient {
     return this.request("DELETE", `/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`);
   }
 
+  /** Internet-facing assets ranked by what an AI attack agent gets from reaching them, with each point's reason. */
+  async exposure(limit = 50): Promise<{ assets: Record<string, unknown>[]; summary: Record<string, unknown>; next_step: string; note: string }> {
+    return this.request("GET", "/api/v1/agentic/exposure", undefined, { limit: String(limit) });
+  }
+
   /** The GitHub organisation's open secret-scanning alerts, reachable ones first, with what takes each away. */
   async exposedSecrets(org: string): Promise<{ org: string; read: boolean; secrets: Record<string, unknown>[]; totals: Record<string, number> | null }> {
     return this.request("GET", "/api/v1/agentic/exposed-secrets", undefined, { org });

@@ -343,6 +343,13 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
   });
 
+  it("reads agent-reachable exposure with a limit", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ assets: [], summary: {}, next_step: "", note: "" });
+    await client.agentic.exposure(10);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposure?limit=10");
+  });
+
   it("reads exposed secrets for an organisation and contains one", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ read: true, secrets: [] });

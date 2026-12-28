@@ -177,6 +177,30 @@ export const agenticContainmentTool: ToolDefinition<typeof AgenticContainmentSch
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_exposure
+// ---------------------------------------------------------------------------
+
+const AgenticExposureSchema = z
+  .object({
+    limit: z.number().int().min(1).max(500).default(50).describe("How many of the top-ranked assets to return."),
+  })
+  .strict();
+
+export const agenticExposureTool: ToolDefinition<typeof AgenticExposureSchema> = {
+  metadata: {
+    name: "aisoc_agentic_exposure",
+    description:
+      "Internet-facing assets ranked by what an AI attack agent gets from reaching them: unauthenticated services, remote access, exploited findings, criticality. Every point has its reason. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticExposureSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticExposureSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/exposure", { query: { limit: args.limit } }));
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_exposed_secrets
 //
 // Read-only. Taking a credential away is an operator action: the console and
