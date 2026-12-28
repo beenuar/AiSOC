@@ -124,9 +124,19 @@ Attack Agents page lists each behaviour with its count and recent alerts
 | Tooling installed by a web server | `det-endpoint-297` (`win-web-server-installs-tooling`) | A web server's worker process runs a package manager or downloader. A corpus rule, proven through the real Windows event connector. | Sysmon |
 | Rotating webhook and callback endpoints | `agentic-callback-rotation` | One source reaches three or more different capture or out-of-band endpoints (request bins, webhook relays, tunnels, interaction hosts) within fifteen minutes. A chat workspace's incoming webhooks are not counted. | Web proxy and DNS |
 | First call to a model API | `agentic-llm-egress-first` | A source fusion has watched for at least a day reaches a model provider's API it has not called in the ninety days fusion keeps. A source fusion has only just met is not reported, and a chat web front end is not an API call. | Web proxy and DNS |
+| An agent doing for a person what the person never does | `agentic-delegated-action-unprecedented` | An AI agent (ingest's `activity.actor.kind`, read from the vendor's own field) takes an action the event catalogue rates high or critical, with a person's delegated access, and that person has not taken the action themselves in the history fusion keeps. Either something other than the person told the agent to, or its access is wider than what the person uses it for. High. | SaaS and cloud audit logs that say an agent acted |
+| An agent's sensitive action for nobody | `agentic-unattributed-sensitive-action` | An AI agent takes a high- or critical-sensitivity action and the record names no person it acted for, so nobody is accountable for it. Medium. | SaaS and cloud audit logs that say an agent acted |
 | Credentials and privileges in a burst | `weak-signal-credential-and-privilege` | One identity mints or resets credentials and grants privileges within the hour, across AWS, Google Cloud, Entra ID, Okta and Google Workspace audit events. | Cloud and identity audit |
 
-Each fires once per subject per window and uses the event's own time.
+Each fires once per subject per window and uses the event's own time. The
+delegation findings fire once per agent, person and action per day.
+
+What an agent, app, token or service account does for a person is judged
+against what the person does and is no longer counted as theirs. Before, an
+agent's twentieth policy change made policy changes "normal for the person"
+and silenced every rule that asks whether a person normally does something.
+Where the agent runs and with which client describe the agent, so those
+rarities are neither read nor counted for the person.
 
 ## ATT&CK techniques on every alert
 
@@ -241,10 +251,11 @@ on reads the last seven days only.
 | `AISOC_AGENTIC_MIN_NOVEL_ROUTES` | `2` | New routes a burst must ask for before the pause after it counts as thinking. |
 | `AISOC_AGENTIC_MACHINE_RATE_MAX_MEAN_GAP_SECONDS` | `2` | The mean gap at or under which a machine rate counts. |
 | `AISOC_MACHINE_SPEED_STORY_SECONDS` | `900` | The story velocity that counts as machine speed. |
-| `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the three post-entry watches off. |
+| `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the post-entry watches off. |
 | `AISOC_WEB_SHELL_CHAIN_WINDOW_SECONDS` | `21600` | How far apart the stages of a web shell chain may be. |
 | `AISOC_CALLBACK_WINDOW_SECONDS`, `AISOC_MIN_CALLBACK_ENDPOINTS` | `900`, `3` | The callback rotation window and count. |
 | `AISOC_LLM_EGRESS_ESTABLISHED_SECONDS` | `86400` | How long fusion must have watched a source before its first model-API call is reported. |
+| `AISOC_DELEGATION_REALERT_SECONDS` | `86400` | How long before the same agent, person and action can raise a delegation finding again. |
 
 The tracker keeps its state in the Redis fusion already uses, and reads only
 events that are web requests.

@@ -285,6 +285,9 @@ DERIVED_FIELDS: frozenset[str] = frozenset(
     | {
         "baseline_principal_volume_z",
         "baseline_peer_deviation",
+        # Set when an agent, app, token or service account acted for the
+        # principal; its rarities are then the person's own, read not counted.
+        "baseline_delegated_by",
         # Depth plan wave 2, 1.4 — the sub-principal summary fields. One
         # set for all kinds rather than one per kind, so they are named
         # here while the per-kind families below are generated.
@@ -334,6 +337,14 @@ def _first_present(event: dict[str, Any], candidates: tuple[str, ...]) -> str | 
         if text:
             return text
     return None
+
+
+#: Actor kinds (ingest's ``activity.actor.kind``) that act with someone
+#: else's authority, whose events are therefore not the person's own.
+DELEGATING_KINDS: frozenset[str] = frozenset({"ai_agent", "oauth_app", "api_token", "service_account"})
+#: The rarities a delegated event is judged on against the person: what was
+#: done, and to what. Where from and with which client describe the agent.
+DELEGATED_RARITY_FIELDS: frozenset[str] = frozenset({"baseline_action_rarity", "baseline_resource_rarity"})
 
 
 def resolve_principal(event: dict[str, Any]) -> str | None:
@@ -599,6 +610,22 @@ class BaselineStore:
 
     # -- rarity -----------------------------------------------------------
 
+    async def peek_value(self, tenant: str, subject: str, attribute: str, value: str) -> tuple[int, int] | None:
+        """(times seen, total) for this attribute WITHOUT counting a sighting.
+
+        For an event that is not the subject's own: an agent acting for a
+        person is judged against what the person does, and must not become
+        part of it.
+        """
+        key = self._key(tenant, subject, attribute)
+        try:
+            total = await self._redis.hget(key, _TOTAL_FIELD)
+            seen = await self._redis.hget(key, value)
+        except Exception as exc:  # noqa: BLE001 — see the class docstring
+            logger.debug("baselines.unavailable", attribute=attribute, error=str(exc))
+            return None
+        return int(seen or 0), int(total or 0)
+
     async def observe_value(self, tenant: str, subject: str, attribute: str, value: str) -> tuple[int, int] | None:
         """Count one sighting; return (times seen, total for this attribute).
 
@@ -767,13 +794,31 @@ class BaselineStore:
 
         out: dict[str, Any] = {}
 
+        # An agent, app, token or service account acting for this person
+        # (ingest's normalized actor, lifted into the namespace). What it
+        # does is judged against what the person does and is not counted as
+        # the person's: counting it made an agent's twentieth policy change
+        # "normal for the person" and silenced every rule asking whether a
+        # person normally does a thing. Where it runs and with what client
+        # describe the agent, not the person, so those are neither read nor
+        # counted for the person.
+        delegated_by = str(event.get("actor_kind") or "")
+        delegated = bool(principal) and delegated_by in DELEGATING_KINDS
+        if delegated:
+            out["baseline_delegated_by"] = delegated_by
+
         for field, candidates in RARITY_FIELDS.items():
             if not principal:
                 break
+            if delegated and field not in DELEGATED_RARITY_FIELDS:
+                continue
             value = _first_present(event, candidates)
             if value is None:
                 continue
-            counted = await self.observe_value(tenant, principal, field, value)
+            if delegated:
+                counted = await self.peek_value(tenant, principal, field, value)
+            else:
+                counted = await self.observe_value(tenant, principal, field, value)
             if counted is None:
                 continue
             count, total = counted

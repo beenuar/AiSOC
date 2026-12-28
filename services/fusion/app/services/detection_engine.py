@@ -193,7 +193,7 @@ class DetectionEngine:
             merged = {k: v for k, v in nested.items() if isinstance(k, str)}
             merged.update(fields)
             fields = merged
-        return DetectionEngine._with_activity_location(ocsf, fields)
+        return DetectionEngine._with_activity_actor(ocsf, DetectionEngine._with_activity_location(ocsf, fields))
 
     #: Keys the ingest activity projection carries that rules match on. The
     #: anonymizer and hosting class is stamped in Go at ingest from a pinned
@@ -221,6 +221,37 @@ class DetectionEngine:
         lifted = {
             key: location[key] for key in DetectionEngine._ACTIVITY_LOCATION_KEYS if isinstance(location.get(key), str) and location[key]
         }
+        if not lifted:
+            return fields
+        lifted.update(fields)
+        return lifted
+
+    @staticmethod
+    def _with_activity_actor(ocsf: dict[str, Any], fields: dict[str, Any]) -> dict[str, Any]:
+        """Lift who really acted, and how sensitive the action was, into the namespace.
+
+        Ingest reads the vendor's own field for what kind of actor an event's
+        actor was (``activity.actor.kind``: a person, an AI agent, an OAuth
+        app, a token, a service account) and stamps the event catalogue's
+        verdict on the action (``event_classification.sensitivity``). Both sit
+        in the OCSF document beside the vendor payload this namespace is
+        built from, so a baseline or watch asking "did an agent do this for
+        someone, and does it matter" read nothing. Named as the lake names
+        the same columns. Connector-supplied keys win, as above.
+        """
+        lifted: dict[str, Any] = {}
+        activity = ocsf.get("activity") if isinstance(ocsf, dict) else None
+        actor = activity.get("actor") if isinstance(activity, dict) else None
+        if isinstance(actor, dict):
+            for source, key in (("kind", "actor_kind"), ("id", "actor_id"), ("on_behalf_of", "actor_on_behalf_of")):
+                value = actor.get(source)
+                if isinstance(value, str) and value.strip():
+                    lifted[key] = value.strip()
+        classification = ocsf.get("event_classification") if isinstance(ocsf, dict) else None
+        if isinstance(classification, dict):
+            sensitivity = classification.get("sensitivity")
+            if isinstance(sensitivity, str) and sensitivity.strip():
+                lifted["event_sensitivity"] = sensitivity.strip().lower()
         if not lifted:
             return fields
         lifted.update(fields)

@@ -309,6 +309,14 @@ BEHAVIOURS: dict[str, dict[str, str]] = {
         "label": "A decoy's hostname used later",
         "meaning": "A hostname that exists only inside one of your decoys appeared in later telemetry: whatever read it is acting on it.",
     },
+    "agentic-delegated-action-unprecedented": {
+        "label": "An agent doing for a person what they never do",
+        "meaning": "An AI agent took a high- or critical-sensitivity action with a person's delegated access that the person has never taken themselves.",
+    },
+    "agentic-unattributed-sensitive-action": {
+        "label": "An agent's sensitive action for nobody",
+        "meaning": "An AI agent took a high- or critical-sensitivity action and the record names no person it acted for.",
+    },
 }
 
 _BEHAVIOURS_SQL = text("""

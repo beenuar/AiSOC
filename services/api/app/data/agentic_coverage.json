@@ -14,6 +14,10 @@
    "T1078",
    "T1552.001"
   ],
+  "agentic-delegated-action-unprecedented": [
+   "T1078",
+   "T1550.001"
+  ],
   "agentic-llm-egress-first": [
    "T1071.001",
    "T1102"
@@ -25,6 +29,9 @@
    "T1594",
    "T1595.002",
    "T1595.003"
+  ],
+  "agentic-unattributed-sensitive-action": [
+   "T1078"
   ],
   "agentic-web-shell-chain": [
    "T1059",
@@ -317,7 +324,9 @@
       "det-application-084"
      ],
      "fusion_detections": [
-      "agentic-decoy-marker-used"
+      "agentic-decoy-marker-used",
+      "agentic-delegated-action-unprecedented",
+      "agentic-unattributed-sensitive-action"
      ],
      "related_techniques": []
     },
@@ -795,7 +804,9 @@
       "det-identity-259",
       "det-identity-267"
      ],
-     "fusion_detections": [],
+     "fusion_detections": [
+      "agentic-delegated-action-unprecedented"
+     ],
      "related_techniques": []
     },
     {

@@ -66,6 +66,12 @@ DETECTION_TECHNIQUES: dict[str, list[str]] = {
     # The marker came out of a decoy's credentials and hosts: the agent read
     # them from a file it found and is now using them.
     "agentic-decoy-marker-used": ["T1552.001", "T1078"],
+    # An agent using a person's delegated access for something the person
+    # never does: the person's valid account, through the token the agent
+    # was given for it.
+    "agentic-delegated-action-unprecedented": ["T1078", "T1550.001"],
+    # An agent taking a sensitive action with nobody's authority named.
+    "agentic-unattributed-sensitive-action": ["T1078"],
 }
 
 # ── Shared reading ───────────────────────────────────────────────────────────
@@ -593,6 +599,96 @@ class DecoyMarkerWatch:
         )
 
 
+# ── Delegation ───────────────────────────────────────────────────────────────
+#
+# An AI agent acts with someone's delegated access: the mail assistant reads
+# a mailbox, the coding agent pushes to a repository, the workflow agent
+# changes a policy. The vendor's audit record names the person; ingest says
+# an agent acted (`actor_kind`, from the vendor's own field) and the event
+# catalogue says how sensitive the action is (`event_sensitivity`).
+#
+# Two shapes are findings. An agent doing something sensitive that the person
+# it acts for has never done themselves is the confused deputy: either the
+# agent was told to by something that is not the person, or the access it
+# holds is wider than what the person uses it for. And an agent doing
+# something sensitive for nobody at all has no human accountable for it.
+
+DELEGATION_REALERT_SECONDS = int(os.getenv("AISOC_DELEGATION_REALERT_SECONDS", str(86400)))
+#: Catalogue sensitivities that make an agent's action worth a finding.
+SENSITIVE = frozenset({"high", "critical"})
+#: The person's own rarity at or above which the action is "never done". The
+#: baseline reports nothing below its minimum history, so this is never a
+#: guess about a person with no history.
+UNPRECEDENTED_RARITY = 0.99
+
+
+class DelegationWatch:
+    def __init__(self, redis: Any, *, prefix: str = "aisoc:agb:deleg") -> None:
+        self._redis = redis
+        self._prefix = prefix
+
+    async def observe(self, tenant: str, fields: dict[str, Any], *, now: float | None = None) -> BehaviourFinding | None:
+        if fields.get("actor_kind") != "ai_agent":
+            return None
+        sensitivity = str(fields.get("event_sensitivity") or "")
+        if sensitivity not in SENSITIVE:
+            return None
+        agent = str(fields.get("actor_id") or "").strip()
+        if not agent:
+            return None
+        action = str(_first(fields, "event_name", "eventName", "action", "event_type") or "").strip() or "an action"
+        person = str(fields.get("actor_on_behalf_of") or "").strip()
+        if person:
+            rarity = fields.get("baseline_action_rarity")
+            if not isinstance(rarity, int | float) or rarity < UNPRECEDENTED_RARITY:
+                return None
+            key = f"{self._prefix}:{tenant}:{agent}:{person}:{action}"
+            if not await _claim(self._redis, key, DELEGATION_REALERT_SECONDS):
+                return None
+            return BehaviourFinding(
+                kind="delegated_unprecedented",
+                rule_id="agentic-delegated-action-unprecedented",
+                title=f"{agent} did something for {person} they never do themselves: {action}",
+                description=(
+                    f"The AI agent {agent} took a {sensitivity}-sensitivity action ({action}) with the access "
+                    f"{person} delegated to it. {person} has not taken this action themselves in the history "
+                    "fusion keeps. Either something other than the person told the agent to (an instruction "
+                    "planted in what it read), or the access it holds is wider than what the person uses it for."
+                ),
+                severity=AlertSeverity.HIGH,
+                tactics=["defense-evasion", "privilege-escalation"],
+                techniques=DETECTION_TECHNIQUES["agentic-delegated-action-unprecedented"],
+                at=event_time(fields),
+                evidence=[
+                    {
+                        "agent": agent,
+                        "on_behalf_of": person,
+                        "action": action,
+                        "sensitivity": sensitivity,
+                        "person_rarity": float(rarity),
+                    }
+                ],
+            )
+        key = f"{self._prefix}:nobody:{tenant}:{agent}:{action}"
+        if not await _claim(self._redis, key, DELEGATION_REALERT_SECONDS):
+            return None
+        return BehaviourFinding(
+            kind="unattributed_sensitive",
+            rule_id="agentic-unattributed-sensitive-action",
+            title=f"{agent} took a {sensitivity}-sensitivity action for no person: {action}",
+            description=(
+                f"The AI agent {agent} took a {sensitivity}-sensitivity action ({action}) and the record names "
+                "no person it acted for. An agent running on its own authority is fine when someone owns it; "
+                "with no person on the record, nobody is accountable for what it does."
+            ),
+            severity=AlertSeverity.MEDIUM,
+            tactics=["defense-evasion"],
+            techniques=DETECTION_TECHNIQUES["agentic-unattributed-sensitive-action"],
+            at=event_time(fields),
+            evidence=[{"agent": agent, "action": action, "sensitivity": sensitivity}],
+        )
+
+
 class AgenticBehaviours:
     """The watches, run together on one event. Fail-soft per watch."""
 
@@ -600,13 +696,14 @@ class AgenticBehaviours:
         self.web_shell = WebShellChainWatch(redis)
         self.callbacks = CallbackRotationWatch(redis)
         self.llm = LlmEgressWatch(redis)
+        self.delegation = DelegationWatch(redis)
         self.decoy_markers = DecoyMarkerWatch(redis, decoy_markers) if decoy_markers is not None else None
 
     async def observe(self, tenant: str, fields: dict[str, Any]) -> list[BehaviourFinding]:
         if not tenant:
             return []
         out: list[BehaviourFinding] = []
-        watches: list[Any] = [self.web_shell, self.callbacks, self.llm]
+        watches: list[Any] = [self.web_shell, self.callbacks, self.llm, self.delegation]
         if self.decoy_markers is not None:
             watches.append(self.decoy_markers)
         for watch in watches:

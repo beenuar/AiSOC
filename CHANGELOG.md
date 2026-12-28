@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An AI agent doing for a person what the person never does is a
+  finding.** Fusion now reads who really acted (ingest's
+  `activity.actor.kind`) and how sensitive the action is (the event
+  catalogue's verdict), which sat beside the vendor payload where no
+  baseline or watch could see them. Two new detections follow.
+  `agentic-delegated-action-unprecedented` (high) fires when an AI agent
+  takes a high- or critical-sensitivity action with a person's delegated
+  access and the person has never taken it themselves.
+  `agentic-unattributed-sensitive-action` (medium) fires when an agent takes
+  such an action for no person at all.
 - **Shadow AI is raised when it appears, not left in an inventory nobody
   opens.** A newly seen AI asset that nobody has reviewed now raises one
   triage alert, on the sighting that first put it in the inventory, when its
@@ -242,6 +252,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **What an agent did for a person became "normal for the person".** Fusion's
+  per-person rarity counted every event naming the person, including what an
+  agent, app, token or service account did with their access. So an agent's
+  twentieth policy change silenced every rule asking whether the person
+  normally changes policies. Delegated actions are now judged against the
+  person's own history and not counted into it. Where the agent runs and with
+  which client are not attributed to the person.
 - **An AI agent acting for a person was baselined as the person.** UEBA read
   the entity from the vendor payload, which for an agent acting in a SaaS or
   cloud audit log names the person it acted for. So the person's baseline
