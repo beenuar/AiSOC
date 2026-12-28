@@ -429,6 +429,7 @@ func (h *Handler) publishMany(ctx context.Context, w http.ResponseWriter, route 
 	normalized := make([]*normalizer.NormalizedEvent, 0, len(events))
 	for _, evt := range events {
 		ocsf := tmpl.Apply(evt, tenantID, connectorRef, receivedAt)
+		StampCollector(ocsf, "inbox", tok, tok.TemplateID)
 		ne := &normalizer.NormalizedEvent{
 			ID:                   uuid.NewString(),
 			ConnectorID:          connectorRef,
