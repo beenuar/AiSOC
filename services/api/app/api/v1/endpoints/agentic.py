@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services import agentic_containment, agentic_edge_rules
+from app.services import agentic_containment, agentic_edge_rules, exposed_secrets
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -359,3 +359,63 @@ async def delete_edge_rule(
     )
     await db.commit()
     return {"id": rule_id, "state": state}
+
+
+# ── Exposed secrets ──────────────────────────────────────────────────────────
+
+
+class ContainSecretIn(BaseModel):
+    secret_type: str = Field(..., max_length=100)
+    target: str = Field(..., min_length=1, max_length=400, description="The key's id, or for GitHub the token itself.")
+    params: dict[str, str] = Field(default_factory=dict, max_length=4, description="e.g. user_name for AWS, project_id for OpenAI.")
+    reason: str = Field(..., min_length=1, max_length=500)
+
+
+@router.get(
+    "/exposed-secrets",
+    summary="Open secret-scanning alerts, which an AI agent can reach, and what takes each one away",
+)
+async def get_exposed_secrets(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    org: Annotated[str, Query(min_length=1, max_length=100, description="The GitHub organisation to read.")],
+) -> dict[str, Any]:
+    try:
+        return await exposed_secrets.hunt(db, user.tenant_id, org=org)
+    except exposed_secrets.ExposedSecretsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/exposed-secrets/contain", summary="Take one exposed credential away through governed dispatch")
+async def post_contain_secret(
+    body: ContainSecretIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("actions:execute"))],
+) -> dict[str, Any]:
+    try:
+        result = await exposed_secrets.contain(
+            db,
+            user.tenant_id,
+            secret_type=body.secret_type,
+            target=body.target,
+            params=body.params,
+            reason=body.reason,
+            requested_by=f"user:{user.email}",
+        )
+    except exposed_secrets.ExposedSecretsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # The target is a key id, or for GitHub the token itself, so the audit
+    # records only its last four characters.
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:exposed_secret_contained",
+        resource="exposed_secret",
+        resource_id=body.secret_type,
+        changes={"target_suffix": body.target.strip()[-4:], "status": result["status"], "reason": body.reason},
+    )
+    await db.commit()
+    return result

@@ -406,3 +406,25 @@ async def test_agentic_edge_rules(httpx_mock: HTTPXMock) -> None:
         "host": "shop.example.com",
         "path": "/api/upload",
     }
+
+
+async def test_agentic_exposed_secrets(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/exposed-secrets?org=acme",
+        json={"read": True, "secrets": []},
+    )
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/agentic/exposed-secrets/contain",
+        json={"status": "pending_approval"},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.exposed_secrets(org="acme"))["read"] is True
+        result = await client.agentic.contain_secret(
+            secret_type="aws_access_key_id",
+            target="AKIA1",
+            reason="r",
+            params={"user_name": "deploy"},
+        )
+    assert result["status"] == "pending_approval"

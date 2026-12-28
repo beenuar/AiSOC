@@ -356,6 +356,32 @@ class AgenticClient(_ResourceClient):
             await self._delete_json(f"/api/v1/agentic/edge-rules/{quote(rule_id, safe='')}"),
         )
 
+    async def exposed_secrets(self, *, org: str) -> dict[str, Any]:
+        """The GitHub organisation's open secret-scanning alerts, the ones an agent can
+        reach first, and the verb that takes each kind away."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/exposed-secrets", {"org": org})
+        )
+
+    async def contain_secret(
+        self, *, secret_type: str, target: str, reason: str, params: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Take one exposed credential away through governed dispatch. ``target``
+        is the key's id (for GitHub, the token itself); ``params`` carries what
+        the vendor needs besides, e.g. ``user_name`` for AWS. Needs ``actions:execute``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/exposed-secrets/contain",
+                {
+                    "secret_type": secret_type,
+                    "target": target,
+                    "params": params or {},
+                    "reason": reason,
+                },
+            ),
+        )
+
     async def authorised_tests(self) -> dict[str, Any]:
         """Registered test windows, each with its state and whether its signed
         scope still verifies."""

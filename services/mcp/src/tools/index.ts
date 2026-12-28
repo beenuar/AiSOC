@@ -52,6 +52,7 @@ import {
   agenticContainmentTool,
   agenticDecoysTool,
   agenticFrameworkCoverageTool,
+  exposedSecretsTool,
   listAgenticActorsTool,
   listAgenticBehavioursTool,
 } from "./agentic.js";
@@ -97,6 +98,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   agenticFrameworkCoverageTool,
   agenticDecoysTool,
   agenticContainmentTool,
+  exposedSecretsTool,
   promoteAgenticActorIndicatorsTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.

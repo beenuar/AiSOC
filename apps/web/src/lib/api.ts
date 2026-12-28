@@ -9586,6 +9586,48 @@ export interface EdgeRuleRequest {
   expires_minutes?: number | null;
 }
 
+export interface ExposedSecret {
+  number: number | null;
+  secret_type: string;
+  secret_type_display_name: string;
+  repository: string | null;
+  html_url: string | null;
+  created_at: string | null;
+  validity: string;
+  publicly_leaked: boolean;
+  push_protection_bypassed: boolean;
+  agent_reachable: boolean;
+  why: string[];
+  rotation: {
+    vendor_id: string;
+    capability: string;
+    target: string;
+    requires: string[];
+    reversible: boolean;
+    integration: boolean;
+  } | null;
+}
+
+export interface ExposedSecrets {
+  org: string;
+  read: boolean;
+  status: string;
+  reason: string;
+  secrets: ExposedSecret[];
+  totals: { open: number; agent_reachable: number; publicly_leaked: number; active: number; with_a_verb: number } | null;
+}
+
+export interface ContainedSecret {
+  secret_type: string;
+  vendor_id: string;
+  capability: string;
+  status: string;
+  executed: boolean;
+  summary: string;
+  detail: string;
+  reversible: boolean;
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9659,6 +9701,11 @@ export const agenticApi = {
     request<ContainmentTempo>('/api/v1/agentic/containment/tempo', { params: { days: String(days) } }),
   authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
   edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
+  /** Reads the GitHub organisation's open secret-scanning alerts and says which an agent can reach. */
+  exposedSecrets: (org: string) => request<ExposedSecrets>('/api/v1/agentic/exposed-secrets', { params: { org } }),
+  /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */
+  containSecret: (body: { secret_type: string; target: string; params: Record<string, string>; reason: string }) =>
+    request<ContainedSecret>('/api/v1/agentic/exposed-secrets/contain', { method: 'POST', body: JSON.stringify(body) }),
   /** Blocks a client fingerprint or closes a path at the edge, through governed dispatch. Needs actions:execute. */
   placeEdgeRule: (rule: EdgeRuleRequest) =>
     request<EdgeRule>('/api/v1/agentic/edge-rules', { method: 'POST', body: JSON.stringify(rule) }),

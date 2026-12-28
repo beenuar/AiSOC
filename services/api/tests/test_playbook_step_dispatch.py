@@ -271,6 +271,22 @@ class TestHowItReadsTheResult:
         assert report.rollback_data == {}
         assert "rollback_data" not in report.as_dict()
 
+    async def test_a_read_carries_what_it_read_and_a_change_does_not(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        rows = [{"number": 1, "secret_type": "aws_access_key_id"}]
+        _wire(
+            monkeypatch,
+            implementers=["github", "crowdstrike"],
+            connectors=[_Connector("github"), _Connector("crowdstrike")],
+            response={"result": {"status": "succeeded", "details": {"vendor_response": rows}}},
+        )
+        read = await _run(capability="get_secret_scanning_alerts", target="acme", vendor_id="github")
+        assert read.output == rows and read.as_dict()["output"] == rows
+        change = await _run()
+        assert change.output is None and "output" not in change.as_dict()
+
 
 class TestWhatItSendsOn:
     async def test_confidence_and_provenance_reach_the_action_service(

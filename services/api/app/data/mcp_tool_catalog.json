@@ -67,6 +67,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_exposed_secrets",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_federated_search",
       "read_only": true,
       "default_enabled": true

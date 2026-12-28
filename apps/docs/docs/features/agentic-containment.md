@@ -130,6 +130,33 @@ A fingerprint names a client build, not one person. That is why the block is
 offered only for a source classified as an agent and keyed on its
 fingerprint, never for one seen from people.
 
+## Exposed secrets an agent can find
+
+An agent's first minutes in an estate go on reading what is public: a
+repository, a leaked `.env`, a CI log. **Exposed secrets an agent can find**
+reads your GitHub organisation's open secret-scanning alerts through the
+governed, read-only `get_secret_scanning_alerts` verb. GitHub is asked not to
+send the secrets themselves (`hide_secret`), so no secret reaches AiSOC.
+
+The alerts an agent can reach come first: those GitHub found **leaked in
+public**, and those the provider **still accepts** (`validity: active`, where
+validity checks are enabled). Each alert names the verb that takes that kind
+of credential away, and what the verb needs:
+
+| Secret type | Verb | Vendor | You supply |
+| --- | --- | --- | --- |
+| `aws_access_key_id` | `deactivate_access_key` | AWS | the access key id, and the IAM user |
+| `anthropic_api_key` | `revoke_token` (deactivates) | Anthropic | the API key's id |
+| `openai_api_key` | `revoke_token` (deletes; cannot be undone) | OpenAI | the API key's id, and the project |
+| `github_personal_access_token`, `github_oauth_access_token`, `github_app_installation_access_token`, `github_refresh_token` | `revoke_token` (cannot be undone) | GitHub | the token itself |
+
+AiSOC cannot see the secret, so it never guesses a key id. Taking a
+credential away goes through governed dispatch: the tenant's execution switch
+and the verb's capability contract still decide whether it runs. The audit
+log keeps only the last four characters of what you supplied. A read that
+could not happen, for example with no GitHub integration, says so and is
+never shown as an empty list.
+
 ## Authorised tests
 
 A red-team or purple-team exercise looks exactly like the intrusion it
@@ -186,6 +213,8 @@ dry run and is never recorded.
 | `GET /api/v1/agentic/edge-rules` | `alerts:read` | Fingerprint blocks and virtual patches, and where each stands |
 | `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
 | `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
+| `GET /api/v1/agentic/exposed-secrets?org=` | `alerts:read` | Open secret-scanning alerts, reachable ones first, with the verb for each |
+| `POST /api/v1/agentic/exposed-secrets/contain` | `actions:execute` | Takes one credential away through governed dispatch; audited |
 | `POST /api/v1/approvals/{id}/escalate` | `approvals:write` | Escalates an unanswered approval once (called by the playbook sweeper) |
 
 Both SDKs expose these calls as `agentic.containment`, `agentic.containment_tempo`

@@ -343,6 +343,20 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
   });
 
+  it("reads exposed secrets for an organisation and contains one", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ read: true, secrets: [] });
+    await client.agentic.exposedSecrets("acme");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposed-secrets?org=acme");
+    await client.agentic.containSecret({ secret_type: "anthropic_api_key", target: "key_1", reason: "r" });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      params: {},
+      secret_type: "anthropic_api_key",
+      target: "key_1",
+      reason: "r",
+    });
+  });
+
   it("places and removes an edge rule", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ id: "e1", state: "active" });

@@ -374,6 +374,16 @@ class AgenticClient extends ResourceClient {
     return this.request("DELETE", `/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`);
   }
 
+  /** The GitHub organisation's open secret-scanning alerts, reachable ones first, with what takes each away. */
+  async exposedSecrets(org: string): Promise<{ org: string; read: boolean; secrets: Record<string, unknown>[]; totals: Record<string, number> | null }> {
+    return this.request("GET", "/api/v1/agentic/exposed-secrets", undefined, { org });
+  }
+
+  /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */
+  async containSecret(body: { secret_type: string; target: string; reason: string; params?: Record<string, string> }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/exposed-secrets/contain", { params: {}, ...body });
+  }
+
   /** Registered test windows, each with its state and whether its signed scope still verifies. */
   async authorisedTests(): Promise<{ tests: Record<string, unknown>[] }> {
     return this.request("GET", "/api/v1/agentic/authorised-tests");

@@ -3559,6 +3559,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposed-secrets:
+    get:
+      tags:
+      - agentic
+      summary: Open secret-scanning alerts, which an AI agent can reach, and what
+        takes each one away
+      operationId: get_exposed_secrets_api_v1_agentic_exposed_secrets_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: org
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The GitHub organisation to read.
+          title: Org
+        description: The GitHub organisation to read.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Exposed Secrets Api V1 Agentic Exposed Secrets
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposed-secrets/contain:
+    post:
+      tags:
+      - agentic
+      summary: Take one exposed credential away through governed dispatch
+      operationId: post_contain_secret_api_v1_agentic_exposed_secrets_contain_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainSecretIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Contain Secret Api V1 Agentic Exposed Secrets
+                  Contain Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -33619,6 +33685,36 @@ components:
       - uploads_enabled
       - consent_text
       title: ConsentResponse
+    ContainSecretIn:
+      properties:
+        secret_type:
+          type: string
+          maxLength: 100
+          title: Secret Type
+        target:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Target
+          description: The key's id, or for GitHub the token itself.
+        params:
+          additionalProperties:
+            type: string
+          type: object
+          maxProperties: 4
+          title: Params
+          description: e.g. user_name for AWS, project_id for OpenAI.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - secret_type
+      - target
+      - reason
+      title: ContainSecretIn
     ContainmentActionReport:
       properties:
         capability:

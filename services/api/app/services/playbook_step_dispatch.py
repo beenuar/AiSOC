@@ -97,6 +97,10 @@ class StepDispatchReport:
     #: Prior state only, never credentials. Carried so a later release of a
     #: block (agentic containment's expiry) can address the same rule.
     rollback_data: dict[str, Any] = field(default_factory=dict)
+    #: What a read verb returned (its contract's impact is ``read_only``):
+    #: the rows the read exists to fetch. Never set for a state-changing
+    #: verb, whose response is a vendor's acknowledgement, not data.
+    output: Any = None
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -113,6 +117,8 @@ class StepDispatchReport:
             out["details"] = self.details
         if self.rollback_data:
             out["rollback_data"] = self.rollback_data
+        if self.output is not None:
+            out["output"] = self.output
         return out
 
 
@@ -475,6 +481,14 @@ def _operational_config(connector: Connector) -> dict[str, Any]:
     return {key: config[key] for key in _OPERATIONAL_KEYS if config.get(key) is not None}
 
 
+def _is_read(capability: str) -> bool:
+    from app._vendor.action_contracts.capability_contracts import CAPABILITY_CONTRACTS
+    from app._vendor.action_contracts.contract import ActionImpact
+
+    contract = CAPABILITY_CONTRACTS.get(capability)
+    return contract is not None and contract.impact == ActionImpact.READ_ONLY
+
+
 def _interpret(capability: str, vendor_id: str, body: dict[str, Any], *, dry_run: bool) -> StepDispatchReport:
     """Translate a live-action response into an honest step outcome.
 
@@ -575,6 +589,7 @@ def _interpret(capability: str, vendor_id: str, body: dict[str, Any], *, dry_run
         return StepDispatchReport(
             **common,
             rollback_data=rollback,
+            output=details.get("vendor_response") if _is_read(capability) else None,
             status="executed",
             executed=True,
             summary=summary or f"'{capability}' executed on {vendor_id}.",

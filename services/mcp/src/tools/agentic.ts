@@ -175,3 +175,35 @@ export const agenticContainmentTool: ToolDefinition<typeof AgenticContainmentSch
     return json({ ...policies, authorised_tests: tests.tests ?? [], tempo, edge_rules: edge.rules ?? [] });
   },
 };
+
+// ---------------------------------------------------------------------------
+// aisoc_exposed_secrets
+//
+// Read-only. Taking a credential away is an operator action: the console and
+// POST /api/v1/agentic/exposed-secrets/contain, under actions:execute.
+// ---------------------------------------------------------------------------
+
+const ExposedSecretsSchema = z
+  .object({
+    org: z
+      .string()
+      .min(1)
+      .max(100)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/)
+      .describe("The GitHub organisation whose secret-scanning alerts to read."),
+  })
+  .strict();
+
+export const exposedSecretsTool: ToolDefinition<typeof ExposedSecretsSchema> = {
+  metadata: {
+    name: "aisoc_exposed_secrets",
+    description:
+      "A GitHub organisation's open secret-scanning alerts, ones an AI agent can reach first (leaked in public, or still accepted), with the verb that takes each away. Secrets are never sent. Read-only.",
+    inputSchema: zodToJsonSchema(ExposedSecretsSchema),
+    annotations: READ_ONLY,
+  },
+  schema: ExposedSecretsSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/exposed-secrets", { query: { org: args.org } }));
+  },
+};

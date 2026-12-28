@@ -224,9 +224,14 @@ class GitHubClient:
         exposed on the repositories it could reach, and that answer is one
         call away and was previously unreachable from an investigation.
 
-        Secret values are never returned by this API and are not stored by
-        this client. ``secret_type`` and the location are what an analyst
-        needs; the secret itself is the thing you are trying not to spread.
+        The API returns the literal secret unless it is asked not to
+        (``hide_secret`` defaults to false), so it is asked not to: the secret
+        never crosses the wire to AiSOC, and it is not stored either way.
+        ``secret_type``, the location, whether GitHub found it leaked in
+        public and whether the provider still accepts it (``validity``) are
+        what an analyst needs; the secret itself is the thing you are trying
+        not to spread.
+        https://docs.github.com/en/rest/secret-scanning/secret-scanning
         """
         if state not in ("open", "resolved"):
             raise ValueError(f"state must be open or resolved, got {state!r}")
@@ -236,7 +241,7 @@ class GitHubClient:
             path = f"/repos/{owner}/{repo}/secret-scanning/alerts"
         else:
             raise ValueError("supply either org= or both owner= and repo=")
-        rows = await self._request("GET", path, params={"state": state, "per_page": min(per_page, 100)})
+        rows = await self._request("GET", path, params={"state": state, "per_page": min(per_page, 100), "hide_secret": "true"})
         if not isinstance(rows, list):
             return []
         return [
@@ -249,6 +254,10 @@ class GitHubClient:
                 "html_url": row.get("html_url"),
                 "repository": (row.get("repository") or {}).get("full_name"),
                 "push_protection_bypassed": row.get("push_protection_bypassed"),
+                # `active`, `inactive` or `unknown`; present when validity
+                # checks are enabled for the organisation.
+                "validity": row.get("validity"),
+                "publicly_leaked": row.get("publicly_leaked"),
             }
             for row in rows
         ]

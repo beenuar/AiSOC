@@ -140,6 +140,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST /api/v1/agentic/edge-rules`. Each rule is removed by the id Cloudflare
   returned, on request or when its end time passes. Fusion now keeps an
   actor's fingerprint (`tls_fingerprint`).
+- **Exposed secrets an agent can find, and taking them away.** The AI
+  Attack Agents page, `GET /api/v1/agentic/exposed-secrets`, both SDKs and the
+  read-only MCP tool `aisoc_exposed_secrets` read a GitHub organisation's open
+  secret-scanning alerts. The ones an agent can reach come first: leaked in
+  public, or still accepted by the provider. Each one names the verb that
+  takes it away and what that verb needs (AWS access keys, Anthropic and
+  OpenAI API keys, GitHub tokens). `POST /api/v1/agentic/exposed-secrets/contain`
+  dispatches the verb under governance and audits only the target's last four
+  characters. A read verb's rows now reach the step report (`output`).
 - **Approvals that escalate.** An approval step can name
   `escalate_after_minutes`. When it passes unanswered, the playbook sweeper
   claims it once and the API pushes it to the tenant's active admins and SOC
@@ -149,6 +158,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   playbook uses the tenant's timing.
 
 ### Fixed
+
+- **GitHub sent the literal secret with every secret-scanning alert.** The
+  API returns it unless `hide_secret` is set, and the client never set it. It
+  dropped the value afterwards, but the value still crossed the wire. The
+  client now asks GitHub not to send it, and it keeps `validity` and
+  `publicly_leaked`.
 
 - **Cloudflare zone blocks used an undocumented endpoint and kept the wrong
   id.** The block posted to `.../phases/http_request_firewall_custom/entrypoint/rules`,

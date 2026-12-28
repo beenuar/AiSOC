@@ -14,6 +14,7 @@ import {
   agenticContainmentTool,
   agenticDecoysTool,
   agenticFrameworkCoverageTool,
+  exposedSecretsTool,
   listAgenticActorsTool,
   listAgenticBehavioursTool,
 } from "../src/tools/agentic.js";
@@ -118,6 +119,17 @@ describe("aisoc_agentic_containment", () => {
       },
     });
     expect(agenticContainmentTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_exposed_secrets", () => {
+  it("reads one organisation and refuses anything that is not an organisation name", async () => {
+    const { ctx, get, post } = ctxReturning({ read: true, secrets: [] });
+    await exposedSecretsTool.handle(ctx, exposedSecretsTool.schema.parse({ org: "acme" }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/exposed-secrets", { query: { org: "acme" } });
+    expect(post).not.toHaveBeenCalled();
+    expect(() => exposedSecretsTool.schema.parse({ org: "acme/repo" })).toThrow();
+    expect(exposedSecretsTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

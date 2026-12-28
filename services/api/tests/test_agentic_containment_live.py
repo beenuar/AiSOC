@@ -652,6 +652,7 @@ class _Placed:
         self.summary = f"{status} summary"
         self.detail = "vendor said no" if status == "failed" else ""
         self.rollback_data = handle or {}
+        self.executed = status in ("executed", "awaiting_completion")
 
 
 def _wire_dispatch(monkeypatch, statuses: list[str], *, permitted: bool = True) -> list[dict]:
@@ -779,3 +780,114 @@ async def test_an_edge_rule_with_an_end_time_is_removed_by_the_worker(ctx, monke
     assert sent[1]["capability"] == "allow_fingerprint" and sent[1]["requested_by"] == "agentic-edge-rule:expiry"
     (listed,) = (await ctx.client.get("/api/v1/agentic/edge-rules")).json()["rules"]
     assert listed["state"] == "removed" and listed["removed_at"]
+
+
+# ── Exposed secrets ──────────────────────────────────────────────────────────
+
+
+class _Read:
+    def __init__(self, *, executed: bool, output=None, status: str = "executed") -> None:  # noqa: ANN001
+        self.executed = executed
+        self.output = output
+        self.status = status
+        self.summary = "read" if executed else "GitHub credentials not configured"
+        self.detail = ""
+
+
+SCANNING = [
+    {"number": 1, "secret_type": "aws_access_key_id", "repository": "acme/infra", "validity": "inactive", "publicly_leaked": False},
+    {"number": 2, "secret_type": "anthropic_api_key", "repository": "acme/site", "validity": "active", "publicly_leaked": True},
+    {"number": 3, "secret_type": "mystery_token", "repository": "acme/site", "validity": "unknown", "publicly_leaked": True},
+]
+
+
+async def test_exposed_secrets_say_which_an_agent_can_reach_and_what_takes_each_away(ctx, monkeypatch) -> None:
+    from app.services import playbook_step_dispatch
+
+    sent: list[dict] = []
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        sent.append(kwargs)
+        return _Read(executed=True, output=SCANNING)
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    async with ctx.owner.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO connectors (id, tenant_id, name, connector_type, category) VALUES (:i, :t, 'aws', 'aws', 'cloud')"),
+            {"i": uuid.uuid4(), "t": ctx.tenant},
+        )
+    body = (await ctx.client.get("/api/v1/agentic/exposed-secrets", params={"org": "acme"})).json()
+    assert sent[0]["capability"] == "get_secret_scanning_alerts" and sent[0]["target"] == "acme"
+    assert body["read"] is True
+    assert [s["number"] for s in body["secrets"]] == [2, 3, 1], "reachable and public first, then those with a verb"
+    anthropic, mystery, aws = body["secrets"]
+    assert anthropic["agent_reachable"] and anthropic["why"] == ["leaked in public", "the provider still accepts it"]
+    assert anthropic["rotation"]["capability"] == "revoke_token" and anthropic["rotation"]["integration"] is False
+    assert mystery["rotation"] is None
+    assert aws["agent_reachable"] is False
+    assert aws["rotation"] == {
+        "vendor_id": "aws",
+        "capability": "deactivate_access_key",
+        "target": "the access key id (AKIA...)",
+        "requires": ["user_name"],
+        "reversible": True,
+        "integration": True,
+    }
+    assert body["totals"] == {"open": 3, "agent_reachable": 2, "publicly_leaked": 2, "active": 1, "with_a_verb": 2}
+    async with ctx.owner.begin() as conn:
+        await conn.execute(text("DELETE FROM connectors WHERE tenant_id = :t"), {"t": ctx.tenant})
+
+
+async def test_a_read_that_did_not_happen_is_not_an_empty_list(ctx, monkeypatch) -> None:
+    from app.services import playbook_step_dispatch
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        return _Read(executed=False, status="no_integration")
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    body = (await ctx.client.get("/api/v1/agentic/exposed-secrets", params={"org": "acme"})).json()
+    assert body["read"] is False and body["totals"] is None
+    assert "not configured" in body["reason"]
+    assert (await ctx.client.get("/api/v1/agentic/exposed-secrets", params={"org": "acme/x"})).status_code == 422
+
+
+async def test_an_exposed_key_is_taken_away_through_governed_dispatch(ctx, monkeypatch) -> None:
+    from app.services import execution_switches, playbook_step_dispatch
+
+    sent: list[dict] = []
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        sent.append(kwargs)
+        return _Placed("pending_approval")
+
+    async def _permitted(db, tenant_id, switch):  # noqa: ANN001, ANN202
+        return True
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    monkeypatch.setattr(execution_switches, "execution_permitted", _permitted)
+    ctx.act_as(ctx.tenant, READER_PERMS)
+    body = {"secret_type": "aws_access_key_id", "target": "AKIAEXAMPLE1234", "params": {"user_name": "deploy"}, "reason": "public repo"}
+    assert (await ctx.client.post("/api/v1/agentic/exposed-secrets/contain", json=body)).status_code == 403
+
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    missing = await ctx.client.post("/api/v1/agentic/exposed-secrets/contain", json={**body, "params": {}})
+    assert missing.status_code == 422 and "user_name" in missing.json()["detail"]
+    unknown = await ctx.client.post("/api/v1/agentic/exposed-secrets/contain", json={**body, "secret_type": "mystery_token"})
+    assert unknown.status_code == 422
+    assert sent == []
+
+    result = (await ctx.client.post("/api/v1/agentic/exposed-secrets/contain", json=body)).json()
+    assert result["status"] == "pending_approval" and result["executed"] is False
+    (call,) = sent
+    assert call["capability"] == "deactivate_access_key" and call["vendor_id"] == "aws"
+    assert call["target"] == "AKIAEXAMPLE1234" and call["params"] == {"user_name": "deploy", "reason": "public repo"}
+    assert call["dry_run"] is False
+
+    async with ctx.owner.connect() as conn:
+        changes = (
+            await conn.execute(
+                text("SELECT changes FROM audit_log WHERE tenant_id = :t AND action = 'agentic:exposed_secret_contained'"),
+                {"t": ctx.tenant},
+            )
+        ).scalar_one()
+    assert changes["target_suffix"] == "1234" and "AKIAEXAMPLE1234" not in str(changes)

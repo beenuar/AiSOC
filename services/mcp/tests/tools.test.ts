@@ -77,6 +77,7 @@ const EXPECTED_TOOLS = [
   "aisoc_agentic_framework_coverage",
   "aisoc_agentic_decoys",
   "aisoc_agentic_containment",
+  "aisoc_exposed_secrets",
   "aisoc_promote_agentic_actor_indicators",
   // The MCP gateway's per-agent allow-lists.
   "aisoc_mcp_gateway_policies",
