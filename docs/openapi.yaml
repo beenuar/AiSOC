@@ -3289,6 +3289,164 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment:
+    get:
+      tags:
+      - agentic
+      summary: Each agentic intrusion scenario, whether this tenant contains it, and
+        with what
+      operationId: get_containment_policies_api_v1_agentic_containment_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Containment Policies Api V1 Agentic Containment
+                  Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/containment/{scenario}:
+    put:
+      tags:
+      - agentic
+      summary: Turn containment for one scenario off, to preview, or live
+      operationId: put_containment_policy_api_v1_agentic_containment__scenario__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: scenario
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Scenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentPolicyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Put Containment Policy Api V1 Agentic Containment  Scenario  Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment/decide:
+    post:
+      tags:
+      - agentic
+      summary: What containment may do about one agentic alert, and why
+      operationId: post_containment_decision_api_v1_agentic_containment_decide_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentDecisionIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Containment Decision Api V1 Agentic Containment
+                  Decide Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/authorised-tests:
+    get:
+      tags:
+      - agentic
+      summary: Registered red-team and purple-team windows, and whether each still
+        verifies
+      operationId: get_authorised_tests_api_v1_agentic_authorised_tests_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Authorised Tests Api V1 Agentic Authorised Tests
+                  Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: 'Register a test window: containment stands down for alerts inside
+        its signed scope'
+      operationId: post_authorised_test_api_v1_agentic_authorised_tests_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorisedTestIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Authorised Test Api V1 Agentic Authorised Tests
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/authorised-tests/{test_id}:
+    delete:
+      tags:
+      - agentic
+      summary: End a test window early
+      operationId: delete_authorised_test_api_v1_agentic_authorised_tests__test_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: test_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Test Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -15272,6 +15430,47 @@ paths:
       - approvals
       summary: Get Approval
       operationId: get_approval_api_v1_approvals__approval_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: approval_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Approval Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/approvals/{approval_id}/escalate:
+    post:
+      tags:
+      - responder
+      - approvals
+      summary: Escalate Approval
+      description: 'Put an approval nobody has answered in front of the tenant''s
+        admins.
+
+
+        Called by the agents service when a containment approval passes its
+
+        escalation time. Idempotent: an approval escalated once is not escalated
+
+        again, and one already decided is left alone (409), because a push that
+
+        says "please decide" about something decided is noise at the worst time.'
+      operationId: escalate_approval_api_v1_approvals__approval_id__escalate_post
       security:
       - HTTPBearer: []
       parameters:
@@ -30292,6 +30491,12 @@ components:
             format: date-time
           - type: 'null'
           title: Expires At
+        escalated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Escalated At
         created_at:
           type: string
           format: date-time
@@ -31074,6 +31279,50 @@ components:
       - access_token
       - refresh_token
       title: AuthenticateFinishResponse
+    AuthorisedTestIn:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        tester:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Tester
+          description: Who runs the test, as the tenant knows them.
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Source Networks
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+        starts_at:
+          type: string
+          format: date-time
+          title: Starts At
+        ends_at:
+          type: string
+          format: date-time
+          title: Ends At
+      type: object
+      required:
+      - name
+      - tester
+      - source_networks
+      - target_patterns
+      - starts_at
+      - ends_at
+      title: AuthorisedTestIn
     AutoSuggestResponse:
       properties:
         window_days:
@@ -33206,6 +33455,97 @@ components:
       - uploads_enabled
       - consent_text
       title: ConsentResponse
+    ContainmentDecisionIn:
+      properties:
+        rule_id:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Rule Id
+        src_ip:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Src Ip
+        hostname:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Hostname
+        host:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Host
+        dst_ip:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Dst Ip
+        domain:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Domain
+        username:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Username
+        user:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: User
+      type: object
+      title: ContainmentDecisionIn
+    ContainmentPolicyIn:
+      properties:
+        mode:
+          type: string
+          enum:
+          - 'off'
+          - preview
+          - live
+          title: Mode
+        actions:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 8
+          - type: 'null'
+          title: Actions
+          description: A subset of the scenario's allowed actions.
+        require_approval:
+          type: boolean
+          title: Require Approval
+          default: true
+        approval_minutes:
+          type: integer
+          maximum: 1440.0
+          minimum: 1.0
+          title: Approval Minutes
+          default: 15
+        escalate_after_minutes:
+          anyOf:
+          - type: integer
+            maximum: 1440.0
+            minimum: 1.0
+          - type: 'null'
+          title: Escalate After Minutes
+      type: object
+      required:
+      - mode
+      title: ContainmentPolicyIn
     ContentLabelListResponse:
       properties:
         items:

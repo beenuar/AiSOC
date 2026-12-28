@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -46,7 +47,8 @@ class _Ctx:
         self.tenant = tenant
         self.other = other
         self.users = users
-        self.principal = None
+        self.admins: dict[str, uuid.UUID] = {}
+        self.principal: Any = None
 
     def act_as(self, tenant: uuid.UUID, perms: frozenset[str], user: uuid.UUID | None = None) -> None:
         from app.api.v1.deps import CurrentUser
@@ -118,7 +120,7 @@ async def ctx():
     previous = app.dependency_overrides.get(get_current_user)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
         c = _Ctx(owner, client, tenant, other, users)
-        c.admins = admins  # type: ignore[attr-defined]
+        c.admins = admins
         c.act_as(tenant, ADMIN_PERMS)
         app.dependency_overrides[get_current_user] = lambda: c.principal
         try:
@@ -269,8 +271,9 @@ async def test_a_revoked_or_ended_test_stands_nothing_down(ctx) -> None:
     assert (await _put(ctx, "web_shell_chain", mode="live", actions=["isolate_host"])).status_code == 200
     test = (await _register(ctx)).json()
     assert (await _decide(ctx, WEB_SHELL))["mode"] == "off"
-    assert (await ctx.client.delete(f"/api/v1/agentic/authorised-tests/{test['id']}")).status_code == 204
-    assert (await ctx.client.delete(f"/api/v1/agentic/authorised-tests/{test['id']}")).status_code == 404
+    ended = await ctx.client.delete(f"/api/v1/agentic/authorised-tests/{test['id']}")
+    ended_again = await ctx.client.delete(f"/api/v1/agentic/authorised-tests/{test['id']}")
+    assert (ended.status_code, ended_again.status_code) == (204, 404)
     assert (await _decide(ctx, WEB_SHELL))["mode"] == "live"
 
     later = await _register(

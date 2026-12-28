@@ -121,9 +121,11 @@ class TestThePolicyDecides:
         real.seed_defaults()
         context = alert_trigger.alert_context(_State(WEB_SHELL))
         assert context["rule_id"] == "agentic-web-shell-chain"
-        assert PLAYBOOK in {pb.id for pb in real.find_matching(alert_trigger.TRIGGER_EVENT, context, tenant_id=TENANT)}
+        matched: list[Any] = list(real.find_matching(alert_trigger.TRIGGER_EVENT, context, tenant_id=TENANT))
+        assert PLAYBOOK in {pb.id for pb in matched}
         plain = alert_trigger.alert_context(_State({**WEB_SHELL, "tags": ["web"]}))
-        assert PLAYBOOK not in {pb.id for pb in real.find_matching(alert_trigger.TRIGGER_EVENT, plain, tenant_id=TENANT)}
+        unmatched: list[Any] = list(real.find_matching(alert_trigger.TRIGGER_EVENT, plain, tenant_id=TENANT))
+        assert PLAYBOOK not in {pb.id for pb in unmatched}
 
     async def test_off_withholds_it_and_says_why(self, api, runs) -> None:  # noqa: ANN001
         outcome = await alert_trigger.run_for_alert(_State(WEB_SHELL))

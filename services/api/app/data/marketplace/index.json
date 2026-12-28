@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.com/schemas/marketplace/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-28T02:42:45Z",
+  "generated": "2026-12-28T06:00:53Z",
   "categories": [
     {
       "id": "playbooks",
@@ -20,29 +20,29 @@
     }
   ],
   "stats": {
-    "total": 7595,
-    "playbooks": 89,
-    "playbook_packs": 64,
+    "total": 7596,
+    "playbooks": 90,
+    "playbook_packs": 65,
     "detections": 7410,
     "plugins": 96,
-    "verified": 1473,
+    "verified": 1474,
     "community": 2,
     "by_tier": {
       "beta": 7,
       "community": 2,
       "imported": 6113,
-      "stable": 1473
+      "stable": 1474
     },
     "detections_by_tier": {
       "community": 2,
       "imported": 6113,
       "stable": 1295
     },
-    "executable": 3710,
+    "executable": 3711,
     "quarantined": 3885,
     "executable_detections": 3525,
     "reference_only_detections": 3885,
-    "not_a_detection": 185
+    "not_a_detection": 186
   },
   "mitre_coverage": {
     "unique_techniques": 404,
@@ -143,7 +143,7 @@
       "T1072": 4,
       "T1074": 2,
       "T1074.001": 4,
-      "T1078": 76,
+      "T1078": 77,
       "T1078.001": 5,
       "T1078.002": 8,
       "T1078.003": 3,
@@ -274,7 +274,7 @@
       "T1499.001": 1,
       "T1499.004": 1,
       "T1505.002": 2,
-      "T1505.003": 17,
+      "T1505.003": 18,
       "T1505.004": 5,
       "T1518": 4,
       "T1518.001": 2,
@@ -452,7 +452,7 @@
       "T1686.003": 15,
       "T1689": 1
     },
-    "total_with_mitre": 3335,
+    "total_with_mitre": 3336,
     "unique_techniques_all_rules": 494,
     "techniques_all_rules": {
       "T1001.003": 2,
@@ -576,7 +576,7 @@
       "T1072": 9,
       "T1074": 5,
       "T1074.001": 6,
-      "T1078": 148,
+      "T1078": 149,
       "T1078.001": 10,
       "T1078.002": 14,
       "T1078.003": 12,
@@ -722,7 +722,7 @@
       "T1505": 4,
       "T1505.001": 7,
       "T1505.002": 3,
-      "T1505.003": 42,
+      "T1505.003": 43,
       "T1505.004": 14,
       "T1505.005": 1,
       "T1505.006": 1,
@@ -1010,7 +1010,7 @@
         "T1071.004": 6,
         "T1074": 2,
         "T1074.001": 1,
-        "T1078": 57,
+        "T1078": 58,
         "T1078.001": 4,
         "T1078.002": 3,
         "T1078.003": 2,
@@ -1084,7 +1084,7 @@
         "T1498.001": 2,
         "T1498.002": 2,
         "T1499": 1,
-        "T1505.003": 4,
+        "T1505.003": 5,
         "T1525": 10,
         "T1528": 22,
         "T1530": 51,
@@ -251181,6 +251181,34 @@
       "enabled": true,
       "path": "detections/playbooks/account-takeover-response.yaml",
       "sha256": "ed2372767ec6db41d847f245c24690635a167243571cbec100e61fb48ffb0632"
+    },
+    {
+      "id": "agentic-intrusion-containment-v1",
+      "type": "playbook",
+      "name": "Agentic Intrusion Containment",
+      "description": "Contain an intrusion run by an AI attack agent at the speed it moves: revoke the identity's sessions, disable it, block the source and isolate the host, each only when the tenant chose that action for that scenario. Answers to the tenant's agentic containment policy rather than to a deployment list: a scenario that is off contains nothing, preview attaches the plan to the alert, live acts. An authorised test that covers the alert stands it down. The approval waits as long as the tenant's policy says and is put in front of the tenant's admins when the policy says, and an approval nobody answers stays paused rather than acting.",
+      "version": "1.0.0",
+      "author": "AiSOC",
+      "tags": [
+        "agentic",
+        "agentic-containment",
+        "machine-speed-response"
+      ],
+      "severity": "critical",
+      "trigger": "alert",
+      "steps": 5,
+      "category": "agentic-intrusion",
+      "mitre_techniques": [
+        "T1078",
+        "T1505.003"
+      ],
+      "verified": true,
+      "source": "core",
+      "tier": "stable",
+      "pack": true,
+      "enabled": true,
+      "path": "playbooks/packs/v1/agentic-intrusion/agentic-intrusion-containment.playbook.json",
+      "sha256": "046035936b7d662c08aa40eb40af8b239cec38da3317bac54718a9839f9a8c8b"
     },
     {
       "id": "ai-agent-kill-switch-v1",
