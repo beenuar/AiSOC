@@ -47,7 +47,13 @@ import { lakeQueryTool, lakeSchemaTool } from "./lake.js";
 import { getReplayReportTool, listReplayReportsTool } from "./replay.js";
 import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
-import { agenticActorAlertsTool, listAgenticActorsTool, listAgenticBehavioursTool } from "./agentic.js";
+import {
+  agenticActorAlertsTool,
+  agenticFrameworkCoverageTool,
+  listAgenticActorsTool,
+  listAgenticBehavioursTool,
+} from "./agentic.js";
+import { promoteAgenticActorIndicatorsTool } from "./agenticIndicators.js";
 import {
   listExpectedActivityTool,
   listRuleExceptionsTool,
@@ -82,10 +88,12 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listExpectedActivityTool,
   previewExpectedActivityTool,
   // Sources running an AI attack agent's loop, and the alerts each caused.
-  // Read-only.
+  // Read-only, apart from recording an actor's addresses as indicators.
   listAgenticActorsTool,
   agenticActorAlertsTool,
   listAgenticBehavioursTool,
+  agenticFrameworkCoverageTool,
+  promoteAgenticActorIndicatorsTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,

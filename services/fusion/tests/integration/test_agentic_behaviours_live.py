@@ -250,6 +250,7 @@ async def test_three_capture_endpoints_from_one_source(redis: Any) -> None:
     alerts = h.by_rule("agentic-callback-rotation")
     assert len(alerts) == 1 and alerts[0].severity == AlertSeverity.HIGH
     assert "webhook.site/3f1a0c2e-1111-4a5b-9c8d-000000000001" in alerts[0].description
+    assert alerts[0].mitre_techniques == ["T1567.004", "T1102"]
     await h.send(_umbrella(100, "https://other.ngrok-free.app/"))
     assert len(h.by_rule("agentic-callback-rotation")) == 1
 
@@ -275,6 +276,7 @@ async def test_an_established_source_calling_a_model_api_for_the_first_time(redi
     alerts = h.by_rule("agentic-llm-egress-first")
     assert len(alerts) == 1
     assert "DeepSeek" in alerts[0].title and alerts[0].severity == AlertSeverity.MEDIUM
+    assert alerts[0].mitre_techniques == ["T1102", "T1071.001"]
     await h.send(_umbrella(60, "https://api.deepseek.com/chat/completions"))
     assert len(h.by_rule("agentic-llm-egress-first")) == 1  # once per source and provider
 
@@ -302,7 +304,7 @@ async def test_an_access_key_and_an_attached_policy_by_one_identity(redis: Any) 
     await h.send(_cloudtrail(120, "AttachUserPolicy"))
     alerts = h.by_rule("weak-signal-credential-and-privilege")
     assert len(alerts) == 1
-    assert alerts[0].mitre_techniques == ["T1098"]
+    assert alerts[0].mitre_techniques == ["T1098", "T1098.001", "T1098.003"]
     assert alerts[0].title.endswith("deploy-bot")
 
 

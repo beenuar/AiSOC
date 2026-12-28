@@ -186,12 +186,42 @@ async def api():
                 },
             )
 
+    async with owner.begin() as conn:
+        # One plain indicator on an agent address, one agentic-tagged range
+        # covering another, and one in the other tenant on the third.
+        await conn.execute(
+            text(
+                "INSERT INTO threat_intel_iocs (tenant_id, ioc_type, value, confidence, tags, source, malware_family) VALUES "
+                "(:t, 'ip', '192.0.2.44', 60, ARRAY['scanner'], 'feed-a', NULL), "
+                "(:t, 'cidr', '198.51.100.0/24', 70, ARRAY['agentic-offensive-framework'], 'feed-b', 'ARTEX'), "
+                "(:o, 'ip', '203.0.113.1', 90, ARRAY['agentic-offensive-framework'], 'feed-c', 'ARTEX')"
+            ),
+            {"t": tenant, "o": other},
+        )
+
+    user_id = uuid.uuid4()
+    async with owner.begin() as conn:
+        # A real user row: promotion writes an audit entry that references it.
+        await conn.execute(
+            text(
+                "INSERT INTO users (id, tenant_id, email, username, hashed_password, role, is_active) "
+                "VALUES (:id, :t, :email, :username, :pw, 'soc_analyst', TRUE)"
+            ),
+            {
+                "id": user_id,
+                "t": tenant,
+                "email": f"agentic-{user_id.hex[:8]}@example.test",
+                "username": f"agentic-{user_id.hex[:8]}",
+                "pw": "x" * 60,
+            },
+        )
+
     principal = CurrentUser(
-        user_id=uuid.uuid4(),
+        user_id=user_id,
         tenant_id=tenant,
         role="analyst",
         email="agentic@example.test",
-        resolved_permissions=frozenset({"alerts:read"}),
+        resolved_permissions=frozenset({"alerts:read", "rules:read", "threat_intel:write"}),
     )
     previous = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: principal
@@ -207,6 +237,9 @@ async def api():
         async with owner.begin() as conn:
             for t in (tenant, other):
                 await conn.execute(text("DELETE FROM alerts WHERE tenant_id = :t"), {"t": t})
+                await conn.execute(text("DELETE FROM threat_intel_iocs WHERE tenant_id = :t"), {"t": t})
+                # The audit log is append-only by design, so the user row its
+                # entries reference stays, inside a tenant no other test uses.
         await owner.dispose()
 
 
@@ -235,6 +268,7 @@ async def test_actors_are_grouped_and_ordered_agentic_first(api) -> None:
         "tempo_alerts": 1,
         "machine_speed_stories": 1,
         "rotating_actors": 1,
+        "known_infrastructure": 1,
     }
 
 
@@ -291,3 +325,63 @@ async def test_behaviours_are_counted_per_kind_in_one_tenant(api) -> None:
     assert body["det-endpoint-297"]["alerts"] == 1
     assert body["agentic-callback-rotation"]["alerts"] == 0 and body["agentic-callback-rotation"]["recent"] == []
     assert body["weak-signal-credential-and-privilege"]["label"] == "Credentials and privileges in a burst"
+
+
+async def test_known_infrastructure_is_this_tenants_indicators_only(api) -> None:
+    body = (await api.get("/api/v1/agentic/actors")).json()
+    agent = next(a for a in body["actors"] if a["actor_key"] == AGENT)
+    known = {(k["value"], k["agentic_framework"]) for k in agent["known_infrastructure"]}
+    # The plain indicator matches but is not agentic; the tagged range covers
+    # 198.51.100.7; the other tenant's indicator on 203.0.113.1 is invisible.
+    assert known == {("192.0.2.44", False), ("198.51.100.0/24", True)}
+    framework = next(k for k in agent["known_infrastructure"] if k["agentic_framework"])
+    assert framework["framework"] == "ARTEX"
+
+
+async def test_coverage_is_served_from_the_artefact(api) -> None:
+    response = await api.get("/api/v1/agentic/coverage")
+    assert response.status_code == 200, response.text
+    artex = next(f for f in response.json()["frameworks"] if f["id"] == "S9069")
+    totals = artex["totals"]
+    assert totals["techniques"] == totals["covered"] + totals["indirect"] + totals["gap"]
+    by_id = {t["id"]: t for t in artex["techniques"]}
+    assert "agentic-callback-rotation" in by_id["T1567.004"]["fusion_detections"]
+    assert by_id["T1567.004"]["status"] == "covered"
+
+
+async def test_promoting_an_actor_records_its_addresses_once_with_an_audit_row(api) -> None:
+    first = await api.post(f"/api/v1/agentic/actors/{AGENT}/indicators")
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["confidence"] == 80 and "agentic-offensive-framework" in body["tags"]
+    created = {i["value"]: i["created"] for i in body["indicators"]}
+    plain_id = next(i["id"] for i in body["indicators"] if i["value"] == "192.0.2.44")
+    # 192.0.2.44 already existed (plain); it gains the tags rather than a second row.
+    assert created == {"192.0.2.44": False, "198.51.100.7": True, "203.0.113.1": True}
+    again = (await api.post(f"/api/v1/agentic/actors/{AGENT}/indicators")).json()
+    assert {i["created"] for i in again["indicators"]} == {False}
+
+    dsn = os.environ.get("DATABASE_MIGRATION_URL") or os.environ.get("DATABASE_URL", "")
+    owner = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    try:
+        async with owner.connect() as conn:
+            tags = (
+                await conn.execute(text("SELECT tags FROM threat_intel_iocs WHERE id = CAST(:id AS uuid)"), {"id": plain_id})
+            ).scalar_one()
+            audits = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM audit_log WHERE action = 'agentic:promote_indicators' "
+                        "AND tenant_id = (SELECT tenant_id FROM threat_intel_iocs WHERE id = CAST(:id AS uuid))"
+                    ),
+                    {"id": plain_id},
+                )
+            ).scalar_one()
+    finally:
+        await owner.dispose()
+    assert {"scanner", "agentic-offensive-framework", "agentic-mode:agentic", "observed-by-aisoc"} <= set(tags)
+    assert audits == 2
+
+
+async def test_promoting_an_unknown_actor_is_not_found(api) -> None:
+    assert (await api.post("/api/v1/agentic/actors/fp:nobody/indicators")).status_code == 404

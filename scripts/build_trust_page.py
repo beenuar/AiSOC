@@ -15,7 +15,11 @@ say more than CI enforces:
   (``generate_corpus_stats.py --check``);
 * the newest benchmark run: ``apps/docs/static/data/scoreboard.json``
   (``check_scoreboard.py``), with whether it is a deterministic substrate run
-  or a live one.
+  or a live one;
+* the agentic tempo benchmark: ``apps/docs/static/data/agentic-tempo-benchmark.json``,
+  which the fusion live job regenerates on a real Redis and compares
+  (``scripts/benchmark_agentic_tempo.py --check``). It is synthetic, and the
+  page says so with the figures.
 
 Open code-scanning alerts are not in the repository, so they are not written
 here: the committed file says ``null`` ("not measured"), and the docs deploy
@@ -46,6 +50,7 @@ REQUIRED = ROOT / ".github" / "required-checks.json"
 MATRIX = ROOT / "docs" / "audit" / "CLAIM_TO_GATE_MATRIX.md"
 CORPUS = ROOT / "apps" / "web" / "src" / "data" / "corpus-stats.json"
 SCOREBOARD = ROOT / "apps" / "docs" / "static" / "data" / "scoreboard.json"
+AGENTIC_TEMPO = ROOT / "apps" / "docs" / "static" / "data" / "agentic-tempo-benchmark.json"
 
 
 def _claim_statuses() -> list[str]:
@@ -73,8 +78,25 @@ def _newest_benchmark() -> dict[str, Any] | None:
     }
 
 
+def _agentic_tempo() -> dict[str, Any]:
+    data = json.loads(AGENTIC_TEMPO.read_text())
+    return {
+        "synthetic": bool(data["synthetic"]),
+        "seed": data["seed"],
+        "precision": data["agentic"]["precision"],
+        "recall": data["agentic"]["recall"],
+        "agents": data["agentic"]["true_positives"] + data["agentic"]["false_negatives"],
+        "agentsCaught": data["agentic"]["true_positives"],
+        "peopleCalledAgents": data["people_called_agents"]["count"],
+        "people": data["people_called_agents"]["of"],
+        "scannersCalledAgents": data["scanners_called_agents"]["count"],
+        "scanners": data["scanners_called_agents"]["of"],
+        "knownMisses": data["known_misses"],
+    }
+
+
 def _missing_inputs() -> list[str]:
-    return [str(p.relative_to(ROOT)) for p in (REQUIRED, MATRIX, CORPUS, SCOREBOARD) if not p.is_file()]
+    return [str(p.relative_to(ROOT)) for p in (REQUIRED, MATRIX, CORPUS, SCOREBOARD, AGENTIC_TEMPO) if not p.is_file()]
 
 
 def build(code_scanning_open: int | None = None) -> dict[str, Any]:
@@ -98,6 +120,7 @@ def build(code_scanning_open: int | None = None) -> dict[str, Any]:
         },
         "detections": {"executable": corpus["executable"], "onDisk": corpus["onDisk"]},
         "benchmark": _newest_benchmark(),
+        "agenticTempo": _agentic_tempo(),
         "codeScanning": {
             "openAlerts": code_scanning_open,
             "measured": code_scanning_open is not None,
@@ -143,6 +166,7 @@ def _self_test() -> int:
         ("the tree builds a payload with every section", all(k in payload for k in ("requiredChecks", "claims", "detections"))),
         ("a stale gate count reads as different from the tree", json.dumps(stale, indent=2, sort_keys=True) + "\n" != current),
         ("the committed file never carries a live code-scanning count", payload["codeScanning"]["openAlerts"] is None),
+        ("the agentic tempo benchmark is published as synthetic", payload["agenticTempo"]["synthetic"] is True),
     ]
     return self_test_main(Path(__file__).name, ["--check"], extra)
 

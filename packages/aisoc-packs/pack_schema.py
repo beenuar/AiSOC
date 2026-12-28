@@ -69,6 +69,7 @@ SCENARIOS = (
     "data_exfiltration",
     "living_off_the_land",
     "ai_runtime_abuse",
+    "agentic_intrusion",
 )
 
 #: Every section a pack must carry. Listed rather than inferred so a
