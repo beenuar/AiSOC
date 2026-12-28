@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from app.services.taxii import (
+    AGENTIC_TAG,
     ALLOWED_FILTER_KEYS,
     DEFAULT_PAGE_LIMIT,
     MAX_PAGE_LIMIT,
@@ -297,3 +298,27 @@ def test_the_media_type_is_the_one_taxii_fixes():
     # clients refuse outright.
     assert TAXII_MEDIA_TYPE == "application/taxii+json;version=2.1"
     assert STIX_MEDIA_TYPE == "application/stix+json;version=2.1"
+
+
+def test_an_agentic_indicator_says_it_was_operated_by_an_agent():
+    from app.services.agentic_actors import AGENTIC_TAG as WRITTEN
+
+    indicator = row(tags=[AGENTIC_TAG, "agentic-mode:agentic", "observed-by-aisoc"], malware_family="ARTEX")
+    stix = to_stix_indicator(indicator)
+    assert WRITTEN == AGENTIC_TAG  # the tag the promotion writes is the tag this reads
+    assert stix["x_aisoc_agentic"] == {
+        "operated_by_agent": True,
+        "classification": "agentic",
+        "framework": "ARTEX",
+        "observed_by_aisoc": True,
+    }
+
+
+def test_an_automated_source_is_not_called_an_agent():
+    stix = to_stix_indicator(row(tags=[AGENTIC_TAG, "agentic-mode:automated", "observed-by-aisoc"]))
+    assert stix["x_aisoc_agentic"]["operated_by_agent"] is False
+    assert stix["x_aisoc_agentic"]["framework"] is None
+
+
+def test_an_ordinary_indicator_carries_no_agentic_property():
+    assert "x_aisoc_agentic" not in to_stix_indicator(row(tags=["phishing"]))

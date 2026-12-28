@@ -281,3 +281,21 @@ async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
         body = await client.agentic.behaviours(hours=48)
     assert body["behaviours"][0]["rule_id"] == "agentic-web-shell-chain"
+
+
+async def test_agentic_coverage_and_promotion(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/coverage",
+        json={"frameworks": [{"id": "S9069", "totals": {"gap": 8}}]},
+    )
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/agentic/actors/fp%3Aab12/indicators?hours=72",
+        json={"actor_key": "fp:ab12", "indicators": [{"value": "192.0.2.44", "created": True}]},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        cov = await client.agentic.coverage()
+        promoted = await client.agentic.promote("fp:ab12", hours=72)
+    assert cov["frameworks"][0]["id"] == "S9069"
+    assert promoted["indicators"][0]["created"] is True

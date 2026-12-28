@@ -1,0 +1,106 @@
+{
+  "agentic": {
+    "false_negatives": 15,
+    "false_positives": 0,
+    "precision": 1.0,
+    "recall": 0.8,
+    "true_positives": 60
+  },
+  "benchmark": "agentic-tempo",
+  "classes": {
+    "agent_adaptive_injection": {
+      "actors": 30,
+      "agent": true,
+      "classified": {
+        "agentic": 30,
+        "automated": 0,
+        "unknown": 0
+      },
+      "description": "Probes in bursts with model-length pauses; retries blocked injection payloads re-encoded."
+    },
+    "agent_slow_thinker": {
+      "actors": 15,
+      "agent": true,
+      "classified": {
+        "agentic": 0,
+        "automated": 0,
+        "unknown": 15
+      },
+      "description": "As above, but pausing 100-300 s per step, longer than the tracker's think ceiling."
+    },
+    "agent_think_probe": {
+      "actors": 30,
+      "agent": true,
+      "classified": {
+        "agentic": 30,
+        "automated": 0,
+        "unknown": 0
+      },
+      "description": "Probes new endpoints in bursts separated by 4-60 s pauses; never blocked."
+    },
+    "human_blocked_then_rephrased": {
+      "actors": 10,
+      "agent": false,
+      "classified": {
+        "agentic": 0,
+        "automated": 0,
+        "unknown": 10
+      },
+      "description": "A search the WAF blocks (an apostrophe in a name), then retyped differently."
+    },
+    "human_server_rendered": {
+      "actors": 40,
+      "agent": false,
+      "classified": {
+        "agentic": 0,
+        "automated": 0,
+        "unknown": 40
+      },
+      "description": "Browses a server-rendered site: each page is the document plus 8-20 asset requests, then 5-90 s of reading."
+    },
+    "human_single_page_app": {
+      "actors": 40,
+      "agent": false,
+      "classified": {
+        "agentic": 0,
+        "automated": 0,
+        "unknown": 40
+      },
+      "description": "Uses a single-page app: each view fires 3-6 API calls at once, then 5-80 s of reading."
+    },
+    "scanner_rate_limited": {
+      "actors": 15,
+      "agent": false,
+      "classified": {
+        "agentic": 0,
+        "automated": 0,
+        "unknown": 15
+      },
+      "description": "A scanner paced at one request every 2-4 s."
+    },
+    "scanner_wordlist": {
+      "actors": 30,
+      "agent": false,
+      "classified": {
+        "agentic": 0,
+        "automated": 30,
+        "unknown": 0
+      },
+      "description": "A wordlist scanner at 5-30 requests a second, some requests blocked, none retried."
+    }
+  },
+  "known_misses": "Agents that pause longer than AISOC_AGENTIC_THINK_MAX_SECONDS (90 s by default) between steps and are never blocked are not called agents.",
+  "people_called_agents": {
+    "count": 0,
+    "of": 90,
+    "rate": 0.0
+  },
+  "scanners_called_agents": {
+    "count": 0,
+    "of": 45,
+    "rate": 0.0
+  },
+  "seed": 20261228,
+  "synthetic": true,
+  "what_it_measures": "Whether fusion's agentic tempo tracker separates the client behaviours it was designed around, run for real on Redis over synthetic, labelled WAF request traces. It is not a measurement against traffic from any deployment or of any specific agent framework."
+}
