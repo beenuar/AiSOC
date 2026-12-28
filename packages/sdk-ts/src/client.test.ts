@@ -350,6 +350,15 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposure?limit=10");
   });
 
+  it("reads and runs the missing-login sweep", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ enabled: true, findings: [] });
+    await client.agentic.authSweep();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/auth-sweep");
+    await client.agentic.runAuthSweep();
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("POST");
+  });
+
   it("reads shadow APIs and edits the API inventory", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ status: "measured" });

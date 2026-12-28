@@ -363,6 +363,16 @@ class AgenticClient(_ResourceClient):
             "dict[str, Any]", await self._get("/api/v1/agentic/exposure", {"limit": str(limit)})
         )
 
+    async def auth_sweep(self) -> dict[str, Any]:
+        """What the missing-authentication sweep last saw on each exposed service."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/auth-sweep"))
+
+    async def run_auth_sweep(self) -> dict[str, Any]:
+        """Ask each exposed no-login-by-default service one read-only question
+        without a credential. Never tries a password. Needs ``settings:write``
+        and a deployment that allows active probing."""
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/auth-sweep", {}))
+
     async def shadow_apis(self, *, days: int = 7) -> dict[str, Any]:
         """API endpoints the lake saw traffic on, the undeclared ones first, with
         how many requests came from an AI agent."""

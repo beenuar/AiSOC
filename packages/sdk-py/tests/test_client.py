@@ -421,6 +421,18 @@ async def test_agentic_exposure(httpx_mock: HTTPXMock) -> None:
     assert body["summary"]["assets_scored"] == 0
 
 
+async def test_agentic_auth_sweep(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/auth-sweep", json={"enabled": True}
+    )
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/api/v1/agentic/auth-sweep", json={"checked": 2}
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.auth_sweep())["enabled"] is True
+        assert (await client.agentic.run_auth_sweep())["checked"] == 2
+
+
 async def test_agentic_shadow_apis_and_inventory(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

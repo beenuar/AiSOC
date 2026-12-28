@@ -190,13 +190,17 @@ export const agenticExposureTool: ToolDefinition<typeof AgenticExposureSchema> =
   metadata: {
     name: "aisoc_agentic_exposure",
     description:
-      "Internet-facing assets ranked by what an AI attack agent gets from reaching them: unauthenticated services, remote access, exploited findings, criticality. Every point has its reason. Read-only.",
+      "Internet-facing assets ranked by what an AI attack agent gets from reaching them, every point with its reason, and what the missing-login sweep last saw on each exposed service. Read-only.",
     inputSchema: zodToJsonSchema(AgenticExposureSchema),
     annotations: READ_ONLY,
   },
   schema: AgenticExposureSchema,
   async handle(ctx, args) {
-    return json(await ctx.client.get<unknown>("/api/v1/agentic/exposure", { query: { limit: args.limit } }));
+    const [exposure, sweep] = await Promise.all([
+      ctx.client.get<Record<string, unknown>>("/api/v1/agentic/exposure", { query: { limit: args.limit } }),
+      ctx.client.get<Record<string, unknown>>("/api/v1/agentic/auth-sweep"),
+    ]);
+    return json({ ...exposure, auth_sweep: sweep });
   },
 };
 

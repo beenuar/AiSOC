@@ -191,6 +191,46 @@ asset answers on. With no attack-surface inventory there is nothing to rank,
 and the panel says how to get one rather than showing an empty list. It is an
 order to work in, not a probability of compromise.
 
+### Services that answer without a login
+
+The by-default factors are a guess about what listens on a port. The
+missing-login sweep replaces the guess with an answer. For each port discovery
+found open where a service with no login by default listens, it asks one
+read-only question without a credential. A service moved off its default port
+is asked by the name discovery recorded for that port (Censys reports one per
+service); a port with no name, or a name the sweep has no question for, is
+asked by what usually listens there.
+
+| Service | Port | Question |
+| --- | --- | --- |
+| Redis | 6379 | `PING` |
+| Memcached | 11211 | `stats` |
+| Elasticsearch | 9200 | `GET /` |
+| CouchDB | 5984 | `GET /_all_dbs` |
+| Docker API | 2375 | `GET /version` |
+| kubelet | 10250 | `GET /pods` (HTTPS) |
+| Jupyter | 8888 | `GET /api/kernels` |
+| Ollama | 11434 | `GET /api/tags` |
+| Ray dashboard | 8265 | `GET /api/version` |
+| Qdrant | 6333 | `GET /collections` |
+| ComfyUI | 8188 | `GET /system_stats` |
+
+Each answer is recorded as answers without a login, asks for a login, did not
+answer, answered as something else, or not probed. A service that answered
+without a login earns **confirmed open** (6 points) in place of the
+by-default factor. A port that asked for a login earns nothing for being open
+by default. A port that did not answer is still scored by what usually
+listens there.
+
+The sweep never tries a password, never scans (it asks only ports discovery
+already found open), and never probes a private, loopback, link-local,
+metadata or reserved address. Each target is resolved first and the request
+goes to the address that was checked. Air-gapped mode refuses every public
+target. It runs only when the deployment allows active probing
+(`AISOC_EASM_ACTIVE_SCAN_ENABLED`, off by default) and an operator with
+`settings:write` asks; each run is audited. `AISOC_EASM_ALLOW_PRIVATE_TARGETS`
+lets a lab sweep private addresses and is off by default.
+
 ## API endpoints nobody declared
 
 An agent finds the endpoints a team forgot: an old version left running beside
@@ -282,6 +322,8 @@ dry run and is never recorded.
 | `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
 | `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
 | `GET /api/v1/agentic/exposure?limit=` | `alerts:read` | Internet-facing assets ranked by what an agent gets from reaching them, with every point's reason |
+| `GET /api/v1/agentic/auth-sweep` | `alerts:read` | What the missing-login sweep last saw on each exposed service |
+| `POST /api/v1/agentic/auth-sweep` | `settings:write` | Runs the sweep, when the deployment allows active probing; audited |
 | `GET /api/v1/agentic/shadow-apis?days=` | `alerts:read` | API endpoints the lake saw traffic on, undeclared ones first, with agent requests and sensitive paths |
 | `GET /api/v1/agentic/api-inventory` | `alerts:read` | The endpoints this tenant says it serves |
 | `POST /api/v1/agentic/api-inventory` | `settings:write` | Declares one endpoint; audited |
@@ -295,10 +337,11 @@ Both SDKs expose these calls as `agentic.containment`, `agentic.containment_temp
 / `containmentTempo`, `agentic.set_containment`
 / `setContainment`, `agentic.authorised_tests` / `authorisedTests`,
 `agentic.register_test` / `registerTest`, `agentic.end_test` / `endTest`,
-`agentic.exposure` / `exposure`, `agentic.shadow_apis` / `shadowApis`,
+`agentic.exposure` / `exposure`, `agentic.auth_sweep` / `authSweep`,
+`agentic.run_auth_sweep` / `runAuthSweep`, `agentic.shadow_apis` / `shadowApis`,
 `agentic.api_inventory` / `apiInventory`, `agentic.declare_api` / `declareApi` and
 `agentic.import_openapi` / `importOpenApi`.
 The MCP server's `aisoc_agentic_containment` tool reads the policies, the
 tests and the last 30 days of containment speed. It cannot change either: turning containment on, or standing it down,
 is an operator's decision. The `aisoc_agentic_exposure` tool reads the exposure
-ranking, and `aisoc_shadow_apis` reads the undeclared endpoints.
+ranking with the sweep's findings, and `aisoc_shadow_apis` reads the undeclared endpoints.

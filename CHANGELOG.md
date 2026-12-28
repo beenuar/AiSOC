@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Which exposed services answer without a login, checked rather than
+  assumed.** `POST /api/v1/agentic/auth-sweep` asks each service whose
+  default has no login (Redis, Memcached, Elasticsearch, CouchDB, the Docker
+  API, kubelet, Jupyter, Ollama, Ray, Qdrant, ComfyUI) one read-only question
+  without a credential. It asks only on ports that attack-surface discovery
+  found open on the tenant's own assets, and records each answer (migration
+  212). It never tries a password and never scans. After resolving a target
+  it refuses private, loopback, link-local, metadata and reserved addresses,
+  and it connects to the address it checked. It respects air-gapped mode, and
+  runs only when `AISOC_EASM_ACTIVE_SCAN_ENABLED` is on and an operator with
+  `settings:write` asks; each run is audited. The exposure score now takes the
+  sweep's answer over the by-default guess: a confirmed open service scores 6,
+  and a port that asked for a login scores nothing for being open by default.
+  The console runs it from the exposure panel and rescores. Both SDKs expose
+  it, and the `aisoc_agentic_exposure` MCP tool returns its findings.
 - **API endpoints that take traffic and that nobody declared.**
   `GET /api/v1/agentic/shadow-apis` reads the request URLs in the event lake,
   folds variable segments into templates, and compares the API-shaped ones

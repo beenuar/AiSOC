@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { agenticApi, type AgenticExposure, type ExposedAsset } from '@/lib/api';
+import { AuthSweepPanel } from './AuthSweepPanel';
 
 const BAND_STYLE: Record<ExposedAsset['band'], string> = {
   critical: 'text-red-300',
@@ -22,6 +23,7 @@ const FACTOR_LABEL: Record<string, string> = {
   critical_cvss: 'critical CVSS',
   likely_exploitation: 'EPSS 0.5 or more',
   asset_criticality: 'asset criticality',
+  confirmed_no_auth: 'answered without a login (swept)',
 };
 
 function AssetRow({ asset }: { asset: ExposedAsset }) {
@@ -64,20 +66,19 @@ export function AgentExposurePanel() {
   const [data, setData] = useState<AgenticExposure | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
+  const load = useCallback(() => {
     agenticApi
       .exposure()
       .then((body) => {
-        if (live) setData(body);
+        setData(body);
+        setFailure(null);
       })
-      .catch((e: unknown) => {
-        if (live) setFailure(e instanceof Error ? e.message : String(e));
-      });
-    return () => {
-      live = false;
-    };
+      .catch((e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   return (
     <section aria-label="Agent-reachable exposure" className="space-y-2">
@@ -124,6 +125,7 @@ export function AgentExposurePanel() {
           <p className="text-xs text-fg-muted">{data.note}</p>
         </>
       ) : null}
+      <AuthSweepPanel onSwept={load} />
     </section>
   );
 }

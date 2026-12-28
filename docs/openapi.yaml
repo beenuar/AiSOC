@@ -3593,6 +3593,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/auth-sweep:
+    get:
+      tags:
+      - agentic
+      summary: What the missing-authentication sweep last saw on each exposed service
+      operationId: get_auth_sweep_api_v1_agentic_auth_sweep_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Auth Sweep Api V1 Agentic Auth Sweep Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Ask each exposed service that has no login by default one read-only
+        question without a credential
+      operationId: post_auth_sweep_api_v1_agentic_auth_sweep_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Auth Sweep Api V1 Agentic Auth Sweep Post
+      security:
+      - HTTPBearer: []
   /api/v1/agentic/shadow-apis:
     get:
       tags:

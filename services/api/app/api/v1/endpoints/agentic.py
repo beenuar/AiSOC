@@ -13,8 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
+from app.core.config import settings
 from app.db.rls import TenantDBSession
-from app.services import agentic_containment, agentic_edge_rules, agentic_exposure, exposed_secrets, shadow_apis
+from app.services import (
+    agentic_containment,
+    agentic_edge_rules,
+    agentic_exposure,
+    auth_sweep,
+    exposed_secrets,
+    shadow_apis,
+)
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -382,6 +390,45 @@ async def get_agentic_exposure(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict[str, Any]:
     return await agentic_exposure.score(db, user.tenant_id, limit=limit)
+
+
+@router.get("/auth-sweep", summary="What the missing-authentication sweep last saw on each exposed service")
+async def get_auth_sweep(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return {
+        "enabled": bool(settings.AISOC_EASM_ACTIVE_SCAN_ENABLED),
+        "probed_services": sorted({p.service for p in auth_sweep.PROBES.values()}),
+        "findings": await auth_sweep.findings(db, user.tenant_id),
+    }
+
+
+@router.post(
+    "/auth-sweep",
+    summary="Ask each exposed service that has no login by default one read-only question without a credential",
+)
+async def post_auth_sweep(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        result = await auth_sweep.sweep(db, user.tenant_id)
+    except auth_sweep.SweepDisabled as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:auth_sweep",
+        resource="auth_sweep_findings",
+        resource_id=None,
+        changes={"checked": result["checked"], "by_state": result["by_state"]},
+    )
+    await db.commit()
+    return result
 
 
 @router.get(

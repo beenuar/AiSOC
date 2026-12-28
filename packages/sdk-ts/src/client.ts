@@ -379,6 +379,16 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/exposure", undefined, { limit: String(limit) });
   }
 
+  /** What the missing-authentication sweep last saw on each exposed service. */
+  async authSweep(): Promise<{ enabled: boolean; probed_services: string[]; findings: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/auth-sweep");
+  }
+
+  /** Asks each exposed no-login-by-default service one read-only question without a credential. Needs settings:write. */
+  async runAuthSweep(): Promise<{ checked: number; by_state: Record<string, number>; findings: Record<string, unknown>[] }> {
+    return this.request("POST", "/api/v1/agentic/auth-sweep", {});
+  }
+
   /** API endpoints the lake saw traffic on, undeclared ones first, with the requests an AI agent made to each. */
   async shadowApis(days = 7): Promise<{ status: string; reason: string; endpoints: Record<string, unknown>[]; totals: Record<string, number> | null }> {
     return this.request("GET", "/api/v1/agentic/shadow-apis", undefined, { days: String(days) });

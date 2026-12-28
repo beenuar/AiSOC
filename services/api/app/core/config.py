@@ -939,6 +939,11 @@ class Settings(BaseSettings):
     AISOC_EASM_CENSYS_API_ID: str = ""
     AISOC_EASM_CENSYS_API_SECRET: str = ""
     AISOC_EASM_ACTIVE_SCAN_ENABLED: bool = False  # lightweight port probe; off by default
+    # The missing-authentication sweep (``app.services.auth_sweep``) refuses
+    # private, loopback, link-local and reserved addresses so a tenant's asset
+    # list cannot point it inside the deployment's own network. A lab that
+    # deliberately sweeps such addresses turns this on; production leaves it off.
+    AISOC_EASM_ALLOW_PRIVATE_TARGETS: bool = False
     AISOC_EASM_SCAN_PORTS: list[int] = [22, 80, 443, 8080, 8443, 3389]
 
     @field_validator("AISOC_EASM_SCAN_PORTS", mode="before")

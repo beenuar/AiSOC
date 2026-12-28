@@ -9614,6 +9614,16 @@ export interface AgenticExposure {
   note: string;
 }
 
+export interface AuthSweepFinding {
+  target: string;
+  address: string | null;
+  port: number;
+  service: string;
+  state: 'no_auth' | 'auth_required' | 'unreachable' | 'inconclusive' | 'refused_target';
+  evidence: string;
+  checked_at?: string | null;
+}
+
 export interface ShadowApi {
   host: string;
   path_template: string;
@@ -9765,6 +9775,14 @@ export const agenticApi = {
   edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
   /** Internet-facing assets ranked by what an AI attack agent gets from reaching them. */
   exposure: (limit = 50) => request<AgenticExposure>('/api/v1/agentic/exposure', { params: { limit: String(limit) } }),
+  authSweep: () =>
+    request<{ enabled: boolean; probed_services: string[]; findings: AuthSweepFinding[] }>('/api/v1/agentic/auth-sweep'),
+  /** Asks each exposed no-login-by-default service one read-only question without a credential. Needs settings:write. */
+  runAuthSweep: () =>
+    request<{ checked: number; not_checked_over_limit: number; by_state: Record<string, number>; findings: AuthSweepFinding[] }>(
+      '/api/v1/agentic/auth-sweep',
+      { method: 'POST' },
+    ),
   /** API endpoints the lake saw traffic on, undeclared ones first, with the agent traffic on each. */
   shadowApis: (days = 7) => request<ShadowApis>('/api/v1/agentic/shadow-apis', { params: { days: String(days) } }),
   apiInventory: () => request<{ endpoints: ApiInventoryEntry[] }>('/api/v1/agentic/api-inventory'),

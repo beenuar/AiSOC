@@ -17,6 +17,10 @@ Inputs, all the tenant's own:
 * ``asset_vulnerabilities``: unremediated findings on the matched asset. The
   CISA KEV sweep sets ``is_exploited``, so "exploited" here means CISA or the
   scanner says so.
+* ``auth_sweep_findings``: what the missing-authentication sweep
+  (``auth_sweep``) last saw. A service it found answering without a login
+  earns the confirmed factor instead of the by-default one; a port it found
+  asking for a login earns nothing for being open by default.
 
 Every point carries the factor and the detail that earned it, and the points
 add up to the score, so nothing in the number is unexplained. Ports are
@@ -71,6 +75,7 @@ POINTS = {
     "exploited_vulnerability": 5,
     "critical_cvss": 3,
     "likely_exploitation": 2,
+    "confirmed_no_auth": 6,
 }
 CRITICALITY_POINTS = {"critical": 3, "high": 2, "medium": 1}
 # A host with two hundred findings is not two hundred times as reachable:
@@ -88,6 +93,10 @@ _ASSETS_SQL = text(
 _VULNS_SQL = text(
     "SELECT asset_id, cve_id, cvss_score, epss_score, is_exploited FROM asset_vulnerabilities "
     "WHERE tenant_id = CAST(:t AS uuid) AND remediated_at IS NULL AND asset_id = ANY(CAST(:ids AS uuid[]))"
+)
+_SWEEP_SQL = text(
+    "SELECT target, port, service, state, checked_at FROM auth_sweep_findings "
+    "WHERE tenant_id = CAST(:t AS uuid) AND state IN ('no_auth', 'auth_required')"
 )
 _HAS_VULNS_SQL = text("SELECT EXISTS (SELECT 1 FROM asset_vulnerabilities WHERE tenant_id = CAST(:t AS uuid))")
 
@@ -119,15 +128,21 @@ def band(score: int) -> str:
     return "low"
 
 
-def surface_reasons(kind: str, meta: dict[str, Any]) -> list[dict[str, Any]]:
-    """The points an asset earns from what it answers on, before any inventory match."""
+def surface_reasons(kind: str, meta: dict[str, Any], swept: dict[int, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The points an asset earns from what it answers on, before any inventory match.
+
+    ``swept`` is the sweep's answer per port on this host. A port it checked
+    is judged by that answer, not by what usually listens there.
+    """
+    swept = swept or {}
     ports = _ports(meta)
+    unchecked = ports - set(swept)
     reasons: list[dict[str, Any]] = [
         {"factor": "internet_facing", "points": POINTS["internet_facing"], "detail": "found by attack-surface discovery"}
     ]
 
     def named(table: dict[int, str]) -> list[str]:
-        return [f"{table[p]} on {p}" for p in sorted(ports & set(table))]
+        return [f"{table[p]} on {p}" for p in sorted(unchecked & set(table))]
 
     for factor, table in (
         ("ai_service_unauthenticated_by_default", AI_SERVICES),
@@ -138,6 +153,12 @@ def surface_reasons(kind: str, meta: dict[str, Any]) -> list[dict[str, Any]]:
         hits = named(table)
         if hits:
             reasons.append({"factor": factor, "points": POINTS[factor], "detail": ", ".join(hits) + " (by default)"})
+    confirmed = sorted(p for p, f in swept.items() if f["state"] == "no_auth")
+    if confirmed:
+        detail = ", ".join(f"{swept[p]['service']} on {p}" for p in confirmed)
+        reasons.append(
+            {"factor": "confirmed_no_auth", "points": POINTS["confirmed_no_auth"], "detail": detail + " answered without a login"}
+        )
     if kind in ("web_service", "api_endpoint") or ports & WEB_PORTS:
         detail = "API endpoint" if kind == "api_endpoint" else "web service"
         web_ports = sorted(ports & WEB_PORTS)
@@ -175,6 +196,9 @@ async def score(db: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 50) -> d
     t = str(tenant_id)
     external = (await db.execute(_EXTERNAL_SQL, {"t": t})).fetchall()
     has_vulns = bool((await db.execute(_HAS_VULNS_SQL, {"t": t})).scalar())
+    sweep: dict[str, dict[int, dict[str, Any]]] = defaultdict(dict)
+    for target, port, service, state, checked_at in (await db.execute(_SWEEP_SQL, {"t": t})).fetchall():
+        sweep[str(target).lower()][int(port)] = {"service": service, "state": state, "checked_at": checked_at}
 
     hosts = sorted({h for kind, value, _m in external if (h := host_of(kind, value))})
     by_host: dict[str, dict[str, Any]] = {}
@@ -195,7 +219,7 @@ async def score(db: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 50) -> d
     for kind, value, meta in external:
         host = host_of(kind, value)
         matched = by_host.get(host) or by_host.get(str((meta or {}).get("resolved_ip") or "").lower())
-        reasons = surface_reasons(kind, meta or {})
+        reasons = surface_reasons(kind, meta or {}, sweep.get(host))
         if matched:
             reasons += finding_reasons(findings.get(matched["id"], []), matched["criticality"])
         total = sum(r["points"] for r in reasons)
