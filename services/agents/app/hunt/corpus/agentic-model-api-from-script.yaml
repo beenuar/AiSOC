@@ -1,0 +1,39 @@
+id: hunt-agentic-model-api-from-script
+name: A script interpreter calling a model provider's API
+description: |
+  An agent framework that lands on a host can run its own loop there, calling a model API from an interpreter or a shell tool. People reach the same providers from a browser or a sanctioned app; a Python, Node, PowerShell or curl process doing it on a server is worth an analyst's look.
+version: 1.0.0
+severity: medium
+category: endpoint
+tags:
+  - mitre.attack.t1102
+  - mitre.attack.t1059
+  - hunt.endpoint
+  - hunt.agentic
+log_sources:
+  - sysmon
+schedule:
+  enabled: true
+  interval_minutes: 60
+  jitter_seconds: 60
+hypothesis:
+  question: |
+    Did a script interpreter or shell tool on any host connect to a model provider's API?
+  indicators:
+    - field: "process_name"
+      regex: '(?i)(^|[\\/])(python[0-9.]*|pythonw|node|curl|wget|powershell|pwsh|bash|sh|perl|ruby|go)(\.exe)?$'
+    - field: "dst_hostname"
+      regex: '(?i)(^|\.)(generativelanguage\.googleapis\.com|dashscope\-intl\.aliyuncs\.com|aiplatform\.googleapis\.com|dashscope\.aliyuncs\.com|api\.anthropic\.com|api\.perplexity\.ai|openai\.azure\.com|api\.deepseek\.com|api\.together\.xyz|api\.fireworks\.ai|open\.bigmodel\.cn|api\.together\.ai|api\.moonshot\.cn|api\.openai\.com|api\.mistral\.ai|api\.cohere\.com|openrouter\.ai|api\.cohere\.ai|api\.groq\.com|api\.x\.ai)$'
+expected:
+  positive_incident_id: INC-HUNT-071
+  positive_template_id: hunt-agentic-model-api-from-script
+  min_match_score: 0.8
+  negative_incident_id: INC-HUNT-071-NEG
+  # The negative keeps the destination and changes only the process, to a
+  # browser: the clause this hunt is about.
+references:
+  - https://attack.mitre.org/techniques/T1102/
+  - https://attack.mitre.org/techniques/T1059/
+author: AiSOC
+created: '2026-12-28'
+modified: '2026-12-28'

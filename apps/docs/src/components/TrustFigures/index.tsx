@@ -9,6 +9,19 @@ type Trust = {
   detections: { executable: number; onDisk: number };
   benchmark: { date: string; agentVersion: string; commit: string; kind: "substrate" | "live"; mitreAccuracy: number | null } | null;
   codeScanning: { openAlerts: number | null; measured: boolean; note: string };
+  agenticTempo: {
+    synthetic: boolean;
+    seed: number;
+    precision: number | null;
+    recall: number | null;
+    agents: number;
+    agentsCaught: number;
+    peopleCalledAgents: number;
+    people: number;
+    scannersCalledAgents: number;
+    scanners: number;
+    knownMisses: string;
+  };
 };
 
 const data = trustData as Trust;
@@ -59,6 +72,17 @@ export default function TrustFigures(): JSX.Element {
           ) : (
             <>No run has been published.</>
           )
+        }
+      />
+      <Figure
+        value={`${data.agenticTempo.agentsCaught} of ${data.agenticTempo.agents}`}
+        label="simulated AI attack agents called agents"
+        detail={
+          <>
+            {data.agenticTempo.peopleCalledAgents} of {data.agenticTempo.people} simulated people and{" "}
+            {data.agenticTempo.scannersCalledAgents} of {data.agenticTempo.scanners} scanners were called agents.{" "}
+            {data.agenticTempo.synthetic ? "Synthetic, labelled traces run through the real tracker; not field traffic." : null}
+          </>
         }
       />
       <Figure

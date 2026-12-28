@@ -1,0 +1,129 @@
+{
+  "id": "pack-agentic-intrusion",
+  "name": "Agentic intrusion",
+  "scenario": "agentic_intrusion",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "owner": "detection-engineering",
+  "description": "An intrusion driven by an AI agent framework: probing that adapts at machine speed, then a web shell, credential work and callbacks minutes later. What raises it, how one actor's alerts become one story, what to establish, what to do, and how to prove the pack works here.",
+  "mitre_techniques": [
+    "T1595.002",
+    "T1595.003",
+    "T1190",
+    "T1505.003",
+    "T1059",
+    "T1105",
+    "T1110.003",
+    "T1558.003",
+    "T1003.006",
+    "T1098",
+    "T1567.004",
+    "T1102",
+    "T1071.001"
+  ],
+  "detections": [
+    "agentic-tempo",
+    "agentic-web-shell-chain",
+    "agentic-callback-rotation",
+    "agentic-llm-egress-first",
+    "det-endpoint-297",
+    "det-endpoint-024",
+    "det-application-006",
+    "det-application-011",
+    "det-identity-091",
+    "det-identity-031",
+    "wd-windows-password-spray",
+    "wd-ident-password-spray-distributed"
+  ],
+  "correlations": [
+    {
+      "name": "One story per agent, not per address",
+      "key": "agentic_actor",
+      "window_minutes": 1440,
+      "why": "An agent rotates through proxies, so grouping by source address splits one intrusion into dozens of small ones. The tempo tracker keys the actor on its client fingerprint and every later alert from it carries that key."
+    },
+    {
+      "name": "Stage changes inside fifteen minutes mark the story machine speed",
+      "key": "agentic_actor",
+      "window_minutes": 15,
+      "why": "A person takes hours or days between reconnaissance, entry and credential access. Three stages in minutes is the signature, and the story is flagged so it is triaged ahead of the queue."
+    },
+    {
+      "name": "Fold the post-entry chain onto the host it landed on",
+      "key": "host",
+      "window_minutes": 60,
+      "techniques": [
+        "T1505.003",
+        "T1105"
+      ],
+      "why": "The web shell write, the shell it spawns and the tooling it installs are three alerts for one foothold. Apart, the install looks like admin work."
+    }
+  ],
+  "investigation_plan": [
+    {
+      "question": "Which addresses and client fingerprints belong to this actor, and is it still active?",
+      "tools": [
+        "aisoc_list_agentic_actors",
+        "aisoc_agentic_actor_alerts"
+      ],
+      "why": "Blocking one address does nothing against an agent that rotates. Scope has to be the actor, and an actor still probing changes the urgency."
+    },
+    {
+      "question": "Do any of its addresses already appear in intelligence tied to an agent framework?",
+      "tools": [
+        "aisoc_list_agentic_actors",
+        "lookup_threat_intel"
+      ],
+      "why": "A match moves the call from suspected to known, and tells you which framework's playbook to expect next."
+    },
+    {
+      "question": "Did anything get past the front door: a web shell, a shell under the web server, tooling installed at runtime?",
+      "tools": [
+        "aisoc_list_agentic_behaviours",
+        "get_process_tree"
+      ],
+      "why": "Reconnaissance alone is a block-list decision. A foothold is an incident, and the host has to be scoped before the actor's next stage."
+    },
+    {
+      "question": "Did any account gain a key or a privilege, or request service tickets, in the same window?",
+      "tools": [
+        "get_identity_context",
+        "search_siem"
+      ],
+      "why": "Agents go for credentials within minutes of entry. A key created then is the persistence that survives blocking the address."
+    },
+    {
+      "question": "Is anything calling out to capture endpoints or to a model API it has never called before?",
+      "tools": [
+        "aisoc_list_agentic_behaviours",
+        "search_siem"
+      ],
+      "why": "Rotating capture endpoints are how an agent confirms blind injection and exfiltrates. A first model call from an established server can be the agent itself running on the host."
+    }
+  ],
+  "response": [
+    "web-application-attack"
+  ],
+  "validation": [
+    {
+      "action": "Run services/fusion/tests/integration/test_agentic_tempo_live.py::test_a_blocked_payload_retried_re_encoded_is_an_agent: a blocked payload retried re-encoded from rotating addresses through the real worker.",
+      "expect": "One agentic-tempo alert classed agentic, carrying the blocked_then_mutated signal and the actor key."
+    },
+    {
+      "action": "Run test_a_scanner_is_automated_and_never_agentic and test_a_person_is_unknown in the same file.",
+      "expect": "No alert classed agentic. A scanner is automated, a person is unknown; a pack that calls either an agent is worse than no pack."
+    },
+    {
+      "action": "Run test_a_story_crossing_three_stages_in_minutes_is_machine_speed and test_a_story_over_a_day_is_not_machine_speed.",
+      "expect": "The first story is marked machine speed and agentic; the second, with the same stages over a day, is not."
+    },
+    {
+      "action": "Run services/fusion/tests/integration/test_agentic_behaviours_live.py::test_a_web_shell_written_run_and_upgraded_is_one_chain and its two negative neighbours.",
+      "expect": "One critical agentic-web-shell-chain alert for the ordered chain, and none when the shell stage is missing or comes first."
+    },
+    {
+      "action": "Run the response playbook in dry-run against a documentation-range address.",
+      "expect": "Every step reports a plan and nothing reports executed. Containment stays off unless the tenant has opted in for this scenario."
+    }
+  ]
+}

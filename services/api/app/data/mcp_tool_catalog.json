@@ -8,8 +8,13 @@
     },
     {
       "name": "aisoc_agentic_actor_alerts",
-      "read_only": false,
-      "default_enabled": false
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_framework_coverage",
+      "read_only": true,
+      "default_enabled": true
     },
     {
       "name": "aisoc_ai_threat_coverage",
@@ -123,13 +128,13 @@
     },
     {
       "name": "aisoc_list_agentic_actors",
-      "read_only": false,
-      "default_enabled": false
+      "read_only": true,
+      "default_enabled": true
     },
     {
       "name": "aisoc_list_agentic_behaviours",
-      "read_only": false,
-      "default_enabled": false
+      "read_only": true,
+      "default_enabled": true
     },
     {
       "name": "aisoc_list_alerts",
@@ -143,8 +148,8 @@
     },
     {
       "name": "aisoc_list_expected_activity",
-      "read_only": false,
-      "default_enabled": false
+      "read_only": true,
+      "default_enabled": true
     },
     {
       "name": "aisoc_list_forensic_collections",
@@ -163,8 +168,8 @@
     },
     {
       "name": "aisoc_list_rule_exceptions",
-      "read_only": false,
-      "default_enabled": false
+      "read_only": true,
+      "default_enabled": true
     },
     {
       "name": "aisoc_mcp_gateway_policies",
@@ -178,6 +183,11 @@
     },
     {
       "name": "aisoc_preview_expected_activity",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_promote_agentic_actor_indicators",
       "read_only": false,
       "default_enabled": false
     },

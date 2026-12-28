@@ -41,6 +41,26 @@ pytestmark = [
 TENANT = "22222222-2222-2222-2222-222222222222"
 START = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
 JA4 = "t13d1516h2_8daaf6152771_02713d6af862"
+#: Sixteen different routes, which is what an agent probing an application
+#: asks for: a new question each burst, not the same route with a new id.
+PROBES = (
+    "/admin",
+    "/admin/login",
+    "/.git/config",
+    "/.env",
+    "/api/v1/users",
+    "/api/internal/debug",
+    "/graphql",
+    "/swagger.json",
+    "/actuator/env",
+    "/server-status",
+    "/wp-login.php",
+    "/backup.zip",
+    "/api/v1/export",
+    "/upload",
+    "/console",
+    "/api/v1/auth/token",
+)
 
 
 @pytest_asyncio.fixture
@@ -155,6 +175,7 @@ async def test_a_blocked_payload_retried_re_encoded_is_an_agent(redis: Any) -> N
     fused = alerts[0]
     assert fused.alert.severity == AlertSeverity.HIGH
     assert "T1190" in fused.alert.mitre_techniques
+    assert {"reconnaissance", "initial-access"} <= set(fused.alert.mitre_tactics)
     assert "agentic-signal:blocked_then_mutated" in fused.alert.tags
     assert fused.alert.event_time == START + timedelta(seconds=6)
     actor = fused.enrichments["agentic_actor"]
@@ -188,11 +209,55 @@ async def test_a_person_is_unknown(redis: Any) -> None:
     assert state is not None and state.mode == "unknown"
 
 
+async def test_a_person_loading_pages_with_their_assets_is_not_an_agent(redis: Any) -> None:
+    """A browser fetches a page's stylesheets, scripts and images in a burst,
+    then the person reads. That is burst-then-pause, and it is not an agent."""
+    h = _Harness(redis)
+    t = 0.0
+    for page in ("/", "/products", "/products/1841", "/cart", "/checkout"):
+        await h.send(_waf(t, path=page, ua="Mozilla/5.0 Firefox/133"))
+        for n, asset in enumerate(("/static/app.css", "/static/app.js", "/img/logo.svg", f"/img/p/{int(t)}.jpg", "/fonts/inter.woff2")):
+            await h.send(_waf(t + 0.1 + n * 0.05, path=asset, ua="Mozilla/5.0 Firefox/133"))
+        t += 40
+    assert h.tempo_alerts() == []
+    state = await h.tracker.actor_for_address(TENANT, "203.0.113.9")
+    assert state is not None and state.mode == "unknown"
+    assert state.distinct_paths == 5, "asset requests are not paths the person explored"
+
+
+async def test_a_person_in_a_single_page_app_is_not_an_agent(redis: Any) -> None:
+    """Each view fires the same few API routes with different ids."""
+    h = _Harness(redis)
+    t = 0.0
+    for view in range(6):
+        for n, path in enumerate(("/api/v2/session", f"/api/v2/items/{4100 + view}", "/api/v2/notifications", "/api/v2/cart")):
+            await h.send(_waf(t + n * 0.1, path=path, ua="Mozilla/5.0 Firefox/133"))
+        t += 30
+    assert h.tempo_alerts() == []
+
+
+async def test_a_busy_person_s_bunched_clicks_are_not_a_machine_rate(redis: Any) -> None:
+    """Sixty-odd requests with a sub-second median gap, but in bursts minutes
+    apart: the median is the bursts, not the rate."""
+    h = _Harness(redis)
+    t = 0.0
+    for view in range(12):
+        for n, path in enumerate(
+            ("/api/v2/session", f"/api/v2/items/{view}", "/api/v2/notifications", "/api/v2/cart", "/api/v2/user/me", "/api/v2/feed")
+        ):
+            await h.send(_waf(t + n * 0.1, path=path, ua="Mozilla/5.0 Firefox/133"))
+        t += 40
+    state = await h.tracker.actor_for_address(TENANT, "203.0.113.9")
+    assert state is not None
+    assert "machine_rate" not in {s.kind for s in state.signals}
+    assert state.mode == "unknown"
+
+
 async def test_burst_then_think_is_an_agent_without_any_block(redis: Any) -> None:
     h = _Harness(redis)
     for burst in range(4):
         for i in range(4):
-            await h.send(_waf(burst * 9 + i * 0.3, path=f"/api/item/{burst}/{i}"))
+            await h.send(_waf(burst * 9 + i * 0.3, path=PROBES[burst * 4 + i]))
     alerts = h.tempo_alerts()
     assert len(alerts) == 1
     assert alerts[0].alert.severity == AlertSeverity.MEDIUM
@@ -202,7 +267,7 @@ async def test_burst_then_think_is_an_agent_without_any_block(redis: Any) -> Non
 async def test_a_batch_polled_out_of_order_measures_the_same(redis: Any) -> None:
     """The connector polls a minute at a time; arrival order is not request order."""
     h = _Harness(redis)
-    messages = [_waf(burst * 9 + i * 0.3, path=f"/x/{burst}/{i}") for burst in range(4) for i in range(4)]
+    messages = [_waf(burst * 9 + i * 0.3, path=PROBES[burst * 4 + i]) for burst in range(4) for i in range(4)]
     for message in reversed(messages):
         await h.send(message)
     assert len(h.tempo_alerts()) == 1
@@ -237,10 +302,13 @@ async def test_rotating_proxies_stay_one_actor(redis: Any) -> None:
     addresses = ["203.0.113.1", "198.51.100.7", "192.0.2.44"]
     for burst in range(4):
         for i in range(4):
-            await h.send(_waf(burst * 9 + i * 0.3, ip=addresses[(burst + i) % 3], path=f"/p/{burst}/{i}", ja4=JA4))
+            await h.send(_waf(burst * 9 + i * 0.3, ip=addresses[(burst + i) % 3], path=PROBES[burst * 4 + i], ja4=JA4))
     alerts = h.tempo_alerts()
     assert len(alerts) == 1
     assert "agentic-signal:rotating_addresses" in alerts[0].alert.tags
+    # Rotating proxies is proxy use: both sub-techniques, and the C2 tactic.
+    assert {"T1090.002", "T1090.003"} <= set(alerts[0].alert.mitre_techniques)
+    assert "command-and-control" in alerts[0].alert.mitre_tactics
     keys = set()
     for address in addresses:
         state = await h.tracker.actor_for_address(TENANT, address)

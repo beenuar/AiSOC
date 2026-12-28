@@ -9385,6 +9385,55 @@ export interface AgenticActor {
   first_alert_at: string;
   last_alert_at: string;
   recent_alert_ids: string[];
+  /** The tenant's own indicators that name one of this actor's addresses. */
+  known_infrastructure: AgenticKnownIndicator[];
+}
+
+export interface AgenticKnownIndicator {
+  value: string;
+  type: 'ip' | 'cidr';
+  source: string | null;
+  framework: string | null;
+  threat_actor: string | null;
+  confidence: number | null;
+  /** Tagged agentic-offensive-framework, or its family names a framework in the coverage map. */
+  agentic_framework: boolean;
+}
+
+export type AgenticCoverageStatus = 'covered' | 'indirect' | 'gap';
+
+export interface AgenticCoverageTechnique {
+  id: string;
+  name: string;
+  status: AgenticCoverageStatus;
+  rules: number;
+  rule_examples: string[];
+  fusion_detections: string[];
+  related_techniques: string[];
+}
+
+export interface AgenticFrameworkCoverage {
+  id: string;
+  name: string;
+  source: string;
+  retrieved: string;
+  description: string;
+  totals: { techniques: number; covered: number; indirect: number; gap: number };
+  techniques: AgenticCoverageTechnique[];
+}
+
+export interface AgenticCoverage {
+  rulesets: string[];
+  fusion_detections: Record<string, string[]>;
+  frameworks: AgenticFrameworkCoverage[];
+}
+
+export interface AgenticPromotion {
+  actor_key: string;
+  mode: AgenticMode;
+  tags: string[];
+  confidence: number;
+  indicators: { id: string; value: string; created: boolean }[];
 }
 
 export interface AgenticOverview {
@@ -9397,6 +9446,7 @@ export interface AgenticOverview {
     tempo_alerts: number;
     machine_speed_stories: number;
     rotating_actors: number;
+    known_infrastructure: number;
   };
   actors: AgenticActor[];
 }
@@ -9435,6 +9485,13 @@ export const agenticApi = {
       `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`,
       { params: { hours: String(hours) } },
     ),
+  coverage: () => request<AgenticCoverage>('/api/v1/agentic/coverage'),
+  /** Records the actor's addresses as indicators in this tenant's store. Needs threat_intel:write. */
+  promote: (actorKey: string, hours = 24) =>
+    request<AgenticPromotion>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/indicators`, {
+      method: 'POST',
+      params: { hours: String(hours) },
+    }),
 };
 
 // ── Custom rule fixtures ─────────────────────────────────────────────────────
