@@ -325,6 +325,47 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/decoys", undefined, { days });
   }
 
+  /** Each agentic intrusion scenario: off, preview or live, with its actions and approval timing. */
+  async containment(): Promise<{ actions: Record<string, string>; scenarios: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/containment");
+  }
+
+  /** Turns containment for one scenario off, to preview, or live. Needs settings:write; audited. */
+  async setContainment(
+    scenario: string,
+    change: {
+      mode: "off" | "preview" | "live";
+      actions?: string[];
+      require_approval?: boolean;
+      approval_minutes?: number;
+      escalate_after_minutes?: number | null;
+    },
+  ): Promise<Record<string, unknown>> {
+    return this.request("PUT", `/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, change);
+  }
+
+  /** Registered test windows, each with its state and whether its signed scope still verifies. */
+  async authorisedTests(): Promise<{ tests: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/authorised-tests");
+  }
+
+  /** Registers a signed test window (at most 31 days); containment stands down inside its scope. */
+  async registerTest(test: {
+    name: string;
+    tester: string;
+    source_networks: string[];
+    target_patterns: string[];
+    starts_at: string;
+    ends_at: string;
+  }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/authorised-tests", test);
+  }
+
+  /** Ends a test window early. */
+  async endTest(testId: string): Promise<void> {
+    await this.request("DELETE", `/api/v1/agentic/authorised-tests/${encodeURIComponent(testId)}`);
+  }
+
   /** Records the actor's addresses as indicators, tagged agentic-offensive-framework. Needs threat_intel:write. */
   async promote(
     actorKey: string,

@@ -105,7 +105,8 @@
     }
   ],
   "response": [
-    "web-application-attack"
+    "web-application-attack",
+    "agentic-intrusion-containment-v1"
   ],
   "validation": [
     {

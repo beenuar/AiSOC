@@ -24,6 +24,8 @@ Endpoints
 * ``GET    /approvals/{id}``      Approval detail (with action payload).
 * ``POST   /approvals``           Create one (called by the agent service).
 * ``POST   /approvals/{id}/decide`` Approve or deny.
+* ``POST   /approvals/{id}/escalate`` Put an unanswered approval in front of
+  the tenant's admins (called by the agents service's sweeper).
 """
 
 from __future__ import annotations
@@ -77,6 +79,7 @@ class ApprovalResponse(BaseModel):
     decided_at: datetime | None
     decision_comment: str | None
     expires_at: datetime | None
+    escalated_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -429,6 +432,72 @@ async def create_approval(
     await db.commit()
     await db.refresh(row)
 
+    return ApprovalResponse.model_validate(row)
+
+
+#: Who an unanswered approval is escalated to. The roles that can answer one
+#: (`/decide` needs `cases:write`) and are trusted to run the tenant.
+_ESCALATION_ROLES = ("tenant_admin", "soc_lead", "admin", "platform_admin")
+
+
+@router.post("/{approval_id}/escalate", response_model=ApprovalResponse)
+async def escalate_approval(
+    approval_id: uuid.UUID,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("approvals:write"))],
+) -> ApprovalResponse:
+    """Put an approval nobody has answered in front of the tenant's admins.
+
+    Called by the agents service when a containment approval passes its
+    escalation time. Idempotent: an approval escalated once is not escalated
+    again, and one already decided is left alone (409), because a push that
+    says "please decide" about something decided is noise at the worst time.
+    """
+    from app.models.tenant import User
+
+    row = (
+        await db.execute(
+            select(AgentApproval).where(
+                AgentApproval.id == approval_id,
+                AgentApproval.tenant_id == user.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
+    if row.status != "pending":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Approval is already {row.status}")
+    if row.escalated_at is not None:
+        return ApprovalResponse.model_validate(row)
+
+    admins = (
+        (
+            await db.execute(
+                select(User.id).where(
+                    User.tenant_id == user.tenant_id,
+                    User.is_active.is_(True),
+                    User.role.in_(_ESCALATION_ROLES),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    row.escalated_at = datetime.now(UTC)
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="approval:escalated",
+        resource="agent_approval",
+        resource_id=str(row.id),
+        changes={"escalated_to": len(admins)},
+    )
+    await db.commit()
+    await db.refresh(row)
+    await _notify_realtime(row, event="approval_escalated", notify_user_ids=[str(a) for a in admins] or None)
     return ApprovalResponse.model_validate(row)
 
 
@@ -867,7 +936,7 @@ async def create_undo_approval(
     return row
 
 
-async def _notify_realtime(row: AgentApproval, *, event: str) -> None:
+async def _notify_realtime(row: AgentApproval, *, event: str, notify_user_ids: list[str] | None = None) -> None:
     """Fan out an agent event to the realtime service.
 
     Both the websocket layer (for desktop) and the Web Push layer (for
@@ -887,7 +956,7 @@ async def _notify_realtime(row: AgentApproval, *, event: str) -> None:
     payload: dict[str, Any] = {
         "tenant_id": str(row.tenant_id),
         "run_id": str(row.run_id) if row.run_id else str(row.id),
-        "kind": "APPROVAL_REQUEST" if event == "approval_request" else "APPROVAL_DECISION",
+        "kind": "APPROVAL_REQUEST" if event in ("approval_request", "approval_escalated") else "APPROVAL_DECISION",
         "agent": row.requested_by or "agent",
         "summary": row.title,
         "data": {
@@ -897,7 +966,8 @@ async def _notify_realtime(row: AgentApproval, *, event: str) -> None:
             "risk_level": row.risk_level,
             "status": row.status,
             "decision_comment": row.decision_comment,
-            "notify_user_ids": ([str(row.required_user_id)] if row.required_user_id else None),
+            "notify_user_ids": notify_user_ids or ([str(row.required_user_id)] if row.required_user_id else None),
+            "escalated": event == "approval_escalated",
         },
     }
 

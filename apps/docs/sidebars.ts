@@ -64,6 +64,7 @@ const sidebars: SidebarsConfig = {
         "features/attack-path-agent",
         "features/forensic-collection",
         "features/cloud-containment",
+        "features/agentic-containment",
       ],
     },
     {

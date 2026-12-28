@@ -11,7 +11,7 @@ Usage::
 from __future__ import annotations
 
 import builtins
-from typing import Any, Optional, Type, TypeVar, cast
+from typing import Any, TypeVar, cast
 from urllib.parse import quote
 
 import httpx
@@ -57,8 +57,8 @@ class _ResourceClient:
     async def _get(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
-        model: Optional[Type[T]] = None,
+        params: dict[str, Any] | None = None,
+        model: type[T] | None = None,
     ) -> Any:
         r = await self._http.get(path, params=self._clean(params))
         self._raise(r)
@@ -70,8 +70,8 @@ class _ResourceClient:
         self,
         path: str,
         body: Any,
-        model: Optional[Type[T]] = None,
-        params: Optional[dict[str, Any]] = None,
+        model: type[T] | None = None,
+        params: dict[str, Any] | None = None,
     ) -> Any:
         r = await self._http.post(path, json=body, params=self._clean(params))
         self._raise(r)
@@ -79,14 +79,14 @@ class _ResourceClient:
             return TypeAdapter(model).validate_python(r.json())
         return r.json()
 
-    async def _patch(self, path: str, body: Any, model: Optional[Type[T]] = None) -> Any:
+    async def _patch(self, path: str, body: Any, model: type[T] | None = None) -> Any:
         r = await self._http.patch(path, json=body)
         self._raise(r)
         if model is not None:
             return TypeAdapter(model).validate_python(r.json())
         return r.json()
 
-    async def _put(self, path: str, body: Any, model: Optional[Type[T]] = None) -> Any:
+    async def _put(self, path: str, body: Any, model: type[T] | None = None) -> Any:
         r = await self._http.put(path, json=body)
         self._raise(r)
         if model is not None:
@@ -98,7 +98,7 @@ class _ResourceClient:
         self._raise(r)
 
     @staticmethod
-    def _clean(params: Optional[dict[str, Any]]) -> dict[str, Any]:
+    def _clean(params: dict[str, Any] | None) -> dict[str, Any]:
         if params is None:
             return {}
         return {k: v for k, v in params.items() if v is not None}
@@ -117,7 +117,7 @@ class _ResourceClient:
 
 
 class AlertsClient(_ResourceClient):
-    async def list(self, filters: Optional[AlertFilters] = None, **kwargs: Any) -> Page[Alert]:
+    async def list(self, filters: AlertFilters | None = None, **kwargs: Any) -> Page[Alert]:
         params = filters.model_dump(exclude_none=True) if filters else self._clean(kwargs)
         return await self._get("/api/v1/alerts", params, Page[Alert])
 
@@ -129,7 +129,7 @@ class AlertsClient(_ResourceClient):
 
 
 class CasesClient(_ResourceClient):
-    async def list(self, filters: Optional[CaseFilters] = None, **kwargs: Any) -> Page[Case]:
+    async def list(self, filters: CaseFilters | None = None, **kwargs: Any) -> Page[Case]:
         params = filters.model_dump(exclude_none=True) if filters else self._clean(kwargs)
         return await self._get("/api/v1/cases", params, Page[Case])
 
@@ -273,6 +273,72 @@ class AgenticClient(_ResourceClient):
         decoy's touches, sources, fake wins and rotations in the window."""
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/decoys", {"days": days}))
 
+    async def containment(self) -> dict[str, Any]:
+        """Each agentic intrusion scenario with whether this tenant contains it
+        (``off``, ``preview`` or ``live``), its actions and approval timing."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/containment"))
+
+    async def set_containment(
+        self,
+        scenario: str,
+        *,
+        mode: str,
+        actions: list[str] | None = None,
+        require_approval: bool = True,
+        approval_minutes: int = 15,
+        escalate_after_minutes: int | None = None,
+    ) -> dict[str, Any]:
+        """Turns containment for one scenario off, to preview, or live, with a
+        subset of the actions it allows. Needs ``settings:write``; audited."""
+        body: dict[str, Any] = {
+            "mode": mode,
+            "require_approval": require_approval,
+            "approval_minutes": approval_minutes,
+            "escalate_after_minutes": escalate_after_minutes,
+        }
+        if actions is not None:
+            body["actions"] = actions
+        return cast(
+            "dict[str, Any]",
+            await self._put(f"/api/v1/agentic/containment/{quote(scenario, safe='')}", body),
+        )
+
+    async def authorised_tests(self) -> dict[str, Any]:
+        """Registered test windows, each with its state and whether its signed
+        scope still verifies."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/authorised-tests"))
+
+    async def register_test(
+        self,
+        *,
+        name: str,
+        tester: str,
+        source_networks: list[str],
+        target_patterns: list[str],
+        starts_at: str,
+        ends_at: str,
+    ) -> dict[str, Any]:
+        """Registers a signed test window (at most 31 days). Containment stands
+        down for alerts from its networks against its targets inside it."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/authorised-tests",
+                {
+                    "name": name,
+                    "tester": tester,
+                    "source_networks": source_networks,
+                    "target_patterns": target_patterns,
+                    "starts_at": starts_at,
+                    "ends_at": ends_at,
+                },
+            ),
+        )
+
+    async def end_test(self, test_id: str) -> None:
+        """Ends a test window early."""
+        await self._delete(f"/api/v1/agentic/authorised-tests/{quote(test_id, safe='')}")
+
     async def promote(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
         """Records the actor's addresses as indicators in this tenant's store,
         tagged ``agentic-offensive-framework``. Needs ``threat_intel:write``."""
@@ -319,7 +385,7 @@ class PlaybooksClient(_ResourceClient):
     async def run(
         self,
         playbook_id: str,
-        trigger_data: Optional[dict[str, Any]] = None,
+        trigger_data: dict[str, Any] | None = None,
     ) -> PlaybookRun:
         return await self._post(
             f"/api/v1/playbooks/{playbook_id}/run",
@@ -373,13 +439,13 @@ class AiSOCClient:
         token: str,
         *,
         timeout: float = 30.0,
-        headers: Optional[dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._token = token
         self._timeout = timeout
         self._extra_headers = headers or {}
-        self._http: Optional[httpx.AsyncClient] = None
+        self._http: httpx.AsyncClient | None = None
 
         # Placeholders — initialised in __aenter__
         self.alerts: AlertsClient
@@ -392,7 +458,7 @@ class AiSOCClient:
         self.expected_activity: ExpectedActivityClient
         self.agentic: AgenticClient
 
-    async def __aenter__(self) -> "AiSOCClient":
+    async def __aenter__(self) -> AiSOCClient:
         self._http = httpx.AsyncClient(
             base_url=self._base_url,
             headers={
@@ -413,7 +479,7 @@ class AiSOCClient:
         self.agentic = AgenticClient(self._http)
         return self
 
-    async def __aexit__(self, *_: Any) -> None:
+    async def __aexit__(self, *_: object) -> None:
         if self._http is not None:
             await self._http.aclose()
             self._http = None
@@ -421,7 +487,7 @@ class AiSOCClient:
     async def graphql(
         self,
         query: str,
-        variables: Optional[dict[str, Any]] = None,
+        variables: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Execute a GraphQL query against the /graphql endpoint."""
         if self._http is None:

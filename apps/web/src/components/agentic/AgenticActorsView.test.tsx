@@ -8,6 +8,8 @@ const behaviours = vi.fn();
 const coverage = vi.fn();
 const promote = vi.fn();
 const decoys = vi.fn();
+const containment = vi.fn();
+const authorisedTests = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -19,6 +21,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       coverage: () => coverage(),
       promote: (key: string, hours: number) => promote(key, hours),
       decoys: (days: number) => decoys(days),
+      containment: () => containment(),
+      authorisedTests: () => authorisedTests(),
     },
   };
 });
@@ -72,6 +76,10 @@ const overview = {
 
 describe('AgenticActorsView', () => {
   beforeEach(() => {
+    containment.mockReset();
+    containment.mockResolvedValue({ actions: {}, scenarios: [] });
+    authorisedTests.mockReset();
+    authorisedTests.mockResolvedValue({ tests: [] });
     actors.mockReset();
     alerts.mockReset();
     behaviours.mockReset();

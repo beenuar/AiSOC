@@ -11,7 +11,6 @@ from pytest_httpx import HTTPXMock
 from aisoc_sdk import AiSOCClient, AiSOCError
 from aisoc_sdk.models import AlertSeverity, AlertStatus
 
-
 BASE_URL = "https://aisoc.test"
 TOKEN = "aisoc_test_token"
 
@@ -310,3 +309,54 @@ async def test_agentic_decoys(httpx_mock: HTTPXMock) -> None:
     async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
         body = await client.agentic.decoys(days=7)
     assert body["totals"]["covered"] == 1
+
+
+async def test_agentic_containment_round_trip(httpx_mock: HTTPXMock) -> None:
+    import json as _json
+
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/containment",
+        json={"actions": {}, "scenarios": []},
+    )
+    httpx_mock.add_response(
+        method="PUT",
+        url=f"{BASE_URL}/api/v1/agentic/containment/web_shell_chain",
+        json={"mode": "live", "version": 1},
+    )
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/authorised-tests", json={"tests": []}
+    )
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/agentic/authorised-tests",
+        json={"id": "t-1"},
+        status_code=201,
+    )
+    httpx_mock.add_response(
+        method="DELETE", url=f"{BASE_URL}/api/v1/agentic/authorised-tests/t-1", status_code=204
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.containment())["scenarios"] == []
+        changed = await client.agentic.set_containment(
+            "web_shell_chain", mode="live", actions=["isolate_host"], escalate_after_minutes=4
+        )
+        assert (await client.agentic.authorised_tests())["tests"] == []
+        test = await client.agentic.register_test(
+            name="Q1",
+            tester="red",
+            source_networks=["192.0.2.0/24"],
+            target_patterns=["web-*"],
+            starts_at="2026-12-28T00:00:00Z",
+            ends_at="2026-12-28T06:00:00Z",
+        )
+        await client.agentic.end_test("t-1")
+    assert changed["mode"] == "live" and test["id"] == "t-1"
+    put = httpx_mock.get_requests(method="PUT")[0]
+    assert _json.loads(put.content) == {
+        "mode": "live",
+        "actions": ["isolate_host"],
+        "require_approval": True,
+        "approval_minutes": 15,
+        "escalate_after_minutes": 4,
+    }

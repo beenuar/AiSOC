@@ -5,12 +5,15 @@ See `app.services.agentic_actors`.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
+from app.services import agentic_containment
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -92,3 +95,157 @@ async def get_decoy_coverage(
     days: Annotated[int, Query(ge=1, le=365)] = 30,
 ) -> dict[str, Any]:
     return await decoy_coverage(db, user.tenant_id, days=days)
+
+
+# ── Containment ──────────────────────────────────────────────────────────────
+
+
+class ContainmentPolicyIn(BaseModel):
+    mode: Literal["off", "preview", "live"]
+    actions: list[str] | None = Field(default=None, max_length=8, description="A subset of the scenario's allowed actions.")
+    require_approval: bool = True
+    approval_minutes: int = Field(default=15, ge=1, le=1440)
+    escalate_after_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+
+class AuthorisedTestIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    tester: str = Field(..., min_length=1, max_length=200, description="Who runs the test, as the tenant knows them.")
+    source_networks: list[str] = Field(..., min_length=1, max_length=50)
+    target_patterns: list[str] = Field(..., min_length=1, max_length=50)
+    starts_at: datetime
+    ends_at: datetime
+
+
+class ContainmentDecisionIn(BaseModel):
+    rule_id: str | None = Field(default=None, max_length=200)
+    src_ip: str | None = Field(default=None, max_length=64)
+    hostname: str | None = Field(default=None, max_length=320)
+    host: str | None = Field(default=None, max_length=320)
+    dst_ip: str | None = Field(default=None, max_length=64)
+    domain: str | None = Field(default=None, max_length=320)
+    username: str | None = Field(default=None, max_length=320)
+    user: str | None = Field(default=None, max_length=320)
+
+
+@router.get("/containment", summary="Each agentic intrusion scenario, whether this tenant contains it, and with what")
+async def get_containment_policies(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> dict[str, Any]:
+    return await agentic_containment.list_policies(db, user.tenant_id)
+
+
+@router.put("/containment/{scenario}", summary="Turn containment for one scenario off, to preview, or live")
+async def put_containment_policy(
+    scenario: str,
+    body: ContainmentPolicyIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        policy = await agentic_containment.set_policy(
+            db,
+            user.tenant_id,
+            scenario,
+            mode=body.mode,
+            actions=body.actions,
+            require_approval=body.require_approval,
+            approval_minutes=body.approval_minutes,
+            escalate_after_minutes=body.escalate_after_minutes,
+            updated_by=user.user_id,
+        )
+    except agentic_containment.PolicyError as exc:
+        status_code = 404 if scenario not in agentic_containment.SCENARIOS else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:containment_policy",
+        resource="agentic_containment_policy",
+        resource_id=scenario,
+        changes={k: policy[k] for k in ("mode", "actions", "require_approval", "approval_minutes", "escalate_after_minutes", "version")},
+    )
+    await db.commit()
+    return policy
+
+
+@router.post("/containment/decide", summary="What containment may do about one agentic alert, and why")
+async def post_containment_decision(
+    body: ContainmentDecisionIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return await agentic_containment.decide(db, user.tenant_id, body.model_dump())
+
+
+@router.get("/authorised-tests", summary="Registered red-team and purple-team windows, and whether each still verifies")
+async def get_authorised_tests(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> dict[str, Any]:
+    return {"tests": await agentic_containment.list_tests(db, user.tenant_id)}
+
+
+@router.post(
+    "/authorised-tests",
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a test window: containment stands down for alerts inside its signed scope",
+)
+async def post_authorised_test(
+    body: AuthorisedTestIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        test = await agentic_containment.register_test(
+            db,
+            user.tenant_id,
+            name=body.name,
+            tester=body.tester,
+            source_networks=body.source_networks,
+            target_patterns=body.target_patterns,
+            starts_at=body.starts_at,
+            ends_at=body.ends_at,
+            created_by=user.user_id,
+        )
+    except (agentic_containment.PolicyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:authorised_test_registered",
+        resource="authorised_test",
+        resource_id=test["id"],
+        changes={k: test[k] for k in ("name", "tester", "source_networks", "target_patterns", "starts_at", "ends_at")},
+    )
+    await db.commit()
+    return test
+
+
+@router.delete("/authorised-tests/{test_id}", status_code=status.HTTP_204_NO_CONTENT, summary="End a test window early")
+async def delete_authorised_test(
+    test_id: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> None:
+    if not await agentic_containment.revoke_test(db, user.tenant_id, test_id, revoked_by=user.user_id):
+        raise HTTPException(status_code=404, detail="No active test with that id in this tenant.")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:authorised_test_revoked",
+        resource="authorised_test",
+        resource_id=test_id,
+        changes={},
+    )
+    await db.commit()

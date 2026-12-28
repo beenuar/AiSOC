@@ -143,6 +143,7 @@ async def suspend(
     timeout_outcome: str = "stay_paused",
     timeout_capability: str | None = None,
     timeout_params: dict[str, Any] | None = None,
+    escalate_at: datetime | None = None,
 ) -> Pause | None:
     """Record where this run stopped. None when it could not be stored.
 
@@ -167,10 +168,10 @@ async def suspend(
                      step_id, run_context, step_results, approval_id, expires_at,
                      kind, resume_at, resume_token,
                      verification_stage, verification_subject, verification_manager,
-                     timeout_outcome, timeout_capability, timeout_params)
+                     timeout_outcome, timeout_capability, timeout_params, escalate_at)
                 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb,
                         $10::uuid, $11, $12, $13, $14, $15, $16, $17,
-                        $18, $19, $20::jsonb)
+                        $18, $19, $20::jsonb, $21)
                 """,
                 pause_id,
                 tenant_id,
@@ -192,6 +193,7 @@ async def suspend(
                 timeout_outcome,
                 timeout_capability,
                 json.dumps(timeout_params or {}, default=str),
+                escalate_at if kind == "approval" else None,
             )
     except Exception as exc:  # noqa: BLE001
         logger.warning("playbook_pause: write failed for run %s: %s", run_id, exc)
@@ -564,6 +566,85 @@ async def resolve(*, pause_id: str, status: str, resolution: str, tenant_id: str
     if not changed:
         logger.info("playbook_pause: %s was already resolved", pause_id)
     return changed
+
+
+async def claim_due_escalations(*, now: datetime | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    """Claim the approvals whose escalation time has passed, tenant by tenant.
+
+    Each claim sets ``escalated_at`` in the statement that finds the row, so
+    two replicas sweeping at once escalate an approval once: the loser's
+    ``UPDATE`` matches nothing. Only waiting approvals are claimed; one that
+    was answered or expired first has nothing to escalate.
+
+    Per tenant rather than one sweep across them: the tenants come from
+    ``tenants``, which is the list of every tenant there is, so walking it
+    misses none, and every statement that touches a pause names the tenant
+    the pause belongs to.
+    """
+    pool = await _pool()
+    if pool is None:
+        return []
+    at = now or datetime.now(UTC)
+    claimed: list[dict[str, Any]] = []
+    try:
+        async with pool.acquire() as conn:
+            tenants = await conn.fetch("SELECT id FROM tenants ORDER BY id")
+            for tenant in tenants:
+                if len(claimed) >= limit:
+                    break
+                rows = await conn.fetch(
+                    """
+                    UPDATE aisoc_playbook_pauses
+                       SET escalated_at = $2
+                     WHERE id IN (
+                            SELECT id FROM aisoc_playbook_pauses
+                             WHERE tenant_id = $1
+                               AND status = 'waiting'
+                               AND kind = 'approval'
+                               AND approval_id IS NOT NULL
+                               AND escalate_at IS NOT NULL
+                               AND escalate_at <= $2
+                               AND escalated_at IS NULL
+                             ORDER BY escalate_at
+                             LIMIT $3
+                             FOR UPDATE SKIP LOCKED)
+                       AND tenant_id = $1
+                       AND escalated_at IS NULL
+                 RETURNING id::text AS id, tenant_id::text AS tenant_id, approval_id::text AS approval_id,
+                           run_id, playbook_id
+                    """,
+                    tenant["id"],
+                    at,
+                    limit - len(claimed),
+                )
+                claimed.extend(dict(row) for row in rows)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("playbook_pause: escalation sweep failed: %s", exc)
+    if claimed:
+        logger.info("playbook_pause: %d approval(s) due for escalation", len(claimed))
+    return claimed
+
+
+async def release_escalation(*, pause_id: str, tenant_id: str) -> bool:
+    """Undo a claim whose escalation could not be delivered, so the next sweep retries it."""
+    pool = await _pool()
+    if pool is None:
+        return False
+    try:
+        async with pool.acquire() as conn:
+            result = await conn.execute(
+                """
+                UPDATE aisoc_playbook_pauses
+                   SET escalated_at = NULL
+                 WHERE id = $1::uuid AND tenant_id = $2::uuid AND status = 'waiting'
+                """,
+                pause_id,
+                tenant_id,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("playbook_pause: could not release escalation %s: %s", pause_id, exc)
+        return False
+    return str(result).rsplit(" ", 1)[-1] != "0"
 
 
 async def expire_due(*, now: datetime | None = None) -> list[str]:

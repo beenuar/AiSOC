@@ -144,3 +144,32 @@ export const agenticDecoysTool: ToolDefinition<typeof AgenticDecoysSchema> = {
   },
 };
 
+
+// ---------------------------------------------------------------------------
+// aisoc_agentic_containment
+//
+// Read-only on purpose. Turning a scenario live, or registering a test that
+// stands containment down, changes what the platform does to the estate
+// without a person in the loop; both stay with an operator in the console or
+// the API, where `settings:write` and the audit log apply.
+// ---------------------------------------------------------------------------
+
+const AgenticContainmentSchema = z.object({}).strict();
+
+export const agenticContainmentTool: ToolDefinition<typeof AgenticContainmentSchema> = {
+  metadata: {
+    name: "aisoc_agentic_containment",
+    description:
+      "Whether this tenant contains each kind of AI-agent intrusion at machine speed (off, preview or live), with which actions and approval timing, and the registered authorised test windows that stand containment down. Read-only: changing either is an operator action.",
+    inputSchema: zodToJsonSchema(AgenticContainmentSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticContainmentSchema,
+  async handle(ctx) {
+    const [policies, tests] = await Promise.all([
+      ctx.client.get<Record<string, unknown>>("/api/v1/agentic/containment"),
+      ctx.client.get<Record<string, unknown>>("/api/v1/agentic/authorised-tests"),
+    ]);
+    return json({ ...policies, authorised_tests: tests.tests ?? [] });
+  },
+};

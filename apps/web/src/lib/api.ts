@@ -9462,6 +9462,62 @@ export interface DecoyCoverage {
   decoys: DecoyStats[];
 }
 
+export type ContainmentMode = 'off' | 'preview' | 'live';
+
+export interface ContainmentPolicy {
+  scenario: string;
+  label: string;
+  why: string;
+  allowed_actions: string[];
+  mode: ContainmentMode;
+  actions: string[];
+  require_approval: boolean;
+  approval_minutes: number;
+  escalate_after_minutes: number | null;
+  version: number;
+  updated_by: string | null;
+  updated_at: string | null;
+  configured: boolean;
+}
+
+export interface ContainmentPolicies {
+  actions: Record<string, string>;
+  scenarios: ContainmentPolicy[];
+}
+
+export interface ContainmentPolicyChange {
+  mode: ContainmentMode;
+  actions?: string[];
+  require_approval?: boolean;
+  approval_minutes?: number;
+  escalate_after_minutes?: number | null;
+}
+
+export interface AuthorisedTest {
+  id: string;
+  name: string;
+  tester: string;
+  source_networks: string[];
+  target_patterns: string[];
+  starts_at: string;
+  ends_at: string;
+  created_by: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  state: 'active' | 'scheduled' | 'ended' | 'revoked' | 'signature_invalid';
+  signature_verified: boolean;
+}
+
+export interface AuthorisedTestRegistration {
+  name: string;
+  tester: string;
+  source_networks: string[];
+  target_patterns: string[];
+  starts_at: string;
+  ends_at: string;
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9522,6 +9578,20 @@ export const agenticApi = {
   coverage: () => request<AgenticCoverage>('/api/v1/agentic/coverage'),
   /** Important assets with and without a decoy beside them, and each decoy's touches. */
   decoys: (days = 30) => request<DecoyCoverage>('/api/v1/agentic/decoys', { params: { days: String(days) } }),
+  /** Each agentic intrusion scenario, whether this tenant contains it, and with what. */
+  containment: () => request<ContainmentPolicies>('/api/v1/agentic/containment'),
+  /** Turns containment for one scenario off, to preview, or live. Needs settings:write. */
+  setContainment: (scenario: string, change: ContainmentPolicyChange) =>
+    request<ContainmentPolicy>(`/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, {
+      method: 'PUT',
+      body: JSON.stringify(change),
+    }),
+  authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
+  /** Registers a signed test window; containment stands down inside it. Needs settings:write. */
+  registerTest: (registration: AuthorisedTestRegistration) =>
+    request<AuthorisedTest>('/api/v1/agentic/authorised-tests', { method: 'POST', body: JSON.stringify(registration) }),
+  endTest: (testId: string) =>
+    request<void>(`/api/v1/agentic/authorised-tests/${encodeURIComponent(testId)}`, { method: 'DELETE' }),
   /** Records the actor's addresses as indicators in this tenant's store. Needs threat_intel:write. */
   promote: (actorKey: string, hours = 24) =>
     request<AgenticPromotion>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/indicators`, {

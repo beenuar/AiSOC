@@ -1,0 +1,114 @@
+{
+  "id": "agentic-intrusion-containment-v1",
+  "name": "Agentic Intrusion Containment",
+  "description": "Contain an intrusion run by an AI attack agent at the speed it moves: revoke the identity's sessions, disable it, block the source and isolate the host, each only when the tenant chose that action for that scenario. Answers to the tenant's agentic containment policy rather than to a deployment list: a scenario that is off contains nothing, preview attaches the plan to the alert, live acts. An authorised test that covers the alert stands it down. The approval waits as long as the tenant's policy says and is put in front of the tenant's admins when the policy says, and an approval nobody answers stays paused rather than acting.",
+  "version": "1.0.0",
+  "author": "AiSOC",
+  "tags": [
+    "agentic",
+    "agentic-containment",
+    "machine-speed-response",
+    "mitre.t1078",
+    "mitre.t1505.003"
+  ],
+  "trigger": {
+    "on": "alert",
+    "severity": [
+      "high",
+      "critical"
+    ],
+    "tags": [
+      "agentic"
+    ]
+  },
+  "enabled": true,
+  "dry_run_support": true,
+  "created_at": "2026-12-28T00:00:00+00:00",
+  "updated_at": "2026-12-28T00:00:00+00:00",
+  "inputs": {},
+  "steps": [
+    {
+      "id": "approve_containment",
+      "name": "Approve containing this agentic intrusion",
+      "type": "approval",
+      "params": {
+        "reason": "An AI attack agent's next stage is minutes away. The actions below are the ones this tenant chose for this scenario.",
+        "expires_in_hours": "{{containment.approval.expires_hours}}",
+        "escalate_after_minutes": "{{containment.approval.escalate_after_minutes}}",
+        "timeout_outcome": "stay_paused"
+      },
+      "condition": {
+        "field": "containment.require_approval",
+        "operator": "eq",
+        "value": true
+      },
+      "on_failure": "abort",
+      "retry_max": 0,
+      "timeout_seconds": 60
+    },
+    {
+      "id": "revoke_sessions",
+      "name": "Revoke the identity's active sessions",
+      "type": "revoke_session",
+      "params": {
+        "dry_run": "{{dry_run}}"
+      },
+      "condition": {
+        "field": "containment.actions",
+        "operator": "contains",
+        "value": "revoke_session"
+      },
+      "on_failure": "continue",
+      "retry_max": 0,
+      "timeout_seconds": 30
+    },
+    {
+      "id": "disable_identity",
+      "name": "Disable the identity",
+      "type": "disable_user",
+      "params": {
+        "dry_run": "{{dry_run}}"
+      },
+      "condition": {
+        "field": "containment.actions",
+        "operator": "contains",
+        "value": "disable_user"
+      },
+      "on_failure": "continue",
+      "retry_max": 0,
+      "timeout_seconds": 30
+    },
+    {
+      "id": "block_source",
+      "name": "Block the source address",
+      "type": "block_ip",
+      "params": {
+        "dry_run": "{{dry_run}}"
+      },
+      "condition": {
+        "field": "containment.actions",
+        "operator": "contains",
+        "value": "block_ip"
+      },
+      "on_failure": "continue",
+      "retry_max": 0,
+      "timeout_seconds": 30
+    },
+    {
+      "id": "isolate_host",
+      "name": "Isolate the host",
+      "type": "isolate_host",
+      "params": {
+        "dry_run": "{{dry_run}}"
+      },
+      "condition": {
+        "field": "containment.actions",
+        "operator": "contains",
+        "value": "isolate_host"
+      },
+      "on_failure": "continue",
+      "retry_max": 0,
+      "timeout_seconds": 30
+    }
+  ]
+}

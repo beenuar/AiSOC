@@ -11,6 +11,7 @@ import type { AisocClient } from "../src/client.js";
 import type { Logger } from "../src/config.js";
 import {
   agenticActorAlertsTool,
+  agenticContainmentTool,
   agenticDecoysTool,
   agenticFrameworkCoverageTool,
   listAgenticActorsTool,
@@ -85,6 +86,29 @@ describe("aisoc_agentic_decoys", () => {
     expect(get).toHaveBeenCalledWith("/api/v1/agentic/decoys", { query: { days: "7" } });
     expect(post).not.toHaveBeenCalled();
     expect(() => agenticDecoysTool.schema.parse({ days: 0 })).toThrow();
+  });
+});
+
+describe("aisoc_agentic_containment", () => {
+  it("reads the policies and the test windows and writes nothing", async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ actions: { block_ip: "Block" }, scenarios: [{ scenario: "web_shell_chain", mode: "live" }] })
+      .mockResolvedValueOnce({ tests: [{ id: "t-1", state: "active" }] });
+    const post = vi.fn();
+    const ctx: ToolContext = { client: { get, post } as unknown as AisocClient, log: SILENT_LOG };
+    const result = await agenticContainmentTool.handle(ctx, agenticContainmentTool.schema.parse({}));
+    expect(get.mock.calls.map((c) => c[0]).sort()).toEqual(["/api/v1/agentic/authorised-tests", "/api/v1/agentic/containment"]);
+    expect(post).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      kind: "json",
+      data: {
+        actions: { block_ip: "Block" },
+        scenarios: [{ scenario: "web_shell_chain", mode: "live" }],
+        authorised_tests: [{ id: "t-1", state: "active" }],
+      },
+    });
+    expect(agenticContainmentTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

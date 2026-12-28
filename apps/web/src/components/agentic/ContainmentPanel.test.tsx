@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
+
+const containment = vi.fn();
+const setContainment = vi.fn();
+const authorisedTests = vi.fn();
+const registerTest = vi.fn();
+const endTest = vi.fn();
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    agenticApi: {
+      containment: () => containment(),
+      setContainment: (scenario: string, change: unknown) => setContainment(scenario, change),
+      authorisedTests: () => authorisedTests(),
+      registerTest: (registration: unknown) => registerTest(registration),
+      endTest: (id: string) => endTest(id),
+    },
+  };
+});
+
+import { ContainmentPanel } from './ContainmentPanel';
+
+const ACTIONS = {
+  block_ip: 'Block the source address at the firewall',
+  isolate_host: 'Isolate the host from the network',
+  revoke_session: "Revoke the identity's active sessions",
+  disable_user: 'Disable the identity',
+};
+
+function policy(overrides: Record<string, unknown> = {}) {
+  return {
+    scenario: 'web_shell_chain',
+    label: 'Web shell upgrade chain',
+    why: 'A web server wrote a script, ran a shell and fetched tooling.',
+    allowed_actions: ['isolate_host', 'block_ip'],
+    mode: 'off',
+    actions: ['isolate_host', 'block_ip'],
+    require_approval: true,
+    approval_minutes: 15,
+    escalate_after_minutes: null,
+    version: 0,
+    updated_by: null,
+    updated_at: null,
+    configured: false,
+    ...overrides,
+  };
+}
+
+const test = {
+  id: 't-1',
+  name: 'Q1 purple team',
+  tester: 'red-team@example.test',
+  source_networks: ['192.0.2.0/24'],
+  target_patterns: ['web-*'],
+  starts_at: '2026-12-28T00:00:00+00:00',
+  ends_at: '2026-12-28T06:00:00+00:00',
+  created_by: null,
+  created_at: '2026-12-27T00:00:00+00:00',
+  revoked_at: null,
+  revoked_by: null,
+  state: 'active',
+  signature_verified: true,
+};
+
+function renderPanel() {
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+      <ContainmentPanel />
+    </SWRConfig>,
+  );
+}
+
+describe('ContainmentPanel', () => {
+  beforeEach(() => {
+    containment.mockReset();
+    setContainment.mockReset();
+    authorisedTests.mockReset();
+    registerTest.mockReset();
+    endTest.mockReset();
+    containment.mockResolvedValue({ actions: ACTIONS, scenarios: [policy()] });
+    authorisedTests.mockResolvedValue({ tests: [] });
+  });
+
+  it('shows each scenario off with only the actions it allows', async () => {
+    renderPanel();
+    const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
+    expect(within(row).getByLabelText('Mode')).toHaveValue('off');
+    expect(within(row).getByLabelText('Isolate the host from the network')).toBeChecked();
+    expect(within(row).queryByLabelText('Disable the identity')).toBeNull();
+    expect(screen.getByText('0 scenarios live · 0 in preview · 1 off')).toBeInTheDocument();
+  });
+
+  it('saves the mode, the ticked actions and the approval timing it was given', async () => {
+    setContainment.mockResolvedValue(policy({ mode: 'live', actions: ['isolate_host'], version: 1, configured: true }));
+    renderPanel();
+    const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
+    fireEvent.change(within(row).getByLabelText('Mode'), { target: { value: 'live' } });
+    fireEvent.click(within(row).getByLabelText('Block the source address at the firewall'));
+    fireEvent.change(within(row).getByLabelText('Approval minutes for Web shell upgrade chain'), { target: { value: '10' } });
+    fireEvent.change(within(row).getByLabelText('Escalation minutes for Web shell upgrade chain'), { target: { value: '4' } });
+    fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setContainment).toHaveBeenCalledTimes(1));
+    expect(setContainment).toHaveBeenCalledWith('web_shell_chain', {
+      mode: 'live',
+      actions: ['isolate_host'],
+      require_approval: true,
+      approval_minutes: 10,
+      escalate_after_minutes: 4,
+    });
+    await waitFor(() => expect(containment).toHaveBeenCalledTimes(2));
+  });
+
+  it('says why a save was refused rather than pretending it worked', async () => {
+    setContainment.mockRejectedValue(new Error('web_shell_chain may only take isolate_host, block_ip'));
+    renderPanel();
+    const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
+    fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Not saved: web_shell_chain may only take');
+    expect(within(row).queryByRole('status')).toBeNull();
+  });
+
+  it('lists tests, flags one edited after signing, and ends an active one', async () => {
+    authorisedTests.mockResolvedValue({
+      tests: [test, { ...test, id: 't-2', name: 'Widened later', state: 'signature_invalid', signature_verified: false }],
+    });
+    endTest.mockResolvedValue({});
+    renderPanel();
+    expect(await screen.findByText('Q1 purple team')).toBeInTheDocument();
+    expect(screen.getByText('edited after signing; stands nothing down')).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button', { name: 'End now' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    await waitFor(() => expect(endTest).toHaveBeenCalledWith('t-1'));
+  });
+
+  it('registers a test with the networks and targets split out', async () => {
+    registerTest.mockResolvedValue(test);
+    renderPanel();
+    await screen.findByText('No tests registered.');
+    const form = screen.getByRole('form', { name: 'Register an authorised test' });
+    fireEvent.change(within(form).getByLabelText('Test name'), { target: { value: 'Q1 purple team' } });
+    fireEvent.change(within(form).getByLabelText('Tester'), { target: { value: 'red-team@example.test' } });
+    fireEvent.change(within(form).getByLabelText('Source networks'), { target: { value: '192.0.2.0/24, 198.51.100.0/24' } });
+    fireEvent.change(within(form).getByLabelText('Target patterns'), { target: { value: 'web-* staging.example.com' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Register test' }));
+    await waitFor(() => expect(registerTest).toHaveBeenCalledTimes(1));
+    const sent = registerTest.mock.calls[0][0];
+    expect(sent.source_networks).toEqual(['192.0.2.0/24', '198.51.100.0/24']);
+    expect(sent.target_patterns).toEqual(['web-*', 'staging.example.com']);
+    expect(new Date(sent.ends_at).getTime()).toBeGreaterThan(new Date(sent.starts_at).getTime());
+  });
+
+  it('says the settings could not be loaded instead of showing every scenario off', async () => {
+    containment.mockRejectedValue(new Error('403 Forbidden'));
+    renderPanel();
+    expect(await screen.findByText(/Containment settings could not be loaded: 403 Forbidden/)).toBeInTheDocument();
+    expect(screen.queryByText(/scenarios live/)).toBeNull();
+  });
+});

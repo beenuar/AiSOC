@@ -342,5 +342,26 @@ describe("agentic", () => {
     await client.agentic.decoys(7);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
   });
+
+  it("sets one containment scenario and registers and ends a test", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ mode: "live" });
+    await client.agentic.setContainment("web_shell_chain", { mode: "live", actions: ["isolate_host"] });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/containment/web_shell_chain");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("PUT");
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({ mode: "live", actions: ["isolate_host"] });
+    await client.agentic.registerTest({
+      name: "Q1",
+      tester: "red",
+      source_networks: ["192.0.2.0/24"],
+      target_patterns: ["web-*"],
+      starts_at: "2026-12-28T00:00:00Z",
+      ends_at: "2026-12-28T06:00:00Z",
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://aisoc.test/api/v1/agentic/authorised-tests");
+    await client.agentic.endTest("t/1");
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/authorised-tests/t%2F1");
+    expect((fetchMock.mock.calls[2][1] as RequestInit).method).toBe("DELETE");
+  });
 });
 });

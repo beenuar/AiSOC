@@ -105,6 +105,10 @@ class TriggerOutcome:
     matched: list[str] = field(default_factory=list)
     previewed: list[dict[str, Any]] = field(default_factory=list)
     executed: list[dict[str, Any]] = field(default_factory=list)
+    #: Containment playbooks that matched and did not run, each with the
+    #: tenant's decision: the scenario is off, an authorised test covers the
+    #: alert, or the policy could not be read.
+    withheld: list[dict[str, Any]] = field(default_factory=list)
     skipped_reason: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -113,8 +117,47 @@ class TriggerOutcome:
             "matched": self.matched,
             "previewed": self.previewed,
             "executed": self.executed,
+            "withheld": self.withheld,
             "skipped_reason": self.skipped_reason,
         }
+
+
+#: A playbook carrying this tag answers to the tenant's agentic containment
+#: policy (``/api/v1/agentic/containment``) instead of
+#: ``AISOC_ALERT_PLAYBOOKS_LIVE``. The policy is per tenant and per scenario,
+#: stored, audited and edited in the console; it is both the tenant's opt-in
+#: and the playbook's live switch for these playbooks, and the deployment
+#: switch above still has to be on.
+CONTAINMENT_TAG = "agentic-containment"
+
+#: The alert fields the API's decision reads.
+_DECISION_FIELDS = ("rule_id", "src_ip", "hostname", "host", "dst_ip", "domain", "username", "user")
+
+
+async def containment_decision(context: dict[str, Any]) -> dict[str, Any]:
+    """Ask the API what containment may do about this alert.
+
+    Fails closed: anything other than a decision the API returned is
+    ``mode: off`` with the reason, so an unreachable API never turns into
+    containment nobody chose, and the alert says why nothing ran.
+    """
+    tenant_id = str(context.get("tenant_id") or "")
+    body = {k: str(context[k]) for k in _DECISION_FIELDS if context.get(k)}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{_api_url()}/api/v1/agentic/containment/decide",
+                headers={"Authorization": f"Bearer {_service_token()}", TENANT_HEADER: tenant_id},
+                json=body,
+            )
+    except Exception as exc:  # noqa: BLE001 — every transport failure is the same closed answer
+        return {"mode": "off", "reason": f"the containment policy could not be read ({type(exc).__name__}); nothing was contained"}
+    if response.status_code >= 400:
+        return {"mode": "off", "reason": f"the containment policy could not be read (HTTP {response.status_code}); nothing was contained"}
+    decision = response.json()
+    if not isinstance(decision, dict) or decision.get("mode") not in ("off", "preview", "live"):
+        return {"mode": "off", "reason": "the containment policy answer was unreadable; nothing was contained"}
+    return decision
 
 
 def alert_context(state: Any) -> dict[str, Any]:
@@ -132,6 +175,7 @@ def alert_context(state: Any) -> dict[str, Any]:
         "alert_id": str(getattr(state, "incident_id", "") or ""),
         "severity": raw.get("severity") or getattr(state, "severity", None),
         "tags": raw.get("tags") or [],
+        "rule_id": raw.get("rule_id") or getattr(state, "rule_id", None) or "",
         "title": raw.get("title") or "",
         "verdict": getattr(state, "verdict", None),
         "confidence": getattr(state, "confidence", None),
@@ -166,6 +210,7 @@ def alert_context_from_row(row: dict[str, Any], *, tenant_id: str) -> dict[str, 
         "alert_id": str(row.get("id") or ""),
         "severity": raw.get("severity") or row.get("severity"),
         "tags": raw.get("tags") or [],
+        "rule_id": raw.get("rule_id") or row.get("rule_id") or "",
         "title": raw.get("title") or "",
         "verdict": row.get("disposition"),
         "confidence": row.get("confidence"),
@@ -282,11 +327,29 @@ async def run_for_alert(state: Any) -> TriggerOutcome:
     outcome.considered = len(matches)
     engine = PlaybookEngine()
 
+    decision: dict[str, Any] | None = None
     for playbook in matches:
         outcome.matched.append(playbook.id)
-        live = is_live(tenant_id=tenant_id, playbook_id=playbook.id)
+        run_context = context
+        if CONTAINMENT_TAG in (getattr(playbook, "tags", None) or []):
+            if decision is None:
+                decision = await containment_decision(context)
+            if decision.get("mode") not in ("preview", "live"):
+                outcome.withheld.append(
+                    {
+                        "playbook_id": playbook.id,
+                        "playbook_name": playbook.name,
+                        "reason": decision.get("reason") or "containment is off for this alert",
+                        "containment": decision,
+                    }
+                )
+                continue
+            live = decision["mode"] == "live"
+            run_context = {**context, "containment": decision}
+        else:
+            live = is_live(tenant_id=tenant_id, playbook_id=playbook.id)
         try:
-            run = await engine.run(playbook, context, dry_run=not live)
+            run = await engine.run(playbook, run_context, dry_run=not live)
         except Exception as exc:  # noqa: BLE001
             logger.warning("alert_playbooks.run_failed", playbook_id=playbook.id, error=str(exc))
             outcome.previewed.append({"playbook_id": playbook.id, "error": str(exc)})
@@ -307,6 +370,8 @@ async def run_for_alert(state: Any) -> TriggerOutcome:
             ],
         }
         if live:
+            if run_context is not context:
+                record["containment"] = run_context["containment"]
             outcome.executed.append(record)
             logger.info(
                 "alert_playbooks.ran_live",
@@ -319,7 +384,11 @@ async def run_for_alert(state: Any) -> TriggerOutcome:
             # sees why it previewed rather than wondering whether it
             # failed.
             record["preview"] = True
-            record["reason"] = f"preview only: add {tenant_id}:{playbook.id} to {LIVE_PLAYBOOKS_ENV} to let this playbook act"
+            if run_context is not context:
+                record["reason"] = "preview only: the tenant set this containment scenario to preview"
+                record["containment"] = run_context["containment"]
+            else:
+                record["reason"] = f"preview only: add {tenant_id}:{playbook.id} to {LIVE_PLAYBOOKS_ENV} to let this playbook act"
             outcome.previewed.append(record)
 
     return outcome

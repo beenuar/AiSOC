@@ -100,6 +100,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.
+- **Containment at machine speed, chosen per tenant and per scenario.** Each
+  kind of agentic intrusion (tempo, web shell chain, credential burst,
+  callback rotation, first model API call, decoy credentials used) is a
+  scenario with a fixed set of actions. A tenant sets each one off (the
+  default), to preview, which attaches the shipped
+  `agentic-intrusion-containment-v1` playbook's dry-run plan to the alert, or
+  live, and ticks which of the allowed actions to take. Actions outside a
+  scenario are refused when saved and dropped when read. A policy that cannot
+  be read contains nothing. Console, `GET`/`PUT /api/v1/agentic/containment`,
+  both SDKs, and a read-only MCP tool `aisoc_agentic_containment`.
+- **Authorised tests stand containment down inside a signed scope.** A
+  red-team or purple-team window names its networks, targets and times (at
+  most 31 days). The scope is signed when registered, so a row widened later
+  stops verifying and stands nothing down. An alert with no source or no
+  target is never inside a test.
+- **Approvals that escalate.** An approval step can name
+  `escalate_after_minutes`. When it passes unanswered, the playbook sweeper
+  claims it once and the API pushes it to the tenant's active admins and SOC
+  leads (`POST /api/v1/approvals/{id}/escalate`). A push the API refused is
+  retried; an approval already decided is left alone. Approval deadlines and
+  escalation times can come from the run, which is how the containment
+  playbook uses the tenant's timing.
 
 ### Fixed
 

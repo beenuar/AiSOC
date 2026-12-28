@@ -886,7 +886,8 @@ async def _suspend_for_approval(pr: PlaybookRun, step: PlaybookStep, step_idx: i
         run_context=pr.context,
         step_results=pr.step_results,
         approval_id=approval_id,
-        ttl_hours=_approval_ttl(step),
+        ttl_hours=_approval_ttl(step, pr.context),
+        escalate_at=_approval_escalate_at(step, pr.context),
         **declared_timeout.to_row(),
     )
 
@@ -955,13 +956,45 @@ def _wait_ttl(step: PlaybookStep, seconds: int) -> float:
     return max(playbook_pause.DEFAULT_WAIT_TTL_HOURS, (seconds / 3600.0) * 2)
 
 
-def _approval_ttl(step: PlaybookStep) -> float | None:
-    """A per-step deadline, if the author set one."""
-    raw = step.params.get("expires_in_hours") or step.params.get("timeout_hours")
+def _approval_number(raw: Any, context: dict[str, Any] | None) -> float | None:
+    """A number from a step parameter, read through ``{{...}}`` if it is one.
+
+    A containment approval's deadline is the tenant's policy, not the
+    author's, so the shipped playbook writes ``{{containment.approval...}}``
+    and the value arrives with the run. Anything that does not render to a
+    positive number is no value at all.
+    """
+    if isinstance(raw, str) and context is not None and "{{" in raw:
+        raw = _render_context(raw, context).strip()
+    if raw is None or raw == "":
+        return None
     try:
-        return float(raw) if raw is not None else None
+        value = float(raw)
     except (TypeError, ValueError):
         return None
+    return value if value > 0 else None
+
+
+def _approval_ttl(step: PlaybookStep, context: dict[str, Any] | None = None) -> float | None:
+    """A per-step deadline, if the author (or the tenant's policy) set one."""
+    raw = step.params.get("expires_in_hours") or step.params.get("timeout_hours")
+    return _approval_number(raw, context)
+
+
+def _approval_escalate_at(step: PlaybookStep, context: dict[str, Any] | None = None) -> datetime | None:
+    """When an unanswered approval goes to the tenant's admins, if ever.
+
+    ``escalate_after_minutes`` on an approval step. Escalating at or after
+    the deadline would never happen, so a value that does not land before
+    the approval expires is dropped rather than stored as a promise.
+    """
+    minutes = _approval_number(step.params.get("escalate_after_minutes"), context)
+    if minutes is None:
+        return None
+    ttl = _approval_ttl(step, context)
+    if ttl is not None and minutes >= ttl * 60:
+        return None
+    return datetime.now(UTC) + timedelta(minutes=minutes)
 
 
 async def _create_approval(pr: PlaybookRun, step: PlaybookStep, tenant_id: str, http: Any) -> str | None:
@@ -1139,6 +1172,40 @@ def _verification_context(*, stage: str, outcome: str, pause: Any) -> dict[str, 
         "manager": pause.verification_manager,
     }
     return {"verification": payload, "verification_outcome": outcome}
+
+
+async def escalate_due_approvals(*, now: Any = None, limit: int = 50) -> list[str]:
+    """Put each approval past its escalation time in front of its tenant's admins.
+
+    The pause row is claimed first (once, across replicas); the API then
+    marks the approval escalated and pushes it to the admins. A claim whose
+    push could not be delivered is released, so the next tick tries again
+    rather than the escalation being lost silently. A 409 (answered in the
+    meantime) is the approval no longer needing anyone, and is not retried.
+    """
+    import httpx
+
+    due = await playbook_pause.claim_due_escalations(now=now, limit=limit)
+    done: list[str] = []
+    if not due:
+        return done
+    api_url = os.getenv("AISOC_API_URL", "http://api:8000")
+    async with httpx.AsyncClient(timeout=10.0) as http:
+        for row in due:
+            tenant_id = str(row["tenant_id"])
+            try:
+                headers = peer_tokens.api_bearer_headers(tenant_id)
+                response = await http.post(f"{api_url}/api/v1/approvals/{row['approval_id']}/escalate", headers=headers)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Escalation of approval %s failed: %s", row["approval_id"], exc)
+                await playbook_pause.release_escalation(pause_id=str(row["id"]), tenant_id=tenant_id)
+                continue
+            if response.status_code == 409 or response.status_code < 400:
+                done.append(str(row["approval_id"]))
+                continue
+            logger.warning("Escalation of approval %s refused: HTTP %s", row["approval_id"], response.status_code)
+            await playbook_pause.release_escalation(pause_id=str(row["id"]), tenant_id=tenant_id)
+    return done
 
 
 async def resume_due_verifications(*, now: Any = None, limit: int = 50) -> list[str]:

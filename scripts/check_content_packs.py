@@ -38,6 +38,9 @@ RULESET = ROOT / "services" / "fusion" / "app" / "data" / "detection_ruleset.jso
 #: The sliding-window corpus, loaded by the second engine in the same worker.
 WINDOWED_RULESET = ROOT / "services" / "fusion" / "app" / "data" / "windowed_ruleset.json"
 PLAYBOOKS = ROOT / "detections" / "playbooks"
+#: The production playbook pack the agents service loads, by each playbook's
+#: own ``id`` (``agentic-intrusion-containment-v1``), not its file name.
+PLAYBOOK_PACK = ROOT / "playbooks" / "packs" / "v1"
 #: The fusion worker's entry point. Its imports are the stateful
 #: detectors it constructs; a detector module it never imports cannot fire.
 FUSION_MAIN = ROOT / "services" / "fusion" / "app" / "main.py"
@@ -117,7 +120,9 @@ def main() -> int:
     if not rule_ids:
         print("check_content_packs: the compiled ruleset is empty; this gate would certify anything")
         return 2
-    playbook_ids = frozenset(p.stem for p in PLAYBOOKS.glob("*.yaml"))
+    playbook_ids = frozenset(p.stem for p in PLAYBOOKS.glob("*.yaml")) | frozenset(
+        str(json.loads(p.read_text(encoding="utf-8")).get("id") or "") for p in PLAYBOOK_PACK.glob("*/*.playbook.json")
+    ) - {""}
 
     failures = 0
     for manifest in manifests:

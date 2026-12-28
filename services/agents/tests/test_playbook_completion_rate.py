@@ -210,6 +210,14 @@ _PLAYBOOKS_NOT_IN_BENCHMARK_DATASET: set[str] = {
     # leaked GitHub PAT. Adding an AI-estate template to the corpus moves
     # a published measurement and belongs to the lane that owns content.
     "ai-agent-kill-switch-v1",
+    # Triggers on fusion's `agentic` tag, which only the agentic detections
+    # (tempo, web shell chain, callback rotation, model API egress, decoy
+    # markers) emit. No template in the 200-incident corpus is an intrusion
+    # run by an AI agent, and mapping it onto the SQL-injection template by
+    # category would be the tag-only match this gate rejects. Its own
+    # matching and step selection are tested end to end in
+    # `test_agentic_containment_trigger.py`.
+    "agentic-intrusion-containment-v1",
 }
 
 # All categories the pack actually ships. Loaded dynamically below from disk

@@ -14,6 +14,7 @@ import {
   type DecoyCoverage,
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
+import { ContainmentPanel } from './ContainmentPanel';
 
 const WHEN = new Intl.DateTimeFormat('en', {
   day: 'numeric',
@@ -665,6 +666,8 @@ export function AgenticActorsView() {
       ) : null}
 
       <Decoys />
+
+      <ContainmentPanel />
 
       <Coverage />
     </div>
