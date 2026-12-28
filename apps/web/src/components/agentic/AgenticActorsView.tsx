@@ -115,7 +115,7 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-sm text-fg-muted">No signal is present in the tracker's latest state for this source.</p>
+          <p className="mt-1 text-sm text-fg-muted">No signal is present in the tracker&apos;s latest state for this source.</p>
         )}
         <p className="mt-1 text-xs text-fg-muted">
           Score {actor.score.toFixed(2)} against a threshold of {actor.threshold}. Only a source that adapts (a blocked
@@ -214,7 +214,7 @@ function ActorRow({ actor, open, onToggle, hours }: { actor: AgenticActor; open:
 function GettingStarted() {
   return (
     <div className="rounded-lg border border-surface-border bg-surface-card p-5 text-sm text-fg-primary">
-      <h2 className="font-medium">No source has shown an AI attack agent's tempo in this window</h2>
+      <h2 className="font-medium">No source has shown an AI attack agent&apos;s tempo in this window</h2>
       <p className="mt-2 text-fg-muted">
         This page watches web traffic for the loop an AI attack agent runs: bursts of requests separated by the seconds a
         model spends thinking, and blocked payloads that come back re-encoded moments later. It fills from WAF, CDN and
@@ -268,7 +268,7 @@ export function AgenticActorsView() {
         <div>
           <h1 className="text-xl font-semibold text-fg-primary">AI Attack Agents</h1>
           <p className="mt-0.5 text-sm text-fg-muted">
-            Sources whose requests show an AI attack agent's tempo, and every alert they caused.
+            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.
           </p>
         </div>
         <div className="flex gap-2">
