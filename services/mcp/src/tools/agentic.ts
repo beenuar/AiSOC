@@ -200,6 +200,26 @@ export const agenticBriefingTool: ToolDefinition<typeof AgenticBriefingSchema> =
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_maturity
+// ---------------------------------------------------------------------------
+
+const AgenticMaturitySchema = z.object({}).strict();
+
+export const agenticMaturityTool: ToolDefinition<typeof AgenticMaturitySchema> = {
+  metadata: {
+    name: "aisoc_agentic_maturity",
+    description:
+      "Readiness against AI attack agents, measured: see, detect, deceive, contain, reduce exposure, govern our own AI, practise. Each with its level, evidence and next step. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticMaturitySchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticMaturitySchema,
+  async handle(ctx) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/maturity"));
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_list_agentic_behaviours
 // ---------------------------------------------------------------------------
 

@@ -205,6 +205,23 @@ export function ExecutiveBriefing() {
             </div>
           </section>
 
+          <section aria-label="How ready are we?" className="space-y-2">
+            <h2 className="text-sm font-semibold text-fg-primary">How ready are we?</h2>
+            <p className="text-sm text-fg-primary">
+              Readiness {data.readiness.score}/100 ({data.readiness.stage}), over {data.readiness.measured} of {data.readiness.of} dimensions
+              measured.
+            </p>
+            {data.readiness.next_steps.length ? (
+              <ul className="list-disc pl-5 text-sm text-fg-primary">
+                {data.readiness.next_steps.map((s) => (
+                  <li key={s.key}>
+                    {s.label}: {s.step}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
           <section aria-label="Decisions" className="space-y-2">
             <h2 className="text-sm font-semibold text-fg-primary">Decisions</h2>
             {data.decisions.length ? (

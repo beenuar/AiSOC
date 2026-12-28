@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services import agentic_containment, agentic_exposure, agentic_timeline, agentic_verdict
+from app.services import agentic_containment, agentic_exposure, agentic_maturity, agentic_timeline, agentic_verdict
 from app.services.agentic_actors import list_actors
 
 #: Timelines are read for at most this many AI agents; the rest are counted.
@@ -221,6 +221,7 @@ async def build(db: AsyncSession, tenant_id: uuid.UUID, *, days: int = 7, now: d
     else:
         headline = f"No source was scored in the last {days} days, so AI attack agents could not be seen."
 
+    maturity = await agentic_maturity.assess(db, tenant_id, now=now)
     body = {
         "tenant_id": t,
         "period": {"from": since.isoformat(), "to": now.isoformat(), "days": days},
@@ -230,6 +231,13 @@ async def build(db: AsyncSession, tenant_id: uuid.UUID, *, days: int = 7, now: d
         "exposure": exposure,
         "own_ai": own_ai,
         "decisions": decisions,
+        "readiness": {
+            "score": maturity["score"],
+            "stage": maturity["stage"],
+            "measured": maturity["measured"],
+            "of": maturity["of"],
+            "next_steps": maturity["next_steps"],
+        },
     }
     body["markdown"] = _markdown(body)
     return body
@@ -274,6 +282,12 @@ def _markdown(b: dict[str, Any]) -> str:
         f"- AI tools nobody has reviewed: {_n(o['unreviewed_ai_assets'])}",
         f"- Refused AI tools still running: {_n(o['refused_still_running'])}",
         f"- Alerts that tried to instruct our triage agent: {_n(o['prompt_infections'])}",
+        "",
+        "## How ready are we?",
+        "",
+        f"- Readiness: {b['readiness']['score']}/100 ({b['readiness']['stage']}), over {b['readiness']['measured']} of "
+        f"{b['readiness']['of']} dimensions measured",
+        *(f"- Next: {s['label']}: {s['step']}" for s in b["readiness"]["next_steps"]),
         "",
         "## Decisions",
         "",

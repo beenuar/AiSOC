@@ -195,6 +195,9 @@ async def test_what_was_not_measured_says_so(world) -> None:
     assert "Not measured" in body["markdown"]
     assert body["headline"]
     assert body["markdown"].startswith("# ")
+    readiness = body["readiness"]
+    assert 0 <= readiness["score"] <= 100 and readiness["measured"] <= readiness["of"] == 7
+    assert f"Readiness: {readiness['score']}/100" in body["markdown"]
 
 
 async def test_another_tenant_sees_only_its_own_week(world) -> None:

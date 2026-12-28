@@ -331,6 +331,11 @@ class AgenticClient(_ResourceClient):
             await self._post(f"/api/v1/agentic/lab/{quote(drill_id, safe='')}/attempts", answers),
         )
 
+    async def maturity(self) -> dict[str, Any]:
+        """Readiness against AI attack agents: seven measured dimensions,
+        each with its evidence and next step, and a score over those measured."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/maturity"))
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

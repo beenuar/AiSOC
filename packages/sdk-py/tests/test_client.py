@@ -348,6 +348,16 @@ async def test_agentic_lab(httpx_mock: HTTPXMock) -> None:
     assert json.loads(sent.content) == answers
 
 
+async def test_agentic_maturity(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/maturity",
+        json={"score": 43, "dimensions": []},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.maturity())["score"] == 43
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

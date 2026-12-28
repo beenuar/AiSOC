@@ -77,6 +77,7 @@ const EXPECTED_TOOLS = [
   "aisoc_agentic_verdict",
   "aisoc_agentic_portfolio_clusters",
   "aisoc_agentic_briefing",
+  "aisoc_agentic_maturity",
   "aisoc_list_agentic_behaviours",
   "aisoc_agentic_framework_coverage",
   "aisoc_agentic_decoys",

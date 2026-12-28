@@ -358,6 +358,11 @@ class AgenticClient extends ResourceClient {
     return this.request("POST", `/api/v1/agentic/lab/${encodeURIComponent(drillId)}/attempts`, answers);
   }
 
+  /** Readiness against AI attack agents: seven measured dimensions with evidence and next steps. */
+  async maturity(): Promise<{ score: number; stage: string; dimensions: Record<string, unknown>[]; [k: string]: unknown }> {
+    return this.request("GET", "/api/v1/agentic/maturity");
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");

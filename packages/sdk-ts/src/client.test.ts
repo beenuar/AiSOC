@@ -339,6 +339,9 @@ describe("agentic", () => {
     await client.agentic.labAttempt("too-little", { verdict: "inconclusive", scenario: "none", action: "watch", evidence: ["few_requests"] });
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/lab/too-little/attempts");
     expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    fetchMock = mockFetch({ score: 43 });
+    await client.agentic.maturity();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/maturity");
     fetchMock = mockFetch({ behaviours: [] });
     await client.agentic.behaviours(48);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/behaviours?hours=48");

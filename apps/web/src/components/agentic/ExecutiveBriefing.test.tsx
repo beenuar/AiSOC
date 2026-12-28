@@ -53,6 +53,13 @@ const body = {
       count: 1,
     },
   ],
+  readiness: {
+    score: 43,
+    stage: "developing",
+    measured: 6,
+    of: 7,
+    next_steps: [{ key: "deceive", label: "Deceive them", step: "Plant a decoy." }],
+  },
   markdown: "# AI attack agents: executive briefing\n",
 };
 
@@ -69,6 +76,8 @@ describe("ExecutiveBriefing", () => {
     expect(screen.getByText(/no exposed asset has been discovered and scored/)).toBeTruthy();
     expect(screen.getByText("initial-access")).toBeTruthy();
     expect(screen.getByText("Turn on containment, in preview.")).toBeTruthy();
+    expect(screen.getByText(/Readiness 43\/100 \(developing\), over 6 of 7 dimensions/)).toBeTruthy();
+    expect(screen.getByText("Deceive them: Plant a decoy.")).toBeTruthy();
   });
 
   it("asks for another period", async () => {

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Readiness against AI attack agents, measured.** Seven dimensions (see,
+  detect, deceive, contain, reduce exposure, govern our own AI, practise), each
+  levelled 0 to 3 from what is configured and observed, with its evidence and
+  next step, and a score over the dimensions that could be measured. Shown on
+  the agents page and in the executive briefing. Also
+  `GET /api/v1/agentic/maturity`, both SDKs, and the read-only MCP tool
+  `aisoc_agentic_maturity`; the MCP server now advertises 60 tools.
 - **A training lab for AI attack agents.** `/agentic/lab` has nine drills
   (synthetic and labelled so) covering a scanner that never adapts, an agent
   that rewrites its payload after blocks, an authorised test, an edited test

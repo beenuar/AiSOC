@@ -9734,6 +9734,7 @@ export interface AgenticBriefing {
   exposure: { measured: boolean; assets_scored: number; critical: number | null; high: number | null; top: { name: string; band: string }[] };
   own_ai: { unreviewed_ai_assets: number; refused_still_running: number; prompt_infections: number };
   decisions: AgenticBriefingDecision[];
+  readiness: { score: number; stage: string; measured: number; of: number; next_steps: { key: string; label: string; step: string }[] };
   markdown: string;
 }
 
@@ -9772,6 +9773,26 @@ export interface AgenticLabResult {
   key: AgenticLabAnswers;
   explanation: string;
   synthetic: true;
+}
+
+export interface AgenticMaturityDimension {
+  key: string;
+  label: string;
+  level: number | null;
+  of: number;
+  evidence: string[];
+  next_step: string | null;
+}
+
+/** Readiness against AI attack agents, measured. */
+export interface AgenticMaturity {
+  score: number;
+  stage: 'initial' | 'developing' | 'defined' | 'leading';
+  measured: number;
+  of: number;
+  dimensions: AgenticMaturityDimension[];
+  next_steps: { key: string; label: string; step: string }[];
+  assessed_at: string;
 }
 
 export interface AttackerViewItem {
@@ -9944,6 +9965,8 @@ export const agenticApi = {
     request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
       params: { hours: String(hours) },
     }),
+  /** Readiness against AI attack agents: seven measured dimensions with evidence and next steps. */
+  maturity: () => request<AgenticMaturity>('/api/v1/agentic/maturity'),
   /** Training drills (synthetic) and the caller's own attempts. */
   lab: () =>
     request<{ synthetic: true; drills: AgenticLabDrillSummary[]; attempts: { id: string; scenario_id: string; score: number; created_at: string }[] }>(

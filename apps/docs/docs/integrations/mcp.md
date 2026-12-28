@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **59 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **60 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -160,6 +160,7 @@ graph LR
 | `aisoc_agentic_verdict` | Is this an AI agent? For one actor or the source of one alert: the answer, its confidence, the evidence for and against, and what would change it. |
 | `aisoc_agentic_portfolio_clusters` | For an MSSP operator: one AI attack agent across the customers you manage, in the order it reached them, and the customers it has not reached yet. |
 | `aisoc_agentic_briefing` | Executive briefing on AI attack agents for a period: attacked, contained and how fast, what an agent would reach first, our own AI tools, and the decisions the facts support. |
+| `aisoc_agentic_maturity` | Readiness against AI attack agents, measured across seven dimensions, each with its evidence and next step. |
 | `aisoc_agentic_exposure` | Internet-facing assets ranked by what an AI attack agent gets from reaching them, every point with its reason, what the missing-login sweep last saw, and the latest attacker's-eye snapshot. |
 | `aisoc_shadow_apis` | API endpoints the event lake saw traffic on that the API inventory does not declare, with requests from AI agents, refusals and sensitive paths. Says not measured when it cannot read. |
 | `aisoc_exposed_secrets` | A GitHub organisation's open secret-scanning alerts, the ones an agent can reach first, and the verb that takes each away. Secrets are never sent. |

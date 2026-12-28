@@ -21,6 +21,7 @@ from app.services import (
     agentic_edge_rules,
     agentic_exposure,
     agentic_lab,
+    agentic_maturity,
     agentic_timeline,
     agentic_verdict,
     attacker_view,
@@ -116,6 +117,17 @@ async def get_agentic_briefing(
     days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> dict[str, Any]:
     return await agentic_briefing.build(db, user.tenant_id, days=days)
+
+
+@router.get(
+    "/maturity",
+    summary="Readiness against AI attack agents: seven measured dimensions, each with its evidence and next step",
+)
+async def get_agentic_maturity(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return await agentic_maturity.assess(db, user.tenant_id)
 
 
 class LabAnswers(BaseModel):

@@ -15,6 +15,7 @@ import {
   agenticVerdictTool,
   agenticPortfolioClustersTool,
   agenticBriefingTool,
+  agenticMaturityTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -176,6 +177,17 @@ describe("aisoc_agentic_briefing", () => {
     expect(post).not.toHaveBeenCalled();
     expect(() => agenticBriefingTool.schema.parse({ days: 365 })).toThrow();
     expect(agenticBriefingTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_maturity", () => {
+  it("reads readiness and takes no arguments", async () => {
+    const { ctx, get, post } = ctxReturning({ score: 43 });
+    await agenticMaturityTool.handle(ctx, agenticMaturityTool.schema.parse({}));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/maturity");
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticMaturityTool.schema.parse({ score: 100 })).toThrow();
+    expect(agenticMaturityTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

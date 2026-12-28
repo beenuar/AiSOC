@@ -20,6 +20,7 @@ import { AgentTimeline } from './AgentTimeline';
 import { AgentVerdict } from './AgentVerdict';
 import { AttackerViewPanel } from './AttackerViewPanel';
 import { ContainmentPanel } from './ContainmentPanel';
+import { ReadinessPanel } from './ReadinessPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
 import { ShadowApisPanel } from './ShadowApisPanel';
 
@@ -751,6 +752,8 @@ export function AgenticActorsView() {
       ) : null}
 
       <Decoys />
+
+      <ReadinessPanel />
 
       <ContainmentPanel />
 

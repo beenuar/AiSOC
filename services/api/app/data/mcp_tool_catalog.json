@@ -42,6 +42,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_agentic_maturity",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_agentic_portfolio_clusters",
       "read_only": true,
       "default_enabled": true

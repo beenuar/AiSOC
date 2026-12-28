@@ -3311,6 +3311,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/maturity:
+    get:
+      tags:
+      - agentic
+      summary: 'Readiness against AI attack agents: seven measured dimensions, each
+        with its evidence and next step'
+      operationId: get_agentic_maturity_api_v1_agentic_maturity_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Agentic Maturity Api V1 Agentic Maturity Get
+      security:
+      - HTTPBearer: []
   /api/v1/agentic/lab:
     get:
       tags:

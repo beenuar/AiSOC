@@ -101,6 +101,31 @@ actor an AI agent; the same line the scorer holds.
 `client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
 `aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
 
+## How ready are we?
+
+The agents page opens with readiness against AI attack agents, measured from
+what is configured and observed rather than from a questionnaire. Seven
+dimensions, each at a level from 0 to 3 with the evidence that put it there
+and the step that would raise it:
+
+| Dimension | Measured from |
+| --- | --- |
+| See AI agents | Edge connectors (Cloudflare, Imperva, Zeek HTTP) enabled, healthy and synced in the last hour, and sources scored in 30 days |
+| Detect their techniques | The share of AI attack frameworks' techniques with a detection, from the coverage artefact |
+| Deceive them | Decoys planted and the share of important assets they cover |
+| Contain at machine speed | Containment off, preview or live per scenario, and whether live runs contained within fifteen minutes |
+| Shrink what they reach | Exposed assets scored, the attacker's-eye view on, and no critical exposure left |
+| Govern our own AI | AI tools nobody reviewed, or refused and still running |
+| Practise | People working the training lab and authorised tests run |
+
+The score is out of 100 over the dimensions that could be measured, and says
+how many that was. An empty AI inventory cannot be told apart from no
+discovery source, so it reads "not measured" and is left out rather than
+scored as zero. The executive briefing carries the score and the next steps.
+
+`GET /api/v1/agentic/maturity` (`alerts:read`), `client.agentic.maturity()`,
+MCP `aisoc_agentic_maturity`.
+
 ## Training lab
 
 `/agentic/lab` holds drills on AI attack agents: a scanner that never adapts,
