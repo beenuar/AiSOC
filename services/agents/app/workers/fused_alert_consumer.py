@@ -1323,11 +1323,8 @@ class FusedAlertTriageWorker:
                         if writer.fires_playbooks
                         else alert_trigger.TriggerOutcome(skipped_reason="replay: playbooks are not fired")
                     )
-                if playbook_outcome.matched:
-                    state.add_finding(
-                        f"Playbooks matched: {', '.join(playbook_outcome.matched)}"
-                        + (f" ({len(playbook_outcome.executed)} ran, {len(playbook_outcome.previewed)} previewed)")
-                    )
+                for finding in alert_trigger.outcome_findings(playbook_outcome):
+                    state.add_finding(finding)
             except Exception as exc:  # noqa: BLE001
                 # A playbook failure must not lose the triage result it was
                 # attached to.

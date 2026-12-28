@@ -122,6 +122,24 @@ class TriggerOutcome:
         }
 
 
+def outcome_findings(outcome: TriggerOutcome) -> list[str]:
+    """What the alert says about the playbooks its trigger considered.
+
+    A containment playbook the tenant's policy held back is named with the
+    reason (the scenario is off, an authorised test covers the alert, the
+    policy could not be read), so an analyst reading the alert sees that
+    containment was considered and why it did not run, rather than nothing.
+    """
+    findings: list[str] = []
+    if outcome.matched:
+        findings.append(
+            f"Playbooks matched: {', '.join(outcome.matched)} ({len(outcome.executed)} ran, {len(outcome.previewed)} previewed)"
+        )
+    for held in outcome.withheld:
+        findings.append(f"Containment not run ({held.get('playbook_id')}): {held.get('reason')}")
+    return findings
+
+
 #: A playbook carrying this tag answers to the tenant's agentic containment
 #: policy (``/api/v1/agentic/containment``) instead of
 #: ``AISOC_ALERT_PLAYBOOKS_LIVE``. The policy is per tenant and per scenario,

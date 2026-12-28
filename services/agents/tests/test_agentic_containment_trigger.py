@@ -182,6 +182,18 @@ class TestThePolicyDecides:
         assert _ours(runs) == []
         assert "nothing was contained" in next(w for w in outcome.withheld if w["playbook_id"] == PLAYBOOK)["reason"]
 
+    async def test_the_alert_says_containment_was_held_back_and_why(self, api, runs) -> None:  # noqa: ANN001
+        outcome = await alert_trigger.run_for_alert(_State(WEB_SHELL))
+        findings = alert_trigger.outcome_findings(outcome)
+        assert f"Containment not run ({PLAYBOOK}): web_shell_chain is off for this tenant" in findings
+        assert any(f.startswith("Playbooks matched:") and PLAYBOOK in f for f in findings)
+
+    async def test_the_fused_alert_worker_writes_those_findings(self) -> None:
+        import pathlib
+
+        source = (pathlib.Path(alert_trigger.__file__).parents[1] / "workers" / "fused_alert_consumer.py").read_text()
+        assert "alert_trigger.outcome_findings(playbook_outcome)" in source
+
     async def test_one_decision_per_alert(self, api, runs) -> None:  # noqa: ANN001
         api["answer"] = _decision("preview", ["block_ip"])
         await alert_trigger.run_for_alert(_State(WEB_SHELL))
