@@ -33,11 +33,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "services" / "honeytokens"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gate_toolkit import self_test_main  # noqa: E402
+from gate_toolkit import repo_root, self_test_main  # noqa: E402
+
+# The tree per git, not two directories above this file: pointed at another
+# checkout, the gate must read that checkout's decoys.
+ROOT = repo_root()
+sys.path.insert(0, str(ROOT / "services" / "honeytokens"))
 
 try:
     from app.decoys import catalog
