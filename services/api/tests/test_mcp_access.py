@@ -288,6 +288,29 @@ async def test_an_unknown_tool_is_refused_rather_than_defaulted(client) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["aisoc_list_agentic_actors", "aisoc_agentic_framework_coverage", "aisoc_list_rule_exceptions"])
+async def test_a_read_annotated_through_a_shared_constant_is_a_read(client, tool) -> None:
+    # These modules write `annotations: READ_ONLY` rather than the literal.
+    # The catalogue generator once read only the literal, so each was
+    # catalogued as a writer: off by default and held for approval.
+    res = client.post("/api/v1/mcp/tool-calls/authorize", json={"tool_name": tool, "arguments": {}})
+    assert res.status_code == 200, res.text
+    assert res.json()["outcome"] == "allow"
+
+
+@pytest.mark.asyncio
+async def test_recording_an_agent_s_addresses_as_indicators_needs_an_approver(client) -> None:
+    tool = "aisoc_promote_agentic_actor_indicators"
+    client.put(f"/api/v1/mcp/tools/{tool}", json={"enabled": True})
+    res = client.post(
+        "/api/v1/mcp/tool-calls/authorize",
+        json={"tool_name": tool, "arguments": {"actor_key": "fp:0d4c2b8e91a7f3c5d6e2"}},
+    ).json()
+    assert res["outcome"] == "approval_required"
+    assert res["approval_id"]
+
+
+@pytest.mark.asyncio
 async def test_a_write_tool_needs_an_approver_even_with_a_wildcard_key(client) -> None:
     client.put(f"/api/v1/mcp/tools/{WRITE_TOOL}", json={"enabled": True})
     res = client.post(

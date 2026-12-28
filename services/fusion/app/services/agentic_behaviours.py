@@ -57,6 +57,14 @@ MIN_CALLBACK_ENDPOINTS = int(os.getenv("AISOC_MIN_CALLBACK_ENDPOINTS", "3"))
 LLM_ESTABLISHED_SECONDS = int(os.getenv("AISOC_LLM_EGRESS_ESTABLISHED_SECONDS", str(24 * 3600)))
 _STATE_TTL = int(os.getenv("AISOC_AGENTIC_BEHAVIOUR_TTL_SECONDS", str(90 * 86400)))
 
+#: The ATT&CK techniques each finding observes, read by the alerts below and,
+#: by its literal, by `scripts/build_agentic_coverage.py`.
+DETECTION_TECHNIQUES: dict[str, list[str]] = {
+    "agentic-web-shell-chain": ["T1505.003", "T1059", "T1105"],
+    "agentic-callback-rotation": ["T1567.004", "T1102"],
+    "agentic-llm-egress-first": ["T1102", "T1071.001"],
+}
+
 # ── Shared reading ───────────────────────────────────────────────────────────
 
 
@@ -233,7 +241,7 @@ class WebShellChainWatch:
             description=f"On one host, in event-time order: {steps}.",
             severity=AlertSeverity.CRITICAL if level == 3 else AlertSeverity.HIGH,
             tactics=["persistence", "execution"] + (["command-and-control"] if level == 3 else []),
-            techniques=["T1505.003", "T1059"] + (["T1105"] if level == 3 else []),
+            techniques=[t for t in DETECTION_TECHNIQUES["agentic-web-shell-chain"] if level == 3 or t != "T1105"],
             at=ordered[-1][1],
             hostname=host,
             evidence=[{"stage": n, "label": _STAGE_LABEL[n], "at": t, "detail": d} for n, t, d in ordered],
@@ -338,7 +346,7 @@ class CallbackRotationWatch:
             ),
             severity=AlertSeverity.HIGH,
             tactics=["exfiltration", "command-and-control"],
-            techniques=["T1567", "T1102"],
+            techniques=DETECTION_TECHNIQUES["agentic-callback-rotation"],
             at=at,
             src_ip=subject if kind == "address" else None,
             hostname=subject if kind == "host" else None,
@@ -427,7 +435,7 @@ class LlmEgressWatch:
             ),
             severity=AlertSeverity.MEDIUM,
             tactics=["command-and-control"],
-            techniques=["T1102", "T1071.001"],
+            techniques=DETECTION_TECHNIQUES["agentic-llm-egress-first"],
             at=event_time(fields),
             src_ip=subject if kind == "address" else None,
             hostname=subject if kind == "host" else None,

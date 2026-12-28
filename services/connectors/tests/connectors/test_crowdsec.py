@@ -95,8 +95,15 @@ async def test_a_full_page_narrows_the_window_and_reads_to_the_end(alert: dict) 
         a.update(id=i, uuid=f"u-{i}", created_at=ts)
         return a
 
-    first = [make(i, "2026-12-27T10:15:42Z") for i in range(_PAGE_LIMIT - 1)] + [make(9999, "2026-12-27T10:10:00Z")]
-    second = [make(9999, "2026-12-27T10:10:00Z"), make(10000, "2026-12-27T10:05:00Z")]
+    import datetime as dt
+
+    # Relative to now: the connector reads a window ending now, so a fixed date
+    # falls out of it a day later and the test stops reading a second page.
+    def ago(minutes: int) -> str:
+        return (dt.datetime.now(dt.UTC) - dt.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    first = [make(i, ago(5)) for i in range(_PAGE_LIMIT - 1)] + [make(9999, ago(10))]
+    second = [make(9999, ago(10)), make(10000, ago(15))]
     with respx.mock(assert_all_called=True) as router:
         _login(router)
         alerts = router.get(f"{_LAPI}/v1/alerts").mock(side_effect=[httpx.Response(200, json=first), httpx.Response(200, json=second)])
