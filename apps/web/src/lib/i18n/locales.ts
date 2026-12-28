@@ -14,17 +14,17 @@
  * mapping is not derivable: Kurdish is written both ways depending on script.
  */
 
-export type LocaleCode = 'en' | 'ar';
+export type LocaleCode = "en" | "ar" | "fr";
 
 export interface LocaleMeta {
   code: LocaleCode;
   /** Endonym: what speakers call the language, which is what they look for. */
   label: string;
-  dir: 'ltr' | 'rtl';
+  dir: "ltr" | "rtl";
 }
 
 export const LOCALES: Record<LocaleCode, LocaleMeta> = {
-  en: { code: 'en', label: 'English', dir: 'ltr' },
+  en: { code: "en", label: "English", dir: "ltr" },
   /**
    * The pilot locale is deliberately **right-to-left**.
    *
@@ -34,10 +34,11 @@ export const LOCALES: Record<LocaleCode, LocaleMeta> = {
    * wrong end. Choosing it as the pilot means those are found now rather
    * than by the first customer who needs them.
    */
-  ar: { code: 'ar', label: 'العربية', dir: 'rtl' },
+  ar: { code: "ar", label: "العربية", dir: "rtl" },
+  fr: { code: "fr", label: "Français", dir: "ltr" },
 };
 
-export const BASE_LOCALE: LocaleCode = 'en';
+export const BASE_LOCALE: LocaleCode = "en";
 
 export function isLocaleCode(value: string): value is LocaleCode {
   return Object.prototype.hasOwnProperty.call(LOCALES, value);
@@ -53,7 +54,7 @@ export function isLocaleCode(value: string): value is LocaleCode {
  */
 export function negotiateLocale(preferred: readonly string[]): LocaleCode {
   for (const candidate of preferred) {
-    const primary = candidate.toLowerCase().split('-')[0];
+    const primary = candidate.toLowerCase().split("-")[0];
     if (isLocaleCode(primary)) return primary;
   }
   return BASE_LOCALE;

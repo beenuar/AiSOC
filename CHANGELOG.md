@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **French console** (#2690, from #2671). French (`fr`) is a console
+  language beside English and Arabic, chosen per user in Settings > Language
+  and synced to the user's profile. It is complete against the catalogue.
+  The catalogue now also covers the whole sidebar (every section and entry)
+  and the MSSP portfolio dashboard, in all three languages; alert data,
+  tenant names, identifiers and technical fields are left as they are. The
+  language panel lists the translated surfaces, so the rest of the console,
+  still English, is stated rather than discovered.
 - **AI attack agents are told apart from people and from scanners.** Fusion
   now measures the loop an agentic offensive framework runs, per source of web
   requests: bursts of requests separated by the seconds a model spends

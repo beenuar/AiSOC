@@ -24,20 +24,21 @@
  * console feel machine-made.
  */
 
-import { BASE_LOCALE, LOCALES, type LocaleCode } from './locales';
-import { en } from './messages/en';
-import { ar } from './messages/ar';
+import { BASE_LOCALE, LOCALES, type LocaleCode } from "./locales";
+import { en } from "./messages/en";
+import { ar } from "./messages/ar";
+import { fr } from "./messages/fr";
 
-const CATALOGUES: Record<LocaleCode, unknown> = { en, ar };
+const CATALOGUES: Record<LocaleCode, unknown> = { en, ar, fr };
 
 /** Walk a dotted path, returning a string only if the leaf is one. */
 function lookup(catalogue: unknown, path: string): string | undefined {
   let current: unknown = catalogue;
-  for (const part of path.split('.')) {
-    if (typeof current !== 'object' || current === null || !(part in current)) return undefined;
+  for (const part of path.split(".")) {
+    if (typeof current !== "object" || current === null || !(part in current)) return undefined;
     current = (current as Record<string, unknown>)[part];
   }
-  return typeof current === 'string' ? current : undefined;
+  return typeof current === "string" ? current : undefined;
 }
 
 /**
@@ -51,20 +52,20 @@ function lookup(catalogue: unknown, path: string): string | undefined {
 function interpolate(template: string, values?: Record<string, string | number>): string {
   if (!values) return template;
   return template.replace(/\{(\w+)\}/g, (whole, key: string) =>
-    Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole,
+    Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole
   );
 }
 
 export function translate(
   locale: LocaleCode,
   key: string,
-  values?: Record<string, string | number>,
+  values?: Record<string, string | number>
 ): string {
   if (!key.trim()) {
     // A blank key is a caller bug, and returning "" would render nothing at
     // all — the one outcome indistinguishable from correct empty copy. Found
     // by a test asserting this function never returns an empty string.
-    return '[missing key]';
+    return "[missing key]";
   }
 
   const direct = lookup(CATALOGUES[locale], key);
@@ -83,13 +84,17 @@ export function hasTranslation(locale: LocaleCode, key: string): boolean {
   return lookup(CATALOGUES[locale], key) !== undefined;
 }
 
-export function direction(locale: LocaleCode): 'ltr' | 'rtl' {
+export function direction(locale: LocaleCode): "ltr" | "rtl" {
   return LOCALES[locale].dir;
 }
 
 // ─── Formatting ───────────────────────────────────────────────────────────
 
-export function formatNumber(locale: LocaleCode, value: number, options?: Intl.NumberFormatOptions): string {
+export function formatNumber(
+  locale: LocaleCode,
+  value: number,
+  options?: Intl.NumberFormatOptions
+): string {
   return new Intl.NumberFormat(locale, options).format(value);
 }
 
@@ -103,19 +108,26 @@ export function formatNumber(locale: LocaleCode, value: number, options?: Intl.N
  */
 export function formatPercent(locale: LocaleCode, fraction: number, digits = 0): string {
   return new Intl.NumberFormat(locale, {
-    style: 'percent',
+    style: "percent",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(fraction);
 }
 
-export function formatDate(locale: LocaleCode, value: Date | string, options?: Intl.DateTimeFormatOptions): string {
-  const date = typeof value === 'string' ? new Date(value) : value;
+export function formatDate(
+  locale: LocaleCode,
+  value: Date | string,
+  options?: Intl.DateTimeFormatOptions
+): string {
+  const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) {
     // An unparseable timestamp is not rendered as an epoch or as today.
-    return translate(locale, 'common.unknown');
+    return translate(locale, "common.unknown");
   }
-  return new Intl.DateTimeFormat(locale, options ?? { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(
+    locale,
+    options ?? { dateStyle: "medium", timeStyle: "short" }
+  ).format(date);
 }
 
 // ─── Coverage ─────────────────────────────────────────────────────────────
@@ -129,12 +141,12 @@ export function formatDate(locale: LocaleCode, value: Date | string, options?: I
 // in the direction nobody checks.
 
 /** Every dotted key under `catalogue`, in no particular order. */
-function flatten(catalogue: unknown, prefix = ''): string[] {
-  if (typeof catalogue !== 'object' || catalogue === null) return [];
+function flatten(catalogue: unknown, prefix = ""): string[] {
+  if (typeof catalogue !== "object" || catalogue === null) return [];
   const keys: string[] = [];
   for (const [name, value] of Object.entries(catalogue)) {
     const path = prefix ? `${prefix}.${name}` : name;
-    if (typeof value === 'string') keys.push(path);
+    if (typeof value === "string") keys.push(path);
     else keys.push(...flatten(value, path));
   }
   return keys;
@@ -175,6 +187,6 @@ export function localeCoverage(locale: LocaleCode): Coverage {
   };
 }
 
-export { BASE_LOCALE, LOCALES, isLocaleCode, negotiateLocale } from './locales';
-export type { LocaleCode, LocaleMeta } from './locales';
-export { LOCALE_STORAGE_KEY, localeBootstrapScript } from './localeScript';
+export { BASE_LOCALE, LOCALES, isLocaleCode, negotiateLocale } from "./locales";
+export type { LocaleCode, LocaleMeta } from "./locales";
+export { LOCALE_STORAGE_KEY, localeBootstrapScript } from "./localeScript";

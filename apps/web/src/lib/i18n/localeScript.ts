@@ -16,7 +16,7 @@
  * throws in iOS private browsing, and rendering left-to-right English beats
  * crashing the page.
  */
-export const LOCALE_STORAGE_KEY = 'aisoc-locale';
+export const LOCALE_STORAGE_KEY = "aisoc-locale";
 
 /**
  * Duplicated from `locales.ts` on purpose.
@@ -30,7 +30,7 @@ export const LOCALE_STORAGE_KEY = 'aisoc-locale';
 export const localeBootstrapScript = `
 (function () {
   try {
-    var directions = { en: 'ltr', ar: 'rtl' };
+    var directions = { en: 'ltr', ar: 'rtl', fr: 'ltr' };
     var stored = window.localStorage.getItem('${LOCALE_STORAGE_KEY}');
     var locale = Object.prototype.hasOwnProperty.call(directions, stored) ? stored : 'en';
     var root = document.documentElement;
