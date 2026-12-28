@@ -314,6 +314,19 @@ class AgenticClient extends ResourceClient {
   async actorAlerts(actorKey: string, hours = 24): Promise<{ actor_key: string; window_hours: number; alerts: Record<string, unknown>[] }> {
     return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`, undefined, { hours });
   }
+
+  /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
+  async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
+    return this.request("GET", "/api/v1/agentic/coverage");
+  }
+
+  /** Records the actor's addresses as indicators, tagged agentic-offensive-framework. Needs threat_intel:write. */
+  async promote(
+    actorKey: string,
+    hours = 24,
+  ): Promise<{ actor_key: string; mode: string; tags: string[]; confidence: number; indicators: { id: string; value: string; created: boolean }[] }> {
+    return this.request("POST", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/indicators`, undefined, { hours });
+  }
 }
 
 class ConnectorsClient extends ResourceClient {

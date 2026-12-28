@@ -73,6 +73,8 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_residency_posture` | `settings:read` |
 | `aisoc_list_expected_activity`, `aisoc_preview_expected_activity` | `settings:read` |
 | `aisoc_list_agentic_actors`, `aisoc_agentic_actor_alerts`, `aisoc_list_agentic_behaviours` | `alerts:read` |
+| `aisoc_agentic_framework_coverage` | `rules:read` |
+| `aisoc_promote_agentic_actor_indicators` | `threat_intel:write` |
 | `aisoc_federated_search` | `connectors:read` |
 | `aisoc_archive_iceberg` | `settings:read` |
 
@@ -129,9 +131,9 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **48 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **50 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
-Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
+Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **All but two are read-only.** The exceptions are `aisoc_run_investigation`, which starts an agent run, and `aisoc_promote_agentic_actor_indicators`, which adds indicator rows; both are annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
 | Tool | Required arguments | Purpose |
 |---|---|---|
@@ -169,6 +171,8 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_agentic_actors` | `hours`, `mode` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | `actor_key`, `hours` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | `hours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
+| `aisoc_agentic_framework_coverage` | none | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
+| `aisoc_promote_agentic_actor_indicators` | `actor_key`, `hours` | Writes. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`. Additive and audited; blocks nothing. |
 | `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |
 | `aisoc_agent_delegations` | `case_id?`, `limit?` | Outside A2A agents registered with AiSOC and the tasks delegated to them, with state and answer. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |
@@ -176,7 +180,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_get_triage_verdict` | `alert_id` | What the agent decided about one alert: verdict, recommended actions, confidence with its rationale, and the analyst disposition. Says so explicitly when nothing has triaged it yet. |
 | `aisoc_get_replay_report` | `evaluation_id` | One replay report, served as stored rather than re-rendered. A withheld headline stays withheld. |
 | `aisoc_lake_query` | `sql` | Read-only SELECT against the warm tier. Per-tenant RLS, row caps, and the `lake:query` permission are enforced server-side. |
-| `aisoc_run_investigation` | `case_id` | Start the agent on a case and stream events back. The one tool here that is not read-only. |
+| `aisoc_run_investigation` | `case_id` | Start the agent on a case and stream events back. One of the two tools here that are not read-only. |
 | `aisoc_preview_action` | `capability` | Preview a response action: blast radius, reversibility, verification probe, approval tier. **Dry run only.** |
 | `aisoc_replay_decision` | `run_id` | Walk the agent ledger step by step (recon, forensic, responder, reporter). |
 | `aisoc_explain_step` | `run_id`, `step` | Prompt, response, and tool I/O for a single step. |
@@ -225,8 +229,8 @@ what rather than in plumbing:
 - **Every call is authorized by AiSOC before it runs.** The server posts to
   `POST /api/v1/mcp/tool-calls/authorize` and does what it is told. It fails
   **closed**: if the API cannot be reached, no tool runs.
-- **A tool that is not read-only needs a human.** `aisoc_run_investigation` is
-  the only one today. The first call creates an approval bound to those exact
+- **A tool that is not read-only needs a human.** `aisoc_run_investigation` and
+  `aisoc_promote_agentic_actor_indicators` are the two today. The first call creates an approval bound to those exact
   arguments and answers with its id; somebody other than the requester decides
   it at `POST /api/v1/mcp/approvals/{id}/decide`, and the approval is spent by
   the call it authorised.

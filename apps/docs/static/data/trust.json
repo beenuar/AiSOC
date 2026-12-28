@@ -1,4 +1,17 @@
 {
+  "agenticTempo": {
+    "agents": 75,
+    "agentsCaught": 60,
+    "knownMisses": "Agents that pause longer than AISOC_AGENTIC_THINK_MAX_SECONDS (90 s by default) between steps and are never blocked are not called agents.",
+    "people": 90,
+    "peopleCalledAgents": 0,
+    "precision": 1.0,
+    "recall": 0.8,
+    "scanners": 45,
+    "scannersCalledAgents": 0,
+    "seed": 20261228,
+    "synthetic": true
+  },
   "benchmark": {
     "agentVersion": "v25.1.0",
     "commit": "1c580c4e",
