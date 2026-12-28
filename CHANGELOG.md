@@ -37,6 +37,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`alerts:read`), `client.agentic` in Python and TypeScript, and the read-only
   MCP tools `aisoc_list_agentic_actors` and `aisoc_agentic_actor_alerts` serve
   the same data. Campaigns marks a story **AI agent** and **Machine speed**.
+- **What an agent does once it is in.** Fusion keeps the order of five
+  post-entry behaviours and the AI Attack Agents page lists them, with
+  `GET /api/v1/agentic/behaviours`, `client.agentic.behaviours()` and the MCP
+  tool `aisoc_list_agentic_behaviours`. A web shell's upgrade chain on one
+  host (script written by the server, shell started by the server, tooling
+  fetched) becomes one alert instead of three that never met. A web server
+  installing tooling at runtime is a new corpus rule proven through the real
+  Windows event connector, and the scenario-family gate now proves Windows
+  rules that way. One source reaching three or more webhook, tunnel and
+  out-of-band callback endpoints in fifteen minutes, a source that fusion has
+  watched for a day calling a model API it never called, and one identity
+  minting credentials and granting privileges within the hour across AWS,
+  Google Cloud, Entra ID, Okta and Google Workspace are each a finding. The
+  tempo tracker also records machine-generated probe names, and a switch from
+  a plain client to a headless browser.
 
 ## [25.1.0] - 2026-12-27
 

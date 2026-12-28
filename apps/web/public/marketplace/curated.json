@@ -1,24 +1,24 @@
 {
   "$schema": "https://aisoc.example.com/schemas/curated/v1.json",
   "version": "1.0.0",
-  "generated": "2026-12-24T17:38:04Z",
+  "generated": "2026-12-28T02:42:55Z",
   "stats": {
-    "considered": 3500,
-    "eligible": 3485,
+    "considered": 3501,
+    "eligible": 3486,
     "selected": 631,
     "min_per_family": 25,
     "min_total": 300,
     "quality_floor": 0.55,
-    "unique_techniques": 126,
+    "unique_techniques": 124,
     "selected_by_tier": {
-      "imported": 128,
-      "native": 503
+      "imported": 127,
+      "native": 504
     },
     "selected_by_severity": {
       "critical": 165,
-      "high": 287,
+      "high": 288,
       "low": 32,
-      "medium": 147
+      "medium": 146
     },
     "selected_by_category": {
       "application": 107,
@@ -734,6 +734,7 @@
         "det-endpoint-024",
         "det-endpoint-190",
         "det-endpoint-280",
+        "det-endpoint-297",
         "det-identity-040",
         "det-identity-114",
         "det-identity-153",
@@ -746,7 +747,6 @@
         "sigmahq-sigma-2074e137-1b73-4e2d-88ba-5a3407dbdce0",
         "sigmahq-sigma-39f1f9f2-9636-45de-98f6-a4046aa8e4b9",
         "sigmahq-sigma-3b8f4c92-6a51-4d7e-9c3a-8e2d1f5a7b09",
-        "sigmahq-sigma-401e5d00-b944-11ea-8f9a-00163ecd60ae",
         "sigmahq-sigma-4ebc877f-4612-45cb-b3a5-8e3834db36c9",
         "sigmahq-sigma-50a0aa3d-ab16-4594-a8aa-5145a6e6792b",
         "sigmahq-sigma-7280c9f3-a5af-45d0-916a-bc01cb4151c9",
@@ -894,12 +894,11 @@
     "T1048": 1,
     "T1053": 2,
     "T1053.003": 1,
-    "T1059.001": 6,
-    "T1059.003": 2,
+    "T1059.001": 5,
+    "T1059.003": 1,
     "T1059.004": 1,
-    "T1059.005": 2,
-    "T1059.006": 2,
-    "T1059.007": 1,
+    "T1059.005": 1,
+    "T1059.006": 1,
     "T1068": 1,
     "T1070": 8,
     "T1070.004": 1,
@@ -917,7 +916,7 @@
     "T1098.004": 5,
     "T1098.005": 2,
     "T1098.007": 1,
-    "T1105": 1,
+    "T1105": 2,
     "T1110": 5,
     "T1110.001": 1,
     "T1110.003": 4,
@@ -937,7 +936,6 @@
     "T1195.002": 8,
     "T1199": 24,
     "T1203": 1,
-    "T1204.002": 1,
     "T1210": 4,
     "T1211": 1,
     "T1212": 2,
@@ -951,7 +949,7 @@
     "T1491": 1,
     "T1496": 6,
     "T1499.004": 1,
-    "T1505.003": 12,
+    "T1505.003": 13,
     "T1525": 11,
     "T1528": 20,
     "T1530": 18,
@@ -11191,6 +11189,32 @@
       "has_executable_body": true
     },
     {
+      "id": "det-endpoint-297",
+      "name": "Web Server Process Installs Tooling At Runtime",
+      "path": "detections/endpoint/win-web-server-installs-tooling.yaml",
+      "tier": "native",
+      "source": "core",
+      "category": "endpoint",
+      "severity": "high",
+      "mitre_techniques": [
+        "T1105",
+        "T1505.003"
+      ],
+      "mitre_tactics": [],
+      "families": [
+        "supply-chain"
+      ],
+      "quality_score": 0.977,
+      "quality_notes": [
+        "tier:native(+0.5)",
+        "mitre_techniques:2(+0.2)",
+        "severity:high(+0.128)",
+        "executable(+0.15)"
+      ],
+      "log_source_product": "windows",
+      "has_executable_body": true
+    },
+    {
       "id": "det-identity-009",
       "name": "MFA Requirement Removed from User Policy",
       "path": "detections/identity/mfa-bypass-policy-change.yaml",
@@ -14648,36 +14672,6 @@
       "quality_notes": [
         "tier:imported(+0.3)",
         "mitre_techniques:1(+0.2)",
-        "severity:medium(+0.105)",
-        "executable(+0.15)"
-      ],
-      "log_source_product": "windows",
-      "has_executable_body": true
-    },
-    {
-      "id": "sigmahq-sigma-401e5d00-b944-11ea-8f9a-00163ecd60ae",
-      "name": "AppLocker Prevented Application or Script from Running",
-      "path": "detections/sigma-imports/_quarantine/applocker-prevented-application-or-script-from-running.yaml",
-      "tier": "imported",
-      "source": "sigmahq",
-      "category": "endpoint",
-      "severity": "medium",
-      "mitre_techniques": [
-        "T1204.002",
-        "T1059.001",
-        "T1059.003",
-        "T1059.005",
-        "T1059.006",
-        "T1059.007"
-      ],
-      "mitre_tactics": [],
-      "families": [
-        "supply-chain"
-      ],
-      "quality_score": 0.755,
-      "quality_notes": [
-        "tier:imported(+0.3)",
-        "mitre_techniques:6(+0.2)",
         "severity:medium(+0.105)",
         "executable(+0.15)"
       ],

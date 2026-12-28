@@ -18,6 +18,8 @@ from app.services.agentic_tempo import (
     classify,
     event_time,
     extract_request,
+    marker_names,
+    marker_style,
     skeleton,
     think_cycles,
 )
@@ -159,3 +161,25 @@ def test_without_a_fingerprint_the_address_is_the_actor() -> None:
     request = extract_request({"src_ip": "203.0.113.1", "uri": "/"})
     assert request is not None
     assert actor_key(request) == ("ip:203.0.113.1", "address")
+
+
+@pytest.mark.parametrize(
+    ("path", "query", "expected"),
+    [
+        ("/x8Kq2vLm4Zr.php", "", ["x8Kq2vLm4Zr"]),
+        ("/search", "a7Hk29dPqW=1&page=2", ["a7Hk29dPqW"]),
+        ("/static/app.3f9c2a1b7e4d.js", "", []),  # a content hash is hexadecimal
+        ("/users/550e8400e29b41d4a716446655440000", "", []),  # an id in a path segment is ordinary
+        ("/download/report2026final.pdf", "", []),  # a readable name is low-entropy
+        ("/api/items", "id=Zq8xK2pLm4Vr9Tb", []),  # random parameter values are ordinary
+        ("/index.html", "", []),
+    ],
+)
+def test_marker_names(path: str, query: str, expected: list[str]) -> None:
+    request = extract_request({"src_ip": "203.0.113.9", "uri": path, "query": query})
+    assert request is not None
+    assert marker_names(request) == expected
+
+
+def test_marker_styles_differ_when_a_convention_drifts() -> None:
+    assert marker_style("x8Kq2vLm4Zr") != marker_style("q8k2vlm4zr7p1x9c3b5n")

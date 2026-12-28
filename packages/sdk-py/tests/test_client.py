@@ -267,3 +267,17 @@ async def test_agentic_actors_and_one_actors_alerts(httpx_mock: HTTPXMock) -> No
         alerts = await client.agentic.actor_alerts("ip:2001:db8::7")
     assert overview["actors"][0]["actor_key"] == "fp:ab12"
     assert alerts["actor_key"] == "ip:2001:db8::7"
+
+
+async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/behaviours?hours=48",
+        json={
+            "window_hours": 48,
+            "behaviours": [{"rule_id": "agentic-web-shell-chain", "alerts": 1}],
+        },
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.behaviours(hours=48)
+    assert body["behaviours"][0]["rule_id"] == "agentic-web-shell-chain"

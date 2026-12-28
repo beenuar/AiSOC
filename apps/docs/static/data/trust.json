@@ -18,8 +18,8 @@
     "openAlerts": null
   },
   "detections": {
-    "executable": 3524,
-    "onDisk": 7409
+    "executable": 3525,
+    "onDisk": 7410
   },
   "gateScripts": 159,
   "regenerateWith": "python3 scripts/build_trust_page.py",

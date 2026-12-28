@@ -305,6 +305,11 @@ class AgenticClient extends ResourceClient {
     return this.request<AgenticOverview>("GET", "/api/v1/agentic/actors", undefined, query);
   }
 
+  /** What agents did once in, by kind, with counts and recent alerts. */
+  async behaviours(hours = 24): Promise<{ window_hours: number; behaviours: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/behaviours", undefined, { hours });
+  }
+
   /** Every alert one actor caused in the window, newest first. */
   async actorAlerts(actorKey: string, hours = 24): Promise<{ actor_key: string; window_hours: number; alerts: Record<string, unknown>[] }> {
     return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`, undefined, { hours });

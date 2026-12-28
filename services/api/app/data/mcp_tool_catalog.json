@@ -127,6 +127,11 @@
       "default_enabled": false
     },
     {
+      "name": "aisoc_list_agentic_behaviours",
+      "read_only": false,
+      "default_enabled": false
+    },
+    {
       "name": "aisoc_list_alerts",
       "read_only": true,
       "default_enabled": true

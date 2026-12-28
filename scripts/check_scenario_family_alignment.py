@@ -75,6 +75,7 @@ PRODUCT_EMITTER: dict[str, str] = {
     "okta": "okta",
     "atlassian": "confluence_audit",
     "aws": "aws_cloudtrail",
+    "windows": "windows_event",
 }
 
 #: Fields the engine derives at evaluate time rather than reading off the
@@ -431,9 +432,11 @@ def _family_specs() -> list[tuple[str, dict[str, Any]]]:
     """
     from detection_specs_part5_families import BY_CATEGORY  # noqa: PLC0415 — scripts/ sibling, path set above
     from detection_specs_part6_coverage import BY_CATEGORY as COVERAGE  # noqa: PLC0415
+    from detection_specs_part7_agentic import BY_CATEGORY as AGENTIC  # noqa: PLC0415
 
     out = [(category, spec) for category, specs in BY_CATEGORY.items() for spec in specs]
     out += [(category, spec) for category, specs in COVERAGE.items() for spec in specs]
+    out += [(category, spec) for category, specs in AGENTIC.items() for spec in specs]
     return out
 
 

@@ -33,6 +33,8 @@ WAF, Imperva and Zeek HTTP connectors). Per source it records:
 | Rotating addresses | Three or more source addresses behind one TLS fingerprint. | 1.2 |
 | API fallback | A turn to API paths after three or more blocked requests. | 0.9 |
 | Path breadth | Forty or more distinct paths in the window. | 0.6 |
+| Client switch | A plain client (curl, a scripting library, a browser) and a headless browser or automation framework from one address. | 0.6 |
+| Machine-generated marker names | Three or more probe files or parameter names that look generated (letters and digits switching at least three times, high entropy, not hexadecimal), with the detail noting when the naming style drifts. | 0.5 |
 | Anonymizing egress | The address is a known VPN, proxy or TOR exit. | 0.5 |
 | Machine rate | Sixty or more requests at a median gap under a second. | 0.4 |
 
@@ -88,6 +90,24 @@ saw it and never the OCSF time ingest fills when it cannot parse the
 vendor's. An event with no time it can parse contributes no timing at all,
 and a story with such a member has no measured velocity.
 
+## After the front door
+
+Once an agent reaches a host or an identity, the reports describe it doing
+ordinary things in an unusual order. Fusion keeps that order, and the AI
+Attack Agents page lists each behaviour with its count and recent alerts
+(`GET /api/v1/agentic/behaviours`, `client.agentic.behaviours()`, MCP
+`aisoc_list_agentic_behaviours`).
+
+| Behaviour | Rule | What raises it | Telemetry |
+| --- | --- | --- | --- |
+| Web shell upgrade chain | `agentic-web-shell-chain` | On one host and in event-time order: a web server process writes a server-side script, the server starts a shell or interpreter, then a download or install follows. Two stages raise it at high, three at critical. A shell before any script, or a script and an install with no shell between, is not a chain. | Sysmon, through the Windows event connector |
+| Tooling installed by a web server | `det-endpoint-297` (`win-web-server-installs-tooling`) | A web server's worker process runs a package manager or downloader. A corpus rule, proven through the real Windows event connector. | Sysmon |
+| Rotating webhook and callback endpoints | `agentic-callback-rotation` | One source reaches three or more different capture or out-of-band endpoints (request bins, webhook relays, tunnels, interaction hosts) within fifteen minutes. A chat workspace's incoming webhooks are not counted. | Web proxy and DNS |
+| First call to a model API | `agentic-llm-egress-first` | A source fusion has watched for at least a day reaches a model provider's API it has not called in the ninety days fusion keeps. A source fusion has only just met is not reported, and a chat web front end is not an API call. | Web proxy and DNS |
+| Credentials and privileges in a burst | `weak-signal-credential-and-privilege` | One identity mints or resets credentials and grants privileges within the hour, across AWS, Google Cloud, Entra ID, Okta and Google Workspace audit events. | Cloud and identity audit |
+
+Each fires once per subject per window and uses the event's own time.
+
 ## Settings
 
 | Variable | Default | What it does |
@@ -97,6 +117,10 @@ and a story with such a member has no measured velocity.
 | `AISOC_AGENTIC_THINK_MIN_SECONDS`, `AISOC_AGENTIC_THINK_MAX_SECONDS` | `2`, `90` | The pause that counts as a model thinking. |
 | `AISOC_AGENTIC_MUTATION_WINDOW_SECONDS` | `60` | How soon after a block a re-encoded payload counts. |
 | `AISOC_MACHINE_SPEED_STORY_SECONDS` | `900` | The story velocity that counts as machine speed. |
+| `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the three post-entry watches off. |
+| `AISOC_WEB_SHELL_CHAIN_WINDOW_SECONDS` | `21600` | How far apart the stages of a web shell chain may be. |
+| `AISOC_CALLBACK_WINDOW_SECONDS`, `AISOC_MIN_CALLBACK_ENDPOINTS` | `900`, `3` | The callback rotation window and count. |
+| `AISOC_LLM_EGRESS_ESTABLISHED_SECONDS` | `86400` | How long fusion must have watched a source before its first model-API call is reported. |
 
 The tracker keeps its state in the Redis fusion already uses, and reads only
 events that are web requests.

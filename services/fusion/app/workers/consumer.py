@@ -27,6 +27,7 @@ from aiokafka.errors import (
 from app.core.config import settings
 from app.core.kafka_security import kafka_client_kwargs
 from app.models.alert import AlertSeverity, FusionDecision, RawAlert
+from app.services.agentic_behaviours import build_alert as agentic_behaviour_alert
 from app.services.agentic_tempo import build_alert as agentic_tempo_alert
 from app.services.ai_asset_recorder import AiAssetRecorder
 from app.services.alert_outbox import AlertNotificationOutbox, NotificationRelay
@@ -244,6 +245,7 @@ class FusionWorker:
         api_behaviour: Any | None = None,
         weak_signals: Any | None = None,
         agentic_tempo: Any | None = None,
+        agentic_behaviours: Any | None = None,
         ueba_cache: UebaSignalCache | None = None,
         overlays: OverlayCache | None = None,
         sessions: SessionStore | None = None,
@@ -287,6 +289,10 @@ class FusionWorker:
         #: also keeps per-actor state the fusion engine stamps onto every
         #: alert from the same actor. See app/services/agentic_tempo.py.
         self._agentic_tempo = agentic_tempo
+        #: What an agent does once it is in: a web shell's upgrade chain,
+        #: rotating callback endpoints, a first call to a model API. See
+        #: app/services/agentic_behaviours.py.
+        self._agentic_behaviours = agentic_behaviours
         self._ueba_cache = ueba_cache
         #: Depth 6.1 — the observed AI estate. Optional in the same sense the
         #: lake writer is: a deployment that passes nothing behaves exactly
@@ -1275,6 +1281,13 @@ class FusionWorker:
                         source_event_id=validation.source_event_id,
                         session=session,
                     )
+                if self._agentic_behaviours is not None:
+                    await self._observe_agentic_behaviours(
+                        payload,
+                        context,
+                        source_event_id=validation.source_event_id,
+                        session=session,
+                    )
 
             # Wave 2 — stateful/windowed detections (brute force, spray, scans)
             # count this event into its sliding window and fire once on threshold.
@@ -1417,6 +1430,35 @@ class FusionWorker:
             return
         _METRICS["detected"] += 1
         await self._fuse_and_persist(alert, source_event_id=source_event_id, session=session)
+
+    async def _observe_agentic_behaviours(
+        self,
+        payload: dict[str, Any],
+        context: dict[str, Any],
+        *,
+        source_event_id: str | None = None,
+        session: SessionRef | None = None,
+    ) -> None:
+        """Run the post-entry watches and promote what they find. Advisory."""
+        if self._detector is None or self._agentic_behaviours is None:
+            return
+        tenant = str(payload.get("tenant_id") or (payload.get("ocsf_event") or {}).get("tenant_uid") or "")
+        if not tenant:
+            return
+        fields = self._detector.namespace(payload, context)
+        if not fields:
+            return
+        try:
+            findings = await self._agentic_behaviours.observe(tenant, fields)
+        except Exception as exc:  # noqa: BLE001 - advisory enrichment, detections are not
+            logger.warning("fusion.agentic_behaviours_failed", error=str(exc)[:200])
+            return
+        for finding in findings:
+            alert = agentic_behaviour_alert(payload, finding)
+            if alert is None:
+                continue
+            _METRICS["detected"] += 1
+            await self._fuse_and_persist(alert, source_event_id=source_event_id, session=session)
 
     async def _raise_refused_asset_alerts(self) -> None:
         """a refused AI asset observed again becomes a triage alert.

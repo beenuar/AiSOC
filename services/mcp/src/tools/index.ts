@@ -47,7 +47,7 @@ import { lakeQueryTool, lakeSchemaTool } from "./lake.js";
 import { getReplayReportTool, listReplayReportsTool } from "./replay.js";
 import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
-import { agenticActorAlertsTool, listAgenticActorsTool } from "./agentic.js";
+import { agenticActorAlertsTool, listAgenticActorsTool, listAgenticBehavioursTool } from "./agentic.js";
 import {
   listExpectedActivityTool,
   listRuleExceptionsTool,
@@ -85,6 +85,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // Read-only.
   listAgenticActorsTool,
   agenticActorAlertsTool,
+  listAgenticBehavioursTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,

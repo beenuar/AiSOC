@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **47 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **48 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -153,6 +153,7 @@ graph LR
 | `aisoc_preview_expected_activity` | What triage would record about one stored alert against the duties as they are now. |
 | `aisoc_list_agentic_actors` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
+| `aisoc_list_agentic_behaviours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
 | `aisoc_mcp_gateway_policies` | The MCP gateway's per-agent tool allow-lists. |
 | `aisoc_agent_delegations` | Outside A2A agents and the tasks AiSOC delegated to them. |
 | `aisoc_list_investigations` | Page through agent investigation runs. |

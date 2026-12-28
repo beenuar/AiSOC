@@ -3163,6 +3163,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/behaviours:
+    get:
+      tags:
+      - agentic
+      summary: 'What agents did once in: web shell chains, tooling installs, callbacks,
+        model API calls, credential bursts'
+      operationId: get_agentic_behaviours_api_v1_agentic_behaviours_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Behaviours Api V1 Agentic Behaviours Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:

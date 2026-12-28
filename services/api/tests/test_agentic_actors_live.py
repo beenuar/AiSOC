@@ -146,6 +146,19 @@ async def api():
                 "attack_chain": _chain(machine_speed=True, agentic=True, parallel=9),
             },
         ),
+        (tenant, "Web shell upgrade chain on web-01: 3 stages in order", "critical", "agentic-web-shell-chain", 8, None, None, {}),
+        (tenant, "Web Server Process Installs Tooling At Runtime", "high", "det-endpoint-297", 9, None, None, {}),
+        (
+            tenant,
+            "One identity changed credentials and granted privileges in a burst: deploy-bot",
+            "high",
+            "weak-signal-credential-and-privilege",
+            12,
+            None,
+            None,
+            {},
+        ),
+        (other, "Other tenant's web shell", "critical", "agentic-web-shell-chain", 3, None, None, {}),
     ]
     async with owner.begin() as conn:
         for t in (tenant, other):
@@ -156,9 +169,9 @@ async def api():
             await conn.execute(
                 text(
                     "INSERT INTO alerts (tenant_id, title, severity, rule_id, event_time, created_at, chain_id, chain_stage, "
-                    "enrichment_data) "
+                    "enrichment_data, affected_hosts) "
                     "VALUES (:t, :title, :sev, :rule, now() - make_interval(mins => :m), now() - make_interval(mins => :m), "
-                    ":chain, :stage, CAST(:enrichment AS jsonb))"
+                    ":chain, :stage, CAST(:enrichment AS jsonb), CAST(:hosts AS jsonb))"
                 ),
                 {
                     "t": t,
@@ -169,6 +182,7 @@ async def api():
                     "chain": chain,
                     "stage": stage,
                     "enrichment": json.dumps(enrichment),
+                    "hosts": json.dumps([{"name": "web-01"}] if rule_id == "agentic-web-shell-chain" else []),
                 },
             )
 
@@ -258,3 +272,22 @@ async def test_the_campaign_says_machine_speed_and_agentic(api) -> None:
     campaign = next(c for c in response.json()["campaigns"] if c["chain_id"] == CHAIN)
     assert campaign["machine_speed"] is True and campaign["agentic"] is True
     assert campaign["alerts"] == 2  # the other tenant's alert under the same chain id is not counted
+
+
+async def test_behaviours_are_counted_per_kind_in_one_tenant(api) -> None:
+    response = await api.get("/api/v1/agentic/behaviours", params={"hours": 24})
+    assert response.status_code == 200, response.text
+    body = {b["rule_id"]: b for b in response.json()["behaviours"]}
+    assert set(body) == {
+        "agentic-web-shell-chain",
+        "det-endpoint-297",
+        "agentic-callback-rotation",
+        "agentic-llm-egress-first",
+        "weak-signal-credential-and-privilege",
+    }
+    chain = body["agentic-web-shell-chain"]
+    assert chain["alerts"] == 1  # the other tenant's chain is not counted
+    assert chain["recent"][0]["hosts"] == ["web-01"]
+    assert body["det-endpoint-297"]["alerts"] == 1
+    assert body["agentic-callback-rotation"]["alerts"] == 0 and body["agentic-callback-rotation"]["recent"] == []
+    assert body["weak-signal-credential-and-privilege"]["label"] == "Credentials and privileges in a burst"

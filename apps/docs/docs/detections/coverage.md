@@ -10,7 +10,7 @@ sidebar_position: 2
 
 # Detection Coverage
 
-Generated: `2026-12-27T11:51:07Z`
+Generated: `2026-12-28T02:42:55Z`
 
 This page is a **curated selection**, not the size of the corpus.
 It picks the highest-scoring rules per threat family from the set
@@ -28,8 +28,8 @@ Sigma compiler began translating rules where they sat: rules under
 ## Headline numbers
 
 - **Curated detections**: `631` (target: ≥ 300)
-- **Executable rules considered**: `3500` (quality floor: 0.55)
-- **Unique MITRE techniques covered**: `126`
+- **Executable rules considered**: `3501` (quality floor: 0.55)
+- **Unique MITRE techniques covered**: `124`
 
 ## Coverage by buyer family
 
@@ -48,15 +48,15 @@ Sigma compiler began translating rules where they sat: rules under
 
 ### By tier
 
-- `imported`: 128
-- `native`: 503
+- `imported`: 127
+- `native`: 504
 
 ### By severity
 
 - `critical`: 165
-- `high`: 287
+- `high`: 288
 - `low`: 32
-- `medium`: 147
+- `medium`: 146
 
 ### By category
 

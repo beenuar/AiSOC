@@ -27,6 +27,9 @@ Tier mapping:
 * `detection_specs_part6_coverage.py` — the same item's second pass, which
   closed the 800-condition target. Each spec carries the vendor envelope
   that proves it, so a rule edited without its proof fails immediately.
+* `detection_specs_part7_agentic.py` — single-event rules for what agentic
+  offensive frameworks do in place, each carrying the Sysmon envelope that
+  proves it through the real Windows event connector.
 """
 
 from __future__ import annotations
@@ -59,11 +62,12 @@ from detection_specs_part6_coverage import (  # type: ignore[import-not-found]
     COVERAGE_DATA_EXFIL,
     COVERAGE_IDENTITY,
 )
+from detection_specs_part7_agentic import AGENTIC_ENDPOINT  # type: ignore[import-not-found]
 
 CATEGORIES: dict[str, list[dict]] = {
     "cloud": [*CLOUD, *CLOUD_EXTRA, *FAMILIES_CLOUD, *COVERAGE_CLOUD],
     "identity": [*IDENTITY, *IDENTITY_EXTRA, *FAMILIES_IDENTITY, *COVERAGE_IDENTITY],
-    "endpoint": [*ENDPOINT, *ENDPOINT_EXTRA],
+    "endpoint": [*ENDPOINT, *ENDPOINT_EXTRA, *AGENTIC_ENDPOINT],
     "network": [*NETWORK, *NETWORK_EXTRA],
     "application": [*APPLICATION, *APPLICATION_EXTRA, *FAMILIES_APPLICATION, *COVERAGE_APPLICATION],
     "data-exfil": [*DATA_EXFIL, *FAMILIES_DATA_EXFIL, *COVERAGE_DATA_EXFIL],

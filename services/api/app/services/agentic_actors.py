@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-__all__ = ["AgenticActor", "AgenticOverview", "actor_alerts", "list_actors"]
+__all__ = ["BEHAVIOURS", "AgenticActor", "AgenticOverview", "actor_alerts", "list_actors", "list_behaviours"]
 
 _SEVERITY_NAMES = ("info", "low", "medium", "high", "critical")
 _MODES = ("agentic", "automated", "unknown")
@@ -188,3 +188,91 @@ async def actor_alerts(
 ) -> list[dict[str, Any]]:
     rows = (await db.execute(_ALERTS_SQL, {"t": tenant_id, "hours": hours, "actor": actor_key, "limit": limit})).mappings().all()
     return [{**dict(r), "created_at": r["created_at"].isoformat()} for r in rows]
+
+
+#: What an agent does once it is in, by the rule that raises it. Each is
+#: raised by fusion (app/services/agentic_behaviours.py and weak_signals.py)
+#: or, for the runtime install, by the corpus rule
+#: `endpoint/win-web-server-installs-tooling`.
+BEHAVIOURS: dict[str, dict[str, str]] = {
+    "agentic-web-shell-chain": {
+        "label": "Web shell upgrade chain",
+        "meaning": "A web server wrote a script, then ran a shell, then fetched tooling, on one host and in that order.",
+    },
+    "det-endpoint-297": {
+        "label": "Tooling installed by a web server",
+        "meaning": "A web server's own worker process ran a package manager or a downloader.",
+    },
+    "agentic-callback-rotation": {
+        "label": "Rotating webhook and callback endpoints",
+        "meaning": "One source reached three or more capture or out-of-band endpoints within fifteen minutes.",
+    },
+    "agentic-llm-egress-first": {
+        "label": "First call to a model API",
+        "meaning": "A source fusion has watched for a day reached a model provider's API it never called before.",
+    },
+    "weak-signal-credential-and-privilege": {
+        "label": "Credentials and privileges in a burst",
+        "meaning": "One identity changed or minted credentials and granted privileges within the hour.",
+    },
+}
+
+_BEHAVIOURS_SQL = text("""
+    SELECT id::text AS id, rule_id, title, severity, status, created_at, affected_hosts, affected_ips
+      FROM (
+            SELECT id, rule_id, title, severity, status, created_at, affected_hosts, affected_ips,
+                   row_number() OVER (PARTITION BY rule_id ORDER BY created_at DESC) AS n
+              FROM alerts
+             WHERE tenant_id = :t
+               AND created_at >= now() - make_interval(hours => :hours)
+               AND rule_id = ANY(:rules)
+           ) ranked
+     WHERE n <= :per_kind
+     ORDER BY created_at DESC
+""")
+
+_BEHAVIOUR_COUNTS_SQL = text("""
+    SELECT rule_id, count(*) AS n
+      FROM alerts
+     WHERE tenant_id = :t
+       AND created_at >= now() - make_interval(hours => :hours)
+       AND rule_id = ANY(:rules)
+     GROUP BY rule_id
+""")
+
+
+def _names(value: Any) -> list[str]:
+    """Entity names from a JSONB list that may hold strings or objects."""
+    out: list[str] = []
+    for item in value or []:
+        if isinstance(item, dict):
+            item = item.get("name") or item.get("hostname") or item.get("value") or item.get("ip")
+        if isinstance(item, str) and item.strip() and item.strip() not in out:
+            out.append(item.strip())
+    return out
+
+
+async def list_behaviours(db: AsyncSession, tenant_id: uuid.UUID, *, hours: int = 24, per_kind: int = 20) -> dict[str, Any]:
+    """Each post-entry behaviour with its count and most recent alerts."""
+    rules = list(BEHAVIOURS)
+    counts = {
+        r.rule_id: int(r.n) for r in (await db.execute(_BEHAVIOUR_COUNTS_SQL, {"t": tenant_id, "hours": hours, "rules": rules})).all()
+    }
+    rows = (await db.execute(_BEHAVIOURS_SQL, {"t": tenant_id, "hours": hours, "rules": rules, "per_kind": per_kind})).mappings().all()
+    recent: dict[str, list[dict[str, Any]]] = {rule: [] for rule in rules}
+    for r in rows:
+        recent[r["rule_id"]].append(
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "severity": r["severity"],
+                "status": r["status"],
+                "created_at": r["created_at"].isoformat(),
+                "hosts": _names(r["affected_hosts"]),
+                "ips": _names(r["affected_ips"]),
+            }
+        )
+    return {
+        "window_hours": hours,
+        "behaviours": [{"rule_id": rule, **BEHAVIOURS[rule], "alerts": counts.get(rule, 0), "recent": recent[rule]} for rule in rules],
+    }

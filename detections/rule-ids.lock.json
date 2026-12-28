@@ -885,6 +885,7 @@
   "endpoint/win-uac-bypass-sdclt": "det-endpoint-072",
   "endpoint/win-vss-shadow-then-copy-ntds": "det-endpoint-095",
   "endpoint/win-vssadmin-list-shadows-then-delete": "det-endpoint-075",
+  "endpoint/win-web-server-installs-tooling": "det-endpoint-297",
   "endpoint/win-winlogon-userinit-modified": "det-endpoint-050",
   "endpoint/win-winrm-shell-from-workstation": "det-endpoint-114",
   "endpoint/win-wmi-binding-create": "det-endpoint-058",
