@@ -19,7 +19,8 @@ authorising a playbook cannot authorise whatever its steps happen to contain.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -29,7 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import CurrentUser
 from app.api.v1.endpoints.alert_writeback import optional_user, service_token_valid
 from app.db.database import get_db
-from app.services import execution_switches, playbook_references
+from app.db.rls import set_rls_context
+from app.services import agentic_containment, execution_switches, playbook_references
 from app.services import responsibility as responsibility_svc
 from app.services.playbook_step_dispatch import dispatch_step
 
@@ -241,3 +243,59 @@ async def resolve_playbook_references(
         # operator to add a row that is already there.
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return {"references": references}
+
+
+class ContainmentActionReport(BaseModel):
+    capability: str = Field(..., max_length=40)
+    executed: bool = False
+    status: str = Field(default="", max_length=40)
+
+
+class ContainmentRunReport(BaseModel):
+    """What one live agentic containment run did, sent when the run ends."""
+
+    tenant_id: uuid.UUID | None = None
+    alert_id: uuid.UUID
+    scenario: str = Field(..., max_length=64)
+    run_id: str = Field(..., min_length=1, max_length=64)
+    status: Literal["completed", "failed", "cancelled"]
+    actions: list[ContainmentActionReport] = Field(default_factory=list, max_length=16)
+    finished_at: datetime
+
+
+@router.post(
+    "/containment-records",
+    status_code=status.HTTP_201_CREATED,
+    summary="Record what a live agentic containment run did (the playbook engine only)",
+)
+async def record_containment_run(
+    body: ContainmentRunReport,
+    user: Annotated[CurrentUser | None, Depends(optional_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_aisoc_service_token: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Written by the playbook engine when a live containment run ends.
+
+    Only the engine's service peer may write one; a session is refused
+    whatever it holds, because a record is a claim that containment ran, and
+    a person could otherwise post one for containment that never happened.
+    The row is written under the tenant's RLS context and is read back by
+    `GET /api/v1/agentic/containment/tempo`.
+    """
+    tenant_id = _resolve_reference_caller(body.tenant_id, user, x_aisoc_service_token)
+    await set_rls_context(db, tenant_id)
+    try:
+        record_id = await agentic_containment.record_run(
+            db,
+            tenant_id,
+            alert_id=str(body.alert_id),
+            scenario=body.scenario,
+            run_id=body.run_id,
+            status=body.status,
+            actions=[a.model_dump() for a in body.actions],
+            finished_at=body.finished_at,
+        )
+    except agentic_containment.PolicyError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    await db.commit()
+    return {"id": record_id}

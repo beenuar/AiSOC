@@ -81,7 +81,7 @@ async def report(run: Any) -> bool:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
-                f"{api_url}/api/v1/agentic/containment/records",
+                f"{api_url}/api/v1/playbook-steps/containment-records",
                 json=record,
                 headers={"X-AiSOC-Service-Token": token},
             )

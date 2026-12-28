@@ -116,7 +116,7 @@ dry run and is never recorded.
 | `PUT /api/v1/agentic/containment/{scenario}` | `settings:write` | Sets one scenario; audited |
 | `POST /api/v1/agentic/containment/decide` | `alerts:read` | What containment may do about one alert, and why |
 | `GET /api/v1/agentic/containment/tempo` | `alerts:read` | Each live run beside the attacker's pace, and how often containment was ahead |
-| `POST /api/v1/agentic/containment/records` | the playbook engine's service token | Records what a live run did; a session cannot write one |
+| `POST /api/v1/playbook-steps/containment-records` | the playbook engine's service token | Records what a live run did; a session cannot write one |
 | `GET /api/v1/agentic/authorised-tests` | `settings:read` | Registered tests, with state and whether each still verifies |
 | `POST /api/v1/agentic/authorised-tests` | `settings:write` | Registers a signed test window; audited |
 | `DELETE /api/v1/agentic/authorised-tests/{id}` | `settings:write` | Ends a test early; audited |

@@ -3447,56 +3447,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/agentic/containment/records:
-    post:
-      tags:
-      - agentic
-      summary: Record what a live containment run did (the playbook engine's service
-        path only)
-      description: 'Written by the agents service when a live containment run ends.
-
-
-        Service-only, on the same shared secret the engine dispatches its steps
-
-        with: a session cannot write a record of containment that it did not run,
-
-        which is what a forged "we were faster" would be. The tenant comes from
-
-        the body because a service peer has no session, and the row is written
-
-        under that tenant''s RLS context.'
-      operationId: post_containment_record_api_v1_agentic_containment_records_post
-      parameters:
-      - name: x-aisoc-service-token
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Aisoc-Service-Token
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ContainmentRecordIn'
-      responses:
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                title: Response Post Containment Record Api V1 Agentic Containment
-                  Records Post
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/containment/tempo:
     get:
       tags:
@@ -8363,6 +8313,58 @@ paths:
                 additionalProperties: true
                 title: Response Resolve Playbook References Api V1 Playbook Steps
                   References Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/playbook-steps/containment-records:
+    post:
+      tags:
+      - playbooks
+      summary: Record what a live agentic containment run did (the playbook engine
+        only)
+      description: 'Written by the playbook engine when a live containment run ends.
+
+
+        Only the engine''s service peer may write one; a session is refused
+
+        whatever it holds, because a record is a claim that containment ran, and
+
+        a person could otherwise post one for containment that never happened.
+
+        The row is written under the tenant''s RLS context and is read back by
+
+        `GET /api/v1/agentic/containment/tempo`.'
+      operationId: record_containment_run_api_v1_playbook_steps_containment_records_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-aisoc-service-token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Service-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentRunReport'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Containment Run Api V1 Playbook Steps Containment
+                  Records Post
         '422':
           description: Validation Error
           content:
@@ -33540,7 +33542,7 @@ components:
       - uploads_enabled
       - consent_text
       title: ConsentResponse
-    ContainmentActionIn:
+    ContainmentActionReport:
       properties:
         capability:
           type: string
@@ -33558,7 +33560,7 @@ components:
       type: object
       required:
       - capability
-      title: ContainmentActionIn
+      title: ContainmentActionReport
     ContainmentDecisionIn:
       properties:
         rule_id:
@@ -33650,11 +33652,13 @@ components:
       required:
       - mode
       title: ContainmentPolicyIn
-    ContainmentRecordIn:
+    ContainmentRunReport:
       properties:
         tenant_id:
-          type: string
-          format: uuid
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
           title: Tenant Id
         alert_id:
           type: string
@@ -33678,7 +33682,7 @@ components:
           title: Status
         actions:
           items:
-            $ref: '#/components/schemas/ContainmentActionIn'
+            $ref: '#/components/schemas/ContainmentActionReport'
           type: array
           maxItems: 16
           title: Actions
@@ -33688,13 +33692,13 @@ components:
           title: Finished At
       type: object
       required:
-      - tenant_id
       - alert_id
       - scenario
       - run_id
       - status
       - finished_at
-      title: ContainmentRecordIn
+      title: ContainmentRunReport
+      description: What one live agentic containment run did, sent when the run ends.
     ContentLabelListResponse:
       properties:
         items:

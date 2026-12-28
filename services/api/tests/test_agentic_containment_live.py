@@ -402,7 +402,7 @@ async def _record(
     scenario: str = "web_shell_chain",
 ) -> httpx.Response:
     return await c.client.post(
-        "/api/v1/agentic/containment/records",
+        "/api/v1/playbook-steps/containment-records",
         headers=headers,
         json={
             "tenant_id": str(tenant),

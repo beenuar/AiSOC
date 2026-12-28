@@ -277,7 +277,7 @@ class TestALiveRunIsRecorded:
                 return httpx.Response(
                     200, json={"capability": body["capability"], "status": "executed", "executed": True, "summary": "done"}
                 )
-            if request.url.path == "/api/v1/agentic/containment/records":
+            if request.url.path == "/api/v1/playbook-steps/containment-records":
                 return httpx.Response(201, json={"id": "rec-1"})
             return httpx.Response(200, json={})
 
@@ -300,7 +300,7 @@ class TestALiveRunIsRecorded:
         return {**alert_trigger.alert_context(state), "containment": decision}
 
     def _records(self, calls: list[httpx.Request]) -> list[dict[str, Any]]:
-        return [json.loads(r.content) for r in calls if r.url.path == "/api/v1/agentic/containment/records"]
+        return [json.loads(r.content) for r in calls if r.url.path == "/api/v1/playbook-steps/containment-records"]
 
     async def test_the_actions_it_took_are_recorded_against_the_alert(self, api_calls) -> None:  # noqa: ANN001
         run = await PlaybookEngine().run(_shipped(), self._context(_decision("live", ["isolate_host", "block_ip"], approval=False)))
@@ -312,7 +312,7 @@ class TestALiveRunIsRecorded:
         assert sorted(a["capability"] for a in record["actions"]) == ["block_ip", "isolate_host"]
         assert all(a["executed"] for a in record["actions"])
         assert record["finished_at"] == run.finished_at
-        assert next(r for r in api_calls if r.url.path.endswith("/records")).headers["x-aisoc-service-token"] == "engine-secret"
+        assert next(r for r in api_calls if r.url.path.endswith("/containment-records")).headers["x-aisoc-service-token"] == "engine-secret"
 
     async def test_a_preview_or_a_paused_run_is_not_recorded(self, api_calls, monkeypatch) -> None:  # noqa: ANN001
         await PlaybookEngine().run(_shipped(), self._context(_decision("preview", ["isolate_host"], approval=False)), dry_run=True)
