@@ -174,7 +174,7 @@ NAMED_PAIRS: dict[frozenset[str], tuple[str, str, list[str], list[str]]] = {
         "weak-signal-credential-and-privilege",
         "One identity changed credentials and granted privileges in a burst",
         ["persistence", "privilege-escalation"],
-        ["T1098"],
+        ["T1098", "T1098.001", "T1098.003"],
     ),
 }
 

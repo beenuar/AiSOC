@@ -239,7 +239,37 @@ def to_stix_indicator(row: IndicatorRow) -> dict[str, Any] | None:
     marking = _TLP_MARKINGS.get(row.tlp)
     if marking:
         obj["object_marking_refs"] = [marking]
+    agentic = _agentic_marker(row)
+    if agentic is not None:
+        obj["x_aisoc_agentic"] = agentic
     return obj
+
+
+#: The tag that marks an indicator as agentic-framework infrastructure. Kept
+#: equal to `app.services.agentic_actors.AGENTIC_TAG`, which writes it; a test
+#: holds the two together without this module importing the other.
+AGENTIC_TAG = "agentic-offensive-framework"
+
+
+def _agentic_marker(row: IndicatorRow) -> dict[str, Any] | None:
+    """A custom property saying the indicator was operated by an AI agent.
+
+    STIX 2.1 permits custom properties prefixed ``x_``; a consumer that does
+    not know this one keeps the indicator and ignores the property. Carried
+    only for indicators tagged as agentic-framework infrastructure, with the
+    framework when the row names one and the classification AiSOC recorded
+    when it promoted the address. Nothing is inferred beyond the tags.
+    """
+    tags = [str(t) for t in row.tags or []]
+    if AGENTIC_TAG not in tags:
+        return None
+    mode = next((t.split(":", 1)[1] for t in tags if t.startswith("agentic-mode:")), None)
+    return {
+        "operated_by_agent": mode in (None, "agentic"),
+        "classification": mode,
+        "framework": row.malware_family or None,
+        "observed_by_aisoc": "observed-by-aisoc" in tags,
+    }
 
 
 def manifest_entry(row: IndicatorRow) -> dict[str, Any]:
