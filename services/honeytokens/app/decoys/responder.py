@@ -87,7 +87,9 @@ def client_and_host(request: Request, networks: list[ipaddress.IPv4Network | ipa
             try:
                 peer = str(ipaddress.ip_address(first))
             except ValueError:
-                pass
+                # Not an address the proxy could have meant: keep the peer
+                # actually seen rather than recording a string a client chose.
+                LOG.debug("decoy responder ignored an unparseable X-Forwarded-For entry")
         forwarded_host = request.headers.get("x-forwarded-host", "").split(",")[0].strip().split(":")[0].lower()
         if forwarded_host:
             host = forwarded_host
