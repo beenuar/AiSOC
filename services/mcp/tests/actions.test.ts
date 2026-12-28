@@ -145,15 +145,16 @@ describe("tool annotations", () => {
     }
   });
 
-  it("marks the one tool that writes as not read-only", () => {
+  it("marks the tools that write as not read-only", () => {
     // `aisoc_run_investigation` starts an agent run: it writes ledger rows,
     // spends model budget and can reach whatever the tenant configured.
-    // Annotating it read-only would be a lie a client cannot detect, which
-    // is the direction that costs something.
+    // `aisoc_promote_agentic_actor_indicators` adds indicator rows and an
+    // audit entry. Annotating either read-only would be a lie a client
+    // cannot detect, which is the direction that costs something.
     const writers = ALL_TOOLS.filter((t) => t.metadata.annotations.readOnlyHint === false).map(
       (t) => t.metadata.name,
     );
-    expect(writers).toEqual(["aisoc_run_investigation"]);
+    expect(writers.sort()).toEqual(["aisoc_promote_agentic_actor_indicators", "aisoc_run_investigation"]);
   });
 
   it("marks the action preview read-only, since it performs nothing", () => {

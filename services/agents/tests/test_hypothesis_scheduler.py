@@ -41,6 +41,14 @@ class _FakeConn:
             return eligible[: int(limit)]
         raise AssertionError(f"unexpected fetch: {sql[:60]}")
 
+    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any]:
+        # The new-intel source. These tenants hold no agentic-framework
+        # indicators, so it answers what an aggregate over no rows answers;
+        # services/agents/tests/test_hypothesis_scheduler_intel_live.py runs it for real.
+        if "threat_intel_iocs" in sql:
+            return {"n": 0, "newest": None, "sample": None, "families": []}
+        raise AssertionError(f"unexpected fetchrow: {sql[:60]}")
+
     async def execute(self, sql: str, *args: Any) -> None:
         self.executed.append((sql.strip().split()[0] + " " + sql.strip().split()[2], args))
         if "campaigned_at = NOW()" in sql:

@@ -220,6 +220,11 @@ def _flatten(rows: Any, *, tenant_ref: str, hours: int) -> list[dict[str, Any]]:
             "dst_hostname": dst_hostname or "",
             "user": user_name or "",
             "process": process_name or "",
+            # The lake's own column name too, which is what the API's lake
+            # compiler resolves a hunt field to. With only `process` here, a
+            # corpus hunt naming `process_name` compiled against the lake and
+            # matched nothing on the scheduled path.
+            "process_name": process_name or "",
             "file_path": file_path or "",
             # Already strings, and `::` is what an unset IPv6 renders as.
             "src_ip": "" if source_ip in (None, "::") else str(source_ip),

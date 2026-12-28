@@ -14,15 +14,34 @@ most recent alert or a count over the tenant's alert rows.
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-__all__ = ["BEHAVIOURS", "AgenticActor", "AgenticOverview", "actor_alerts", "list_actors", "list_behaviours"]
+__all__ = [
+    "BEHAVIOURS",
+    "AGENTIC_TAG",
+    "AgenticActor",
+    "AgenticOverview",
+    "actor_alerts",
+    "coverage",
+    "list_actors",
+    "list_behaviours",
+    "promote_to_indicators",
+]
+
+#: The tag every indicator AiSOC records from an agentic actor carries, and
+#: the tag an imported indicator needs to be read as agentic-framework
+#: infrastructure. The TAXII projection reads the same tag.
+AGENTIC_TAG = "agentic-offensive-framework"
 
 _SEVERITY_NAMES = ("info", "low", "medium", "high", "critical")
 _MODES = ("agentic", "automated", "unknown")
@@ -95,6 +114,10 @@ class AgenticActor:
     first_alert_at: datetime
     last_alert_at: datetime
     recent_alert_ids: list[str] = field(default_factory=list)
+    #: Indicators in this tenant's store that name one of the actor's
+    #: addresses, from any feed or from a promotion here. Each says whether
+    #: it is tagged as agentic-framework infrastructure.
+    known_infrastructure: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -118,6 +141,7 @@ class AgenticOverview:
                 "tempo_alerts": sum(a.tempo_alerts for a in self.actors),
                 "machine_speed_stories": sum(a.machine_speed_stories for a in self.actors),
                 "rotating_actors": sum(1 for a in self.actors if any(s.get("kind") == "rotating_addresses" for s in a.signals)),
+                "known_infrastructure": sum(1 for a in self.actors if any(k["agentic_framework"] for k in a.known_infrastructure)),
             },
             "actors": [a.as_dict() for a in self.actors],
         }
@@ -173,6 +197,68 @@ def _order(actor: AgenticActor) -> tuple[int, int, float]:
     return (_MODES.index(actor.mode), -_SEVERITY_NAMES.index(actor.highest_severity), -actor.last_alert_at.timestamp())
 
 
+_KNOWN_SQL = text("""
+    SELECT value, ioc_type, source, malware_family, threat_actor, tags, confidence
+      FROM threat_intel_iocs
+     WHERE tenant_id = :t
+       AND is_active AND NOT false_positive
+       AND (expires_at IS NULL OR expires_at > now())
+       AND (
+             (ioc_type = 'ip' AND value = ANY(:addrs))
+          OR (ioc_type = 'cidr' AND value ~ '^[0-9A-Fa-f:.]+/[0-9]{1,3}$'
+              AND EXISTS (SELECT 1 FROM unnest(CAST(:addrs AS inet[])) AS a(ip) WHERE a.ip <<= CAST(value AS cidr)))
+       )
+""")
+
+
+def _framework_names() -> set[str]:
+    return {str(f["name"]).lower() for f in coverage().get("frameworks", [])}
+
+
+def _is_agentic(row: Any) -> bool:
+    tags = {str(t).lower() for t in row.tags or []}
+    family = str(row.malware_family or "").lower()
+    return AGENTIC_TAG in tags or bool(family and family in _framework_names())
+
+
+def _addresses(values: list[str]) -> set[Any]:
+    out: set[Any] = set()
+    for value in values:
+        try:
+            out.add(ipaddress.ip_address(value))
+        except ValueError:
+            continue
+    return out
+
+
+async def _known_infrastructure(db: AsyncSession, tenant_id: uuid.UUID, actors: list[AgenticActor]) -> None:
+    """Attach the tenant's indicators that name each actor's addresses, in place."""
+    everyone = sorted({str(a) for actor in actors for a in _addresses(actor.addresses)})
+    if not everyone:
+        return
+    rows = (await db.execute(_KNOWN_SQL, {"t": tenant_id, "addrs": everyone})).all()
+    for actor in actors:
+        own = _addresses(actor.addresses)
+        for row in rows:
+            if row.ioc_type == "ip":
+                hit = any(str(a) == row.value for a in own)
+            else:
+                network = ipaddress.ip_network(row.value, strict=False)
+                hit = any(a in network for a in own if a.version == network.version)
+            if hit:
+                actor.known_infrastructure.append(
+                    {
+                        "value": row.value,
+                        "type": row.ioc_type,
+                        "source": row.source,
+                        "framework": row.malware_family,
+                        "threat_actor": row.threat_actor,
+                        "confidence": row.confidence,
+                        "agentic_framework": _is_agentic(row),
+                    }
+                )
+
+
 async def list_actors(
     db: AsyncSession, tenant_id: uuid.UUID, *, hours: int = 24, mode: str | None = None, limit: int = 200
 ) -> AgenticOverview:
@@ -180,7 +266,9 @@ async def list_actors(
     actors = sorted((_actor(r) for r in rows), key=_order)
     if mode:
         actors = [a for a in actors if a.mode == mode]
-    return AgenticOverview(window_hours=hours, actors=actors[:limit])
+    actors = actors[:limit]
+    await _known_infrastructure(db, tenant_id, actors)
+    return AgenticOverview(window_hours=hours, actors=actors)
 
 
 async def actor_alerts(
@@ -276,3 +364,75 @@ async def list_behaviours(db: AsyncSession, tenant_id: uuid.UUID, *, hours: int 
         "window_hours": hours,
         "behaviours": [{"rule_id": rule, **BEHAVIOURS[rule], "alerts": counts.get(rule, 0), "recent": recent[rule]} for rule in rules],
     }
+
+
+_DATA = Path(__file__).resolve().parents[1] / "data"
+
+
+@lru_cache(maxsize=1)
+def coverage() -> dict[str, Any]:
+    """The committed agentic-framework coverage artefact.
+
+    Built by `scripts/build_agentic_coverage.py` from the frameworks ATT&CK
+    maps techniques to, the loaded rulesets and fusion's own detections.
+    """
+    return json.loads((_DATA / "agentic_coverage.json").read_text(encoding="utf-8"))
+
+
+_PROMOTE_SQL = text("""
+    INSERT INTO threat_intel_iocs
+        (tenant_id, ioc_type, value, confidence, severity, tlp, tags, source, source_ref, context)
+    VALUES
+        (:t, 'ip', :value, :confidence, :severity, 'amber', CAST(:tags AS text[]), 'aisoc-agentic', :actor,
+         CAST(:context AS jsonb))
+    ON CONFLICT (tenant_id, ioc_type, value) DO UPDATE SET
+        tags = ARRAY(SELECT DISTINCT unnest(coalesce(threat_intel_iocs.tags, '{}') || EXCLUDED.tags)),
+        confidence = GREATEST(threat_intel_iocs.confidence, EXCLUDED.confidence),
+        last_seen = now(),
+        updated_at = now(),
+        is_active = TRUE
+    RETURNING id::text AS id, value, (xmax = 0) AS inserted
+""")
+
+
+async def promote_to_indicators(db: AsyncSession, tenant_id: uuid.UUID, actor_key: str, *, hours: int = 24) -> dict[str, Any] | None:
+    """Record an actor's addresses as indicators in this tenant's store.
+
+    Only the addresses fusion saw attacking: nothing about the tenant's own
+    estate is recorded. Confidence follows the classification (80 for an
+    agent, 50 for an automated source); an existing indicator keeps the
+    higher confidence and gains the tags. None when the actor is unknown.
+    """
+    overview = await list_actors(db, tenant_id, hours=hours)
+    actor = next((a for a in overview.actors if a.actor_key == actor_key), None)
+    if actor is None:
+        return None
+    confidence = 80 if actor.mode == "agentic" else 50
+    severity = "high" if actor.mode == "agentic" else "medium"
+    tags = [AGENTIC_TAG, f"agentic-mode:{actor.mode}", "observed-by-aisoc"]
+    context = {"actor_key": actor.actor_key, "key_kind": actor.key_kind, "signals": [s.get("kind") for s in actor.signals]}
+    recorded = []
+    for address in actor.addresses:
+        try:
+            value = str(ipaddress.ip_address(address))
+        except ValueError:
+            continue
+        row = (
+            await db.execute(
+                _PROMOTE_SQL,
+                {
+                    "t": tenant_id,
+                    "value": value,
+                    "confidence": confidence,
+                    "severity": severity,
+                    "tags": tags,
+                    "actor": actor.actor_key,
+                    "context": json.dumps(context),
+                },
+            )
+        ).first()
+        if row is not None:
+            recorded.append({"id": row.id, "value": row.value, "created": bool(row.inserted)})
+    # The caller commits, with its audit row, so the indicators and the record
+    # of who added them land together or not at all.
+    return {"actor_key": actor.actor_key, "mode": actor.mode, "tags": tags, "confidence": confidence, "indicators": recorded}

@@ -99,3 +99,23 @@ export const listAgenticBehavioursTool: ToolDefinition<typeof ListAgenticBehavio
     return json(await ctx.client.get<unknown>("/api/v1/agentic/behaviours", { query: { hours: String(args.hours) } }));
   },
 };
+
+// ---------------------------------------------------------------------------
+// aisoc_agentic_framework_coverage
+// ---------------------------------------------------------------------------
+
+const AgenticCoverageSchema = z.object({}).strict();
+
+export const agenticFrameworkCoverageTool: ToolDefinition<typeof AgenticCoverageSchema> = {
+  metadata: {
+    name: "aisoc_agentic_framework_coverage",
+    description:
+      "Each agentic offensive framework's documented ATT&CK techniques, and whether a loaded rule or fusion detection names each: covered, indirect (parent only) or gap. Covered does not mean every use is caught.",
+    inputSchema: zodToJsonSchema(AgenticCoverageSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticCoverageSchema,
+  async handle(ctx) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/coverage"));
+  },
+};
