@@ -129,7 +129,7 @@ _PATTERN_OPERATORS = re.compile(r"\s(?:~\*?|!~\*?|LIKE|ILIKE|SIMILAR TO)\s", re.
 #: An anchored regex CHECK that pins a character class and an exact length,
 #: e.g. ``CHECK (content_sha256 ~ '^[a-f0-9]{64}$')``.
 #:
-#: ``_EXACT_LEN`` below reads ``char_length(col) = n``, which is the other way
+#: ``_EXACT_LEN`` below reads ``char_length(col) = n`` (or ``length``), which is the other way
 #: a schema says "this is a digest". A regex says both the length and the
 #: alphabet at once, and `_PATTERN_OPERATORS` correctly stops the pattern
 #: source becoming a permitted value — which left the column on the short
@@ -283,7 +283,9 @@ async def _protected_tables(conn) -> list[str]:
 #: the short filler, and teaching the seeder is the direction that keeps the
 #: invariant; relaxing the schema so a prober can insert would make the
 #: constraint stop being one.
-_EXACT_LEN = re.compile(r"char_length\s*\(\s*\(?\s*[\w\".]+\s*\)?\s*\)\s*=\s*(\d+)")
+#: ``char_length(x) = N`` or ``length(x) = N``; Postgres stores whichever the
+#: migration wrote (``authorised_tests.signature`` is the second).
+_EXACT_LEN = re.compile(r"\b(?:char_)?length\s*\(\s*\(?\s*[\w\".]+\s*\)?\s*\)\s*=\s*(\d+)")
 
 
 async def _check_exact_lengths(conn, table: str) -> dict[str, int]:
@@ -854,6 +856,15 @@ async def test_every_tenant_table_is_protected_or_named() -> None:
         f"RLS is enabled but not FORCEd on {sorted(unforced)}, so the table owner — which is the "
         "application — walks straight past the policy"
     )
+
+
+def test_an_exact_length_check_is_read_in_either_spelling() -> None:
+    # `authorised_tests.signature` is `length(signature) = 64`; reading only
+    # `char_length` left it on the short filler, the row was refused, and the
+    # table's isolation assertions would have passed on no rows.
+    assert _EXACT_LEN.search("CHECK ((length(signature) = 64))").group(1) == "64"
+    assert _EXACT_LEN.search("CHECK ((char_length(content_sha256) = 64))").group(1) == "64"
+    assert _EXACT_LEN.search("CHECK ((octet_length(x) = 64))") is None
 
 
 def test_orm_models_without_a_table_are_still_absent() -> None:
