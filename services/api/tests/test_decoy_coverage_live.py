@@ -131,7 +131,9 @@ async def honeytoken_tables(owner):
             await conn.run_sync(metadata.drop_all)
 
 
-async def _decoy(owner, tenant: uuid.UUID, kind: str, host: str, *, status: str = "active", touches: list[tuple[str, bool]] = ()) -> None:
+async def _decoy(
+    owner, tenant: uuid.UUID, kind: str, host: str, *, status: str = "active", touches: tuple[tuple[str, bool], ...] = ()
+) -> None:
     token_id = uuid.uuid4()
     decoy = {"kind": kind, "host": host, "path": "/.env", "markers": [], "rotations": 2, "rotated_at": "2026-12-01T00:00:00+00:00"}
     async with owner.begin() as conn:
@@ -165,11 +167,11 @@ async def test_without_the_honeytokens_tables_it_says_not_deployed(owner, client
 async def test_coverage_and_hit_rates_for_this_tenant_only(owner, seeded, honeytoken_tables, client) -> None:
     tenant, other = seeded
     await _decoy(
-        owner, tenant, "env_file", "shop.example.com", touches=[("203.0.113.9", False), ("203.0.113.9", True), ("198.51.100.7", False)]
+        owner, tenant, "env_file", "shop.example.com", touches=(("203.0.113.9", False), ("203.0.113.9", True), ("198.51.100.7", False))
     )
     await _decoy(owner, tenant, "admin_panel", "unlisted.example.com")
-    await _decoy(owner, tenant, "upload", "payroll.example.com", status="revoked", touches=[("203.0.113.1", True)])
-    await _decoy(owner, other, "env_file", "api.shop.example.com", touches=[("192.0.2.1", True)])
+    await _decoy(owner, tenant, "upload", "payroll.example.com", status="revoked", touches=(("203.0.113.1", True),))
+    await _decoy(owner, other, "env_file", "api.shop.example.com", touches=(("192.0.2.1", True),))
 
     response = await client.get("/api/v1/agentic/decoys", params={"days": 30})
     assert response.status_code == 200, response.text
