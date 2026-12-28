@@ -217,3 +217,80 @@ func TestTheRawLineSurvivesIntoTheEvent(t *testing.T) {
 		t.Errorf("raw_data = %v; every parse here is a lossy summary and the original is the only appeal", got)
 	}
 }
+
+func TestZyxelLinesAreFiledByTheirCategory(t *testing.T) {
+	// Both of Zyxel's remote formats, through the template that ships. The
+	// CEF line is published (testdata/zyxel); the category-only lines vary
+	// one field of a published line to reach each class.
+	tokens := &fakeTokens{token: tenantToken(RequiredTemplateID)}
+	pub := &capturingPublisher{}
+	sink, _ := NewPublishingSink(tokens, realTemplates(t), pub, "tok_abc")
+
+	lines := []string{
+		fixtureLines(t, "cef.log")[0],
+		fixtureLines(t, "vantage.log")[1],
+		`<132>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" devID="000000000003" cat="IDP"`,
+		`<134>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" user="user1" devID="000000000003" cat="User"`,
+		`<134>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" devID="000000000003" cat="Content Filter"`,
+	}
+	var messages []*Message
+	for _, line := range lines {
+		msg, err := Parse(line)
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		messages = append(messages, msg)
+	}
+	if err := sink.Deliver(context.Background(), messages); err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	events := pub.batches[0]
+	wantClass := []int{4001, 4001, 2001, 3002, 4002}
+	if len(events) != len(wantClass) {
+		t.Fatalf("want %d events, got %d", len(wantClass), len(events))
+	}
+	for i, event := range events {
+		if event.ConnectorID != "syslog:"+ZyxelTemplateID {
+			t.Errorf("line %d connector = %q", i, event.ConnectorID)
+		}
+		if got := event.OcsfEvent["class_uid"]; got != wantClass[i] {
+			t.Errorf("line %d class_uid = %v, want %d", i, got, wantClass[i])
+		}
+	}
+
+	cef := events[0].OcsfEvent
+	device, _ := cef["device"].(map[string]any)
+	if device["uid"] != "000000000001" || device["hostname"] != "usgflex200" {
+		t.Errorf("device = %v; the Zyxel device ID and name must survive", device)
+	}
+	src, _ := cef["src_endpoint"].(map[string]any)
+	if src["ip"] != "198.51.100.7" {
+		t.Errorf("src_endpoint = %v", src)
+	}
+	metadata, _ := cef["metadata"].(map[string]any)
+	product, _ := metadata["product"].(map[string]any)
+	if product["name"] != "USG FLEX 200" || product["version"] != "5.36(ABUI.1)" {
+		t.Errorf("product = %v; model and firmware come from the CEF header", product)
+	}
+	labels, _ := metadata["labels"].(map[string]any)
+	if labels["zyxel_category"] != "IKE" || labels["cef_severity"] != "4" {
+		t.Errorf("labels = %v; the vendor category and severity are kept", labels)
+	}
+	if cef["raw_data"] != lines[0] {
+		t.Errorf("raw_data = %v; the line as it arrived is kept", cef["raw_data"])
+	}
+
+	vantage := events[1].OcsfEvent
+	dst, _ := vantage["dst_endpoint"].(map[string]any)
+	if dst["ip"] != "192.0.2.66" || dst["port"] != "8530" {
+		t.Errorf("dst_endpoint = %v; address and port are separate", dst)
+	}
+	actor, _ := vantage["actor"].(map[string]any)
+	user, _ := actor["user"].(map[string]any)
+	if user["name"] != "user1" {
+		t.Errorf("actor = %v", actor)
+	}
+	if got := events[2].OcsfEvent["severity_id"]; got != 3 {
+		t.Errorf("IDP at syslog warning severity_id = %v, want 3", got)
+	}
+}

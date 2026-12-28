@@ -106,6 +106,7 @@ const sidebars: SidebarsConfig = {
         "connectors/api-coverage",
         "connectors/universal-capture",
         "connectors/syslog-listener",
+        "connectors/zyxel-usg-flex",
         "connectors/otlp-logs",
         "connectors/kafka-input",
         "connectors/osquery-extensions",

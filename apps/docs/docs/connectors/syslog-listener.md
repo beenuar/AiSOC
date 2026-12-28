@@ -110,6 +110,7 @@ boolean.
 | RFC 5424, RFC 3164, unstructured | `syslog` | 1007 Process Activity (category 1) |
 | CEF | `cef-syslog` | 2001 Security Finding (category 2) |
 | LEEF | `leef-syslog` | 2001 Security Finding (category 2) |
+| Zyxel CEF or Zyxel syslog | `zyxel-usg-flex` | by Zyxel category, see [Zyxel USG FLEX](./zyxel-usg-flex.md) |
 
 The split matters. Category 2 is promoted to an alert unconditionally, so
 filing a firewall's routine daemon chatter as a Security Finding would turn

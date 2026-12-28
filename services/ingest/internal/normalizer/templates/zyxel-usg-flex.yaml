@@ -1,0 +1,98 @@
+# Zyxel firewalls: USG FLEX H series (uOS, including Nebula-managed
+# devices), and the USG FLEX, ATP and USG generations before it.
+#
+# Not minted directly. The syslog listener picks this template for a line
+# in either of Zyxel's two remote log formats (Log & Report > Log Settings
+# > Remote Syslog Server > Log Format):
+#   CEF/Syslog  CEF with DeviceVendor ZyXEL, the category in `cat`
+#   Syslog      Zyxel's key="value" format: src, dst, msg, note, user,
+#               devID, cat; the listener splits src and dst into address
+#               and port
+# Fixtures and their sources: services/ingest/internal/syslog/testdata/zyxel.
+#
+# Class by Zyxel category. Detections from the security services are
+# findings; user logins are authentication; content filtering is web
+# activity; everything else a firewall logs (security policy, traffic,
+# VPN, interfaces) is network activity, the default. The category names
+# are the ones Zyxel documents for its CEF logs.
+#
+# Severity is the syslog priority the device sets from its own levels
+# (emerg, alert, crit, error, warn, notice, info). The CEF header severity
+# is kept, not used: Zyxel fills it with its own scale, not CEF's 0-10.
+id: zyxel-usg-flex
+vendor_name: Zyxel
+product_name: USG FLEX
+class_uid: 4001
+class_name: Network Activity
+activity_id: 1
+class_field: cat
+class_map:
+  idp:
+    class_uid: 2001
+    class_name: Security Finding
+  adp:
+    class_uid: 2001
+    class_name: Security Finding
+  anti-malware:
+    class_uid: 2001
+    class_name: Security Finding
+  sandbox:
+    class_uid: 2001
+    class_name: Security Finding
+  ip reputation:
+    class_uid: 2001
+    class_name: Security Finding
+  url threat filter:
+    class_uid: 2001
+    class_name: Security Finding
+  dns threat filter:
+    class_uid: 2001
+    class_name: Security Finding
+  email security:
+    class_uid: 2001
+    class_name: Security Finding
+  user:
+    class_uid: 3002
+    class_name: Authentication
+  content filter:
+    class_uid: 4002
+    class_name: HTTP Activity
+field_map:
+  hostname: device.hostname
+  dvchost: device.name
+  devID: device.uid
+  DeviceProduct: metadata.product.name
+  DeviceVersion: metadata.product.version
+  src: src_endpoint.ip
+  spt: src_endpoint.port
+  dst: dst_endpoint.ip
+  dpt: dst_endpoint.port
+  user: actor.user.name
+  suser: actor.user.name
+  duser: target_user.name
+  act: activity_name
+  message: message
+  cat: metadata.labels.zyxel_category
+  class: metadata.labels.zyxel_class
+  note: metadata.labels.zyxel_note
+  ZYnote: metadata.labels.zyxel_note
+  ZYlevel: metadata.labels.zyxel_level
+  Severity: metadata.labels.cef_severity
+  severity: metadata.labels.syslog_severity
+  facility: metadata.labels.facility
+  format: metadata.labels.syslog_format
+  raw: raw_data
+severity_field: severity
+severity_map:
+  emerg: 6
+  alert: 5
+  crit: 5
+  err: 4
+  warning: 3
+  notice: 2
+  info: 1
+  debug: 1
+time_field: timestamp
+message_field: message
+constants:
+  source_type: zyxel-usg-flex
