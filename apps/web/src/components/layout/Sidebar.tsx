@@ -8,9 +8,14 @@ import { LiveQueueBadge } from './LiveQueueBadge';
 import { useBrandLogo, useBranding } from '@/hooks/useBranding';
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
 import { authApi } from '@/lib/api';
+import { useLocale } from '@/components/i18n/LocaleProvider';
 
 interface NavItem {
-  label: string;
+  /**
+   * Key under `nav.` in the i18n catalogues. The English label lives in
+   * `lib/i18n/messages/en.ts`, so adding an entry means adding its key there.
+   */
+  key: string;
   href: string;
   icon: React.ReactNode;
   /** Hidden entirely for non-admin operators (server gates the API anyway). */
@@ -27,7 +32,8 @@ interface NavItem {
 }
 
 interface NavSection {
-  title?: string;
+  /** Key under `navSection.` in the i18n catalogues. */
+  key?: string;
   items: NavItem[];
 }
 
@@ -154,274 +160,274 @@ const navSections: NavSection[] = [
   {
     items: [
       {
-        label: 'Dashboard',
+        key: 'dashboard',
         href: '/dashboard',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'SOC Insights',
+        key: 'socInsights',
         href: '/dashboards/soc-insights',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'SOC Operations',
+        key: 'socOperations',
         href: '/dashboards/operations',
         icon: <ChartBarIcon />,
       },
     ],
   },
   {
-    title: 'Threat Operations',
+    key: 'threatOperations',
     items: [
       {
-        label: 'Alerts',
+        key: 'alerts',
         href: '/alerts',
         icon: <BellIcon />,
         badge: 0,
         badgeColor: 'bg-red-500',
       },
       {
-        label: 'Investigation Queue',
+        key: 'investigationQueue',
         href: '/queue',
         icon: <InboxIcon />,
         liveBadge: <LiveQueueBadge />,
       },
       {
-        label: 'Cases',
+        key: 'cases',
         href: '/cases',
         icon: <FolderIcon />,
       },
       {
-        label: 'Campaigns',
+        key: 'campaigns',
         href: '/campaigns',
         icon: <FolderIcon />,
       },
       {
-        label: 'AI Attack Agents',
+        key: 'aiAttackAgents',
         href: '/agentic',
         icon: <SearchIcon />,
       },
       {
-        label: 'Hunt',
+        key: 'hunt',
         href: '/hunt',
         icon: <SearchIcon />,
       },
       {
-        label: 'Federated Search',
+        key: 'federatedSearch',
         href: '/federated-search',
         icon: <SearchIcon />,
       },
       {
-        label: 'Access Review',
+        key: 'accessReview',
         href: '/access-review',
         icon: <ShieldIcon />,
       },
       {
-        label: 'Evaluate on History',
+        key: 'evaluateOnHistory',
         href: '/evaluate',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'Explore',
+        key: 'explore',
         href: '/explore',
         icon: <SearchIcon />,
       },
       {
-        label: 'Detection Rules',
+        key: 'detectionRules',
         href: '/detection',
         icon: <EyeIcon />,
       },
       {
-        label: 'Detection Catalog',
+        key: 'detectionCatalog',
         href: '/detection/catalog',
         icon: <SearchIcon />,
       },
       {
-        label: 'MITRE Coverage',
+        key: 'mitreCoverage',
         href: '/detection/coverage',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'AI Threat Coverage',
+        key: 'aiThreatCoverage',
         href: '/detection/coverage/ai-threats',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'Detection Tuning',
+        key: 'detectionTuning',
         href: '/detection/tuning',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'Shifts',
+        key: 'shifts',
         href: '/shifts',
         icon: <ClockIcon />,
       },
     ],
   },
   {
-    title: 'Intelligence',
+    key: 'intelligence',
     items: [
       {
-        label: 'Threat Intel',
+        key: 'threatIntel',
         href: '/threat-intel',
         icon: <GlobeIcon />,
       },
       {
-        label: 'Attack Graph',
+        key: 'attackGraph',
         href: '/graph',
         icon: <GraphIcon />,
       },
       {
-        label: 'AI Copilot',
+        key: 'aiCopilot',
         href: '/copilot',
         icon: <SparklesIcon />,
       },
       {
-        label: 'Coverage Advisor',
+        key: 'coverageAdvisor',
         href: '/coverage-advisor',
         icon: <ShieldIcon />,
       },
       {
-        label: 'Threat-Informed Gaps',
+        key: 'threatInformedGaps',
         href: '/threat-informed',
         icon: <ShieldIcon />,
       },
       {
-        label: 'EASM',
+        key: 'easm',
         href: '/easm',
         icon: <ScanIcon />,
       },
     ],
   },
   {
-    title: 'Automation',
+    key: 'automation',
     items: [
       {
-        label: 'Playbooks',
+        key: 'playbooks',
         href: '/playbooks',
         icon: <PlaybookIcon />,
       },
       {
-        label: 'Cloud Containment',
+        key: 'cloudContainment',
         href: '/response/cloud',
         icon: <PlaybookIcon />,
       },
       {
-        label: 'Marketplace',
+        key: 'marketplace',
         href: '/marketplace',
         icon: <MarketplaceIcon />,
       },
       {
-        label: 'File Integrity (FIM)',
+        key: 'fileIntegrity',
         href: '/fim',
         icon: <FolderIcon />,
       },
       {
-        label: 'Honeytokens',
+        key: 'honeytokens',
         href: '/honeytokens',
         icon: <EyeIcon />,
       },
       {
-        label: 'AI Estate',
+        key: 'aiEstate',
         href: '/ai-estate',
         icon: <EyeIcon />,
       },
       {
-        label: 'Agent-to-Agent',
+        key: 'agentToAgent',
         href: '/a2a',
         icon: <EyeIcon />,
       },
       {
-        label: 'Purple Team',
+        key: 'purpleTeam',
         href: '/purple-team',
         icon: <ShieldIcon />,
       },
       {
-        label: 'Training',
+        key: 'training',
         href: '/training',
         icon: <ShieldIcon />,
       },
     ],
   },
   {
-    title: 'Platform',
+    key: 'platform',
     items: [
       {
-        label: 'Get started',
+        key: 'getStarted',
         href: '/onboarding',
         icon: <SparklesIcon />,
       },
       {
-        label: 'Connectors',
+        key: 'connectors',
         href: '/connectors',
         icon: <PuzzleIcon />,
       },
       {
-        label: 'Hosts & telemetry',
+        key: 'hostsTelemetry',
         href: '/hosts',
         icon: <EyeIcon />,
       },
       {
-        label: 'Users',
+        key: 'users',
         href: '/settings/users',
         icon: <UsersIcon />,
         adminOnly: true,
       },
       {
-        label: 'Roles & Permissions',
+        key: 'rolesPermissions',
         href: '/settings/rbac',
         icon: <ShieldIcon />,
       },
       {
-        label: 'Two-factor auth',
+        key: 'twoFactor',
         href: '/settings/mfa',
         icon: <ShieldIcon />,
       },
       {
         // #2558: duties triage checks findings against. Reading and editing
         // need settings:read and settings:write, which only admins hold.
-        label: 'Expected activity',
+        key: 'expectedActivity',
         href: '/settings/expected-activity',
         icon: <ShieldIcon />,
         adminOnly: true,
       },
       {
-        label: 'Compliance',
+        key: 'compliance',
         href: '/compliance',
         icon: <ShieldIcon />,
       },
       {
-        label: 'MSSP Dashboard',
+        key: 'msspDashboard',
         href: '/mssp',
         icon: <GlobeIcon />,
       },
       {
-        label: 'Team Analytics',
+        key: 'teamAnalytics',
         href: '/analytics/team',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'SLA Tracking',
+        key: 'slaTracking',
         href: '/sla',
         icon: <ChartBarIcon />,
       },
       {
-        label: 'Executive Digest',
+        key: 'executiveDigest',
         href: '/reports/digest',
         icon: <DocumentReportIcon />,
       },
       {
-        label: 'Cost Dashboard',
+        key: 'costDashboard',
         href: '/costs',
         icon: <CurrencyIcon />,
       },
       {
-        label: 'Audit Log',
+        key: 'auditLog',
         href: '/audit',
         icon: <EyeIcon />,
       },
       {
-        label: 'Settings',
+        key: 'settings',
         href: '/settings',
         icon: <CogIcon />,
       },
@@ -453,6 +459,7 @@ export function Sidebar() {
   // two footers cannot name different releases of the same console.
   const { version: consoleVersion } = useConsoleVersion();
   const pathname = usePathname();
+  const { t } = useLocale();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Only a white-labelled organisation overrides the chrome. An unbranded
@@ -550,9 +557,9 @@ export function Sidebar() {
       <nav aria-label="Main navigation" className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
         {navSections.map((section, si) => (
           <div key={si}>
-            {section.title && (
+            {section.key && (
               <p className="px-3 mb-1.5 text-xs font-semibold text-fg-subtle uppercase tracking-wider">
-                {section.title}
+                {t(`navSection.${section.key}`)}
               </p>
             )}
             <ul className="space-y-0.5">
@@ -571,7 +578,7 @@ export function Sidebar() {
                       )}
                     >
                       <span className={active ? 'text-brand-400' : 'text-fg-subtle'}>{item.icon}</span>
-                      <span>{item.label}</span>
+                      <span>{t(`nav.${item.key}`)}</span>
                       {item.liveBadge
                         ? item.liveBadge
                         : typeof item.badge === 'number' && item.badge > 0 && (

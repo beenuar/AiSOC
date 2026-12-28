@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **French console** (#2690, from #2671). French (`fr`) is a console
+  language beside English and Arabic, chosen per user in Settings > Language
+  and synced to the user's profile. It is complete against the catalogue.
+  The catalogue now also covers the whole sidebar (every section and entry)
+  and the MSSP portfolio dashboard, including its hosts-per-customer panel,
+  in all three languages; alert data, tenant names, identifiers and
+  technical fields are left as they are. The language panel lists the
+  translated surfaces, so the rest of the console, still English, is stated
+  rather than discovered.
 - **Hosts and telemetry health** (#2687, from #2671). `/hosts` lists every
   host that sent telemetry in a window whether or not it alerted, with its
   events, last event, sources, collectors and alerts, and a link to its events
