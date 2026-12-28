@@ -15,26 +15,14 @@ from __future__ import annotations
 
 import sys
 
-import uvicorn
-from app.core.config import settings
-
 
 def main(argv: list[str]) -> int:
     if argv[1:] != ["decoys"]:
         print("usage: python serve.py decoys", file=sys.stderr)
         return 2
-    from app.decoys.responder import create_app
+    from app.decoys.responder import serve
 
-    uvicorn.run(
-        create_app(),
-        host=settings.decoy_host,
-        port=settings.decoy_port,
-        # The proxy headers are interpreted by the responder itself, against
-        # its own trusted list, not by uvicorn's.
-        proxy_headers=False,
-        server_header=False,
-        log_level="info",
-    )
+    serve()
     return 0
 
 

@@ -79,6 +79,11 @@ COMPOSE_EXEMPT: dict[str, str] = {
     "enrichment": "a full-profile service the chart has always shipped",
     "ueba": "a full-profile service with its own template and values block",
     "honeytokens": "a full-profile service with its own template",
+    "honeytokens-decoys": (
+        "the decoy responder for AI attack agents: the honeytokens image on its own "
+        "listener, an extras-profile compose service of the same name, off unless "
+        "`honeytokens.decoys.enabled`"
+    ),
     "purple-team": "a full-profile service with its own template",
     "backup": "a CronJob, not a long-running service",
     "kafka-topics": "a one-shot topic-creation Job",

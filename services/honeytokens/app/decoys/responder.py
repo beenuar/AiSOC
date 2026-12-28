@@ -285,3 +285,21 @@ def create_app(session_factory: async_sessionmaker[AsyncSession] | None = None) 
         return Response(body, status_code=rendered.status, media_type=rendered.content_type, headers=rendered.headers)
 
     return app
+
+
+def serve() -> None:
+    """Run the responder on its own listener (``python serve.py decoys``).
+
+    The proxy headers are interpreted by the responder against its own
+    trusted list, not by the server's.
+    """
+    import uvicorn
+
+    uvicorn.run(
+        create_app(),
+        host=settings.decoy_host,
+        port=settings.decoy_port,
+        proxy_headers=False,
+        server_header=False,
+        log_level="info",
+    )
