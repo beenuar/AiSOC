@@ -318,8 +318,10 @@ async def test_rotating_proxies_stay_one_actor(redis: Any) -> None:
     assert len(keys) == 1
     # The fingerprint itself is kept, so an analyst can block the client at
     # the edge; the key is a hash of it and cannot be.
-    assert state.tls_kind == "ja4" and state.tls_fingerprint == JA4
-    assert state.as_dict()["tls_fingerprint"] == JA4
+    last = await h.tracker.actor_for_address(TENANT, addresses[0])
+    assert last is not None
+    assert last.tls_kind == "ja4" and last.tls_fingerprint == JA4
+    assert last.as_dict()["tls_fingerprint"] == JA4
 
 
 async def test_every_alert_from_the_actor_carries_it_and_its_cadence(redis: Any) -> None:
