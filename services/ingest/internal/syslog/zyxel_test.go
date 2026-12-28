@@ -39,7 +39,7 @@ func mustParse(t *testing.T, line string) *Message {
 }
 
 func TestEveryZyxelLineGoesToTheZyxelTemplate(t *testing.T) {
-	for _, name := range []string{"cef.log", "vantage.log"} {
+	for _, name := range []string{"cef.txt", "vantage.txt"} {
 		for _, line := range fixtureLines(t, name) {
 			if got := TemplateFor(mustParse(t, line)); got != ZyxelTemplateID {
 				t.Errorf("%s: template = %q, want %q for %q", name, got, ZyxelTemplateID, line)
@@ -62,7 +62,7 @@ func TestOtherVendorsKeepTheirFormatsTemplate(t *testing.T) {
 }
 
 func TestZyxelCEFKeepsDeviceAddressesAndCategory(t *testing.T) {
-	msg := mustParse(t, fixtureLines(t, "cef.log")[0])
+	msg := mustParse(t, fixtureLines(t, "cef.txt")[0])
 	want := map[string]string{
 		"DeviceVendor":  "ZyXEL",
 		"DeviceProduct": "USG FLEX 200",
@@ -86,7 +86,7 @@ func TestZyxelCEFKeepsDeviceAddressesAndCategory(t *testing.T) {
 }
 
 func TestZyxelCEFValueWithSpacesAndColonsStaysWhole(t *testing.T) {
-	msg := mustParse(t, fixtureLines(t, "cef.log")[2])
+	msg := mustParse(t, fixtureLines(t, "cef.txt")[2])
 	if got := msg.Extension["msg"]; got != "cpu:2,memory:39,sessions:237,uptime:7 days, 12:08:53" {
 		t.Errorf("msg = %q", got)
 	}
@@ -96,7 +96,7 @@ func TestZyxelCEFValueWithSpacesAndColonsStaysWhole(t *testing.T) {
 }
 
 func TestZyxelSyslogFormatIsReadIntoFields(t *testing.T) {
-	msg := mustParse(t, fixtureLines(t, "vantage.log")[1])
+	msg := mustParse(t, fixtureLines(t, "vantage.txt")[1])
 	if msg.Format != FormatZyxel {
 		t.Fatalf("format = %q, want %q", msg.Format, FormatZyxel)
 	}
@@ -125,7 +125,7 @@ func TestZyxelSyslogFormatIsReadIntoFields(t *testing.T) {
 }
 
 func TestAYearAfterTheTimestampIsTheYearNotTheHost(t *testing.T) {
-	msg := mustParse(t, fixtureLines(t, "vantage.log")[0])
+	msg := mustParse(t, fixtureLines(t, "vantage.txt")[0])
 	if msg.Hostname != "usgflex100" {
 		t.Errorf("hostname = %q, want usgflex100", msg.Hostname)
 	}

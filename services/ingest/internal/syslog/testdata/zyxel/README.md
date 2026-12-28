@@ -7,11 +7,11 @@ written from the parser's output.
 
 | File | Line | Device and firmware | Published at |
 | --- | --- | --- | --- |
-| `cef.log` | 1 | USG FLEX 200, 5.36(ABUI.1), CEF/Syslog | Zyxel Community, "Syslog / CEF format" (discussion 16986) |
-| `cef.log` | 2 | USG FLEX 100, 5.37(ABUH.1), CEF/Syslog | Zyxel Community, "syslog RFC3164 issue" (discussion 20891) |
-| `cef.log` | 3 | USG FLEX 200, 5.36(ABUI.1), CEF/Syslog | Zyxel Community, "NWA50AX logging is buggy" (discussion 17057) |
-| `vantage.log` | 1 | USG FLEX 100, 5.37, Syslog | Zyxel Community, "syslog RFC3164 issue" (discussion 20891); the year after the timestamp is the device's, as published |
-| `vantage.log` | 2 | USG 310, Syslog | Netsurion, "Integration Guide Zyxel Firewall"; published without a priority or timestamp, so it stays without them |
+| `cef.txt` | 1 | USG FLEX 200, 5.36(ABUI.1), CEF/Syslog | Zyxel Community, "Syslog / CEF format" (discussion 16986) |
+| `cef.txt` | 2 | USG FLEX 100, 5.37(ABUH.1), CEF/Syslog | Zyxel Community, "syslog RFC3164 issue" (discussion 20891) |
+| `cef.txt` | 3 | USG FLEX 200, 5.36(ABUI.1), CEF/Syslog | Zyxel Community, "NWA50AX logging is buggy" (discussion 17057) |
+| `vantage.txt` | 1 | USG FLEX 100, 5.37, Syslog | Zyxel Community, "syslog RFC3164 issue" (discussion 20891); the year after the timestamp is the device's, as published |
+| `vantage.txt` | 2 | USG 310, Syslog | Netsurion, "Integration Guide Zyxel Firewall"; published without a priority or timestamp, so it stays without them |
 
 None of these is a capture from a USG FLEX H (uOS) device: no uOS line has
 been published that we could find. Zyxel's uOS user guide offers the same two

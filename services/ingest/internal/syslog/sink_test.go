@@ -227,8 +227,8 @@ func TestZyxelLinesAreFiledByTheirCategory(t *testing.T) {
 	sink, _ := NewPublishingSink(tokens, realTemplates(t), pub, "tok_abc")
 
 	lines := []string{
-		fixtureLines(t, "cef.log")[0],
-		fixtureLines(t, "vantage.log")[1],
+		fixtureLines(t, "cef.txt")[0],
+		fixtureLines(t, "vantage.txt")[1],
 		`<132>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" devID="000000000003" cat="IDP"`,
 		`<134>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" user="user1" devID="000000000003" cat="User"`,
 		`<134>Jan 26 16:54:41 fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:443" msg="x" devID="000000000003" cat="Content Filter"`,
