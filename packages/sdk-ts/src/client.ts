@@ -351,6 +351,29 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/containment/tempo", undefined, { days });
   }
 
+  /** Fingerprint blocks and virtual patches placed at the edge, with where each stands. */
+  async edgeRules(): Promise<{ rules: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/edge-rules");
+  }
+
+  /** Blocks a JA4/JA3 client fingerprint or closes a path on one host at the edge, through governed dispatch. */
+  async placeEdgeRule(rule: {
+    kind: "fingerprint" | "virtual_patch";
+    reason: string;
+    fingerprint?: string;
+    host?: string;
+    path?: string;
+    methods?: string[];
+    expires_minutes?: number | null;
+  }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/edge-rules", rule);
+  }
+
+  /** Removes an edge rule by the handle the vendor returned for it. */
+  async removeEdgeRule(ruleId: string): Promise<{ id: string; state: string }> {
+    return this.request("DELETE", `/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`);
+  }
+
   /** Registered test windows, each with its state and whether its signed scope still verifies. */
   async authorisedTests(): Promise<{ tests: Record<string, unknown>[] }> {
     return this.request("GET", "/api/v1/agentic/authorised-tests");

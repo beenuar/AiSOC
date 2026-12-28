@@ -541,6 +541,9 @@ class ActorState:
     distinct_paths: int = 0
     user_agent_family: str = ""
     tls_kind: str = ""
+    #: The JA4 or JA3 itself, so an analyst can block the client at the edge
+    #: (``POST /api/v1/agentic/edge-rules``). Empty for an address-keyed actor.
+    tls_fingerprint: str = ""
     host: str = ""
     first_seen: float | None = None
     last_seen: float | None = None
@@ -563,6 +566,7 @@ class ActorState:
             "distinct_paths": self.distinct_paths,
             "user_agent_family": self.user_agent_family,
             "tls_kind": self.tls_kind,
+            "tls_fingerprint": self.tls_fingerprint,
             "host": self.host,
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
@@ -587,6 +591,7 @@ class ActorState:
             distinct_paths=int(data.get("distinct_paths") or 0),
             user_agent_family=str(data.get("user_agent_family") or ""),
             tls_kind=str(data.get("tls_kind") or ""),
+            tls_fingerprint=str(data.get("tls_fingerprint") or ""),
             host=str(data.get("host") or ""),
             first_seen=data.get("first_seen"),
             last_seen=data.get("last_seen"),
@@ -872,6 +877,7 @@ class AgenticTempoTracker:
             distinct_paths=distinct_paths,
             user_agent_family=_ua_family(request.user_agent),
             tls_kind=request.tls_kind,
+            tls_fingerprint=request.tls_fingerprint,
             host=request.host,
             first_seen=min(timestamps) if timestamps else None,
             last_seen=max(timestamps) if timestamps else None,

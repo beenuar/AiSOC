@@ -11,6 +11,8 @@ const decoys = vi.fn();
 const containment = vi.fn();
 const authorisedTests = vi.fn();
 const containmentTempo = vi.fn();
+const edgeRules = vi.fn();
+const placeEdgeRule = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -25,6 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       containment: () => containment(),
       authorisedTests: () => authorisedTests(),
       containmentTempo: (days: number) => containmentTempo(days),
+      edgeRules: () => edgeRules(),
+      placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
     },
   };
 });
@@ -56,6 +60,7 @@ const agent = {
   distinct_paths: 9,
   user_agent_family: 'headlesschrome',
   tls_kind: 'ja4',
+  tls_fingerprint: 't13d1516h2_8daaf6152771_02713d6af862',
   host: 'shop.example.com',
   mutation_examples: [{ blocked: "/search?q=1' UNION SELECT 1--", retried_as: '/search?q=1%27%20UN/**/ION%20SELECT%201--' }],
   alerts: 2,
@@ -82,6 +87,9 @@ describe('AgenticActorsView', () => {
     containment.mockResolvedValue({ actions: {}, scenarios: [] });
     authorisedTests.mockReset();
     authorisedTests.mockResolvedValue({ tests: [] });
+    edgeRules.mockReset();
+    edgeRules.mockResolvedValue({ rules: [] });
+    placeEdgeRule.mockReset();
     containmentTempo.mockReset();
     containmentTempo.mockResolvedValue({ window_days: 30, totals: { runs: 0, contained: 0, median_time_to_contain_seconds: null, measured: 0, ahead: 0, ahead_rate: null }, scenarios: {}, runs: [] });
     actors.mockReset();
@@ -226,6 +234,33 @@ describe('AgenticActorsView', () => {
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add addresses to indicators' }));
     expect(await screen.findByText('Not added: HTTP 403')).toBeInTheDocument();
+  });
+
+  it("blocks the agent's client fingerprint at the edge for a day and says what happened", async () => {
+    actors.mockResolvedValueOnce(overview);
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    placeEdgeRule.mockResolvedValueOnce({ id: 'e1', state: 'held', detail: null });
+    renderView();
+    await screen.findByText('3 addresses behind one ja4 fingerprint');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: "Block this client's JA4 at the edge" }));
+    expect(await screen.findByText('Waiting for an analyst to approve the block.')).toBeInTheDocument();
+    expect(placeEdgeRule).toHaveBeenCalledWith({
+      kind: 'fingerprint',
+      fingerprint: 't13d1516h2_8daaf6152771_02713d6af862',
+      reason: `AI attack agent ${agent.actor_key}`,
+      expires_minutes: 1440,
+    });
+  });
+
+  it('offers no fingerprint block for an address-keyed or unclassified source', async () => {
+    actors.mockResolvedValueOnce({ ...overview, actors: [{ ...agent, key_kind: 'address', tls_fingerprint: '' }] });
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    renderView();
+    await screen.findByText(/Score 3.60|addresses/);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]);
+    await screen.findByText(/Score 3.60/);
+    expect(screen.queryByRole('button', { name: /at the edge/ })).not.toBeInTheDocument();
   });
 
   it('offers no indicator action for a source it could not classify', async () => {

@@ -95,7 +95,8 @@ describe("aisoc_agentic_containment", () => {
       .fn()
       .mockResolvedValueOnce({ actions: { block_ip: "Block" }, scenarios: [{ scenario: "web_shell_chain", mode: "live" }] })
       .mockResolvedValueOnce({ tests: [{ id: "t-1", state: "active" }] })
-      .mockResolvedValueOnce({ window_days: 30, totals: { runs: 0 } });
+      .mockResolvedValueOnce({ window_days: 30, totals: { runs: 0 } })
+      .mockResolvedValueOnce({ rules: [{ id: "e1", state: "active" }] });
     const post = vi.fn();
     const ctx: ToolContext = { client: { get, post } as unknown as AisocClient, log: SILENT_LOG };
     const result = await agenticContainmentTool.handle(ctx, agenticContainmentTool.schema.parse({}));
@@ -103,6 +104,7 @@ describe("aisoc_agentic_containment", () => {
       "/api/v1/agentic/authorised-tests",
       "/api/v1/agentic/containment",
       "/api/v1/agentic/containment/tempo",
+      "/api/v1/agentic/edge-rules",
     ]);
     expect(post).not.toHaveBeenCalled();
     expect(result).toEqual({
@@ -112,6 +114,7 @@ describe("aisoc_agentic_containment", () => {
         scenarios: [{ scenario: "web_shell_chain", mode: "live" }],
         authorised_tests: [{ id: "t-1", state: "active" }],
         tempo: { window_days: 30, totals: { runs: 0 } },
+        edge_rules: [{ id: "e1", state: "active" }],
       },
     });
     expect(agenticContainmentTool.metadata.annotations?.readOnlyHint).toBe(true);

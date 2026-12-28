@@ -1,5 +1,6 @@
-"""Release agentic containment blocks whose time is up: see
-:func:`app.services.agentic_containment.release_due`.
+"""Release agentic containment blocks and edge rules whose time is up: see
+:func:`app.services.agentic_containment.release_due` and
+:func:`app.services.agentic_edge_rules.remove_due`.
 
 Visits each tenant under its own id and its own RLS context. One tenant's
 failure is logged and does not stop the others, and a release that fails is
@@ -17,7 +18,7 @@ from app.core.config import settings
 from app.db.cross_tenant import assert_cross_tenant_session
 from app.db.database import AsyncSessionLocal
 from app.db.rls import set_rls_context
-from app.services import agentic_containment
+from app.services import agentic_containment, agentic_edge_rules
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,10 @@ async def run_once() -> dict[str, int]:
             try:
                 await set_rls_context(db, tenant_id)
                 settled = await agentic_containment.release_due(db, tenant_id)
+                # Edge rules placed with an end time are removed on the same
+                # beat: a fingerprint block or a virtual patch left standing
+                # is the same permanent change a forgotten block is.
+                settled += await agentic_edge_rules.remove_due(db, tenant_id)
                 await db.commit()
                 if settled:
                     released[str(tenant_id)] = len(settled)

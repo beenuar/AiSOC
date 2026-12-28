@@ -67,6 +67,7 @@ AGENT_STATE = _actor(
     requests_in_window=42,
     mutations=2,
     tls_kind="ja4",
+    tls_fingerprint="t13d1516h2_8daaf6152771_02713d6af862",
     host="shop.example.com",
     mutation_examples=[{"blocked": "/search?q=1' UNION SELECT 1--", "retried_as": "/search?q=1%27%20UN/**/ION%20SELECT%201--"}],
 )
@@ -257,6 +258,7 @@ async def test_actors_are_grouped_and_ordered_agentic_first(api) -> None:
     assert agent["parallel_chains"] == 2
     assert agent["highest_severity"] == "high"
     assert agent["addresses"] == ["192.0.2.44", "198.51.100.7", "203.0.113.1"]
+    assert agent["tls_fingerprint"] == "t13d1516h2_8daaf6152771_02713d6af862"
     assert agent["mutation_examples"][0]["retried_as"].startswith("/search?q=1%27")
     assert {s["kind"] for s in agent["signals"]} == {"blocked_then_mutated", "rotating_addresses"}
 

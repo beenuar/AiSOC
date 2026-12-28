@@ -343,6 +343,17 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
   });
 
+  it("places and removes an edge rule", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ id: "e1", state: "active" });
+    await client.agentic.placeEdgeRule({ kind: "fingerprint", fingerprint: "t13d1516h2_8daaf6152771_02713d6af862", reason: "r" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/edge-rules");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
+    await client.agentic.removeEdgeRule("e/1");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://aisoc.test/api/v1/agentic/edge-rules/e%2F1");
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("DELETE");
+  });
+
   it("reads containment speed for a window", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ runs: [] });

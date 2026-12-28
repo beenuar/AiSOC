@@ -95,7 +95,10 @@ def test_register_builtin_executors_returns_full_count() -> None:
     # with it, `get_forensic_collection`.
     # Plus 7: cloud containment parity. `snapshot_disks` on AWS, Azure and
     # GCP, and `quarantine_instance` / `release_instance` on Azure and GCP.
-    assert count == 183
+    # Plus 4: Cloudflare edge rules against AI attack agents,
+    # `block_fingerprint` / `allow_fingerprint` and `virtual_patch` /
+    # `remove_virtual_patch`.
+    assert count == 187
 
 
 def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
@@ -153,11 +156,15 @@ def test_builtin_executors_cover_canonical_vendor_capability_pairs() -> None:
         ("azure_entra", "revoke_session"),
         ("azure_entra", "revoke_token"),
         ("cloudflare", "allow_domain"),
+        ("cloudflare", "allow_fingerprint"),
         ("cloudflare", "allow_ip"),
         ("cloudflare", "allow_url"),
         ("cloudflare", "block_domain"),
+        ("cloudflare", "block_fingerprint"),
         ("cloudflare", "block_ip"),
         ("cloudflare", "block_url"),
+        ("cloudflare", "remove_virtual_patch"),
+        ("cloudflare", "virtual_patch"),
         ("crowdstrike", "get_detections"),
         ("crowdstrike", "get_host"),
         ("crowdstrike", "isolate_host"),
@@ -323,7 +330,7 @@ def test_register_builtin_executors_is_idempotent_with_overwrite() -> None:
     register_builtin_executors()
     # Second call without overwrite would raise — confirm overwrite works.
     count = register_builtin_executors(overwrite=True)
-    assert count == 183
+    assert count == 187
 
 
 def test_register_builtin_twice_without_overwrite_raises() -> None:

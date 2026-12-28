@@ -9,6 +9,7 @@ import {
   type ContainmentPolicies,
   type ContainmentPolicy,
   type ContainmentRun,
+  type EdgeRule,
 } from '@/lib/api';
 
 const MODES: { value: ContainmentMode; label: string }[] = [
@@ -465,6 +466,154 @@ function Tempo() {
   );
 }
 
+const EDGE_STATE: Record<EdgeRule['state'], string> = {
+  active: 'in place',
+  held: 'waiting for an analyst',
+  previewed: 'previewed only',
+  failed: 'not placed',
+  removing: 'being removed',
+  removed: 'removed',
+  removal_held: 'removal waiting for an analyst',
+  removal_failed: 'removal failed',
+};
+
+function ClosePath({ onPlaced }: { onPlaced: () => void }) {
+  const [host, setHost] = useState('');
+  const [path, setPath] = useState('');
+  const [methods, setMethods] = useState('');
+  const [reason, setReason] = useState('');
+  const [hours, setHours] = useState('24');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function place() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await agenticApi.placeEdgeRule({
+        kind: 'virtual_patch',
+        host,
+        path,
+        methods: methods
+          .split(/[\s,]+/)
+          .map((m) => m.trim())
+          .filter(Boolean),
+        reason,
+        expires_minutes: hours ? Math.round(Number(hours) * 60) : null,
+      });
+      setHost('');
+      setPath('');
+      setMethods('');
+      setReason('');
+      onPlaced();
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = 'rounded border border-surface-border bg-surface-card px-1.5 py-0.5 text-sm text-fg-primary';
+  return (
+    <form
+      className="grid gap-2 sm:grid-cols-2"
+      aria-label="Close a path at the edge"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void place();
+      }}
+    >
+      <input className={field} placeholder="Host, e.g. shop.example.com" aria-label="Host" value={host} onChange={(e) => setHost(e.target.value)} />
+      <input className={field} placeholder="Path, e.g. /api/upload" aria-label="Path" value={path} onChange={(e) => setPath(e.target.value)} />
+      <input
+        className={field}
+        placeholder="Methods (all when empty)"
+        aria-label="Methods"
+        value={methods}
+        onChange={(e) => setMethods(e.target.value)}
+      />
+      <input className={field} placeholder="Why" aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <label className="text-xs text-fg-muted">
+        Remove after{' '}
+        <input className={`${field} w-16`} type="number" min={1} aria-label="Hours" value={hours} onChange={(e) => setHours(e.target.value)} /> h
+        (empty: until removed)
+      </label>
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy || !host || !path || !reason}
+          className="rounded border border-surface-border px-2.5 py-1 text-sm text-fg-primary disabled:opacity-60"
+        >
+          {busy ? 'Closing…' : 'Close this path'}
+        </button>
+        {failure ? (
+          <span role="alert" className="text-xs text-red-300">
+            Not closed: {failure}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+function EdgeRules() {
+  const { data, error, mutate } = useSWR('agentic-edge-rules', () => agenticApi.edgeRules(), { shouldRetryOnError: false });
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function remove(rule: EdgeRule) {
+    setFailure(null);
+    try {
+      await agenticApi.removeEdgeRule(rule.id);
+      await mutate();
+    } catch (e) {
+      setFailure(errorText(e));
+    }
+  }
+
+  return (
+    <div className="space-y-2" aria-label="Edge rules">
+      <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">At the edge</h3>
+      <p className="text-xs text-fg-muted">
+        Client fingerprint blocks (from an agent above) and virtual patches that close a path being exploited on one host
+        until a fix ships. Both are Cloudflare custom rules, placed through the same approvals as any response action, and
+        removed by the rule the edge returned.
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          Edge rules could not be loaded: {errorText(error)}
+        </p>
+      ) : data && data.rules.length > 0 ? (
+        <ul className="space-y-1 text-sm">
+          {data.rules.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-1">
+              <span className="text-fg-primary">{r.kind === 'fingerprint' ? 'Fingerprint' : 'Virtual patch'}</span>
+              <span className="font-mono text-xs text-fg-muted">{r.target}</span>
+              <span className={`text-xs ${r.state === 'failed' || r.state === 'removal_failed' ? 'text-red-300' : 'text-fg-muted'}`}>
+                {EDGE_STATE[r.state]}
+                {r.state === 'active' && r.expires_at ? `, until ${new Date(r.expires_at).toLocaleString()}` : ''}
+                {r.detail && (r.state === 'failed' || r.state === 'removal_failed') ? `: ${r.detail}` : ''}
+              </span>
+              {r.removable && (r.state === 'active' || r.state === 'removal_held' || r.state === 'removal_failed') ? (
+                <button type="button" onClick={() => remove(r)} className="text-xs underline text-fg-primary">
+                  Remove
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : data ? (
+        <p className="text-sm text-fg-muted">Nothing placed at the edge.</p>
+      ) : null}
+      {failure ? (
+        <p role="alert" className="text-xs text-red-300">
+          Not removed: {failure}
+        </p>
+      ) : null}
+      <ClosePath onPlaced={() => void mutate()} />
+    </div>
+  );
+}
+
 export function ContainmentPolicyList({ data, onSaved }: { data: ContainmentPolicies; onSaved: () => void }) {
   const live = data.scenarios.filter((s) => s.mode === 'live').length;
   const preview = data.scenarios.filter((s) => s.mode === 'preview').length;
@@ -501,6 +650,7 @@ export function ContainmentPanel() {
         <p className="text-sm text-fg-muted">Loading containment settings…</p>
       )}
       <Tempo />
+      <EdgeRules />
       <AuthorisedTests />
     </section>
   );

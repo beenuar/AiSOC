@@ -12,6 +12,7 @@ import {
   type AgenticMode,
   type AgenticPromotion,
   type DecoyCoverage,
+  type EdgeRule,
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
 import { ContainmentPanel } from './ContainmentPanel';
@@ -187,6 +188,73 @@ function PromoteToIndicators({ actor, hours }: { actor: AgenticActor; hours: num
   );
 }
 
+function BlockFingerprint({ actor }: { actor: AgenticActor }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<EdgeRule | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Only a fingerprint-keyed agent: a fingerprint seen from people names a
+  // browser build, and blocking it blocks everyone on that build.
+  if (actor.mode !== 'agentic' || actor.key_kind !== 'fingerprint' || !actor.tls_fingerprint) return null;
+
+  async function block() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setResult(
+        await agenticApi.placeEdgeRule({
+          kind: 'fingerprint',
+          fingerprint: actor.tls_fingerprint,
+          reason: `AI attack agent ${actor.actor_key}`,
+          expires_minutes: 1440,
+        }),
+      );
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const outcome: Record<EdgeRule['state'], string> = {
+    active: 'Blocked at the edge for 24 hours.',
+    held: 'Waiting for an analyst to approve the block.',
+    previewed: 'Previewed only: this tenant does not let actions execute.',
+    failed: 'Not blocked.',
+    removing: 'Being removed.',
+    removed: 'Removed.',
+    removal_held: 'Removal waiting for an analyst.',
+    removal_failed: 'Removal failed.',
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={block}
+        disabled={busy || result !== null}
+        className="rounded border border-surface-border px-2.5 py-1 text-sm text-fg-primary disabled:opacity-60"
+      >
+        {busy ? 'Blocking…' : `Block this client's ${actor.tls_kind.toUpperCase()} at the edge`}
+      </button>
+      {result ? (
+        <span role="status" className="text-xs text-fg-muted">
+          {outcome[result.state]} {result.state === 'failed' ? result.detail : ''}
+        </span>
+      ) : (
+        <span className="text-xs text-fg-muted">
+          The agent rotates addresses and keeps its client. Blocks fingerprint{' '}
+          <span className="font-mono">{actor.tls_fingerprint}</span> on Cloudflare for 24 hours, after approval if the
+          contract asks for one.
+        </span>
+      )}
+      {failure ? (
+        <span role="alert" className="text-xs text-red-300">
+          Not blocked: {failure}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
   return (
     <div className="space-y-4">
@@ -258,6 +326,7 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
 
       <KnownInfrastructure actor={actor} />
       <PromoteToIndicators actor={actor} hours={hours} />
+      <BlockFingerprint actor={actor} />
 
       <ActorAlerts actorKey={actor.actor_key} hours={hours} />
     </div>

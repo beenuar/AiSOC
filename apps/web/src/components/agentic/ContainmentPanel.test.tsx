@@ -8,6 +8,9 @@ const authorisedTests = vi.fn();
 const registerTest = vi.fn();
 const endTest = vi.fn();
 const containmentTempo = vi.fn();
+const edgeRules = vi.fn();
+const placeEdgeRule = vi.fn();
+const removeEdgeRule = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -19,6 +22,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
       registerTest: (registration: unknown) => registerTest(registration),
       endTest: (id: string) => endTest(id),
       containmentTempo: (days: number) => containmentTempo(days),
+      edgeRules: () => edgeRules(),
+      placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
+      removeEdgeRule: (id: string) => removeEdgeRule(id),
     },
   };
 });
@@ -82,6 +88,10 @@ describe('ContainmentPanel', () => {
     endTest.mockReset();
     containment.mockResolvedValue({ actions: ACTIONS, scenarios: [policy()] });
     authorisedTests.mockResolvedValue({ tests: [] });
+    edgeRules.mockReset();
+    edgeRules.mockResolvedValue({ rules: [] });
+    placeEdgeRule.mockReset();
+    removeEdgeRule.mockReset();
     containmentTempo.mockReset();
     containmentTempo.mockResolvedValue({ window_days: 30, totals: { runs: 0, contained: 0, median_time_to_contain_seconds: null, measured: 0, ahead: 0, ahead_rate: null }, scenarios: {}, runs: [] });
   });
@@ -197,5 +207,48 @@ describe('ContainmentPanel', () => {
     expect(screen.getByText('7 min')).toBeInTheDocument();
     expect(screen.getByText('Block on 192.0.2.10 released')).toBeInTheDocument();
     expect(screen.getByText('Block on 198.51.100.3 must be removed by hand')).toBeInTheDocument();
+  });
+
+  it('closes a path with its host, methods and end time, through the API', async () => {
+    placeEdgeRule.mockResolvedValue({});
+    renderPanel();
+    await screen.findByText('Nothing placed at the edge.');
+    const form = screen.getByRole('form', { name: 'Close a path at the edge' });
+    fireEvent.change(within(form).getByLabelText('Host'), { target: { value: 'shop.example.com' } });
+    fireEvent.change(within(form).getByLabelText('Path'), { target: { value: '/api/upload' } });
+    fireEvent.change(within(form).getByLabelText('Methods'), { target: { value: 'POST, PUT' } });
+    fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'being exploited' } });
+    fireEvent.change(within(form).getByLabelText('Hours'), { target: { value: '2' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Close this path' }));
+    await waitFor(() =>
+      expect(placeEdgeRule).toHaveBeenCalledWith({
+        kind: 'virtual_patch',
+        host: 'shop.example.com',
+        path: '/api/upload',
+        methods: ['POST', 'PUT'],
+        reason: 'being exploited',
+        expires_minutes: 120,
+      }),
+    );
+    await waitFor(() => expect(edgeRules).toHaveBeenCalledTimes(2));
+  });
+
+  it('lists edge rules, offers removal only where there is a rule to remove, and says why one failed', async () => {
+    const rule = { params: {}, reason: 'r', vendor_id: 'cloudflare', detail: null, created_by: null, created_at: '2026-12-28T00:00:00Z', removed_at: null, expires_at: null };
+    edgeRules.mockResolvedValue({
+      rules: [
+        { ...rule, id: 'e1', kind: 'fingerprint', target: 't13d1516h2_8daaf6152771_02713d6af862', state: 'active', removable: true, expires_at: '2026-12-29T00:00:00Z' },
+        { ...rule, id: 'e2', kind: 'virtual_patch', target: 'shop.example.com/api', state: 'held', removable: false },
+        { ...rule, id: 'e3', kind: 'virtual_patch', target: 'shop.example.com/x', state: 'failed', removable: false, detail: 'not a plain path' },
+      ],
+    });
+    removeEdgeRule.mockResolvedValue({ id: 'e1', state: 'removed' });
+    renderPanel();
+    expect(await screen.findByText('waiting for an analyst')).toBeInTheDocument();
+    expect(screen.getByText(/not placed: not a plain path/)).toBeInTheDocument();
+    const remove = screen.getAllByRole('button', { name: 'Remove' });
+    expect(remove).toHaveLength(1);
+    fireEvent.click(remove[0]);
+    await waitFor(() => expect(removeEdgeRule).toHaveBeenCalledWith('e1'));
   });
 });

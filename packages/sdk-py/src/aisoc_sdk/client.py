@@ -97,6 +97,12 @@ class _ResourceClient:
         r = await self._http.delete(path)
         self._raise(r)
 
+    async def _delete_json(self, path: str) -> Any:
+        """A DELETE whose response says what happened, rather than a bare 204."""
+        r = await self._http.delete(path)
+        self._raise(r)
+        return r.json()
+
     @staticmethod
     def _clean(params: dict[str, Any] | None) -> dict[str, Any]:
         if params is None:
@@ -312,6 +318,42 @@ class AgenticClient(_ResourceClient):
         ``ahead``, ``behind``, ``not_contained`` or ``not_measured``."""
         return cast(
             "dict[str, Any]", await self._get("/api/v1/agentic/containment/tempo", {"days": days})
+        )
+
+    async def edge_rules(self) -> dict[str, Any]:
+        """Fingerprint blocks and virtual patches placed at the edge, with where each stands."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/edge-rules"))
+
+    async def place_edge_rule(
+        self,
+        *,
+        kind: str,
+        reason: str,
+        fingerprint: str | None = None,
+        host: str | None = None,
+        path: str | None = None,
+        methods: list[str] | None = None,
+        expires_minutes: int | None = None,
+    ) -> dict[str, Any]:
+        """Block a JA4/JA3 client fingerprint (``kind="fingerprint"``) or close a
+        path on one host (``kind="virtual_patch"``) at the edge, through governed
+        dispatch. Needs ``actions:execute``; audited."""
+        body: dict[str, Any] = {"kind": kind, "reason": reason, "expires_minutes": expires_minutes}
+        for key, value in (
+            ("fingerprint", fingerprint),
+            ("host", host),
+            ("path", path),
+            ("methods", methods),
+        ):
+            if value is not None:
+                body[key] = value
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/edge-rules", body))
+
+    async def remove_edge_rule(self, rule_id: str) -> dict[str, Any]:
+        """Remove an edge rule by the handle the vendor returned for it."""
+        return cast(
+            "dict[str, Any]",
+            await self._delete_json(f"/api/v1/agentic/edge-rules/{quote(rule_id, safe='')}"),
         )
 
     async def authorised_tests(self) -> dict[str, Any]:

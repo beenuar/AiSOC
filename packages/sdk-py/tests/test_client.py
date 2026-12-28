@@ -372,3 +372,37 @@ async def test_agentic_containment_tempo(httpx_mock: HTTPXMock) -> None:
     async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
         body = await client.agentic.containment_tempo(days=7)
     assert body["totals"]["ahead"] == 1
+
+
+async def test_agentic_edge_rules(httpx_mock: HTTPXMock) -> None:
+    import json as _json
+
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/edge-rules", json={"rules": []}
+    )
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/agentic/edge-rules",
+        json={"id": "e1", "state": "active"},
+        status_code=201,
+    )
+    httpx_mock.add_response(
+        method="DELETE",
+        url=f"{BASE_URL}/api/v1/agentic/edge-rules/e1",
+        json={"id": "e1", "state": "removed"},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.edge_rules())["rules"] == []
+        placed = await client.agentic.place_edge_rule(
+            kind="virtual_patch", reason="r", host="shop.example.com", path="/api/upload"
+        )
+        removed = await client.agentic.remove_edge_rule("e1")
+    assert placed["state"] == "active" and removed["state"] == "removed"
+    body = _json.loads(httpx_mock.get_requests(method="POST")[0].content)
+    assert body == {
+        "kind": "virtual_patch",
+        "reason": "r",
+        "expires_minutes": None,
+        "host": "shop.example.com",
+        "path": "/api/upload",
+    }

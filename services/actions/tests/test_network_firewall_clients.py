@@ -12,6 +12,8 @@ what catches that drift in CI before a customer does.
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -188,39 +190,86 @@ async def test_fortigate_unknown_group_raises_value_error() -> None:
 # ────────────────────────────────────────────────────────────────────
 
 
+_CF = "https://api.cloudflare.com/client/v4/zones/Z1/rulesets"
+_ENTRYPOINT = f"{_CF}/phases/http_request_firewall_custom/entrypoint"
+
+
+def _ruleset(rules: list[dict]) -> dict:
+    return {"success": True, "errors": [], "messages": [], "result": {"id": "RS1", "kind": "zone", "rules": rules}}
+
+
 @pytest.mark.asyncio
 @respx.mock
-async def test_cloudflare_block_ip_zone_returns_rule_id() -> None:
-    captured: dict[str, str] = {}
+async def test_cloudflare_block_ip_zone_returns_the_rule_id_not_the_ruleset_id() -> None:
+    """Adding a rule answers with the whole ruleset. The rule's id is found by
+    the ref AiSOC gave it; ``result.id`` is the ruleset's."""
+    captured: dict[str, object] = {}
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([{"id": "other", "ref": "theirs"}])))
 
     def respond(request: httpx.Request) -> httpx.Response:
-        captured["body"] = request.read().decode()
+        body = json.loads(request.read())
+        captured["body"] = body
         captured["auth"] = request.headers["Authorization"]
-        return httpx.Response(
-            200,
-            json={"success": True, "errors": [], "messages": [], "result": {"id": "rule-001"}},
-        )
+        return httpx.Response(200, json=_ruleset([{"id": "other", "ref": "theirs"}, {"id": "rule-001", "ref": body["ref"]}]))
 
-    url = "https://api.cloudflare.com/client/v4/zones/Z1/rulesets/phases/http_request_firewall_custom/entrypoint/rules"
-    respx.post(url).mock(side_effect=respond)
+    respx.post(f"{_CF}/RS1/rules").mock(side_effect=respond)
 
     client = CloudflareClient(api_token="cf-token")
     result = await client.block_ip_zone(ip="1.2.3.4", zone_id="Z1", description="test block")
 
     assert result["rule_id"] == "rule-001"
+    assert result["ruleset_id"] == "RS1"
     assert captured["auth"] == "Bearer cf-token"
-    assert "ip.src eq 1.2.3.4" in captured["body"]
+    assert captured["body"]["expression"] == "(ip.src eq 1.2.3.4)"
+    assert captured["body"]["action"] == "block"
+    assert str(captured["body"]["ref"]).startswith("aisoc-")
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_cloudflare_unblock_ip_zone_deletes_rule_by_id() -> None:
-    url = "https://api.cloudflare.com/client/v4/zones/Z1/rulesets/phases/http_request_firewall_custom/entrypoint/rules/rule-001"
-    respx.delete(url).mock(return_value=httpx.Response(200, json={"success": True, "result": {}}))
+async def test_cloudflare_creates_the_entry_point_when_the_zone_has_none() -> None:
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(404, json={"success": False, "errors": [{"code": 10003}]}))
+    created: dict[str, object] = {}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.read())
+        created.update(body)
+        return httpx.Response(200, json=_ruleset([{"id": "rule-new", "ref": body["rules"][0]["ref"]}]))
+
+    respx.post(_CF).mock(side_effect=respond)
+    result = await CloudflareClient(api_token="t").block_ip_zone(ip="1.2.3.4", zone_id="Z1")
+    assert result["rule_id"] == "rule-new"
+    assert created["kind"] == "zone" and created["phase"] == "http_request_firewall_custom"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_cloudflare_a_ruleset_without_the_new_rule_is_an_error_not_a_guess() -> None:
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([])))
+    respx.post(f"{_CF}/RS1/rules").mock(return_value=httpx.Response(200, json=_ruleset([{"id": "someone-else", "ref": "x"}])))
+    with pytest.raises(CloudflareError, match="does not contain it"):
+        await CloudflareClient(api_token="t").block_ip_zone(ip="1.2.3.4", zone_id="Z1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_cloudflare_unblock_ip_zone_deletes_the_rule_from_the_entry_point() -> None:
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([{"id": "rule-001"}])))
+    route = respx.delete(f"{_CF}/RS1/rules/rule-001").mock(return_value=httpx.Response(200, json=_ruleset([])))
 
     client = CloudflareClient(api_token="cf-token")
     result = await client.unblock_ip_zone(rule_id="rule-001", zone_id="Z1")
     assert result["success"] is True
+    assert route.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_cloudflare_rule_presence_is_read_back_from_the_entry_point() -> None:
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([{"id": "rule-001"}])))
+    client = CloudflareClient(api_token="t")
+    assert await client.zone_custom_rule_present("Z1", "rule-001") is True
+    assert await client.zone_custom_rule_present("Z1", "rule-002") is False
 
 
 @pytest.mark.asyncio
@@ -250,8 +299,8 @@ async def test_cloudflare_sinkhole_domain_appends_to_list() -> None:
 async def test_cloudflare_success_false_raises_cloudflareerror() -> None:
     """The unwrap helper must convert ``success: false`` payloads
     into a typed exception so the executor catches them by name."""
-    url = "https://api.cloudflare.com/client/v4/zones/Z1/rulesets/phases/http_request_firewall_custom/entrypoint/rules"
-    respx.post(url).mock(
+    respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([])))
+    respx.post(f"{_CF}/RS1/rules").mock(
         return_value=httpx.Response(
             200,
             json={"success": False, "errors": [{"code": 10000, "message": "bad zone"}], "result": None},

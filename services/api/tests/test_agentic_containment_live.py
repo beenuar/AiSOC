@@ -137,6 +137,7 @@ async def ctx():
                     await conn.execute(text("DELETE FROM authorised_tests WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agent_approvals WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agentic_block_expiries WHERE tenant_id = :t"), {"t": t})
+                    await conn.execute(text("DELETE FROM agentic_edge_rules WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agentic_containment_records WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM alerts WHERE tenant_id = :t"), {"t": t})
             await owner.dispose()
@@ -637,3 +638,144 @@ async def test_the_worker_releases_due_blocks_in_each_tenant(ctx, monkeypatch) -
     assert released.get(str(ctx.tenant)) == 1
     (run,) = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]
     assert run["block_expiries"][0]["state"] == "released"
+
+
+# ── Edge rules ───────────────────────────────────────────────────────────────
+
+JA4 = "t13d1516h2_8daaf6152771_02713d6af862"
+EXEC_PERMS = ADMIN_PERMS | {"actions:execute"}
+
+
+class _Placed:
+    def __init__(self, status: str, handle: dict | None = None) -> None:
+        self.status = status
+        self.summary = f"{status} summary"
+        self.detail = "vendor said no" if status == "failed" else ""
+        self.rollback_data = handle or {}
+
+
+def _wire_dispatch(monkeypatch, statuses: list[str], *, permitted: bool = True) -> list[dict]:
+    from app.services import execution_switches, playbook_step_dispatch
+
+    sent: list[dict] = []
+
+    async def _dispatch(db, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        sent.append(kwargs)
+        status = statuses.pop(0)
+        handle = {"vendor": "cloudflare", "zone_id": "Z1", "ruleset_id": "RS1", "rule_id": f"rule-{len(sent)}"}
+        return _Placed(status, handle if status == "executed" else None)
+
+    async def _permitted(db, tenant_id, switch):  # noqa: ANN001, ANN202
+        return permitted
+
+    monkeypatch.setattr(playbook_step_dispatch, "dispatch_step", _dispatch)
+    monkeypatch.setattr(execution_switches, "execution_permitted", _permitted)
+    return sent
+
+
+async def test_a_fingerprint_block_is_placed_and_removed_by_its_handle(ctx, monkeypatch) -> None:
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    sent = _wire_dispatch(monkeypatch, ["executed", "executed"])
+    placed = await ctx.client.post(
+        "/api/v1/agentic/edge-rules",
+        json={"kind": "fingerprint", "fingerprint": JA4.upper(), "reason": "agent tempo", "expires_minutes": 60},
+    )
+    assert placed.status_code == 201, placed.text
+    rule = placed.json()
+    assert rule["state"] == "active" and rule["removable"] is True and rule["target"] == JA4
+    assert rule["expires_at"]
+    assert sent[0]["capability"] == "block_fingerprint" and sent[0]["vendor_id"] == "cloudflare"
+    assert sent[0]["target"] == JA4 and sent[0]["dry_run"] is False
+
+    removed = await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")
+    assert removed.json() == {"id": rule["id"], "state": "removed"}
+    assert sent[1]["capability"] == "allow_fingerprint"
+    assert sent[1]["params"] == {"rule_id": "rule-1", "ruleset_id": "RS1", "cf_zone_id": "Z1"}
+    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+
+    async with ctx.owner.connect() as conn:
+        audits = (
+            (
+                await conn.execute(
+                    text("SELECT action FROM audit_log WHERE tenant_id = :t AND resource = 'agentic_edge_rule' ORDER BY created_at"),
+                    {"t": ctx.tenant},
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert audits == ["agentic:edge_rule_fingerprint", "agentic:edge_rule_removed"]
+
+
+async def test_a_virtual_patch_names_host_path_and_methods(ctx, monkeypatch) -> None:
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    sent = _wire_dispatch(monkeypatch, ["executed"])
+    placed = await ctx.client.post(
+        "/api/v1/agentic/edge-rules",
+        json={
+            "kind": "virtual_patch",
+            "host": "Shop.Example.com",
+            "path": "/api/upload",
+            "methods": ["post", "put"],
+            "reason": "exploited",
+        },
+    )
+    assert placed.json()["target"] == "shop.example.com/api/upload"
+    assert placed.json()["expires_at"] is None
+    assert sent[0]["capability"] == "virtual_patch"
+    assert sent[0]["params"] == {"reason": "exploited", "host": "shop.example.com", "path": "/api/upload", "methods": ["POST", "PUT"]}
+
+
+@pytest.mark.parametrize(
+    ("status", "state", "removable"),
+    [("pending_approval", "held", False), ("dry_run", "previewed", False), ("failed", "failed", False)],
+)
+async def test_a_rule_that_was_not_placed_says_so_and_has_nothing_to_remove(ctx, monkeypatch, status, state, removable) -> None:
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    _wire_dispatch(monkeypatch, [status], permitted=status != "dry_run")
+    rule = (
+        await ctx.client.post(
+            "/api/v1/agentic/edge-rules", json={"kind": "fingerprint", "fingerprint": JA4, "reason": "r", "expires_minutes": 30}
+        )
+    ).json()
+    assert rule["state"] == state and rule["removable"] is removable
+    assert rule["expires_at"] is None, "a rule that was never placed has nothing to expire"
+    if status == "failed":
+        assert "vendor said no" in rule["detail"]
+    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+
+
+async def test_edge_rules_need_actions_execute_and_stay_in_their_tenant(ctx, monkeypatch) -> None:
+    _wire_dispatch(monkeypatch, ["executed"])
+    ctx.act_as(ctx.tenant, READER_PERMS)
+    body = {"kind": "fingerprint", "fingerprint": JA4, "reason": "r"}
+    assert (await ctx.client.post("/api/v1/agentic/edge-rules", json=body)).status_code == 403
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    assert (await ctx.client.post("/api/v1/agentic/edge-rules", json={"kind": "virtual_patch", "reason": "r"})).status_code == 422
+    assert (await ctx.client.post("/api/v1/agentic/edge-rules", json={**body, "expires_minutes": 1})).status_code == 422
+    rule = (await ctx.client.post("/api/v1/agentic/edge-rules", json=body)).json()
+
+    ctx.act_as(ctx.other, EXEC_PERMS)
+    assert (await ctx.client.get("/api/v1/agentic/edge-rules")).json()["rules"] == []
+    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+
+
+async def test_an_edge_rule_with_an_end_time_is_removed_by_the_worker(ctx, monkeypatch) -> None:
+    from app.workers import agentic_block_expiry
+
+    ctx.act_as(ctx.tenant, EXEC_PERMS)
+    sent = _wire_dispatch(monkeypatch, ["executed", "executed"])
+    rule = (
+        await ctx.client.post(
+            "/api/v1/agentic/edge-rules", json={"kind": "fingerprint", "fingerprint": JA4, "reason": "r", "expires_minutes": 5}
+        )
+    ).json()
+    async with ctx.owner.begin() as conn:
+        await conn.execute(
+            text("UPDATE agentic_edge_rules SET expires_at = now() - interval '1 minute' WHERE id = CAST(:id AS uuid)"), {"id": rule["id"]}
+        )
+    released = await agentic_block_expiry.run_once()
+    assert released.get(str(ctx.tenant)) == 1
+    assert sent[1]["capability"] == "allow_fingerprint" and sent[1]["requested_by"] == "agentic-edge-rule:expiry"
+    (listed,) = (await ctx.client.get("/api/v1/agentic/edge-rules")).json()["rules"]
+    assert listed["state"] == "removed" and listed["removed_at"]

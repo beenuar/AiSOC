@@ -97,6 +97,39 @@ where each release stands. The API sweeps due releases once a minute
 (`AGENTIC_BLOCK_EXPIRY_ENABLED`, on by default, and
 `AGENTIC_BLOCK_EXPIRY_INTERVAL_SECONDS`).
 
+## At the edge: fingerprint blocks and virtual patches
+
+An AI attack agent rotates its addresses and keeps its client. When an agent
+was keyed on its TLS fingerprint, its row on the **AI Attack Agents** page
+offers **Block this client's JA4 at the edge** (or JA3). Under **At the edge**,
+**Close this path** places a virtual patch: it closes one path prefix on one
+host, for the methods you name or for all of them, while the fix is written.
+
+Both are Cloudflare custom rules in the zone's `http_request_firewall_custom`
+phase:
+
+- A fingerprint block matches `cf.bot_management.ja4` or
+  `cf.bot_management.ja3_hash`, both of which need Cloudflare Bot Management
+  on an Enterprise plan.
+- A virtual patch matches `http.host`, a path prefix and, if you name them,
+  the methods.
+
+The fingerprint, host and path are checked before any expression is built.
+A fingerprint must have the JA4 or JA3 shape, a host must be a hostname, and
+a path must be a plain path. A patch on `/`, which would close the whole site,
+is refused.
+
+Each rule goes through the same governed dispatch as any response action.
+Both kinds are high impact and need an analyst, so a rule may show as
+**waiting for an analyst** before anything is placed. After the rule is
+added, the executor reads it back from the zone and reports **verified** or
+**failed**. Each placed rule keeps the id Cloudflare returned for it, so
+**Remove**, or the end time you gave it, removes exactly that rule.
+
+A fingerprint names a client build, not one person. That is why the block is
+offered only for a source classified as an agent and keyed on its
+fingerprint, never for one seen from people.
+
 ## Authorised tests
 
 A red-team or purple-team exercise looks exactly like the intrusion it
@@ -150,6 +183,9 @@ dry run and is never recorded.
 | `GET /api/v1/agentic/authorised-tests` | `settings:read` | Registered tests, with state and whether each still verifies |
 | `POST /api/v1/agentic/authorised-tests` | `settings:write` | Registers a signed test window; audited |
 | `DELETE /api/v1/agentic/authorised-tests/{id}` | `settings:write` | Ends a test early; audited |
+| `GET /api/v1/agentic/edge-rules` | `alerts:read` | Fingerprint blocks and virtual patches, and where each stands |
+| `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
+| `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
 | `POST /api/v1/approvals/{id}/escalate` | `approvals:write` | Escalates an unanswered approval once (called by the playbook sweeper) |
 
 Both SDKs expose these calls as `agentic.containment`, `agentic.containment_tempo`

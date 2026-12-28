@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services import agentic_containment
+from app.services import agentic_containment, agentic_edge_rules
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -273,3 +273,89 @@ async def get_containment_tempo(
     days: Annotated[int, Query(ge=1, le=365)] = 30,
 ) -> dict[str, Any]:
     return await agentic_containment.tempo(db, user.tenant_id, days=days)
+
+
+# ── Edge rules: fingerprint blocks and virtual patches ──────────────────────
+
+
+class EdgeRuleIn(BaseModel):
+    kind: Literal["fingerprint", "virtual_patch"]
+    reason: str = Field(..., min_length=1, max_length=500)
+    fingerprint: str | None = Field(default=None, max_length=64, description="JA4 or JA3, for kind=fingerprint.")
+    host: str | None = Field(default=None, max_length=253, description="The host to patch, for kind=virtual_patch.")
+    path: str | None = Field(default=None, max_length=256, description="The path prefix to close, for kind=virtual_patch.")
+    methods: list[str] | None = Field(default=None, max_length=7, description="Only these methods; all when empty.")
+    expires_minutes: int | None = Field(default=None, ge=5, le=43200, description="Remove the rule after this long.")
+
+
+@router.get("/edge-rules", summary="Fingerprint blocks and virtual patches placed at the edge, and where each stands")
+async def get_edge_rules(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return {"rules": await agentic_edge_rules.list_rules(db, user.tenant_id)}
+
+
+@router.post(
+    "/edge-rules",
+    status_code=status.HTTP_201_CREATED,
+    summary="Block a client fingerprint or close a path at the edge, through governed dispatch",
+)
+async def post_edge_rule(
+    body: EdgeRuleIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("actions:execute"))],
+) -> dict[str, Any]:
+    try:
+        rule = await agentic_edge_rules.place(
+            db,
+            user.tenant_id,
+            kind=body.kind,
+            reason=body.reason,
+            fingerprint=body.fingerprint,
+            host=body.host,
+            path=body.path,
+            methods=body.methods,
+            expires_minutes=body.expires_minutes,
+            requested_by=f"user:{user.email}",
+            created_by=user.user_id,
+        )
+    except agentic_edge_rules.EdgeRuleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action=f"agentic:edge_rule_{body.kind}",
+        resource="agentic_edge_rule",
+        resource_id=rule["id"],
+        changes={"target": rule["target"], "state": rule["state"], "expires_at": rule["expires_at"], "reason": body.reason},
+    )
+    await db.commit()
+    return rule
+
+
+@router.delete("/edge-rules/{rule_id}", summary="Remove an edge rule by the handle the vendor returned for it")
+async def delete_edge_rule(
+    rule_id: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("actions:execute"))],
+) -> dict[str, Any]:
+    state = await agentic_edge_rules.remove(db, user.tenant_id, rule_id, requested_by=f"user:{user.email}")
+    if state is None:
+        raise HTTPException(status_code=404, detail="No removable edge rule with that id in this tenant.")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:edge_rule_removed",
+        resource="agentic_edge_rule",
+        resource_id=rule_id,
+        changes={"state": state},
+    )
+    await db.commit()
+    return {"id": rule_id, "state": state}

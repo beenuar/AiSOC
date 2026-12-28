@@ -9374,6 +9374,7 @@ export interface AgenticActor {
   distinct_paths: number;
   user_agent_family: string;
   tls_kind: string;
+  tls_fingerprint: string;
   host: string;
   mutation_examples: { blocked: string; retried_as: string }[];
   alerts: number;
@@ -9559,6 +9560,32 @@ export interface ContainmentTempo {
   runs: ContainmentRun[];
 }
 
+export interface EdgeRule {
+  id: string;
+  kind: 'fingerprint' | 'virtual_patch';
+  target: string;
+  params: Record<string, unknown>;
+  reason: string;
+  vendor_id: string;
+  state: 'active' | 'held' | 'previewed' | 'failed' | 'removing' | 'removed' | 'removal_held' | 'removal_failed';
+  detail: string | null;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  removed_at: string | null;
+  removable: boolean;
+}
+
+export interface EdgeRuleRequest {
+  kind: 'fingerprint' | 'virtual_patch';
+  reason: string;
+  fingerprint?: string;
+  host?: string;
+  path?: string;
+  methods?: string[];
+  expires_minutes?: number | null;
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9631,6 +9658,14 @@ export const agenticApi = {
   containmentTempo: (days = 30) =>
     request<ContainmentTempo>('/api/v1/agentic/containment/tempo', { params: { days: String(days) } }),
   authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
+  edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
+  /** Blocks a client fingerprint or closes a path at the edge, through governed dispatch. Needs actions:execute. */
+  placeEdgeRule: (rule: EdgeRuleRequest) =>
+    request<EdgeRule>('/api/v1/agentic/edge-rules', { method: 'POST', body: JSON.stringify(rule) }),
+  removeEdgeRule: (ruleId: string) =>
+    request<{ id: string; state: EdgeRule['state'] }>(`/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`, {
+      method: 'DELETE',
+    }),
   /** Registers a signed test window; containment stands down inside it. Needs settings:write. */
   registerTest: (registration: AuthorisedTestRegistration) =>
     request<AuthorisedTest>('/api/v1/agentic/authorised-tests', { method: 'POST', body: JSON.stringify(registration) }),

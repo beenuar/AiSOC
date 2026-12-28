@@ -103,6 +103,7 @@ class AgenticActor:
     distinct_paths: int
     user_agent_family: str
     tls_kind: str
+    tls_fingerprint: str
     host: str
     mutation_examples: list[dict[str, Any]]
     alerts: int
@@ -178,6 +179,7 @@ def _actor(row: Any) -> AgenticActor:
         distinct_paths=_int(latest.get("distinct_paths")),
         user_agent_family=str(latest.get("user_agent_family") or ""),
         tls_kind=str(latest.get("tls_kind") or ""),
+        tls_fingerprint=str(latest.get("tls_fingerprint") or ""),
         host=str(latest.get("host") or ""),
         mutation_examples=[m for m in latest.get("mutation_examples") or [] if isinstance(m, dict)],
         alerts=_int(row.alerts),

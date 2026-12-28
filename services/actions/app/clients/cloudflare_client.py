@@ -36,6 +36,7 @@ Credentials expected in ``ActionRequest.parameters``:
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import httpx
@@ -77,34 +78,89 @@ class CloudflareClient:
             raise CloudflareError(f"Cloudflare API error: {body.get('errors')}")
         return body.get("result") or {}
 
+    # Zone custom rules live in the ``http_request_firewall_custom`` phase
+    # entry point ruleset. The documented single-rule operations address the
+    # ruleset by its id, so the id is read first:
+    #   GET    /zones/{zone_id}/rulesets/phases/{phase}/entrypoint
+    #   POST   /zones/{zone_id}/rulesets/{ruleset_id}/rules
+    #   DELETE /zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}
+    #   POST   /zones/{zone_id}/rulesets   (when the zone has no entry point yet)
+    #   https://developers.cloudflare.com/ruleset-engine/rulesets-api/add-rule/
+    #   https://developers.cloudflare.com/ruleset-engine/rulesets-api/delete-rule/
+    #   https://developers.cloudflare.com/ruleset-engine/rulesets-api/create/
+    # Adding a rule answers with the whole ruleset, not the rule, so each rule
+    # AiSOC adds carries a ``ref`` of its own ("a user-defined external
+    # identifier that must be unique for each rule in a ruleset") and the new
+    # rule's id is read back by that ref. Taking ``result.id`` would be the
+    # ruleset's id, and a later delete would address the wrong object.
+    _CUSTOM_PHASE = "http_request_firewall_custom"
+
+    async def _entrypoint(self, client: httpx.AsyncClient, zone_id: str) -> dict[str, Any] | None:
+        """The zone's custom-rules entry point ruleset, or ``None`` when it has none yet."""
+        url = f"{_BASE}/zones/{zone_id}/rulesets/phases/{self._CUSTOM_PHASE}/entrypoint"
+        resp = await client.get(url, headers=self._headers())
+        if resp.status_code == 404:
+            return None
+        return self._unwrap(resp)
+
+    async def add_zone_custom_rule(self, zone_id: str, expression: str, description: str, *, action: str = "block") -> dict[str, Any]:
+        """Add one custom rule to the zone and return ``{ruleset_id, rule_id, ref}``."""
+        ref = f"aisoc-{uuid.uuid4().hex}"
+        rule = {"action": action, "expression": expression, "description": description, "enabled": True, "ref": ref}
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            entrypoint = await self._entrypoint(client, zone_id)
+            if entrypoint is None:
+                resp = await client.post(
+                    f"{_BASE}/zones/{zone_id}/rulesets",
+                    headers=self._headers(),
+                    json={"name": "default", "kind": "zone", "phase": self._CUSTOM_PHASE, "rules": [rule]},
+                )
+            else:
+                resp = await client.post(f"{_BASE}/zones/{zone_id}/rulesets/{entrypoint['id']}/rules", headers=self._headers(), json=rule)
+            ruleset = self._unwrap(resp)
+        added = next((r for r in ruleset.get("rules") or [] if r.get("ref") == ref), None)
+        if added is None or not added.get("id"):
+            raise CloudflareError("Cloudflare accepted the rule but the ruleset it returned does not contain it")
+        return {"ruleset_id": ruleset.get("id"), "rule_id": added["id"], "ref": ref}
+
+    async def delete_zone_custom_rule(self, zone_id: str, rule_id: str, ruleset_id: str | None = None) -> dict[str, Any]:
+        """Delete one custom rule. Resolves the entry point ruleset when its id is not known."""
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            if not ruleset_id:
+                entrypoint = await self._entrypoint(client, zone_id)
+                if entrypoint is None:
+                    raise CloudflareError(f"zone {zone_id} has no custom rules, so rule {rule_id} cannot be there")
+                ruleset_id = str(entrypoint["id"])
+            resp = await client.delete(f"{_BASE}/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}", headers=self._headers())
+            self._unwrap(resp)
+        return {"success": True, "rule_id": rule_id, "ruleset_id": ruleset_id}
+
+    async def zone_custom_rule_present(self, zone_id: str, rule_id: str) -> bool:
+        """Whether the zone's custom rules still contain ``rule_id``. The verification read."""
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            entrypoint = await self._entrypoint(client, zone_id)
+        if entrypoint is None:
+            return False
+        return any(r.get("id") == rule_id for r in entrypoint.get("rules") or [])
+
     async def block_ip_zone(self, ip: str, zone_id: str, description: str = "AiSOC block") -> dict[str, Any]:
-        """Add a zone-level WAF custom rule that blocks ``ip``.
+        """Add a zone-level WAF custom rule that blocks ``ip``."""
+        added = await self.add_zone_custom_rule(zone_id, f"(ip.src eq {ip})", description)
+        logger.info("cloudflare.block_ip_zone.success", ip=ip, zone_id=zone_id)
+        return {
+            "success": True,
+            "action": "block_ip",
+            "ip": ip,
+            "zone_id": zone_id,
+            "rule_id": added["rule_id"],
+            "ruleset_id": added["ruleset_id"],
+        }
 
-        We use the rulesets API's "entrypoint" (phase
-        ``http_request_firewall_custom``) because that's the
-        attachment point custom rules live at on every zone.
-        """
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            rule = {
-                "action": "block",
-                "expression": f"(ip.src eq {ip})",
-                "description": description,
-                "enabled": True,
-            }
-            url = f"{_BASE}/zones/{zone_id}/rulesets/phases/http_request_firewall_custom/entrypoint/rules"
-            resp = await client.post(url, headers=self._headers(), json=rule)
-            result = self._unwrap(resp)
-            logger.info("cloudflare.block_ip_zone.success", ip=ip, zone_id=zone_id)
-            return {"success": True, "action": "block_ip", "ip": ip, "zone_id": zone_id, "rule_id": result.get("id")}
-
-    async def unblock_ip_zone(self, rule_id: str, zone_id: str) -> dict[str, Any]:
+    async def unblock_ip_zone(self, rule_id: str, zone_id: str, ruleset_id: str | None = None) -> dict[str, Any]:
         """Remove a WAF custom rule by rule_id."""
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            url = f"{_BASE}/zones/{zone_id}/rulesets/phases/http_request_firewall_custom/entrypoint/rules/{rule_id}"
-            resp = await client.delete(url, headers=self._headers())
-            resp.raise_for_status()
-            logger.info("cloudflare.unblock_ip_zone.success", rule_id=rule_id, zone_id=zone_id)
-            return {"success": True, "action": "unblock_ip", "rule_id": rule_id}
+        await self.delete_zone_custom_rule(zone_id, rule_id, ruleset_id)
+        logger.info("cloudflare.unblock_ip_zone.success", rule_id=rule_id, zone_id=zone_id)
+        return {"success": True, "action": "unblock_ip", "rule_id": rule_id}
 
     async def sinkhole_domain(self, domain: str, account_id: str, list_id: str) -> dict[str, Any]:
         """Append ``domain`` to a Cloudflare Gateway destination list.

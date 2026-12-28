@@ -3482,6 +3482,83 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/edge-rules:
+    get:
+      tags:
+      - agentic
+      summary: Fingerprint blocks and virtual patches placed at the edge, and where
+        each stands
+      operationId: get_edge_rules_api_v1_agentic_edge_rules_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Edge Rules Api V1 Agentic Edge Rules Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Block a client fingerprint or close a path at the edge, through governed
+        dispatch
+      operationId: post_edge_rule_api_v1_agentic_edge_rules_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdgeRuleIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Edge Rule Api V1 Agentic Edge Rules Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/edge-rules/{rule_id}:
+    delete:
+      tags:
+      - agentic
+      summary: Remove an edge rule by the handle the vendor returned for it
+      operationId: delete_edge_rule_api_v1_agentic_edge_rules__rule_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Delete Edge Rule Api V1 Agentic Edge Rules  Rule Id  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -36084,6 +36161,62 @@ components:
       - valid_from
       - created_at
       title: EdgeOut
+    EdgeRuleIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - fingerprint
+          - virtual_patch
+          title: Kind
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        fingerprint:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Fingerprint
+          description: JA4 or JA3, for kind=fingerprint.
+        host:
+          anyOf:
+          - type: string
+            maxLength: 253
+          - type: 'null'
+          title: Host
+          description: The host to patch, for kind=virtual_patch.
+        path:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Path
+          description: The path prefix to close, for kind=virtual_patch.
+        methods:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 7
+          - type: 'null'
+          title: Methods
+          description: Only these methods; all when empty.
+        expires_minutes:
+          anyOf:
+          - type: integer
+            maximum: 43200.0
+            minimum: 5.0
+          - type: 'null'
+          title: Expires Minutes
+          description: Remove the rule after this long.
+      type: object
+      required:
+      - kind
+      - reason
+      title: EdgeRuleIn
     EffectiveAutonomy:
       properties:
         tier:

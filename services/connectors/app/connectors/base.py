@@ -360,6 +360,13 @@ class Capability(str, Enum):
     # in ai_provider_clients.py rather than left as a verb with no arm.
     SET_SPEND_CAP = "set_spend_cap"
     RESTORE_SPEND_CAP = "restore_spend_cap"
+    # Edge rules against AI attack agents. An agent rotates addresses and
+    # keeps its client, so the edge blocks the client's TLS fingerprint; a
+    # path being exploited can be closed at the edge until a fix ships.
+    BLOCK_FINGERPRINT = "block_fingerprint"
+    ALLOW_FINGERPRINT = "allow_fingerprint"
+    VIRTUAL_PATCH = "virtual_patch"
+    REMOVE_VIRTUAL_PATCH = "remove_virtual_patch"
 
 
 # Ordered groupings used by the UI to render checkbox groups. The agent
