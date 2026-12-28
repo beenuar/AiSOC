@@ -102,6 +102,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_host_inventory",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_intel_actions",
       "read_only": true,
       "default_enabled": true
