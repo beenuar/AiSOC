@@ -143,6 +143,8 @@ class BehaviourFinding:
     hostname: str | None = None
     domain: str | None = None
     url: str | None = None
+    #: The identity containment acts on (revoke its sessions, disable it).
+    username: str | None = None
     evidence: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -659,6 +661,9 @@ class DelegationWatch:
                 tactics=["defense-evasion", "privilege-escalation"],
                 techniques=DETECTION_TECHNIQUES["agentic-delegated-action-unprecedented"],
                 at=event_time(fields),
+                # The agent's own principal: revoking it stops the agent, and
+                # leaves the person whose access it borrowed signed in.
+                username=agent,
                 evidence=[
                     {
                         "agent": agent,
@@ -685,6 +690,7 @@ class DelegationWatch:
             tactics=["defense-evasion"],
             techniques=DETECTION_TECHNIQUES["agentic-unattributed-sensitive-action"],
             at=event_time(fields),
+            username=agent,
             evidence=[{"agent": agent, "action": action, "sensitivity": sensitivity}],
         )
 
@@ -736,6 +742,7 @@ def build_alert(message: dict[str, Any], finding: BehaviourFinding) -> RawAlert 
         hostname=finding.hostname,
         domain=finding.domain,
         url=finding.url,
+        username=finding.username,
         mitre_tactics=finding.tactics,
         mitre_techniques=finding.techniques,
         raw_event=ocsf,

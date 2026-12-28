@@ -124,6 +124,17 @@ SCENARIOS: dict[str, Scenario] = {
             default_actions=("block_ip",),
             why="Something read a decoy and is acting on what it found. Nobody legitimate holds those values.",
         ),
+        Scenario(
+            key="delegated_action",
+            label="An AI agent acting beyond its person, or for nobody",
+            rules=("agentic-delegated-action-unprecedented", "agentic-unattributed-sensitive-action"),
+            allowed=("revoke_session", "disable_user"),
+            default_actions=("revoke_session",),
+            why=(
+                "An AI agent took a sensitive action its person never takes, or one no person is accountable for. "
+                "The identity acted on is the agent's own principal; the person stays signed in."
+            ),
+        ),
     )
 }
 

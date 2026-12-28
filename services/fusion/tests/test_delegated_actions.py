@@ -23,7 +23,7 @@ import json
 from typing import Any
 
 import pytest
-from app.services.agentic_behaviours import AgenticBehaviours, DelegationWatch
+from app.services.agentic_behaviours import AgenticBehaviours, DelegationWatch, build_alert
 from app.services.baselines import BaselineStore
 from app.services.detection_engine import DetectionEngine
 
@@ -149,6 +149,17 @@ async def test_an_agent_doing_something_sensitive_for_nobody_is_a_finding() -> N
     assert finding.rule_id == "agentic-unattributed-sensitive-action"
     assert finding.severity.value == "medium"
     assert "no person" in finding.description
+
+
+async def test_the_alert_names_the_agent_as_the_identity_containment_acts_on() -> None:
+    # Containment revokes the alert's identity. For a delegated action that is
+    # the agent's own principal, never the person whose access it borrowed.
+    for fields in (_fields(), _fields(actor_on_behalf_of=None, baseline_action_rarity=None, event_sensitivity="critical")):
+        finding = await DelegationWatch(_ClaimRedis()).observe("t-1", fields)
+        assert finding is not None
+        alert = build_alert({"tenant_id": "00000000-0000-0000-0000-000000000001", "ocsf_event": {}}, finding)
+        assert alert is not None
+        assert alert.username == "copilot-7"
 
 
 async def test_the_watch_runs_with_the_others() -> None:

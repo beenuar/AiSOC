@@ -28,6 +28,7 @@ has a fixed set of actions it may take. You choose which of them to use.
 | Rotating webhook and callback endpoints | `agentic-callback-rotation` | Block the source, isolate the host |
 | First model API call from a host | `agentic-llm-egress-first` | Isolate the host |
 | A decoy's credentials or hostname used | `agentic-decoy-marker-used` | Block the source, isolate the host |
+| An AI agent acting beyond its person, or for nobody | `agentic-delegated-action-unprecedented`, `agentic-unattributed-sensitive-action` | Revoke the agent's sessions, disable the agent's identity (never the person it acted for) |
 
 The actions are checked against this table whenever a policy is saved and
 whenever it is read. A credential burst cannot isolate a host, even if
