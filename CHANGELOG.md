@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hosts and telemetry health** (#2687, from #2671). `/hosts` lists every
+  host that sent telemetry in a window whether or not it alerted, with its
+  events, last event, sources, collectors and alerts, and a link to its events
+  in Explore; the collectors that relayed them, kept apart from their hosts;
+  and registered hosts and collectors as reporting, quiet (within their own
+  usual rhythm), stale or silent. The MSSP portfolio shows hosts per customer,
+  never merging the same name across customers. Inbox and syslog events now
+  carry their collector (the ingest token's label) as `metadata.collector`;
+  the generic JSON template files a forwarded Windows event under its
+  `Computer`; and the lake now reads `device.hostname`, which syslog events
+  carry and which never reached the host column before. Also
+  `GET /api/v1/hosts/inventory`, expected-source routes, both SDKs, and the
+  read-only MCP tool `aisoc_host_inventory`; the MCP server now advertises 51
+  tools. Migration `215_expected_telemetry_sources.sql`.
 - **AI attack agents are told apart from people and from scanners.** Fusion
   now measures the loop an agentic offensive framework runs, per source of web
   requests: bursts of requests separated by the seconds a model spends

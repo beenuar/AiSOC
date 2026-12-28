@@ -25,6 +25,7 @@ import { mcpGatewayPoliciesTool } from "./aiEstate.js";
 import { getAlertTool, listAlertsTool } from "./alerts.js";
 import { forensicPlanTool, listForensicCollectionsTool, readForensicCollectionTool } from "./forensics.js";
 import { aiThreatCoverageTool } from "./coverage.js";
+import { hostInventoryTool } from "./hosts.js";
 import {
   getCaseTool,
   listCasesTool,
@@ -94,6 +95,8 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listAgenticBehavioursTool,
   agenticFrameworkCoverageTool,
   promoteAgenticActorIndicatorsTool,
+  // Hosts that send telemetry, their collectors, and expected sources. Read-only.
+  hostInventoryTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,
