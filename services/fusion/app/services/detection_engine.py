@@ -50,6 +50,7 @@ from typing import Any
 import structlog
 
 from app.models.alert import AlertSeverity, RawAlert
+from app.services.agentic_tempo import vendor_event_time
 from app.services.attack_tactics import tactics_for
 from app.services.derived_fields import enrich, requested_derived_fields
 from app.services.detection_matcher import matches
@@ -444,6 +445,10 @@ class DetectionEngine:
             mitre_tactics=tactics_for(hit.mitre),
             mitre_techniques=hit.mitre,
             raw_event=ocsf,
+            # The vendor's time, so a story's velocity can be measured. None
+            # when the connector names no time it can parse; see
+            # `vendor_event_time` for why the OCSF `time` is not used.
+            event_time=vendor_event_time(ocsf),
             connector_id=connector_id,
             connector_type=connector_type,
             ocsf_class_uid=class_uid,

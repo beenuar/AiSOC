@@ -3078,6 +3078,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors:
+    get:
+      tags:
+      - agentic
+      summary: Sources whose requests show an AI attack agent's tempo, agentic first
+      operationId: get_agentic_actors_api_v1_agentic_actors_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Hours
+      - name: mode
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - agentic
+            - automated
+            - unknown
+            type: string
+          - type: 'null'
+          title: Mode
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actors Api V1 Agentic Actors Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors/{actor_key}/alerts:
+    get:
+      tags:
+      - agentic
+      summary: Every alert in the window from one actor, newest first
+      operationId: get_agentic_actor_alerts_api_v1_agentic_actors__actor_key__alerts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: actor_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Actor Key
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actor Alerts Api V1 Agentic Actors  Actor
+                  Key  Alerts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:

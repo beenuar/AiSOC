@@ -72,6 +72,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_security_lake_deliveries` | `settings:read` |
 | `aisoc_residency_posture` | `settings:read` |
 | `aisoc_list_expected_activity`, `aisoc_preview_expected_activity` | `settings:read` |
+| `aisoc_list_agentic_actors`, `aisoc_agentic_actor_alerts` | `alerts:read` |
 | `aisoc_federated_search` | `connectors:read` |
 | `aisoc_archive_iceberg` | `settings:read` |
 
@@ -128,7 +129,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **45 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **47 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **Seventeen of the eighteen are read-only.** The exception is `aisoc_run_investigation`, which starts an agent run, and it is annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -165,6 +166,8 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_rule_exceptions` | `rule_id` | The tenant's exceptions on one detection rule, with each one's conditions, reason, author, expiry and suppressed count. |
 | `aisoc_list_expected_activity` | none | The duties triage checks findings against: actor, actions, targets, source networks and expiry. |
 | `aisoc_preview_expected_activity` | `alert_id` | What triage would record about one stored alert against the duties as they are now. A match never closes or downgrades an alert. |
+| `aisoc_list_agentic_actors` | `hours`, `mode` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
+| `aisoc_agentic_actor_alerts` | `actor_key`, `hours` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |
 | `aisoc_agent_delegations` | `case_id?`, `limit?` | Outside A2A agents registered with AiSOC and the tasks delegated to them, with state and answer. |
 | `aisoc_get_investigation` | `run_id` | Run summary (status, duration, agents involved, cost). |

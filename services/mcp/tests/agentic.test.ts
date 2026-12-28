@@ -1,0 +1,64 @@
+/**
+ * The AI attack agent reads must reach the routes the API serves
+ * (services/api/app/api/v1/endpoints/agentic.py) and nothing that writes.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it, vi } from "vitest";
+
+import type { AisocClient } from "../src/client.js";
+import type { Logger } from "../src/config.js";
+import { agenticActorAlertsTool, listAgenticActorsTool } from "../src/tools/agentic.js";
+import type { ToolContext } from "../src/tools/types.js";
+
+const SILENT_LOG: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+
+function ctxReturning(body: unknown) {
+  const get = vi.fn().mockResolvedValue(body);
+  const post = vi.fn();
+  const ctx: ToolContext = { client: { get, post } as unknown as AisocClient, log: SILENT_LOG };
+  return { ctx, get, post };
+}
+
+describe("aisoc_list_agentic_actors", () => {
+  it("reads the actors route with the window and an optional classification", async () => {
+    const { ctx, get, post } = ctxReturning({ actors: [] });
+    await listAgenticActorsTool.handle(ctx, listAgenticActorsTool.schema.parse({}));
+    expect(get).toHaveBeenLastCalledWith("/api/v1/agentic/actors", { query: { hours: "24" } });
+    await listAgenticActorsTool.handle(ctx, listAgenticActorsTool.schema.parse({ hours: 168, mode: "agentic" }));
+    expect(get).toHaveBeenLastCalledWith("/api/v1/agentic/actors", { query: { hours: "168", mode: "agentic" } });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("refuses a window or classification the API would refuse", () => {
+    expect(() => listAgenticActorsTool.schema.parse({ hours: 0 })).toThrow();
+    expect(() => listAgenticActorsTool.schema.parse({ hours: 721 })).toThrow();
+    expect(() => listAgenticActorsTool.schema.parse({ mode: "sentient" })).toThrow();
+  });
+});
+
+describe("aisoc_agentic_actor_alerts", () => {
+  it("reads one actor's alerts, encoding the key", async () => {
+    const { ctx, get } = ctxReturning({ alerts: [] });
+    await agenticActorAlertsTool.handle(ctx, agenticActorAlertsTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5d6e2" }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/actors/fp%3A0d4c2b8e91a7f3c5d6e2/alerts", { query: { hours: "24" } });
+    await agenticActorAlertsTool.handle(ctx, agenticActorAlertsTool.schema.parse({ actor_key: "ip:2001:db8::7", hours: 48 }));
+    expect(get).toHaveBeenLastCalledWith("/api/v1/agentic/actors/ip%3A2001%3Adb8%3A%3A7/alerts", { query: { hours: "48" } });
+  });
+
+  it("refuses anything that is not an actor key", () => {
+    expect(() => agenticActorAlertsTool.schema.parse({ actor_key: "../../settings" })).toThrow();
+    expect(() => agenticActorAlertsTool.schema.parse({ actor_key: "fp:../x" })).toThrow();
+  });
+});
+
+describe("every agentic tool", () => {
+  it("declares itself read-only, and is", () => {
+    for (const t of [listAgenticActorsTool, agenticActorAlertsTool]) {
+      expect(t.metadata.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    }
+    const source = readFileSync(fileURLToPath(new URL("../src/tools/agentic.ts", import.meta.url)), "utf8");
+    expect(source).not.toMatch(/client\.(post|put|patch|delete)\b/);
+  });
+});

@@ -74,6 +74,9 @@
     },
     "expected-activity": {
       "prefixes": ["/api/v1/expected-activity"]
+    },
+    "agentic": {
+      "prefixes": ["/api/v1/agentic"]
     }
   }
 }

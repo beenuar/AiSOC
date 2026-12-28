@@ -1,0 +1,347 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import useSWR from 'swr';
+import { agenticApi, type AgenticActor, type AgenticMode } from '@/lib/api';
+import { docs } from '@/lib/docs';
+
+const WHEN = new Intl.DateTimeFormat('en', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'UTC',
+});
+
+function when(iso: string): string {
+  return `${WHEN.format(new Date(iso))} UTC`;
+}
+
+const WINDOWS: { hours: number; label: string }[] = [
+  { hours: 24, label: 'Last 24 hours' },
+  { hours: 168, label: 'Last 7 days' },
+  { hours: 720, label: 'Last 30 days' },
+];
+
+const MODE_LABEL: Record<AgenticMode, string> = {
+  agentic: 'AI agent',
+  automated: 'Automated',
+  unknown: 'Not classified',
+};
+
+const MODE_STYLE: Record<AgenticMode, string> = {
+  agentic: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+  automated: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
+  unknown: 'border-surface-border text-fg-muted',
+};
+
+function ModeBadge({ mode }: { mode: AgenticMode }) {
+  return <span className={`rounded border px-1.5 py-0.5 text-[11px] ${MODE_STYLE[mode]}`}>{MODE_LABEL[mode]}</span>;
+}
+
+function who(actor: AgenticActor): string {
+  if (actor.key_kind === 'fingerprint') {
+    const n = actor.addresses.length;
+    return `${n} address${n === 1 ? '' : 'es'} behind one ${actor.tls_kind || 'TLS'} fingerprint`;
+  }
+  return actor.addresses[0] ?? actor.actor_key.replace(/^ip:/, '');
+}
+
+function ActorAlerts({ actorKey, hours }: { actorKey: string; hours: number }) {
+  const { data, error, isLoading } = useSWR(['agentic-alerts', actorKey, hours], () => agenticApi.alerts(actorKey, hours), {
+    shouldRetryOnError: false,
+  });
+  if (isLoading) return <p className="text-sm text-fg-muted">Loading alerts…</p>;
+  if (error || !data) {
+    return (
+      <p className="text-sm text-fg-muted">
+        Alerts could not be loaded{error instanceof Error ? `: ${error.message}` : ''}.
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-fg-muted">
+            <th className="py-1.5 pr-3 font-medium">Raised</th>
+            <th className="py-1.5 pr-3 font-medium">Alert</th>
+            <th className="py-1.5 pr-3 font-medium">Severity</th>
+            <th className="py-1.5 pr-3 font-medium">Stage</th>
+            <th className="py-1.5 font-medium">Story</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.alerts.map((a) => (
+            <tr key={a.id} className="border-t border-surface-border text-fg-primary">
+              <td className="py-2 pr-3 whitespace-nowrap">{when(a.created_at)}</td>
+              <td className="py-2 pr-3">
+                <Link href={`/alerts/${a.id}`} className="hover:underline">
+                  {a.title}
+                </Link>
+              </td>
+              <td className="py-2 pr-3">{a.severity}</td>
+              <td className="py-2 pr-3">{a.chain_stage ?? '—'}</td>
+              <td className="py-2">
+                {a.chain_id ? (
+                  <Link href="/campaigns" className="font-mono text-xs hover:underline">
+                    {a.chain_id}
+                  </Link>
+                ) : (
+                  '—'
+                )}
+                {a.machine_speed ? <span className="ml-2 text-xs text-red-200">machine speed</span> : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">Why</h3>
+        {actor.signals.length > 0 ? (
+          <ul className="mt-1 space-y-1 text-sm text-fg-primary">
+            {actor.signals.map((s) => (
+              <li key={s.kind}>
+                {s.label} <span className="text-fg-muted">· {s.detail} · weight {s.weight}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-sm text-fg-muted">No signal is present in the tracker&apos;s latest state for this source.</p>
+        )}
+        <p className="mt-1 text-xs text-fg-muted">
+          Score {actor.score.toFixed(2)} against a threshold of {actor.threshold}. Only a source that adapts (a blocked
+          payload retried in a new form, or bursts separated by model-length pauses) is called an AI agent; speed alone
+          makes a source automated.
+        </p>
+      </div>
+
+      {actor.mutation_examples.length > 0 ? (
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">Blocked, then retried</h3>
+          <ul className="mt-1 space-y-2">
+            {actor.mutation_examples.map((m, i) => (
+              <li key={i} className="rounded border border-surface-border p-2 font-mono text-xs text-fg-primary">
+                <div>
+                  <span className="text-fg-muted">blocked </span>
+                  {m.blocked}
+                </div>
+                <div>
+                  <span className="text-fg-muted">retried </span>
+                  {m.retried_as}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+        <div>
+          <dt className="text-xs text-fg-muted">Requests in window</dt>
+          <dd className="text-fg-primary">{actor.requests_in_window}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-muted">Think cycles</dt>
+          <dd className="text-fg-primary">{actor.think_cycles}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-muted">Distinct paths</dt>
+          <dd className="text-fg-primary">{actor.distinct_paths}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-muted">Stories running at once</dt>
+          <dd className="text-fg-primary">{actor.parallel_chains || '—'}</dd>
+        </div>
+      </dl>
+
+      {actor.addresses.length > 0 ? (
+        <p className="text-sm text-fg-primary">
+          <span className="text-fg-muted">Addresses: </span>
+          <span className="font-mono text-xs">{actor.addresses.join(', ')}</span>
+        </p>
+      ) : null}
+
+      <ActorAlerts actorKey={actor.actor_key} hours={hours} />
+    </div>
+  );
+}
+
+function ActorRow({ actor, open, onToggle, hours }: { actor: AgenticActor; open: boolean; onToggle: () => void; hours: number }) {
+  return (
+    <li className="rounded-lg border border-surface-border bg-surface-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left"
+      >
+        <span className="flex items-center gap-2">
+          <ModeBadge mode={actor.mode} />
+          <span className="text-sm text-fg-primary">{who(actor)}</span>
+          {actor.machine_speed_stories > 0 ? (
+            <span className="rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[11px] text-red-200">
+              Machine speed
+            </span>
+          ) : null}
+        </span>
+        <span className="text-sm text-fg-primary">
+          {actor.alerts} alert{actor.alerts === 1 ? '' : 's'} · {actor.stories} stor{actor.stories === 1 ? 'y' : 'ies'} ·
+          highest {actor.highest_severity}
+        </span>
+        <span className="w-full text-xs text-fg-muted">
+          {actor.host ? `${actor.host} · ` : ''}
+          {when(actor.first_alert_at)} to {when(actor.last_alert_at)}
+        </span>
+      </button>
+      {open ? (
+        <div className="border-t border-surface-border px-4 py-4">
+          <ActorDetail actor={actor} hours={hours} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function GettingStarted() {
+  return (
+    <div className="rounded-lg border border-surface-border bg-surface-card p-5 text-sm text-fg-primary">
+      <h2 className="font-medium">No source has shown an AI attack agent&apos;s tempo in this window</h2>
+      <p className="mt-2 text-fg-muted">
+        This page watches web traffic for the loop an AI attack agent runs: bursts of requests separated by the seconds a
+        model spends thinking, and blocked payloads that come back re-encoded moments later. It fills from WAF, CDN and
+        web access-log telemetry.
+      </p>
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-fg-muted">
+        <li>
+          Connect a source of web request events, such as the Cloudflare WAF, Imperva or Zeek HTTP connectors, on the{' '}
+          <Link href="/connectors" className="text-fg-primary hover:underline">
+            Connectors
+          </Link>{' '}
+          page.
+        </li>
+        <li>
+          Where the source can include a JA4 or JA3 TLS fingerprint, turn it on: an agent rotating proxies then stays one
+          actor instead of many addresses.
+        </li>
+        <li>
+          Read how sources are classified in the{' '}
+          <a
+            href={docs('detections/agentic-attacks')}
+            className="text-fg-primary hover:underline"
+            target="_blank"
+            rel="noreferrer"
+          >
+            agentic attacks guide
+          </a>
+          .
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * Sources whose requests show the loop an AI attack agent runs, agentic first.
+ * Everything here was measured by fusion's tempo tracker and stamped onto the
+ * alerts; the page computes nothing of its own.
+ */
+export function AgenticActorsView() {
+  const [hours, setHours] = useState(24);
+  const [mode, setMode] = useState<AgenticMode | undefined>(undefined);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const { data, error, isLoading } = useSWR(['agentic-actors', hours, mode ?? 'all'], () => agenticApi.actors(hours, mode), {
+    shouldRetryOnError: false,
+  });
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-fg-primary">AI Attack Agents</h1>
+          <p className="mt-0.5 text-sm text-fg-muted">
+            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <label className="text-xs text-fg-muted">
+            <span className="sr-only">Window</span>
+            <select
+              aria-label="Window"
+              value={hours}
+              onChange={(e) => setHours(Number(e.target.value))}
+              className="rounded border border-surface-border bg-surface-card px-2 py-1 text-sm text-fg-primary"
+            >
+              {WINDOWS.map((w) => (
+                <option key={w.hours} value={w.hours}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-fg-muted">
+            <span className="sr-only">Classification</span>
+            <select
+              aria-label="Classification"
+              value={mode ?? ''}
+              onChange={(e) => setMode((e.target.value || undefined) as AgenticMode | undefined)}
+              className="rounded border border-surface-border bg-surface-card px-2 py-1 text-sm text-fg-primary"
+            >
+              <option value="">All sources</option>
+              <option value="agentic">AI agents</option>
+              <option value="automated">Automated</option>
+              <option value="unknown">Not classified</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {isLoading ? <p className="text-sm text-fg-muted">Loading sources…</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          Sources could not be loaded: {error instanceof Error ? error.message : String(error)}
+        </p>
+      ) : null}
+
+      {data ? (
+        <dl aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            ['AI agents', data.totals.agentic],
+            ['Automated', data.totals.automated],
+            ['Machine-speed stories', data.totals.machine_speed_stories],
+            ['Rotating addresses', data.totals.rotating_actors],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-surface-border bg-surface-card px-3 py-2">
+              <dt className="text-xs text-fg-muted">{label}</dt>
+              <dd className="text-lg font-semibold text-fg-primary">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {data && data.actors.length === 0 ? <GettingStarted /> : null}
+
+      {data && data.actors.length > 0 ? (
+        <ul className="space-y-3">
+          {data.actors.map((a) => (
+            <ActorRow
+              key={a.actor_key}
+              actor={a}
+              hours={hours}
+              open={openKey === a.actor_key}
+              onToggle={() => setOpenKey(openKey === a.actor_key ? null : a.actor_key)}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

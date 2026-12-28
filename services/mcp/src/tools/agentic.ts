@@ -1,0 +1,77 @@
+/**
+ * AI attack agents: the sources fusion's tempo tracker measured running an
+ * agent's loop against the estate, and the alerts each one caused.
+ *
+ * Read-only, like everything an agent explaining a finding needs: who the
+ * actor is, why it was classified as it was, and which stories it ran.
+ * Containing an actor is a governed response action, never an MCP read.
+ */
+import { z } from "zod";
+
+import { zodToJsonSchema } from "./alerts.js";
+import type { ToolDefinition } from "./types.js";
+import { json } from "./types.js";
+
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+// ---------------------------------------------------------------------------
+// aisoc_list_agentic_actors
+// ---------------------------------------------------------------------------
+
+const ListAgenticActorsSchema = z
+  .object({
+    hours: z.number().int().min(1).max(720).default(24).describe("Look-back window in hours (1-720)."),
+    mode: z
+      .enum(["agentic", "automated", "unknown"])
+      .optional()
+      .describe("Only sources classified this way. Agentic means the source adapted; automated means only fast."),
+  })
+  .strict();
+
+export const listAgenticActorsTool: ToolDefinition<typeof ListAgenticActorsSchema> = {
+  metadata: {
+    name: "aisoc_list_agentic_actors",
+    description:
+      "Sources whose requests show an AI attack agent's tempo, agentic first: the signals behind each classification, the addresses behind one fingerprint, blocked payloads retried in a new form, and machine-speed stories.",
+    inputSchema: zodToJsonSchema(ListAgenticActorsSchema),
+    annotations: READ_ONLY,
+  },
+  schema: ListAgenticActorsSchema,
+  async handle(ctx, args) {
+    const query: Record<string, string> = { hours: String(args.hours) };
+    if (args.mode) query.mode = args.mode;
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/actors", { query }));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// aisoc_agentic_actor_alerts
+// ---------------------------------------------------------------------------
+
+const AgenticActorAlertsSchema = z
+  .object({
+    actor_key: z
+      .string()
+      .regex(/^(fp:[0-9a-f]{8,64}|ip:[0-9A-Fa-f:.]{2,45})$/, "an actor key from aisoc_list_agentic_actors")
+      .describe("The actor_key from aisoc_list_agentic_actors."),
+    hours: z.number().int().min(1).max(720).default(24).describe("Look-back window in hours (1-720)."),
+  })
+  .strict();
+
+export const agenticActorAlertsTool: ToolDefinition<typeof AgenticActorAlertsSchema> = {
+  metadata: {
+    name: "aisoc_agentic_actor_alerts",
+    description:
+      "Every alert one AI attack agent caused in the window, newest first, with the attack story and stage each joined and whether the story moved at machine speed.",
+    inputSchema: zodToJsonSchema(AgenticActorAlertsSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticActorAlertsSchema,
+  async handle(ctx, args) {
+    return json(
+      await ctx.client.get<unknown>(`/api/v1/agentic/actors/${encodeURIComponent(args.actor_key)}/alerts`, {
+        query: { hours: String(args.hours) },
+      }),
+    );
+  },
+};

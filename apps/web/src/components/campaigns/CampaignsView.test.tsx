@@ -86,4 +86,10 @@ describe('CampaignsView', () => {
     renderView();
     expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 503');
   });
+  it('marks a story an AI agent ran at machine speed', async () => {
+    list.mockResolvedValueOnce({ window_days: 30, campaigns: [{ ...summary, machine_speed: true, agentic: true }, { ...summary, chain_id: 'chain-plain' }] });
+    renderView();
+    expect(await screen.findByText('Machine speed')).toBeInTheDocument();
+    expect(screen.getAllByText('AI agent')).toHaveLength(1);
+  });
 });

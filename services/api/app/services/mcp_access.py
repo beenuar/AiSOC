@@ -94,6 +94,9 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_mcp_gateway_policies": "ai_estate:read",
     "aisoc_training_scores": "cases:read",
     "aisoc_intel_actions": "alerts:read",
+    # The scope the REST routes require: actors are read off alert rows.
+    "aisoc_list_agentic_actors": "alerts:read",
+    "aisoc_agentic_actor_alerts": "alerts:read",
     "aisoc_security_lake_deliveries": "settings:read",
     "aisoc_residency_posture": "settings:read",
     "aisoc_rule_precision": "alerts:read",

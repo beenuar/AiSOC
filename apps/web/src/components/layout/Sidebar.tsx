@@ -197,6 +197,11 @@ const navSections: NavSection[] = [
         icon: <FolderIcon />,
       },
       {
+        label: 'AI Attack Agents',
+        href: '/agentic',
+        icon: <SearchIcon />,
+      },
+      {
         label: 'Hunt',
         href: '/hunt',
         icon: <SearchIcon />,

@@ -304,9 +304,10 @@ AiSOC to MCP-aware assistants including Claude Desktop, Cursor, Continue.dev and
 Cody. It speaks stdio JSON-RPC and translates tool calls into AiSOC REST calls;
 the API key stays on the machine running the server.
 
-It advertises 45 tools:
+It advertises 47 tools:
 
 - `aisoc_agent_delegations`
+- `aisoc_agentic_actor_alerts`
 - `aisoc_ai_threat_coverage`
 - `aisoc_aisoc_agents_observed`
 - `aisoc_archive_iceberg`
@@ -329,6 +330,7 @@ It advertises 45 tools:
 - `aisoc_lake_query`
 - `aisoc_lake_schema`
 - `aisoc_list_actions`
+- `aisoc_list_agentic_actors`
 - `aisoc_list_alerts`
 - `aisoc_list_cases`
 - `aisoc_list_expected_activity`

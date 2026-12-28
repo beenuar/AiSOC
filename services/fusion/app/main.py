@@ -13,6 +13,7 @@ from app.core.logging import configure_logging, logger
 from app.http_metrics import instrument as instrument_http
 from app.memory.provider import MemoryPriorProvider
 from app.services import ioc_match
+from app.services.agentic_tempo import AgenticTempoTracker
 from app.services.ai_asset_recorder import AiAssetRecorder
 from app.services.alert_enricher import AlertEnricher
 from app.services.alert_outbox import AlertNotificationOutbox
@@ -94,6 +95,10 @@ async def lifespan(app: FastAPI):
         if settings.attack_chain_grouping_enabled
         else None
     )
+    # Agentic tempo. One tracker shared by the worker, which records each
+    # request against its actor, and the engine, which stamps the actor's
+    # state onto every alert that names one of its addresses.
+    agentic_tempo = AgenticTempoTracker(redis_client) if settings.agentic_tempo_enabled else None
     # Wave 1 — fuse-time TI/vuln enrichment via the enrichment service.
     # Parity 3.1. The matcher reads `threat_intel_iocs` from the Postgres
     # this service already connects to, so it works on CORE where the
@@ -138,6 +143,7 @@ async def lifespan(app: FastAPI):
         asset_resolver=asset_resolver,
         memory_provider=memory_provider,
         privilege_resolver=privilege_resolver,
+        agentic_tempo=agentic_tempo,
     )
     # Phase 3.1 — fused alerts land in the Postgres alert store so the spine
     # is continuous (raw event → alert row). Fail-soft: a missing/unreachable
@@ -245,6 +251,7 @@ async def lifespan(app: FastAPI):
         long_horizon=long_horizon,
         api_behaviour=api_behaviour,
         weak_signals=weak_signals,
+        agentic_tempo=agentic_tempo,
         # Parity 5.4. Per-tenant detection tuning as a versioned overlay
         # with hot reload. Without it the engine evaluated the shared
         # corpus and nothing else, so a tenant who disabled a noisy rule

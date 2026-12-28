@@ -310,4 +310,16 @@ describe("expected activity", () => {
     await client.expectedActivity.preview("a-9");
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/expected-activity/preview?alert_id=a-9");
   });
+
+describe("agentic", () => {
+  it("reads actors with a window and mode, and one actor's alerts with the key encoded", async () => {
+    const client = makeClient();
+    let fetchMock = mockFetch({ actors: [] });
+    await client.agentic.actors({ hours: 168, mode: "agentic" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors?hours=168&mode=agentic");
+    fetchMock = mockFetch({ alerts: [] });
+    await client.agentic.actorAlerts("ip:2001:db8::7");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/ip%3A2001%3Adb8%3A%3A7/alerts?hours=24");
+  });
+});
 });
