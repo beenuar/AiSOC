@@ -70,7 +70,10 @@ PACKAGED = REPO / "services" / "api" / "app" / "data" / "detections"
 ARTEFACTS: dict[str, int] = {
     # 1196 -> 1197 with `llm-chat-content-secret-or-pii` (wave-2 D5): the
     # chat-content labels reach the stream and one rule clauses on them.
-    "detection_ruleset.json": 1197,
+    # 1197 -> 1198 with `win-web-server-installs-tooling` (det-endpoint-297):
+    # a web server's worker running a package manager or downloader, proven
+    # through the Windows event connector.
+    "detection_ruleset.json": 1198,
     # 1770 -> 1777 when the matcher gained a case-sensitive regex operator
     # and Sigma's `|re` stopped being refused outright.
     # 1777 -> 1830 when it learned to traverse a dotted field path. A literal
@@ -137,7 +140,8 @@ PYTHON_RESIDENT_WINDOWED = 3
 # each one fired on its own proof event before shipping.
 # 3461 -> 3617 with the 156 imported Sigma rules noted on the imported
 # artefact above, each again firing on its own proof event before shipping.
-FUSION_LOADED_TOTAL = 3617
+# 3617 -> 3618 with det-endpoint-297, the web server tooling rule above.
+FUSION_LOADED_TOTAL = 3618
 
 TENANT = uuid.UUID("aaaaaaaa-0000-0000-0000-00000000a173")
 ACTOR = uuid.UUID("bbbbbbbb-0000-0000-0000-00000000b173")
