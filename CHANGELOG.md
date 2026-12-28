@@ -70,6 +70,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new content pack, `agentic-intrusion`, bundles the detections, correlations,
   investigation plan, response and validation.
 
+- **Hunting for what agents leave behind, and when new intelligence
+  arrives.** Three corpus hunts: a web server writing a server-side script, a
+  host reaching an interaction or tunnel service, and a script interpreter
+  calling a model provider's API (71 hunts now). With hunt campaigns on, new
+  indicators tied to an agentic offensive framework select one campaign with
+  its reason recorded, and a per-tenant cursor (migration 206) stops them
+  selecting another.
+- **A published benchmark of the tempo tracker.** The real tracker on a real
+  Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
+  change and shown on the trust page with what it does and does not measure.
+
 ### Fixed
 
 - **MCP reads annotated through a shared constant were treated as writes.**
@@ -78,6 +89,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tools were switched off by default and held for a human's approval on every
   read. The generator now resolves the constant, and a test compares the
   catalogue with each tool's real annotation.
+- **People browsing a site were called AI agents.** A page and its assets
+  followed by reading looked to the tempo tracker like an agent's burst and
+  pause; the new benchmark called 80 of 90 simulated people agents. Asset
+  requests no longer count toward bursts or path breadth, a pause counts as
+  thinking only after a burst that asks for new routes, and a machine rate
+  needs a sustained mean, not just bunched clicks. The same benchmark now
+  calls none of them agents, and every agent inside the think ceiling still
+  is.
+- **Scheduled hunts naming `process_name` matched nothing.** Events read from
+  the lake for a scheduled hunt carried the process only as `process`, while
+  the API's lake compiler resolves the lake's own column name.
 
 ## [25.1.0] - 2026-12-27
 
