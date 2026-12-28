@@ -3,7 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
-import { agenticApi, type AgenticActor, type AgenticBehaviour, type AgenticMode } from '@/lib/api';
+import {
+  agenticApi,
+  type AgenticActor,
+  type AgenticBehaviour,
+  type AgenticCoverageTechnique,
+  type AgenticFrameworkCoverage,
+  type AgenticMode,
+  type AgenticPromotion,
+} from '@/lib/api';
 import { docs } from '@/lib/docs';
 
 const WHEN = new Intl.DateTimeFormat('en', {
@@ -101,6 +109,82 @@ function ActorAlerts({ actorKey, hours }: { actorKey: string; hours: number }) {
   );
 }
 
+function KnownInfrastructure({ actor }: { actor: AgenticActor }) {
+  if (actor.known_infrastructure.length === 0) return null;
+  return (
+    <div>
+      <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">Already in your intelligence</h3>
+      <ul className="mt-1 space-y-1 text-sm text-fg-primary">
+        {actor.known_infrastructure.map((k) => (
+          <li key={`${k.type}:${k.value}`}>
+            <span className="font-mono text-xs">{k.value}</span>
+            <span className="text-fg-muted">
+              {' '}
+              · {k.source ?? 'unknown source'}
+              {k.framework ? ` · ${k.framework}` : ''}
+              {k.threat_actor ? ` · ${k.threat_actor}` : ''}
+              {k.confidence !== null ? ` · confidence ${k.confidence}` : ''}
+            </span>
+            {k.agentic_framework ? (
+              <span className="ml-2 rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[11px] text-red-200">
+                Agent framework
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PromoteToIndicators({ actor, hours }: { actor: AgenticActor; hours: number }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<AgenticPromotion | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (actor.mode === 'unknown' || actor.addresses.length === 0) return null;
+
+  async function promote() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setResult(await agenticApi.promote(actor.actor_key, hours));
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const added = result ? result.indicators.filter((i) => i.created).length : 0;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={promote}
+        disabled={busy || result !== null}
+        className="rounded border border-surface-border px-2.5 py-1 text-sm text-fg-primary disabled:opacity-60"
+      >
+        {busy ? 'Adding…' : 'Add addresses to indicators'}
+      </button>
+      {result ? (
+        <span role="status" className="text-xs text-fg-muted">
+          {added} added, {result.indicators.length - added} already known and re-tagged, at confidence {result.confidence}.
+        </span>
+      ) : (
+        <span className="text-xs text-fg-muted">
+          Records only the addresses this source attacked from, tagged agentic-offensive-framework, so they share over TAXII
+          and match future traffic.
+        </span>
+      )}
+      {failure ? (
+        <span role="alert" className="text-xs text-red-300">
+          Not added: {failure}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
   return (
     <div className="space-y-4">
@@ -170,6 +254,9 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
         </p>
       ) : null}
 
+      <KnownInfrastructure actor={actor} />
+      <PromoteToIndicators actor={actor} hours={hours} />
+
       <ActorAlerts actorKey={actor.actor_key} hours={hours} />
     </div>
   );
@@ -192,6 +279,11 @@ function ActorRow({ actor, open, onToggle, hours }: { actor: AgenticActor; open:
               Machine speed
             </span>
           ) : null}
+          {actor.known_infrastructure.some((k) => k.agentic_framework) ? (
+            <span className="rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[11px] text-red-200">
+              Known agent infrastructure
+            </span>
+          ) : null}
         </span>
         <span className="text-sm text-fg-primary">
           {actor.alerts} alert{actor.alerts === 1 ? '' : 's'} · {actor.stories} stor{actor.stories === 1 ? 'y' : 'ies'} ·
@@ -208,6 +300,93 @@ function ActorRow({ actor, open, onToggle, hours }: { actor: AgenticActor; open:
         </div>
       ) : null}
     </li>
+  );
+}
+
+const STATUS_LABEL: Record<AgenticCoverageTechnique['status'], string> = {
+  covered: 'Covered',
+  indirect: 'Parent technique only',
+  gap: 'Gap',
+};
+
+function FrameworkCoverage({ framework }: { framework: AgenticFrameworkCoverage }) {
+  const [showAll, setShowAll] = useState(false);
+  const weak = framework.techniques.filter((t) => t.status !== 'covered');
+  const shown = showAll ? framework.techniques : weak;
+  const { techniques, covered, indirect, gap } = framework.totals;
+  return (
+    <div className="rounded-lg border border-surface-border bg-surface-card p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-medium text-fg-primary">
+          {framework.name} <span className="text-fg-muted">({framework.id})</span>
+        </h3>
+        <span className="text-sm text-fg-primary">
+          {covered} of {techniques} techniques covered · {indirect} by parent only · {gap} gap{gap === 1 ? '' : 's'}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-fg-muted">
+        {framework.description} Techniques from{' '}
+        <a href={framework.source} className="underline" target="_blank" rel="noreferrer">
+          its ATT&amp;CK entry
+        </a>
+        , read {framework.retrieved}. Covered means a loaded rule or a fusion detection names the technique; it is not a
+        claim that every use of it is caught.
+      </p>
+      <table className="mt-3 w-full text-left text-sm">
+        <thead className="text-xs text-fg-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Technique</th>
+            <th className="py-1 pr-3 font-normal">Status</th>
+            <th className="py-1 font-normal">What names it</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((t) => (
+            <tr key={t.id} className="border-t border-surface-border align-top">
+              <td className="py-1 pr-3 text-fg-primary">
+                <span className="font-mono text-xs">{t.id}</span> {t.name}
+              </td>
+              <td className="py-1 pr-3 text-fg-primary">{STATUS_LABEL[t.status]}</td>
+              <td className="py-1 text-xs text-fg-muted">
+                {t.status === 'gap'
+                  ? 'Nothing loaded names it or its parent'
+                  : t.status === 'indirect'
+                    ? `Rules name ${t.related_techniques.join(', ')}`
+                    : [
+                        t.fusion_detections.length ? t.fusion_detections.join(', ') : null,
+                        t.rules ? `${t.rules} rule${t.rules === 1 ? '' : 's'}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" onClick={() => setShowAll(!showAll)} className="mt-2 text-xs text-fg-muted underline">
+        {showAll ? 'Show gaps only' : `Show all ${techniques} techniques`}
+      </button>
+    </div>
+  );
+}
+
+function Coverage() {
+  const { data, error } = useSWR('agentic-coverage', () => agenticApi.coverage(), { shouldRetryOnError: false });
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-red-300">
+        Framework coverage could not be loaded: {error instanceof Error ? error.message : String(error)}
+      </p>
+    );
+  }
+  if (!data || data.frameworks.length === 0) return null;
+  return (
+    <section aria-label="Framework coverage" className="space-y-2">
+      <h2 className="text-sm font-medium text-fg-primary">Coverage of agent frameworks</h2>
+      {data.frameworks.map((f) => (
+        <FrameworkCoverage key={f.id} framework={f} />
+      ))}
+    </section>
   );
 }
 
@@ -364,12 +543,13 @@ export function AgenticActorsView() {
       ) : null}
 
       {data ? (
-        <dl aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
             ['AI agents', data.totals.agentic],
             ['Automated', data.totals.automated],
             ['Machine-speed stories', data.totals.machine_speed_stories],
             ['Rotating addresses', data.totals.rotating_actors],
+            ['Known agent infrastructure', data.totals.known_infrastructure],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-surface-border bg-surface-card px-3 py-2">
               <dt className="text-xs text-fg-muted">{label}</dt>
@@ -396,6 +576,8 @@ export function AgenticActorsView() {
           ))}
         </ul>
       ) : null}
+
+      <Coverage />
     </div>
   );
 }

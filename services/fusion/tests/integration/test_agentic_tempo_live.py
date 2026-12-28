@@ -155,6 +155,7 @@ async def test_a_blocked_payload_retried_re_encoded_is_an_agent(redis: Any) -> N
     fused = alerts[0]
     assert fused.alert.severity == AlertSeverity.HIGH
     assert "T1190" in fused.alert.mitre_techniques
+    assert {"reconnaissance", "initial-access"} <= set(fused.alert.mitre_tactics)
     assert "agentic-signal:blocked_then_mutated" in fused.alert.tags
     assert fused.alert.event_time == START + timedelta(seconds=6)
     actor = fused.enrichments["agentic_actor"]
@@ -241,6 +242,9 @@ async def test_rotating_proxies_stay_one_actor(redis: Any) -> None:
     alerts = h.tempo_alerts()
     assert len(alerts) == 1
     assert "agentic-signal:rotating_addresses" in alerts[0].alert.tags
+    # Rotating proxies is proxy use: both sub-techniques, and the C2 tactic.
+    assert {"T1090.002", "T1090.003"} <= set(alerts[0].alert.mitre_techniques)
+    assert "command-and-control" in alerts[0].alert.mitre_tactics
     keys = set()
     for address in addresses:
         state = await h.tracker.actor_for_address(TENANT, address)

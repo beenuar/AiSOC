@@ -18,6 +18,7 @@ detections cannot fire.
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -37,6 +38,10 @@ RULESET = ROOT / "services" / "fusion" / "app" / "data" / "detection_ruleset.jso
 #: The sliding-window corpus, loaded by the second engine in the same worker.
 WINDOWED_RULESET = ROOT / "services" / "fusion" / "app" / "data" / "windowed_ruleset.json"
 PLAYBOOKS = ROOT / "detections" / "playbooks"
+#: The fusion worker's entry point. Its imports are the stateful
+#: detectors it constructs; a detector module it never imports cannot fire.
+FUSION_MAIN = ROOT / "services" / "fusion" / "app" / "main.py"
+FUSION_SERVICES = ROOT / "services" / "fusion" / "app" / "services"
 
 
 def _executable_rule_ids() -> frozenset[str]:
@@ -59,6 +64,42 @@ def _executable_rule_ids() -> frozenset[str]:
         raw = json.loads(path.read_text(encoding="utf-8"))
         rules = raw if isinstance(raw, list) else raw.get("rules", [])
         ids |= {str(rule.get("id")) for rule in rules if rule.get("id")}
+    return frozenset(ids) | _fusion_detector_rule_ids()
+
+
+def _fusion_detector_rule_ids() -> frozenset[str]:
+    """Rule ids raised in code by the stateful detectors the worker wires.
+
+    Some detections are not rules in either corpus: they keep state per
+    actor across events (the agentic tempo tracker, the post-entry
+    behaviour watches), so they live in fusion code and name their rule
+    id as a literal where they build the alert. Reading only the corpora
+    made those unreferenceable, and a pack covering agentic intrusions
+    could only name the rules that see a fraction of one.
+
+    Only modules ``app/main.py`` imports count. A detector module sitting
+    in the tree that the worker never constructs is the same failure as a
+    rule the engine never compiles.
+    """
+    if not FUSION_MAIN.is_file():
+        return frozenset()
+    wired: set[str] = set()
+    for node in ast.walk(ast.parse(FUSION_MAIN.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app.services."):
+            wired.add(node.module.split(".")[2])
+    ids: set[str] = set()
+    for module in sorted(wired):
+        path = FUSION_SERVICES / f"{module}.py"
+        if not path.is_file():
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.keyword)
+                and node.arg == "rule_id"
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                ids.add(node.value.value)
     return frozenset(ids)
 
 
