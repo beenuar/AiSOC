@@ -202,11 +202,14 @@ async def test_the_inventory_is_edited_per_tenant_and_refuses_what_is_not_an_end
     }
 
     as_user(ids["other"])
-    assert (await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")).status_code == 404
+    gone = await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")
+    assert gone.status_code == 404
     assert (await client.get("/api/v1/agentic/api-inventory")).json()["endpoints"] == []
     as_user(ids["tenant"])
-    assert (await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")).status_code == 204
-    assert (await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")).status_code == 404
+    gone = await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")
+    assert gone.status_code == 204
+    gone = await client.delete(f"/api/v1/agentic/api-inventory/{made['id']}")
+    assert gone.status_code == 404
 
     as_user(ids["tenant"], frozenset({"alerts:read"}))
     refused = await client.post("/api/v1/agentic/api-inventory", json={"host": "shop.example.com", "path_template": "/x"})
