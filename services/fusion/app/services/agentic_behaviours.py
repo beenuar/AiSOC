@@ -1,0 +1,491 @@
+"""What an AI attack agent does once it is past the front door.
+
+The tempo tracker (app/services/agentic_tempo.py) watches the requests an
+agent makes against the estate. This module watches three things agents are
+reported doing next, each of which is ordinary as a single event and a
+finding only as a sequence or against a history:
+
+**A web shell's upgrade chain, per host.** A web server process writes a
+script into a served directory; the same server later starts a shell; a
+download or install follows. Each half has a rule of its own already, and
+the attack-story grouper deliberately refuses to join two different rules on
+a bare host name, so until now the chain was three alerts that never met.
+Here the stages are kept in order per host and become one finding that
+lists them.
+
+**Rotating webhook and callback endpoints, per source.** Agents verify blind
+injection and move data out through capture services: request bins, webhook
+relays, tunnels and out-of-band interaction hosts. One such call can be a
+developer; three different endpoints from one source inside a quarter of an
+hour is an agent verifying or exfiltrating.
+
+**A model API the source has never called.** A source with an established
+history in this tenant reaching a model provider's API for the first time is
+how an agent running inside the estate shows on the network. The first call
+from a source fusion has never seen before is not reported: a new laptop is
+not news.
+
+Everything here is fail-soft, keyed per tenant, uses the event's own time
+for ordering, and fires once per subject per window.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import urlsplit
+
+import structlog
+
+from app.models.alert import AlertSeverity, RawAlert
+from app.services.agentic_tempo import event_time
+from app.services.provenance import extract_provenance
+
+logger = structlog.get_logger()
+
+WEB_SHELL_WINDOW_SECONDS = int(os.getenv("AISOC_WEB_SHELL_CHAIN_WINDOW_SECONDS", str(6 * 3600)))
+CALLBACK_WINDOW_SECONDS = int(os.getenv("AISOC_CALLBACK_WINDOW_SECONDS", "900"))
+MIN_CALLBACK_ENDPOINTS = int(os.getenv("AISOC_MIN_CALLBACK_ENDPOINTS", "3"))
+#: How long a source must have been known before a first model-API call is news.
+LLM_ESTABLISHED_SECONDS = int(os.getenv("AISOC_LLM_EGRESS_ESTABLISHED_SECONDS", str(24 * 3600)))
+_STATE_TTL = int(os.getenv("AISOC_AGENTIC_BEHAVIOUR_TTL_SECONDS", str(90 * 86400)))
+
+# ── Shared reading ───────────────────────────────────────────────────────────
+
+
+def _first(fields: dict[str, Any], *names: str) -> Any:
+    for name in names:
+        value = fields.get(name)
+        if value not in (None, "", [], {}):
+            return value
+    return None
+
+
+def _host(fields: dict[str, Any]) -> str | None:
+    value = _first(fields, "hostname", "Computer", "computer", "host", "device", "src_hostname")
+    return str(value).lower() if isinstance(value, str) and value.strip() else None
+
+
+def _source(fields: dict[str, Any]) -> tuple[str, str] | None:
+    """The thing making an outbound call: a named host first, then an address."""
+    host = _host(fields)
+    if host:
+        return "host", host
+    ip = _first(fields, "src_ip", "internalIp", "client_ip", "id.orig_h", "src")
+    if isinstance(ip, str) and ip.strip():
+        return "address", ip.strip()
+    return None
+
+
+def egress_target(fields: dict[str, Any]) -> tuple[str, str] | None:
+    """(host, path) of an outbound request or lookup, lowercased host.
+
+    Read from the URL a web proxy recorded, then the domain a DNS resolver
+    answered. A DNS record has no path, which is honest: it says a name was
+    resolved, not what was sent.
+    """
+    url = _first(fields, "http_url", "url", "request_url", "requested_url", "dest_url")
+    if isinstance(url, str) and url.strip():
+        text = url.strip()
+        parts = urlsplit(text if "://" in text else f"https://{text}")
+        if parts.hostname:
+            return parts.hostname.lower().rstrip("."), parts.path or "/"
+    domain = _first(fields, "domain", "query", "dns_query", "dest_host", "dst_domain", "server_name", "sni")
+    if isinstance(domain, str) and domain.strip() and "." in domain:
+        return domain.strip().lower().rstrip("."), ""
+    return None
+
+
+def _suffix(host: str, suffixes: tuple[str, ...]) -> str | None:
+    for suffix in suffixes:
+        if host == suffix or host.endswith("." + suffix):
+            return suffix
+    return None
+
+
+@dataclass
+class BehaviourFinding:
+    """One sequence or first sighting that clears its bar."""
+
+    kind: str
+    rule_id: str
+    title: str
+    description: str
+    severity: AlertSeverity
+    tactics: list[str]
+    techniques: list[str]
+    at: float | None
+    src_ip: str | None = None
+    hostname: str | None = None
+    domain: str | None = None
+    url: str | None = None
+    evidence: list[dict[str, Any]] = field(default_factory=list)
+
+
+async def _claim(redis: Any, key: str, ttl: int) -> bool:
+    """Once per subject per window: SET NX is the claim between workers."""
+    return bool(await redis.set(key, "1", ex=ttl, nx=True))
+
+
+# ── Web shell upgrade chain ──────────────────────────────────────────────────
+
+_WEB_SERVERS = re.compile(r"(?:^|[\\/])(w3wp|httpd|nginx|php-cgi|php|tomcat\d*|apache2?|lighttpd|caddy)(?:\.exe)?$", re.IGNORECASE)
+_SCRIPT_EXTENSIONS = re.compile(r"\.(aspx|asp|ashx|asmx|jsp|jspx|php\d?|phtml|cfm|war)$", re.IGNORECASE)
+_SHELLS = re.compile(
+    r"(?:^|[\\/])(cmd|powershell|pwsh|sh|bash|dash|zsh|python\d?(?:\.\d+)?|perl|wscript|cscript|mshta|rundll32)(?:\.exe)?$", re.IGNORECASE
+)
+_TOOLING = re.compile(
+    r"(certutil\S*\s+.*-urlcache|bitsadmin\S*\s+/transfer|invoke-webrequest|iwr\s+http|downloadstring|downloadfile|"
+    r"curl\S*\s+.*(-o\s|--output|\|\s*(ba)?sh)|wget\s+|pip\d?\s+install|python\d?(?:\.\d+)?\s+-m\s+pip\s+install|go\s+install\s|"
+    r"npm\s+(i|install)\s+-g|choco\s+install|winget\s+install|apt(-get)?\s+install|yum\s+install)",
+    re.IGNORECASE,
+)
+WEB_SHELL_STAGES = ("script_dropped", "server_spawned_shell", "tooling_fetched")
+_STAGE_LABEL = {
+    "script_dropped": "A web server process wrote a server-side script",
+    "server_spawned_shell": "A web server process started a shell or interpreter",
+    "tooling_fetched": "A download or package install followed",
+}
+
+
+def web_shell_stage(fields: dict[str, Any]) -> tuple[str, str] | None:
+    """The chain stage a Sysmon-shaped event is, with the detail that shows it."""
+    event_id = _first(fields, "EventID", "event_id", "EventId")
+    try:
+        eid = int(event_id) if event_id is not None and not isinstance(event_id, bool) else None
+    except (TypeError, ValueError):
+        eid = None
+    image = str(_first(fields, "Image", "image", "process_path") or "")
+    parent = str(_first(fields, "ParentImage", "parent_image", "parent_process_path") or "")
+    command = str(_first(fields, "CommandLine", "command_line", "cmdline") or "")
+    target = str(_first(fields, "TargetFilename", "target_filename", "file_path") or "")
+    if eid == 11 and _WEB_SERVERS.search(image) and _SCRIPT_EXTENSIONS.search(target):
+        return "script_dropped", target[:300]
+    if eid == 1 and _WEB_SERVERS.search(parent) and _SHELLS.search(image):
+        return "server_spawned_shell", (command or image)[:300]
+    if eid == 1 and _TOOLING.search(command):
+        return "tooling_fetched", command[:300]
+    return None
+
+
+class WebShellChainWatch:
+    def __init__(self, redis: Any, *, prefix: str = "aisoc:agb:webshell", window_seconds: int | None = None) -> None:
+        self._redis = redis
+        self._prefix = prefix
+        self._window = window_seconds if window_seconds is not None else WEB_SHELL_WINDOW_SECONDS
+
+    async def observe(self, tenant: str, fields: dict[str, Any]) -> BehaviourFinding | None:
+        stage = web_shell_stage(fields)
+        host = _host(fields)
+        if stage is None or host is None:
+            return None
+        at = event_time(fields)
+        if at is None:
+            return None  # ordering is the whole claim; an untimed event cannot place itself
+        kind, detail = stage
+        key = f"{self._prefix}:{tenant}:{host}"
+        member = json.dumps({"s": kind, "d": detail})
+        await self._redis.zadd(key, {member: at})
+        newest = await self._redis.zrange(key, -1, -1, withscores=True)
+        horizon = (float(newest[0][1]) if newest else at) - self._window
+        await self._redis.zremrangebyscore(key, "-inf", horizon)
+        await self._redis.expire(key, _STATE_TTL)
+        rows = await self._redis.zrange(key, 0, -1, withscores=True)
+
+        # Walk the stages in chain order, taking for each the earliest
+        # sighting at or after the stage before it. A shell that predates any
+        # script, or an install that predates the shell, is ordinary
+        # administration on that host and does not count as this chain.
+        sightings: dict[str, list[tuple[float, str]]] = {name: [] for name in WEB_SHELL_STAGES}
+        for raw, score in rows:
+            parsed = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+            name = parsed.get("s")
+            if name in sightings:
+                sightings[name].append((float(score), str(parsed.get("d"))))
+        ordered: list[tuple[str, float, str]] = []
+        last = float("-inf")
+        for name in WEB_SHELL_STAGES:
+            later = sorted(s for s in sightings[name] if s[0] >= last)
+            if later:
+                ordered.append((name, later[0][0], later[0][1]))
+                last = later[0][0]
+        names = [o[0] for o in ordered]
+        # Two stages are a chain only when the server itself ran something:
+        # a script written and, separately, an install on the same host has
+        # nothing joining them.
+        if len(ordered) < 2 or "server_spawned_shell" not in names:
+            return None
+        level = len(ordered)
+        if not await _claim(self._redis, f"{key}:fired:{level}", self._window):
+            return None
+        steps = "; ".join(f"{_STAGE_LABEL[n]} ({datetime.fromtimestamp(t, tz=UTC):%H:%M:%S} UTC: {d})" for n, t, d in ordered)
+        return BehaviourFinding(
+            kind="web_shell_chain",
+            rule_id="agentic-web-shell-chain",
+            title=f"Web shell upgrade chain on {host}: {level} stages in order",
+            description=f"On one host, in event-time order: {steps}.",
+            severity=AlertSeverity.CRITICAL if level == 3 else AlertSeverity.HIGH,
+            tactics=["persistence", "execution"] + (["command-and-control"] if level == 3 else []),
+            techniques=["T1505.003", "T1059"] + (["T1105"] if level == 3 else []),
+            at=ordered[-1][1],
+            hostname=host,
+            evidence=[{"stage": n, "label": _STAGE_LABEL[n], "at": t, "detail": d} for n, t, d in ordered],
+        )
+
+
+# ── Rotating webhook and callback endpoints ──────────────────────────────────
+
+#: Capture and callback services, by registrable suffix. Each is a service
+#: whose purpose is receiving requests from somewhere you do not control.
+#: Chat-platform incoming webhooks for the tenant's own workspace are not
+#: here: applications post to those all day.
+CALLBACK_SUFFIXES: tuple[str, ...] = (
+    "webhook.site",
+    "requestbin.com",
+    "requestbin.net",
+    "requestcatcher.com",
+    "pipedream.net",
+    "beeceptor.com",
+    "hookbin.com",
+    "ngrok.io",
+    "ngrok-free.app",
+    "ngrok.app",
+    "trycloudflare.com",
+    "loca.lt",
+    "serveo.net",
+    "interact.sh",
+    "interactsh.com",
+    "oast.fun",
+    "oast.live",
+    "oast.me",
+    "oast.online",
+    "oast.pro",
+    "oast.site",
+    "oastify.com",
+    "burpcollaborator.net",
+    "dnslog.cn",
+    "ceye.io",
+)
+#: Hosts whose webhook endpoints live under a path rather than a subdomain.
+_PATH_CALLBACKS: dict[str, str] = {
+    "discord.com": "/api/webhooks/",
+    "discordapp.com": "/api/webhooks/",
+    "canary.discord.com": "/api/webhooks/",
+}
+
+
+def callback_endpoint(host: str, path: str) -> str | None:
+    """The distinct endpoint this call reached, or None if it is not a capture service."""
+    suffix = _suffix(host, CALLBACK_SUFFIXES)
+    if suffix is not None:
+        # The subdomain is the endpoint on most of these services; on the
+        # path-routed ones the first path segment is.
+        if host == suffix:
+            segment = path.strip("/").split("/", 1)[0]
+            return f"{host}/{segment}" if segment else host
+        return host
+    prefix = _PATH_CALLBACKS.get(host)
+    if prefix and path.lower().startswith(prefix):
+        parts = path[len(prefix) :].split("/")
+        return f"{host}{prefix}{parts[0]}" if parts and parts[0] else None
+    return None
+
+
+class CallbackRotationWatch:
+    def __init__(self, redis: Any, *, prefix: str = "aisoc:agb:callback", window_seconds: int | None = None) -> None:
+        self._redis = redis
+        self._prefix = prefix
+        self._window = window_seconds if window_seconds is not None else CALLBACK_WINDOW_SECONDS
+
+    async def observe(self, tenant: str, fields: dict[str, Any]) -> BehaviourFinding | None:
+        target = egress_target(fields)
+        source = _source(fields)
+        if target is None or source is None:
+            return None
+        endpoint = callback_endpoint(*target)
+        if endpoint is None:
+            return None
+        at = event_time(fields)
+        if at is None:
+            return None
+        kind, subject = source
+        key = f"{self._prefix}:{tenant}:{kind}:{subject}"
+        await self._redis.zadd(key, {endpoint: at})
+        newest = await self._redis.zrange(key, -1, -1, withscores=True)
+        horizon = (float(newest[0][1]) if newest else at) - self._window
+        await self._redis.zremrangebyscore(key, "-inf", horizon)
+        await self._redis.expire(key, _STATE_TTL)
+        endpoints = [e.decode() if isinstance(e, bytes) else str(e) for e in await self._redis.zrange(key, 0, -1)]
+        if len(endpoints) < MIN_CALLBACK_ENDPOINTS:
+            return None
+        if not await _claim(self._redis, f"{key}:fired", self._window):
+            return None
+        return BehaviourFinding(
+            kind="callback_rotation",
+            rule_id="agentic-callback-rotation",
+            title=f"{len(endpoints)} webhook and callback endpoints from one {kind}: {subject}",
+            description=(
+                f"Within {self._window // 60} minutes of event time, {subject} reached {len(endpoints)} different "
+                f"capture or out-of-band endpoints ({', '.join(endpoints[:6])}). Agents use these to confirm blind "
+                "injection and to move data out a little at a time."
+            ),
+            severity=AlertSeverity.HIGH,
+            tactics=["exfiltration", "command-and-control"],
+            techniques=["T1567", "T1102"],
+            at=at,
+            src_ip=subject if kind == "address" else None,
+            hostname=subject if kind == "host" else None,
+            domain=target[0],
+            evidence=[{"endpoint": e} for e in endpoints[:20]],
+        )
+
+
+# ── A model API the source has never called ─────────────────────────────────
+
+#: Model providers' API hosts, by suffix. API hosts rather than chat web
+#: front ends: a browser user opening a chat site is not this signal.
+LLM_API_SUFFIXES: dict[str, str] = {
+    "api.openai.com": "OpenAI",
+    "openai.azure.com": "Azure OpenAI",
+    "api.anthropic.com": "Anthropic",
+    "generativelanguage.googleapis.com": "Google Gemini",
+    "aiplatform.googleapis.com": "Google Vertex AI",
+    "api.mistral.ai": "Mistral",
+    "api.deepseek.com": "DeepSeek",
+    "openrouter.ai": "OpenRouter",
+    "api.groq.com": "Groq",
+    "api.together.xyz": "Together",
+    "api.together.ai": "Together",
+    "api.cohere.com": "Cohere",
+    "api.cohere.ai": "Cohere",
+    "api.x.ai": "xAI",
+    "api.perplexity.ai": "Perplexity",
+    "api.fireworks.ai": "Fireworks",
+    "dashscope.aliyuncs.com": "Alibaba Model Studio",
+    "dashscope-intl.aliyuncs.com": "Alibaba Model Studio",
+    "api.moonshot.cn": "Moonshot",
+    "open.bigmodel.cn": "Zhipu",
+}
+_BEDROCK = re.compile(r"^bedrock-runtime(?:-fips)?\.[a-z0-9-]+\.amazonaws\.com$")
+
+
+def llm_provider(host: str) -> str | None:
+    if _BEDROCK.match(host):
+        return "Amazon Bedrock"
+    suffix = _suffix(host, tuple(LLM_API_SUFFIXES))
+    return LLM_API_SUFFIXES[suffix] if suffix else None
+
+
+class LlmEgressWatch:
+    def __init__(self, redis: Any, *, prefix: str = "aisoc:agb:llm", established_seconds: int | None = None) -> None:
+        self._redis = redis
+        self._prefix = prefix
+        self._established = established_seconds if established_seconds is not None else LLM_ESTABLISHED_SECONDS
+
+    async def observe(self, tenant: str, fields: dict[str, Any], *, now: float | None = None) -> BehaviourFinding | None:
+        """Record the source; report its first call to a provider if it is established.
+
+        The source's own first sighting is recorded for every outbound event
+        that names a source, not only model calls: "established" has to mean
+        fusion has watched this source for a day, not that it called a model
+        a day ago.
+        """
+        source = _source(fields)
+        target = egress_target(fields)
+        if source is None or target is None:
+            return None
+        clock = now if now is not None else time.time()
+        kind, subject = source
+        source_key = f"{self._prefix}:src:{tenant}:{kind}:{subject}"
+        previous = await self._redis.set(source_key, str(clock), nx=True, ex=_STATE_TTL, get=True)
+        first_seen = float(previous.decode() if isinstance(previous, bytes) else previous) if previous else clock
+        provider = llm_provider(target[0])
+        if provider is None:
+            return None
+        pair_key = f"{self._prefix}:pair:{tenant}:{kind}:{subject}:{provider}"
+        if not await self._redis.set(pair_key, str(clock), nx=True, ex=_STATE_TTL):
+            return None  # this source has called this provider before
+        known_for = clock - first_seen
+        if known_for < self._established:
+            return None  # a source fusion has barely seen; its first call is not news
+        return BehaviourFinding(
+            kind="llm_egress",
+            rule_id="agentic-llm-egress-first",
+            title=f"{subject} called the {provider} API for the first time",
+            description=(
+                f"{subject} reached {target[0]}, the {provider} model API, and has not done so in the "
+                f"{_STATE_TTL // 86400} days fusion keeps. Fusion has watched this {kind} for "
+                f"{known_for / 3600:.0f} hours. An AI agent running inside the estate shows as exactly this; "
+                "so does a new sanctioned integration."
+            ),
+            severity=AlertSeverity.MEDIUM,
+            tactics=["command-and-control"],
+            techniques=["T1102", "T1071.001"],
+            at=event_time(fields),
+            src_ip=subject if kind == "address" else None,
+            hostname=subject if kind == "host" else None,
+            domain=target[0],
+            evidence=[{"provider": provider, "host": target[0], "source_known_hours": round(known_for / 3600, 1)}],
+        )
+
+
+class AgenticBehaviours:
+    """The three watches, run together on one event. Fail-soft per watch."""
+
+    def __init__(self, redis: Any) -> None:
+        self.web_shell = WebShellChainWatch(redis)
+        self.callbacks = CallbackRotationWatch(redis)
+        self.llm = LlmEgressWatch(redis)
+
+    async def observe(self, tenant: str, fields: dict[str, Any]) -> list[BehaviourFinding]:
+        if not tenant:
+            return []
+        out: list[BehaviourFinding] = []
+        for watch in (self.web_shell, self.callbacks, self.llm):
+            try:
+                finding = await watch.observe(tenant, fields)
+            except Exception as exc:  # noqa: BLE001 - advisory; detections are not
+                logger.debug("agentic_behaviours.unavailable", watch=type(watch).__name__, error=str(exc)[:200])
+                continue
+            if finding is not None:
+                out.append(finding)
+        return out
+
+
+def build_alert(message: dict[str, Any], finding: BehaviourFinding) -> RawAlert | None:
+    ocsf = message.get("ocsf_event") or {}
+    tenant_raw = message.get("tenant_id") or ocsf.get("tenant_uid")
+    try:
+        tenant_id = uuid.UUID(str(tenant_raw))
+    except (ValueError, TypeError):
+        return None
+    connector_id, connector_type, class_uid = extract_provenance(message, ocsf)
+    digest = hashlib.sha256(json.dumps(finding.evidence, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    return RawAlert(
+        tenant_id=tenant_id,
+        source=f"detection:{finding.rule_id}",
+        title=finding.title,
+        description=finding.description,
+        severity=finding.severity,
+        src_ip=finding.src_ip,
+        hostname=finding.hostname,
+        domain=finding.domain,
+        url=finding.url,
+        mitre_tactics=finding.tactics,
+        mitre_techniques=finding.techniques,
+        raw_event=ocsf,
+        event_time=datetime.fromtimestamp(finding.at, tz=UTC) if finding.at is not None else None,
+        tags=["agentic", f"agentic-behaviour:{finding.kind}", f"evidence:{digest}"],
+        connector_id=connector_id,
+        connector_type=connector_type,
+        ocsf_class_uid=class_uid,
+        rule_id=finding.rule_id,
+        rule_name=finding.title.split(":")[0] if finding.kind == "web_shell_chain" else finding.rule_id,
+    )

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
-import { agenticApi, type AgenticActor, type AgenticMode } from '@/lib/api';
+import { agenticApi, type AgenticActor, type AgenticBehaviour, type AgenticMode } from '@/lib/api';
 import { docs } from '@/lib/docs';
 
 const WHEN = new Intl.DateTimeFormat('en', {
@@ -211,6 +211,58 @@ function ActorRow({ actor, open, onToggle, hours }: { actor: AgenticActor; open:
   );
 }
 
+function BehaviourCard({ behaviour }: { behaviour: AgenticBehaviour }) {
+  return (
+    <li className="rounded-lg border border-surface-border bg-surface-card p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-medium text-fg-primary">{behaviour.label}</h3>
+        <span className="text-lg font-semibold text-fg-primary">{behaviour.alerts}</span>
+      </div>
+      <p className="mt-1 text-xs text-fg-muted">{behaviour.meaning}</p>
+      {behaviour.recent.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-sm">
+          {behaviour.recent.slice(0, 3).map((a) => (
+            <li key={a.id} className="truncate">
+              <Link href={`/alerts/${a.id}`} className="text-fg-primary hover:underline">
+                {a.title}
+              </Link>
+              <span className="text-xs text-fg-muted"> · {when(a.created_at)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs text-fg-muted">None in this window.</p>
+      )}
+    </li>
+  );
+}
+
+function Behaviours({ hours }: { hours: number }) {
+  const { data, error } = useSWR(['agentic-behaviours', hours], () => agenticApi.behaviours(hours), { shouldRetryOnError: false });
+  if (error) {
+    return (
+      <p className="text-sm text-fg-muted">
+        Behaviours could not be loaded{error instanceof Error ? `: ${error.message}` : ''}.
+      </p>
+    );
+  }
+  if (!data) return null;
+  return (
+    <section aria-label="After the front door" className="space-y-2">
+      <h2 className="text-sm font-medium text-fg-primary">After the front door</h2>
+      <p className="text-xs text-fg-muted">
+        What agents are reported doing once they reach a host or an identity. These fill from Windows Sysmon, web proxy and
+        DNS, and cloud and identity audit telemetry.
+      </p>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {data.behaviours.map((b) => (
+          <BehaviourCard key={b.rule_id} behaviour={b} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function GettingStarted() {
   return (
     <div className="rounded-lg border border-surface-border bg-surface-card p-5 text-sm text-fg-primary">
@@ -328,6 +380,8 @@ export function AgenticActorsView() {
       ) : null}
 
       {data && data.actors.length === 0 ? <GettingStarted /> : null}
+
+      <Behaviours hours={hours} />
 
       {data && data.actors.length > 0 ? (
         <ul className="space-y-3">

@@ -75,3 +75,27 @@ export const agenticActorAlertsTool: ToolDefinition<typeof AgenticActorAlertsSch
     );
   },
 };
+
+// ---------------------------------------------------------------------------
+// aisoc_list_agentic_behaviours
+// ---------------------------------------------------------------------------
+
+const ListAgenticBehavioursSchema = z
+  .object({
+    hours: z.number().int().min(1).max(720).default(24).describe("Look-back window in hours (1-720)."),
+  })
+  .strict();
+
+export const listAgenticBehavioursTool: ToolDefinition<typeof ListAgenticBehavioursSchema> = {
+  metadata: {
+    name: "aisoc_list_agentic_behaviours",
+    description:
+      "What AI attack agents did once in, by kind: web shell upgrade chains, tooling installed by a web server, rotating webhook and callback endpoints, first calls to a model API, and credential-and-privilege bursts, each with its count and recent alerts.",
+    inputSchema: zodToJsonSchema(ListAgenticBehavioursSchema),
+    annotations: READ_ONLY,
+  },
+  schema: ListAgenticBehavioursSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/behaviours", { query: { hours: String(args.hours) } }));
+  },
+};

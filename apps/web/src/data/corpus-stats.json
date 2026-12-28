@@ -1,17 +1,17 @@
 {
-  "executable": 3524,
+  "executable": 3525,
   "windowed": 90,
-  "onDisk": 7409,
+  "onDisk": 7410,
   "quarantined": 3885,
   "plugins": 96,
   "playbookPacks": 64,
   "playbooks": 89,
-  "marketplaceItems": 7594,
+  "marketplaceItems": 7595,
   "categories": {
     "application": 196,
     "cloud": 409,
     "data-exfil": 72,
-    "endpoint": 2477,
+    "endpoint": 2478,
     "identity": 283,
     "network": 63,
     "threat-anomaly": 24

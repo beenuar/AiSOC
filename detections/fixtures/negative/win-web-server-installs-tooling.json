@@ -1,0 +1,6 @@
+{
+  "CommandLine": "python.exe -m pip install impacket",
+  "Image": "C:\\Python312\\python.exe",
+  "ParentImage": "C:\\Windows\\explorer.exe",
+  "host": "DEV-07"
+}

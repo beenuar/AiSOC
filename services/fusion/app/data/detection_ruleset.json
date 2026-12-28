@@ -1,5 +1,5 @@
 {
-  "count": 1197,
+  "count": 1198,
   "rules": [
     {
       "category": "application",
@@ -14800,6 +14800,41 @@
       "service": "es_process_events",
       "severity": "high",
       "slug": "osquery-macos-keyboard-event-tap"
+    },
+    {
+      "category": "endpoint",
+      "family": "agentic-offensive-frameworks",
+      "id": "det-endpoint-297",
+      "match_when": {
+        "CommandLine_pattern_match_any": [
+          "\\bpip\\d?(\\.exe)?\\s+install\\b",
+          "-m\\s+pip\\s+install\\b",
+          "\\bgo(\\.exe)?\\s+install\\b",
+          "\\bnpm(\\.cmd)?\\s+(i|install)\\s+(-g|--global)\\b",
+          "\\bchoco(\\.exe)?\\s+install\\b",
+          "\\bwinget(\\.exe)?\\s+install\\b",
+          "\\bcertutil(\\.exe)?\\s+.*-urlcache\\b",
+          "\\bbitsadmin(\\.exe)?\\s+/transfer\\b",
+          "invoke-webrequest|\\biwr\\s+https?://|downloadstring\\(|downloadfile\\(",
+          "\\bcurl(\\.exe)?\\s+.*\\s(-o|--output)\\s"
+        ],
+        "ParentImage_pattern_match_any": [
+          "\\\\w3wp\\.exe$",
+          "\\\\httpd\\.exe$",
+          "\\\\nginx\\.exe$",
+          "\\\\php-cgi\\.exe$",
+          "\\\\tomcat\\d*\\.exe$"
+        ]
+      },
+      "mitre": [
+        "T1105",
+        "T1505.003"
+      ],
+      "name": "Web Server Process Installs Tooling At Runtime",
+      "product": "windows",
+      "service": "sysmon",
+      "severity": "high",
+      "slug": "win-web-server-installs-tooling"
     },
     {
       "category": "identity",

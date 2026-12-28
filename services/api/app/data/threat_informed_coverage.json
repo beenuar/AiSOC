@@ -1834,6 +1834,7 @@
    "det-endpoint-087",
    "det-endpoint-184",
    "det-endpoint-223",
+   "det-endpoint-297",
    "sigmahq-sigma-00d49ed5-4491-4271-a8db-650a4ef6f8c1",
    "sigmahq-sigma-02b64f1b-3f33-4e67-aede-ef3b0a5a8fcf",
    "sigmahq-sigma-04936b66-3915-43ad-a8e5-809eadfd1141",
@@ -2942,6 +2943,7 @@
   "T1505.003": [
    "det-application-006",
    "det-endpoint-024",
+   "det-endpoint-297",
    "sigmahq-sigma-1f0489be-b496-4ddf-b3a9-5900f2044e9c",
    "sigmahq-sigma-39f1f9f2-9636-45de-98f6-a4046aa8e4b9",
    "sigmahq-sigma-4ebc877f-4612-45cb-b3a5-8e3834db36c9",

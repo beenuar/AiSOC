@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AisocClient } from "../src/client.js";
 import type { Logger } from "../src/config.js";
-import { agenticActorAlertsTool, listAgenticActorsTool } from "../src/tools/agentic.js";
+import { agenticActorAlertsTool, listAgenticActorsTool, listAgenticBehavioursTool } from "../src/tools/agentic.js";
 import type { ToolContext } from "../src/tools/types.js";
 
 const SILENT_LOG: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
@@ -53,9 +53,17 @@ describe("aisoc_agentic_actor_alerts", () => {
   });
 });
 
+describe("aisoc_list_agentic_behaviours", () => {
+  it("reads the behaviours route with the window", async () => {
+    const { ctx, get } = ctxReturning({ behaviours: [] });
+    await listAgenticBehavioursTool.handle(ctx, listAgenticBehavioursTool.schema.parse({ hours: 72 }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/behaviours", { query: { hours: "72" } });
+  });
+});
+
 describe("every agentic tool", () => {
   it("declares itself read-only, and is", () => {
-    for (const t of [listAgenticActorsTool, agenticActorAlertsTool]) {
+    for (const t of [listAgenticActorsTool, agenticActorAlertsTool, listAgenticBehavioursTool]) {
       expect(t.metadata.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
     const source = readFileSync(fileURLToPath(new URL("../src/tools/agentic.ts", import.meta.url)), "utf8");

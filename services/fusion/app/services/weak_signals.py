@@ -102,6 +102,7 @@ SIGNAL_WEIGHTS: dict[str, float] = {
     "idp_risk_event": 1.5,
     "credential_change": 1.2,
     "mfa_weakened": 1.4,
+    "privilege_granted": 1.2,
 }
 
 #: Severity each kind contributes. The finding takes the highest.
@@ -117,6 +118,64 @@ SIGNAL_SEVERITY: dict[str, str] = {
     "idp_risk_event": "high",
     "credential_change": "medium",
     "mfa_weakened": "high",
+    "privilege_granted": "high",
+}
+
+#: Credentials an identity minted or reset, by provider, beyond the
+#: password and recovery edits `credential_change` already reads from
+#: `event_type`. Each name is the provider's own: a CloudTrail `eventName`, a
+#: Cloud Audit `methodName` suffix, an Entra activity (as the connector's
+#: `activity_key`), an Okta `eventType`.
+_CREDENTIAL_EVENT_NAMES = frozenset(
+    {"CreateAccessKey", "UpdateAccessKey", "CreateLoginProfile", "UpdateLoginProfile", "CreateServiceSpecificCredential"}
+)
+_CREDENTIAL_METHOD_SUFFIXES = ("CreateServiceAccountKey", "UploadServiceAccountKey")
+_CREDENTIAL_ACTIVITY_PARTS = (
+    "service_principal_credentials",
+    "certificates_and_secrets",
+    "reset_user_password",
+    "change_user_password",
+    "reset_password",
+)
+_CREDENTIAL_OKTA = frozenset({"user.account.update_password", "user.account.reset_password", "system.api_token.create"})
+
+#: Privileges an identity granted, by provider.
+_PRIVILEGE_EVENT_NAMES = frozenset(
+    {
+        "AttachUserPolicy",
+        "AttachRolePolicy",
+        "AttachGroupPolicy",
+        "PutUserPolicy",
+        "PutRolePolicy",
+        "PutGroupPolicy",
+        "AddUserToGroup",
+        "CreatePolicyVersion",
+        "UpdateAssumeRolePolicy",
+    }
+)
+_PRIVILEGE_METHOD_SUFFIXES = ("SetIamPolicy",)
+_PRIVILEGE_ACTIVITY_PARTS = (
+    "add_member_to_role",
+    "add_eligible_member_to_role",
+    "add_app_role_assignment",
+    "add_delegated_permission_grant",
+    "add_owner_to_service_principal",
+    "add_owner_to_application",
+)
+_PRIVILEGE_OKTA = frozenset({"user.account.privilege.grant", "group.privilege.grant"})
+_PRIVILEGE_WORKSPACE = ("workspace.admin.assign_role", "workspace.admin.grant_admin_privilege")
+
+#: Signal pairs that are a named finding of their own, with the name a reader
+#: knows them by. The pair is the hunt defenders run for agentic intrusions
+#: that persist: one identity minting credentials and granting privilege
+#: inside the hour.
+NAMED_PAIRS: dict[frozenset[str], tuple[str, str, list[str], list[str]]] = {
+    frozenset({"credential_change", "privilege_granted"}): (
+        "weak-signal-credential-and-privilege",
+        "One identity changed credentials and granted privileges in a burst",
+        ["persistence", "privilege-escalation"],
+        ["T1098"],
+    ),
 }
 
 _SEVERITY_ORDER = ("info", "low", "medium", "high", "critical")
@@ -203,6 +262,25 @@ def extract_signals(event: dict[str, Any], *, now: float | None = None) -> list[
         add("mfa_weakened", event_type)
     if event.get("sensitive_action") is True:
         add("sensitive_action", event_type or "sensitive")
+
+    event_name = str(event.get("event_name") or "")
+    method = str(event.get("method_name") or "")
+    activity = str(event.get("activity_key") or "")
+    if (
+        event_name in _CREDENTIAL_EVENT_NAMES
+        or method.endswith(_CREDENTIAL_METHOD_SUFFIXES)
+        or any(part in activity for part in _CREDENTIAL_ACTIVITY_PARTS)
+        or event_type in _CREDENTIAL_OKTA
+    ) and not any(s.kind == "credential_change" for s in out):
+        add("credential_change", event_name or method or activity or event_type)
+    if (
+        event_name in _PRIVILEGE_EVENT_NAMES
+        or method.endswith(_PRIVILEGE_METHOD_SUFFIXES)
+        or any(part in activity for part in _PRIVILEGE_ACTIVITY_PARTS)
+        or event_type in _PRIVILEGE_OKTA
+        or event_type.startswith(_PRIVILEGE_WORKSPACE)
+    ):
+        add("privilege_granted", event_name or method or activity or event_type)
 
     return out
 
@@ -369,10 +447,20 @@ def build_alert(message: dict[str, Any], fields: dict[str, Any], finding: WeakFi
         return None
     connector_id, connector_type, class_uid = extract_provenance(message, ocsf)
     contributors = ", ".join(f"{s.kind} ({s.weight:g})" for s in finding.signals)
+    kinds = frozenset(s.kind for s in finding.signals)
+    rule_id, rule_name = "weak-signal-aggregation", "Several individually unalarming signals on one subject"
+    title = f"Several weak signals on one {finding.subject_kind}: {finding.subject}"
+    tactics: list[str] = []
+    techniques: list[str] = []
+    for pair, (pair_rule, pair_name, pair_tactics, pair_techniques) in NAMED_PAIRS.items():
+        if pair <= kinds:
+            rule_id, rule_name, title = pair_rule, pair_name, f"{pair_name}: {finding.subject}"
+            tactics, techniques = pair_tactics, pair_techniques
+            break
     return RawAlert(
         tenant_id=tenant_id,
-        source="detection:weak-signal-aggregation",
-        title=f"Several weak signals on one {finding.subject_kind}: {finding.subject}",
+        source=f"detection:{rule_id}",
+        title=title,
         description=(
             f"{len(finding.signals)} signals accumulated to {finding.strength:.2f} "
             f"within {WINDOW_SECONDS}s, past the {STRENGTH_THRESHOLD} threshold no single "
@@ -387,9 +475,11 @@ def build_alert(message: dict[str, Any], fields: dict[str, Any], finding: WeakFi
         hostname=fields.get("hostname") or fields.get("host"),
         username=fields.get("user") or fields.get("actor_email"),
         raw_event=ocsf,
+        mitre_tactics=tactics,
+        mitre_techniques=techniques,
         connector_id=connector_id,
         connector_type=connector_type,
         ocsf_class_uid=class_uid,
-        rule_id="weak-signal-aggregation",
-        rule_name="Several individually unalarming signals on one subject",
+        rule_id=rule_id,
+        rule_name=rule_name,
     )

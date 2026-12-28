@@ -97,6 +97,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     # The scope the REST routes require: actors are read off alert rows.
     "aisoc_list_agentic_actors": "alerts:read",
     "aisoc_agentic_actor_alerts": "alerts:read",
+    "aisoc_list_agentic_behaviours": "alerts:read",
     "aisoc_security_lake_deliveries": "settings:read",
     "aisoc_residency_posture": "settings:read",
     "aisoc_rule_precision": "alerts:read",

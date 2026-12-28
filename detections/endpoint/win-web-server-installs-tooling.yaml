@@ -1,0 +1,29 @@
+id: det-endpoint-297
+name: Web Server Process Installs Tooling At Runtime
+description: A web server's own worker process ran a package manager or a downloader. Agentic offensive
+  frameworks install their tooling at runtime on the hosts they reach, and on a web server that is the
+  server process fetching code. A deployment pipeline does this from its own agent, not from the application
+  pool.
+version: 1.0.0
+severity: high
+tags:
+- mitre.attack.t1105
+- mitre.attack.t1505.003
+- tlp.white
+category: endpoint
+log_source:
+  product: windows
+  service: sysmon
+detection:
+  condition: |
+    ParentImage PATTERN_MATCH_ANY ["\\w3wp\.exe$", "\\httpd\.exe$", "\\nginx\.exe$", "\\php-cgi\.exe$", "\\tomcat\d*\.exe$"]
+    AND CommandLine PATTERN_MATCH_ANY ["\bpip\d?(\.exe)?\s+install\b", "-m\s+pip\s+install\b", "\bgo(\.exe)?\s+install\b", "\bnpm(\.cmd)?\s+(i|install)\s+(-g|--global)\b", "\bchoco(\.exe)?\s+install\b", "\bwinget(\.exe)?\s+install\b", "\bcertutil(\.exe)?\s+.*-urlcache\b", "\bbitsadmin(\.exe)?\s+/transfer\b", "invoke-webrequest|\biwr\s+https?://|downloadstring\(|downloadfile\(", "\bcurl(\.exe)?\s+.*\s(-o|--output)\s"]
+false_positives:
+- Sanctioned automation/IaC pipeline
+- A web application that legitimately shells out to a package manager on deploy (allowlist the application
+  pool)
+playbook: tpl-webshell
+enabled: true
+author: AiSOC
+created: '2026-05-03'
+modified: '2026-05-03'

@@ -56,6 +56,10 @@
 # again; the 28 pins were re-derived to these 29 with the allow-list moved
 # aside at CI's own gitleaks 8.21.2, per the note above. The values are still
 # rule ids.
+#
+# 2026-12-28: one inserted rule, `win-web-server-installs-tooling`, shifted
+# the two pins below it by one line. Re-derived with the allow-list moved
+# aside at gitleaks 8.21.2: still 29 pins, the same slugs, no new match.
 detections/rule-ids.lock.json:generic-api-key:5
 detections/rule-ids.lock.json:generic-api-key:7
 detections/rule-ids.lock.json:generic-api-key:8
@@ -83,8 +87,8 @@ detections/rule-ids.lock.json:generic-api-key:139
 detections/rule-ids.lock.json:generic-api-key:154
 detections/rule-ids.lock.json:generic-api-key:179
 detections/rule-ids.lock.json:generic-api-key:203
-detections/rule-ids.lock.json:generic-api-key:1278
-detections/rule-ids.lock.json:generic-api-key:1291
+detections/rule-ids.lock.json:generic-api-key:1279
+detections/rule-ids.lock.json:generic-api-key:1292
 
 # Positive test fixture for the `jwt-none-alg` detection rule. This file is
 # *expected* to contain a JWT with `alg: none` because the detection engine

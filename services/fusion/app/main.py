@@ -13,6 +13,7 @@ from app.core.logging import configure_logging, logger
 from app.http_metrics import instrument as instrument_http
 from app.memory.provider import MemoryPriorProvider
 from app.services import ioc_match
+from app.services.agentic_behaviours import AgenticBehaviours
 from app.services.agentic_tempo import AgenticTempoTracker
 from app.services.ai_asset_recorder import AiAssetRecorder
 from app.services.alert_enricher import AlertEnricher
@@ -99,6 +100,7 @@ async def lifespan(app: FastAPI):
     # request against its actor, and the engine, which stamps the actor's
     # state onto every alert that names one of its addresses.
     agentic_tempo = AgenticTempoTracker(redis_client) if settings.agentic_tempo_enabled else None
+    agentic_behaviours = AgenticBehaviours(redis_client) if settings.agentic_behaviours_enabled else None
     # Wave 1 — fuse-time TI/vuln enrichment via the enrichment service.
     # Parity 3.1. The matcher reads `threat_intel_iocs` from the Postgres
     # this service already connects to, so it works on CORE where the
@@ -252,6 +254,7 @@ async def lifespan(app: FastAPI):
         api_behaviour=api_behaviour,
         weak_signals=weak_signals,
         agentic_tempo=agentic_tempo,
+        agentic_behaviours=agentic_behaviours,
         # Parity 5.4. Per-tenant detection tuning as a versioned overlay
         # with hot reload. Without it the engine evaluated the shared
         # corpus and nothing else, so a tenant who disabled a noisy rule

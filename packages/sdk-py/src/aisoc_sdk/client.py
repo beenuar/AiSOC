@@ -241,6 +241,13 @@ class AgenticClient(_ResourceClient):
             params["mode"] = mode
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/actors", params))
 
+    async def behaviours(self, *, hours: int = 24) -> dict[str, Any]:
+        """What agents did once in: web shell chains, tooling installs, callback
+        rotation, first model-API calls and credential-and-privilege bursts."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/behaviours", {"hours": hours})
+        )
+
     async def actor_alerts(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
         """Every alert one actor caused in the window, newest first."""
         return cast(

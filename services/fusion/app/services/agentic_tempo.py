@@ -47,6 +47,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import os
 import re
 import time
@@ -111,6 +112,8 @@ SIGNAL_WEIGHTS: dict[str, float] = {
     "api_fallback_after_blocks": 0.9,
     "path_breadth": 0.6,
     "anonymizer_egress": 0.5,
+    "client_shift": 0.6,
+    "random_marker_names": 0.5,
     "machine_rate": 0.4,
 }
 ADAPTIVE_SIGNALS = frozenset({"blocked_then_mutated", "burst_think_cycles"})
@@ -123,6 +126,8 @@ SIGNAL_LABELS: dict[str, str] = {
     "api_fallback_after_blocks": "Turned to API paths after repeated blocks",
     "path_breadth": "Many distinct paths in a short window",
     "anonymizer_egress": "Requests from an anonymizing network",
+    "client_shift": "Switched from a plain client to a headless browser or automation framework",
+    "random_marker_names": "Probes and marker files with machine-generated names",
     "machine_rate": "A sustained machine request rate",
 }
 
@@ -150,6 +155,37 @@ _SQL_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _CONCAT = re.compile(r"""['"]\s*(?:\|\||\+|\.)\s*['"]""")
 _WHITESPACE = re.compile(r"[\s\x00]+")
 _MAX_BLOCKED_REMEMBERED = 25
+_MAX_MARKERS_REMEMBERED = 200
+
+#: Distinct machine-generated marker names that make the signal.
+MIN_RANDOM_MARKERS = int(os.getenv("AISOC_AGENTIC_MIN_RANDOM_MARKERS", "3"))
+
+#: User-agent families that are an automation framework or headless browser,
+#: and the plain clients an agent typically starts from. A source seen as
+#: both inside the window switched tools part-way, which is what the reports
+#: on agentic frameworks describe them doing when simple clients are blocked.
+_AUTOMATION_FAMILIES = frozenset({"headlesschrome", "phantomjs", "playwright", "puppeteer", "selenium"})
+_PLAIN_FAMILIES = frozenset(
+    {
+        "python-requests",
+        "python-httpx",
+        "aiohttp",
+        "go-http-client",
+        "curl",
+        "wget",
+        "okhttp",
+        "java/",
+        "chrome",
+        "firefox",
+        "safari",
+        "edg",
+        "other",
+    }
+)
+
+_TOKEN = re.compile(r"[A-Za-z0-9]{10,64}")
+_HEX = re.compile(r"^[0-9a-fA-F]+$")
+_FILE_STEM = re.compile(r"/([^/?#]+?)\.[A-Za-z0-9]{1,5}$")
 _MAX_PATHS_REMEMBERED = 500
 
 
@@ -192,7 +228,23 @@ def event_time(fields: dict[str, Any]) -> float | None:
     Accepts epoch seconds, epoch milliseconds and ISO 8601. Anything else is
     None, never the processing time: see the module docstring.
     """
-    raw = _first(fields, "datetime", "event_time", "time", "timestamp", "@timestamp", "ts", "startTime", "created_at", "occurred_at", "rt")
+    raw = _first(
+        fields,
+        "datetime",
+        "event_time",
+        "time",
+        "timestamp",
+        "@timestamp",
+        "ts",
+        "startTime",
+        "created_at",
+        "occurred_at",
+        "rt",
+        "TimeCreated",
+    )
+    if isinstance(raw, dict):
+        # Windows event JSON carries `TimeCreated` as {"SystemTime": "..."}.
+        raw = raw.get("SystemTime") or raw.get("@SystemTime")
     if raw is None:
         return None
     if isinstance(raw, bool):
@@ -319,6 +371,55 @@ def _ua_family(user_agent: str) -> str:
         if marker in lowered:
             return marker.rstrip("/")
     return "other" if user_agent else "none"
+
+
+def _entropy(token: str) -> float:
+    counts: dict[str, int] = {}
+    for ch in token:
+        counts[ch] = counts.get(ch, 0) + 1
+    total = len(token)
+    return -sum((n / total) * math.log2(n / total) for n in counts.values())
+
+
+def marker_names(request: WebRequest) -> list[str]:
+    """Names in this request that look machine-generated.
+
+    Read from two places a legitimate application rarely puts random text:
+    the stem of a requested file (`/x8Kq2vLm4Zr.php`) and the *names* of
+    query parameters (`?a7Hk29dPq=1`). Values are not read: random ids in
+    parameter values are ordinary. A token counts when it is 10 to 64
+    letters and digits, mixes both, is not pure hexadecimal (hashes and
+    object ids are), switches between letters and digits at least three
+    times (a readable name such as `report2026final` switches twice), and
+    carries at least three bits of entropy per character.
+    """
+    candidates: list[str] = []
+    stem = _FILE_STEM.search(request.path)
+    if stem:
+        candidates.append(stem.group(1))
+    for part in request.query.split("&"):
+        name = part.split("=", 1)[0]
+        if name:
+            candidates.append(name)
+    out: list[str] = []
+    for candidate in candidates:
+        if not _TOKEN.fullmatch(candidate) or _HEX.fullmatch(candidate):
+            continue
+        if not (any(c.isdigit() for c in candidate) and any(c.isalpha() for c in candidate)):
+            continue
+        switches = sum(1 for a, b in zip(candidate, candidate[1:], strict=False) if a.isdigit() != b.isdigit())
+        if switches < 3:
+            continue
+        if _entropy(candidate) >= 3.0:
+            out.append(candidate)
+    return out
+
+
+def marker_style(token: str) -> str:
+    """A coarse naming style, so a convention that drifts mid-campaign shows."""
+    case = "mixed" if any(c.isupper() for c in token) and any(c.islower() for c in token) else ("upper" if token.isupper() else "lower")
+    length = "short" if len(token) < 16 else ("medium" if len(token) < 32 else "long")
+    return f"{case}-{length}"
 
 
 def actor_key(request: WebRequest) -> tuple[str, str]:
@@ -487,7 +588,7 @@ def classify(signals: list[TempoSignal]) -> tuple[str, float]:
     score = sum(SIGNAL_WEIGHTS.get(kind, 0.0) for kind in kinds)
     if kinds & ADAPTIVE_SIGNALS and score >= SCORE_THRESHOLD:
         return "agentic", score
-    if kinds & {"machine_rate", "path_breadth", "burst_think_cycles", "blocked_then_mutated"}:
+    if kinds & {"machine_rate", "path_breadth", "burst_think_cycles", "blocked_then_mutated", "client_shift", "random_marker_names"}:
         return "automated", score
     return "unknown", score
 
@@ -528,6 +629,16 @@ class AgenticTempoTracker:
         ips_key = self._key("ips", tenant, actor)
         await r.hset(ips_key, request.ip, str(request.at or time.time()))
         await r.expire(ips_key, ttl)
+
+        markers = marker_names(request)
+        if markers:
+            markers_key = self._key("markers", tenant, actor)
+            if await r.scard(markers_key) < _MAX_MARKERS_REMEMBERED:
+                await r.sadd(markers_key, *markers)
+            await r.expire(markers_key, ttl)
+        families_key = self._key("uafamilies", tenant, actor)
+        await r.sadd(families_key, _ua_family(request.user_agent))
+        await r.expire(families_key, ttl)
 
         paths_key = self._key("paths", tenant, actor)
         if request.path and await r.scard(paths_key) < _MAX_PATHS_REMEMBERED:
@@ -640,6 +751,27 @@ class AgenticTempoTracker:
             signals.append(TempoSignal("api_fallback_after_blocks", f"API paths after {blocked_count} blocked requests"))
         if distinct_paths >= MIN_PATH_BREADTH:
             signals.append(TempoSignal("path_breadth", f"{distinct_paths} distinct paths"))
+        raw_markers = await r.smembers(self._key("markers", tenant, actor))
+        seen_markers = sorted(m.decode() if isinstance(m, bytes) else str(m) for m in raw_markers or [])
+        if len(seen_markers) >= MIN_RANDOM_MARKERS:
+            styles = sorted({marker_style(m) for m in seen_markers})
+            drift = f"; naming drifted across {len(styles)} styles" if len(styles) > 1 else ""
+            signals.append(
+                TempoSignal(
+                    "random_marker_names", f"{len(seen_markers)} machine-generated names, e.g. {', '.join(seen_markers[:3])}{drift}"
+                )
+            )
+        raw_families = await r.smembers(self._key("uafamilies", tenant, actor))
+        families = {f.decode() if isinstance(f, bytes) else str(f) for f in raw_families or []}
+        automation = families & _AUTOMATION_FAMILIES
+        plain = families & _PLAIN_FAMILIES
+        if automation and plain:
+            signals.append(
+                TempoSignal(
+                    "client_shift",
+                    f"plain client ({', '.join(sorted(plain))}) and automation ({', '.join(sorted(automation))}) from one source",
+                )
+            )
         if request.ip_class in _ANONYMIZER_CLASSES:
             signals.append(TempoSignal("anonymizer_egress", request.ip_class))
         median = _median_gap(timestamps)

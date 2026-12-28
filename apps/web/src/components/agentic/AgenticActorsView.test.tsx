@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr';
 
 const actors = vi.fn();
 const alerts = vi.fn();
+const behaviours = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -11,6 +12,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     agenticApi: {
       actors: (hours: number, mode?: string) => actors(hours, mode),
       alerts: (key: string, hours: number) => alerts(key, hours),
+      behaviours: (hours: number) => behaviours(hours),
     },
   };
 });
@@ -65,6 +67,8 @@ describe('AgenticActorsView', () => {
   beforeEach(() => {
     actors.mockReset();
     alerts.mockReset();
+    behaviours.mockReset();
+    behaviours.mockResolvedValue({ window_hours: 24, behaviours: [] });
   });
 
   it('lists each actor and explains it on demand', async () => {
@@ -124,5 +128,28 @@ describe('AgenticActorsView', () => {
     actors.mockRejectedValueOnce(new Error('HTTP 503'));
     renderView();
     expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 503');
+  });
+
+  it('shows what agents did once in, with an honest none', async () => {
+    actors.mockResolvedValueOnce({ ...overview, actors: [] });
+    behaviours.mockReset();
+    behaviours.mockResolvedValueOnce({
+      window_hours: 24,
+      behaviours: [
+        {
+          rule_id: 'agentic-web-shell-chain',
+          label: 'Web shell upgrade chain',
+          meaning: 'A web server wrote a script, then ran a shell, then fetched tooling.',
+          alerts: 1,
+          recent: [{ id: 'w1', title: 'Web shell upgrade chain on web-01: 3 stages in order', severity: 'critical', status: 'new', created_at: '2026-12-20T10:05:00+00:00', hosts: ['web-01'], ips: [] }],
+        },
+        { rule_id: 'agentic-callback-rotation', label: 'Rotating webhook and callback endpoints', meaning: 'x', alerts: 0, recent: [] },
+      ],
+    });
+    renderView();
+    expect(await screen.findByText('After the front door')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Web shell upgrade chain on web-01/ })).toHaveAttribute('href', '/alerts/w1');
+    expect(screen.getByText('None in this window.')).toBeInTheDocument();
+    expect(behaviours).toHaveBeenCalledWith(24);
   });
 });

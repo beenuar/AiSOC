@@ -9413,7 +9413,19 @@ export interface AgenticActorAlert {
   machine_speed: boolean;
 }
 
+export interface AgenticBehaviour {
+  rule_id: string;
+  label: string;
+  meaning: string;
+  alerts: number;
+  recent: { id: string; title: string; severity: string; status: string; created_at: string; hosts: string[]; ips: string[] }[];
+}
+
 export const agenticApi = {
+  behaviours: (hours = 24) =>
+    request<{ window_hours: number; behaviours: AgenticBehaviour[] }>('/api/v1/agentic/behaviours', {
+      params: { hours: String(hours) },
+    }),
   actors: (hours = 24, mode?: AgenticMode) =>
     request<AgenticOverview>('/api/v1/agentic/actors', {
       params: mode ? { hours: String(hours), mode } : { hours: String(hours) },
