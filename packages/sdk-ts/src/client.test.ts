@@ -350,6 +350,22 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposure?limit=10");
   });
 
+  it("reads shadow APIs and edits the API inventory", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ status: "measured" });
+    await client.agentic.shadowApis(3);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/shadow-apis?days=3");
+    await client.agentic.declareApi({ host: "shop.example.com", path_template: "/api/x/{id}" });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      note: null,
+      host: "shop.example.com",
+      path_template: "/api/x/{id}",
+    });
+    await client.agentic.importOpenApi({ paths: {} });
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/api-inventory/openapi");
+    expect(JSON.parse(String((fetchMock.mock.calls[2][1] as RequestInit).body))).toEqual({ spec: { paths: {} }, host: null });
+  });
+
   it("reads exposed secrets for an organisation and contains one", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ read: true, secrets: [] });

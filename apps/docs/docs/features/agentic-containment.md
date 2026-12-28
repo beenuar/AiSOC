@@ -191,6 +191,40 @@ asset answers on. With no attack-surface inventory there is nothing to rank,
 and the panel says how to get one rather than showing an empty list. It is an
 order to work in, not a probability of compromise.
 
+## API endpoints nobody declared
+
+An agent finds the endpoints a team forgot: an old version left running beside
+the new one, a debug route, an internal API that answers from the internet, an
+`/actuator` or `/.env` a framework exposed by default. It finds them by asking,
+thousands of times a minute, so they show up in the request logs long before
+anyone writes them down.
+
+**API endpoints nobody declared** reads the request URLs your WAF, CDN, load
+balancer and API gateway connectors put in the event lake over the last week.
+It folds each path into a template (numbers, UUIDs, long hex and tokens become
+`{id}`, `{uuid}`, `{hash}` and `{token}`) and compares the API-shaped ones with
+your API inventory. Each endpoint shows its requests, how many were refused,
+how many distinct sources asked, and how many requests came from an address
+the agentic actor view says ran an AI attack agent's loop. Paths an agent asks
+for by name (`/.env`, `/.git`, `/actuator`, `/swagger`, debug, internal and
+admin routes) are flagged as sensitive whether declared or not. Undeclared
+endpoints an agent asked for come first.
+
+The inventory is the list of endpoints you say you serve, one host and one
+path template per row, where a segment in braces matches any single segment.
+Fill it by importing an OpenAPI 3 or Swagger 2 document (its `servers`, or
+`host` and `basePath`, give the host and prefix; name the host when the
+document has none) or by declaring an endpoint from its row. An empty
+inventory makes every endpoint read as undeclared, and the panel says so.
+
+From an undeclared endpoint's row you can also close it at the edge for 24
+hours. That places a virtual patch on the literal path before the first
+variable segment (`/api/v1/orders` for `/api/v1/orders/{id}`), through the same
+governed dispatch as any edge rule.
+
+With no lake, or no request URLs in it, the panel says the surface was not
+measured and what fixes it. It never shows that as "no shadow APIs".
+
 ## Authorised tests
 
 A red-team or purple-team exercise looks exactly like the intrusion it
@@ -248,6 +282,11 @@ dry run and is never recorded.
 | `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
 | `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
 | `GET /api/v1/agentic/exposure?limit=` | `alerts:read` | Internet-facing assets ranked by what an agent gets from reaching them, with every point's reason |
+| `GET /api/v1/agentic/shadow-apis?days=` | `alerts:read` | API endpoints the lake saw traffic on, undeclared ones first, with agent requests and sensitive paths |
+| `GET /api/v1/agentic/api-inventory` | `alerts:read` | The endpoints this tenant says it serves |
+| `POST /api/v1/agentic/api-inventory` | `settings:write` | Declares one endpoint; audited |
+| `POST /api/v1/agentic/api-inventory/openapi` | `settings:write` | Imports every path of an OpenAPI document; audited |
+| `DELETE /api/v1/agentic/api-inventory/{id}` | `settings:write` | Removes one endpoint; audited |
 | `GET /api/v1/agentic/exposed-secrets?org=` | `alerts:read` | Open secret-scanning alerts, reachable ones first, with the verb for each |
 | `POST /api/v1/agentic/exposed-secrets/contain` | `actions:execute` | Takes one credential away through governed dispatch; audited |
 | `POST /api/v1/approvals/{id}/escalate` | `approvals:write` | Escalates an unanswered approval once (called by the playbook sweeper) |
@@ -255,9 +294,11 @@ dry run and is never recorded.
 Both SDKs expose these calls as `agentic.containment`, `agentic.containment_tempo`
 / `containmentTempo`, `agentic.set_containment`
 / `setContainment`, `agentic.authorised_tests` / `authorisedTests`,
-`agentic.register_test` / `registerTest`, `agentic.end_test` / `endTest` and
-`agentic.exposure` / `exposure`.
+`agentic.register_test` / `registerTest`, `agentic.end_test` / `endTest`,
+`agentic.exposure` / `exposure`, `agentic.shadow_apis` / `shadowApis`,
+`agentic.api_inventory` / `apiInventory`, `agentic.declare_api` / `declareApi` and
+`agentic.import_openapi` / `importOpenApi`.
 The MCP server's `aisoc_agentic_containment` tool reads the policies, the
 tests and the last 30 days of containment speed. It cannot change either: turning containment on, or standing it down,
 is an operator's decision. The `aisoc_agentic_exposure` tool reads the exposure
-ranking.
+ranking, and `aisoc_shadow_apis` reads the undeclared endpoints.

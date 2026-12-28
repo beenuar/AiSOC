@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **54 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **55 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -157,6 +157,7 @@ graph LR
 | `aisoc_agentic_decoys` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
 | `aisoc_agentic_containment` | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, the authorised test windows that stand it down, and each live run's speed against the attacker's pace. Read-only: changing a policy or a test is an operator action. |
 | `aisoc_agentic_exposure` | Internet-facing assets ranked by what an AI attack agent gets from reaching them: unauthenticated services, remote access, exploited findings, criticality. Every point has its reason. |
+| `aisoc_shadow_apis` | API endpoints the event lake saw traffic on that the API inventory does not declare, with requests from AI agents, refusals and sensitive paths. Says not measured when it cannot read. |
 | `aisoc_exposed_secrets` | A GitHub organisation's open secret-scanning alerts, the ones an agent can reach first, and the verb that takes each away. Secrets are never sent. |
 | `aisoc_agentic_framework_coverage` | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
 | `aisoc_promote_agentic_actor_indicators` | Writes, so a human approves each call first. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`, needs `threat_intel:write`. Additive and audited; blocks nothing. |

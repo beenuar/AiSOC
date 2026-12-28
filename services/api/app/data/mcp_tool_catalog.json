@@ -257,6 +257,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_shadow_apis",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_threat_informed_gaps",
       "read_only": true,
       "default_enabled": true

@@ -55,6 +55,7 @@ import {
   agenticFrameworkCoverageTool,
   exposedSecretsTool,
   listAgenticActorsTool,
+  shadowApisTool,
   listAgenticBehavioursTool,
 } from "./agentic.js";
 import { promoteAgenticActorIndicatorsTool } from "./agenticIndicators.js";
@@ -100,6 +101,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   agenticDecoysTool,
   agenticContainmentTool,
   agenticExposureTool,
+  shadowApisTool,
   exposedSecretsTool,
   promoteAgenticActorIndicatorsTool,
   getInvestigationTool,

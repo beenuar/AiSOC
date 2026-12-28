@@ -201,6 +201,33 @@ export const agenticExposureTool: ToolDefinition<typeof AgenticExposureSchema> =
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_shadow_apis
+//
+// Read-only. Declaring an endpoint or importing a document changes what the
+// tenant says it serves, which is an operator's call (settings:write).
+// ---------------------------------------------------------------------------
+
+const ShadowApisSchema = z
+  .object({
+    days: z.number().int().min(1).max(30).default(7).describe("How many days of request URLs to read."),
+  })
+  .strict();
+
+export const shadowApisTool: ToolDefinition<typeof ShadowApisSchema> = {
+  metadata: {
+    name: "aisoc_shadow_apis",
+    description:
+      "API endpoints the event lake saw traffic on that the tenant's API inventory does not declare, with requests from AI agents, refusals and sensitive paths. Says not measured when it cannot read. Read-only.",
+    inputSchema: zodToJsonSchema(ShadowApisSchema),
+    annotations: READ_ONLY,
+  },
+  schema: ShadowApisSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/shadow-apis", { query: { days: args.days } }));
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_exposed_secrets
 //
 // Read-only. Taking a credential away is an operator action: the console and

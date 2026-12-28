@@ -5,6 +5,8 @@ Uses pytest-httpx to intercept outgoing requests — no real server needed.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pytest_httpx import HTTPXMock
 
@@ -417,6 +419,33 @@ async def test_agentic_exposure(httpx_mock: HTTPXMock) -> None:
     async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
         body = await client.agentic.exposure(limit=10)
     assert body["summary"]["assets_scored"] == 0
+
+
+async def test_agentic_shadow_apis_and_inventory(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/shadow-apis?days=3",
+        json={"status": "measured"},
+    )
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/api/v1/agentic/api-inventory", json={"added": True}
+    )
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/api/v1/agentic/api-inventory/openapi", json={"added": 1}
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.shadow_apis(days=3))["status"] == "measured"
+        assert (
+            await client.agentic.declare_api(host="shop.example.com", path_template="/api/x/{id}")
+        )["added"]
+        assert (await client.agentic.import_openapi({"paths": {}}, host="shop.example.com"))[
+            "added"
+        ] == 1
+    sent = [json.loads(r.content) for r in httpx_mock.get_requests() if r.method == "POST"]
+    assert sent == [
+        {"host": "shop.example.com", "path_template": "/api/x/{id}", "note": None},
+        {"spec": {"paths": {}}, "host": "shop.example.com"},
+    ]
 
 
 async def test_agentic_exposed_secrets(httpx_mock: HTTPXMock) -> None:

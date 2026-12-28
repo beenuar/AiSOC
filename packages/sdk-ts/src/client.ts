@@ -379,6 +379,26 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/exposure", undefined, { limit: String(limit) });
   }
 
+  /** API endpoints the lake saw traffic on, undeclared ones first, with the requests an AI agent made to each. */
+  async shadowApis(days = 7): Promise<{ status: string; reason: string; endpoints: Record<string, unknown>[]; totals: Record<string, number> | null }> {
+    return this.request("GET", "/api/v1/agentic/shadow-apis", undefined, { days: String(days) });
+  }
+
+  /** The API endpoints this tenant says it serves. */
+  async apiInventory(): Promise<{ endpoints: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/api-inventory");
+  }
+
+  /** Declares one endpoint ({param} segments match any value). Needs settings:write. */
+  async declareApi(body: { host: string; path_template: string; note?: string | null }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/api-inventory", { note: null, ...body });
+  }
+
+  /** Imports every path of an OpenAPI 3 or Swagger 2 document. Needs settings:write. */
+  async importOpenApi(spec: Record<string, unknown>, host?: string): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/api-inventory/openapi", { spec, host: host ?? null });
+  }
+
   /** The GitHub organisation's open secret-scanning alerts, reachable ones first, with what takes each away. */
   async exposedSecrets(org: string): Promise<{ org: string; read: boolean; secrets: Record<string, unknown>[]; totals: Record<string, number> | null }> {
     return this.request("GET", "/api/v1/agentic/exposed-secrets", undefined, { org });

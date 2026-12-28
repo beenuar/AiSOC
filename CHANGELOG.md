@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **API endpoints that take traffic and that nobody declared.**
+  `GET /api/v1/agentic/shadow-apis` reads the request URLs in the event lake,
+  folds variable segments into templates, and compares the API-shaped ones
+  with a new per-tenant API inventory (migration 211). Endpoints come back with
+  requests, refusals, distinct sources, and the requests that came from an
+  address the agentic actor view saw running an AI attack agent's loop.
+  Sensitive paths an agent asks for by name are flagged. The inventory is
+  filled by importing an OpenAPI 3 or Swagger 2 document or by declaring an
+  endpoint (audited, `settings:write`). The console lists undeclared endpoints
+  with their agent traffic, declares one, imports a document, and closes an
+  endpoint at the edge for 24 hours on its literal prefix. No lake, or no URLs
+  in it, reads as not measured. Both SDKs and a new read-only MCP tool,
+  `aisoc_shadow_apis`, expose it; the MCP server now advertises 55 tools.
 - **Internet-facing assets ranked by what an AI attack agent gets from
   reaching them.** `GET /api/v1/agentic/exposure` scores every asset
   attack-surface discovery found: services with no login by default (AI

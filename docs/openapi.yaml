@@ -3593,6 +3593,140 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/shadow-apis:
+    get:
+      tags:
+      - agentic
+      summary: API endpoints the lake saw traffic on, which of them nobody declared,
+        and which an AI agent asked for
+      operationId: get_shadow_apis_api_v1_agentic_shadow_apis_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 30
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Shadow Apis Api V1 Agentic Shadow Apis Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/api-inventory:
+    get:
+      tags:
+      - agentic
+      summary: The API endpoints this tenant says it serves
+      operationId: get_api_inventory_api_v1_agentic_api_inventory_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Api Inventory Api V1 Agentic Api Inventory Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Declare one endpoint this tenant serves
+      operationId: post_api_inventory_api_v1_agentic_api_inventory_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiInventoryIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Api Inventory Api V1 Agentic Api Inventory Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/api-inventory/openapi:
+    post:
+      tags:
+      - agentic
+      summary: Import every path of an OpenAPI document into the inventory
+      operationId: post_api_inventory_openapi_api_v1_agentic_api_inventory_openapi_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenApiImportIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Api Inventory Openapi Api V1 Agentic Api Inventory
+                  Openapi Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/api-inventory/{entry_id}:
+    delete:
+      tags:
+      - agentic
+      summary: Remove one endpoint from the inventory
+      operationId: delete_api_inventory_api_v1_agentic_api_inventory__entry_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Entry Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/exposed-secrets:
     get:
       tags:
@@ -30478,6 +30612,30 @@ components:
       - verdict
       - severity
       title: AnswersIn
+    ApiInventoryIn:
+      properties:
+        host:
+          type: string
+          maxLength: 253
+          minLength: 1
+          title: Host
+        path_template:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Path Template
+          description: e.g. /api/v2/orders/{id}
+        note:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - host
+      - path_template
+      title: ApiInventoryIn
     ApiKeyOut:
       properties:
         id:
@@ -43327,6 +43485,24 @@ components:
       - alerts
       - sample_data_loaded
       title: OnboardingStatus
+    OpenApiImportIn:
+      properties:
+        spec:
+          additionalProperties: true
+          type: object
+          title: Spec
+          description: An OpenAPI 3 or Swagger 2 document, as JSON.
+        host:
+          anyOf:
+          - type: string
+            maxLength: 253
+          - type: 'null'
+          title: Host
+          description: The host it is served on, when the document names none.
+      type: object
+      required:
+      - spec
+      title: OpenApiImportIn
     OpenWarRoomRequest:
       properties:
         provider:

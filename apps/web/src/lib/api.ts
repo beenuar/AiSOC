@@ -9614,6 +9614,40 @@ export interface AgenticExposure {
   note: string;
 }
 
+export interface ShadowApi {
+  host: string;
+  path_template: string;
+  documented: boolean;
+  sensitive: string | null;
+  edge_prefix: string | null;
+  hits: number;
+  sources_at_least: number;
+  refused: number;
+  agent_hits: number;
+  distinct_paths: number;
+  first_seen: string;
+  last_seen: string;
+}
+
+export interface ShadowApis {
+  window_days: number;
+  inventory_size: number;
+  agentic_sources: number;
+  status: 'measured' | 'not_measured';
+  reason: string;
+  endpoints: ShadowApi[];
+  totals: { api_endpoints: number; shadow: number; shadow_hit_by_agents: number; sensitive: number } | null;
+}
+
+export interface ApiInventoryEntry {
+  id: string;
+  host: string;
+  path_template: string;
+  source: 'declared' | 'openapi';
+  note: string | null;
+  created_at: string | null;
+}
+
 export interface ExposedSecret {
   number: number | null;
   secret_type: string;
@@ -9731,6 +9765,21 @@ export const agenticApi = {
   edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
   /** Internet-facing assets ranked by what an AI attack agent gets from reaching them. */
   exposure: (limit = 50) => request<AgenticExposure>('/api/v1/agentic/exposure', { params: { limit: String(limit) } }),
+  /** API endpoints the lake saw traffic on, undeclared ones first, with the agent traffic on each. */
+  shadowApis: (days = 7) => request<ShadowApis>('/api/v1/agentic/shadow-apis', { params: { days: String(days) } }),
+  apiInventory: () => request<{ endpoints: ApiInventoryEntry[] }>('/api/v1/agentic/api-inventory'),
+  /** Declares one endpoint this tenant serves. Needs settings:write. */
+  declareApi: (body: { host: string; path_template: string; note?: string | null }) =>
+    request<{ host: string; path_template: string; added: boolean; id: string | null }>('/api/v1/agentic/api-inventory', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /** Imports every path of an OpenAPI or Swagger document. Needs settings:write. */
+  importOpenApi: (spec: Record<string, unknown>, host?: string | null) =>
+    request<{ endpoints: number; added: number; already_present: number; hosts: string[] }>('/api/v1/agentic/api-inventory/openapi', {
+      method: 'POST',
+      body: JSON.stringify({ spec, host: host || null }),
+    }),
   /** Reads the GitHub organisation's open secret-scanning alerts and says which an agent can reach. */
   exposedSecrets: (org: string) => request<ExposedSecrets>('/api/v1/agentic/exposed-secrets', { params: { org } }),
   /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */

@@ -18,6 +18,7 @@ import {
   exposedSecretsTool,
   listAgenticActorsTool,
   listAgenticBehavioursTool,
+  shadowApisTool,
 } from "../src/tools/agentic.js";
 import { promoteAgenticActorIndicatorsTool } from "../src/tools/agenticIndicators.js";
 import type { ToolContext } from "../src/tools/types.js";
@@ -133,6 +134,19 @@ describe("aisoc_agentic_exposure", () => {
     expect(() => agenticExposureTool.schema.parse({ limit: 0 })).toThrow();
     expect(() => agenticExposureTool.schema.parse({ tenant_id: "x" })).toThrow();
     expect(agenticExposureTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_shadow_apis", () => {
+  it("reads a bounded window and never writes", async () => {
+    const { ctx, get, post } = ctxReturning({ status: "measured", endpoints: [] });
+    await shadowApisTool.handle(ctx, shadowApisTool.schema.parse({ days: 3 }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/shadow-apis", { query: { days: 3 } });
+    expect(post).not.toHaveBeenCalled();
+    expect(shadowApisTool.schema.parse({}).days).toBe(7);
+    expect(() => shadowApisTool.schema.parse({ days: 31 })).toThrow();
+    expect(() => shadowApisTool.schema.parse({ tenant_id: "x" })).toThrow();
+    expect(shadowApisTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

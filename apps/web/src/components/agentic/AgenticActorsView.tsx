@@ -18,6 +18,7 @@ import { docs } from '@/lib/docs';
 import { AgentExposurePanel } from './AgentExposurePanel';
 import { ContainmentPanel } from './ContainmentPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
+import { ShadowApisPanel } from './ShadowApisPanel';
 
 const WHEN = new Intl.DateTimeFormat('en', {
   day: 'numeric',
@@ -741,6 +742,8 @@ export function AgenticActorsView() {
       <ContainmentPanel />
 
       <AgentExposurePanel />
+
+      <ShadowApisPanel />
 
       <ExposedSecretsPanel />
 

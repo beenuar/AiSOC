@@ -363,6 +363,38 @@ class AgenticClient(_ResourceClient):
             "dict[str, Any]", await self._get("/api/v1/agentic/exposure", {"limit": str(limit)})
         )
 
+    async def shadow_apis(self, *, days: int = 7) -> dict[str, Any]:
+        """API endpoints the lake saw traffic on, the undeclared ones first, with
+        how many requests came from an AI agent."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/shadow-apis", {"days": str(days)})
+        )
+
+    async def api_inventory(self) -> dict[str, Any]:
+        """The API endpoints this tenant says it serves."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/api-inventory"))
+
+    async def declare_api(
+        self, *, host: str, path_template: str, note: str | None = None
+    ) -> dict[str, Any]:
+        """Declare one endpoint (``{param}`` segments match any value). Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/api-inventory",
+                {"host": host, "path_template": path_template, "note": note},
+            ),
+        )
+
+    async def import_openapi(
+        self, spec: dict[str, Any], *, host: str | None = None
+    ) -> dict[str, Any]:
+        """Import every path of an OpenAPI 3 or Swagger 2 document. Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post("/api/v1/agentic/api-inventory/openapi", {"spec": spec, "host": host}),
+        )
+
     async def exposed_secrets(self, *, org: str) -> dict[str, Any]:
         """The GitHub organisation's open secret-scanning alerts, the ones an agent can
         reach first, and the verb that takes each kind away."""

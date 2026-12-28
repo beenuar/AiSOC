@@ -5,6 +5,7 @@ See `app.services.agentic_actors`.
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services import agentic_containment, agentic_edge_rules, agentic_exposure, exposed_secrets
+from app.services import agentic_containment, agentic_edge_rules, agentic_exposure, exposed_secrets, shadow_apis
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
 from app.services.decoy_coverage import decoy_coverage
@@ -381,6 +382,111 @@ async def get_agentic_exposure(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict[str, Any]:
     return await agentic_exposure.score(db, user.tenant_id, limit=limit)
+
+
+@router.get(
+    "/shadow-apis",
+    summary="API endpoints the lake saw traffic on, which of them nobody declared, and which an AI agent asked for",
+)
+async def get_shadow_apis(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    days: Annotated[int, Query(ge=1, le=30)] = 7,
+) -> dict[str, Any]:
+    return await shadow_apis.discover(db, user.tenant_id, days=days)
+
+
+@router.get("/api-inventory", summary="The API endpoints this tenant says it serves")
+async def get_api_inventory(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return {"endpoints": await shadow_apis.inventory(db, user.tenant_id)}
+
+
+class ApiInventoryIn(BaseModel):
+    host: str = Field(..., min_length=1, max_length=253)
+    path_template: str = Field(..., min_length=1, max_length=600, description="e.g. /api/v2/orders/{id}")
+    note: str | None = Field(None, max_length=500)
+
+
+class OpenApiImportIn(BaseModel):
+    spec: dict[str, Any] = Field(..., description="An OpenAPI 3 or Swagger 2 document, as JSON.")
+    host: str | None = Field(None, max_length=253, description="The host it is served on, when the document names none.")
+
+
+@router.post("/api-inventory", summary="Declare one endpoint this tenant serves")
+async def post_api_inventory(
+    body: ApiInventoryIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        result = await shadow_apis.declare(
+            db, user.tenant_id, host=body.host, path_template=body.path_template, note=body.note, created_by=user.user_id
+        )
+    except shadow_apis.InventoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:api_inventory_declare",
+        resource="api_inventory",
+        resource_id=result["id"],
+        changes={"host": result["host"], "path_template": result["path_template"], "added": result["added"]},
+    )
+    await db.commit()
+    return result
+
+
+@router.post("/api-inventory/openapi", summary="Import every path of an OpenAPI document into the inventory")
+async def post_api_inventory_openapi(
+    body: OpenApiImportIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        result = await shadow_apis.import_openapi(db, user.tenant_id, body.spec, host=body.host, created_by=user.user_id)
+    except shadow_apis.InventoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:api_inventory_import",
+        resource="api_inventory",
+        resource_id=None,
+        changes=result,
+    )
+    await db.commit()
+    return result
+
+
+@router.delete("/api-inventory/{entry_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Remove one endpoint from the inventory")
+async def delete_api_inventory(
+    entry_id: uuid.UUID,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> None:
+    if not await shadow_apis.forget(db, user.tenant_id, entry_id):
+        raise HTTPException(status_code=404, detail="no such inventory entry")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:api_inventory_remove",
+        resource="api_inventory",
+        resource_id=str(entry_id),
+        changes={},
+    )
+    await db.commit()
 
 
 @router.get(

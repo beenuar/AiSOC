@@ -29,6 +29,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       containmentTempo: (days: number) => containmentTempo(days),
       edgeRules: () => edgeRules(),
       placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
+      shadowApis: () =>
+        Promise.resolve({ window_days: 7, inventory_size: 0, agentic_sources: 0, status: 'not_measured', reason: 'No lake.', endpoints: [], totals: null }),
       exposure: () =>
         Promise.resolve({
           assets: [],
