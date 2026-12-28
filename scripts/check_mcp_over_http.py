@@ -145,11 +145,24 @@ def _read_only_flags(source: str) -> dict[str, bool]:
     the next name rather than trying to parse the object.
     """
     flags: dict[str, bool] = {}
+    # A module may name its annotations once and reuse them
+    # (`const READ_ONLY = { readOnlyHint: true, ... }` then
+    # `annotations: READ_ONLY`). Reading only the literal spelling classed
+    # every such tool as a writer, so the API switched them off by default
+    # and held each read for a human's approval.
+    constants = {
+        m.group(1): m.group(2) for m in re.finditer(r"const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{[^}]*?readOnlyHint:\s*(true|false)", source)
+    }
     hits = list(re.finditer(r'name:\s*"(aisoc_[a-z0-9_]+)"', source))
     for index, hit in enumerate(hits):
         end = hits[index + 1].start() if index + 1 < len(hits) else len(source)
         block = source[hit.start() : end]
         match = re.search(r"readOnlyHint:\s*(true|false)", block)
+        if match is None:
+            named = re.search(r"annotations:\s*([A-Za-z_][A-Za-z0-9_]*)\s*[,}\n]", block)
+            if named is not None and named.group(1) in constants:
+                flags[hit.group(1)] = constants[named.group(1)] == "true"
+                continue
         # An absent annotation is not a claim to be read-only, so the safe
         # reading -- and the one the MCP client already applies -- is False.
         # `match is not None`, not `bool(match)`: the two are equivalent at
@@ -435,6 +448,20 @@ def _rule_self_test() -> list[tuple[str, bool]]:
         (
             "a tool missing from the catalogue is reported",
             any("catalogue-parity:" in v for v in _with_edit(root, {CATALOGUE: json.dumps(dropped, indent=2)})),
+        )
+    )
+    via_constant = (
+        "const READ_ONLY = { readOnlyHint: true, destructiveHint: false };\n"
+        "const WRITES = { readOnlyHint: false, destructiveHint: false };\n"
+        'export const a = { metadata: { name: "aisoc_a", annotations: READ_ONLY } };\n'
+        'export const b = { metadata: { name: "aisoc_b", annotations: WRITES } };\n'
+        'export const c = { metadata: { name: "aisoc_c", annotations: UNKNOWN_CONST } };\n'
+        'export const d = { metadata: { name: "aisoc_d" } };\n'
+    )
+    checks.append(
+        (
+            "annotations named through a constant are read through it, and anything unresolved stays a writer",
+            _read_only_flags(via_constant) == {"aisoc_a": True, "aisoc_b": False, "aisoc_c": False, "aisoc_d": False},
         )
     )
     compose_src = _read(root, COMPOSE) or ""

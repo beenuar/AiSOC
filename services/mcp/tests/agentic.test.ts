@@ -9,14 +9,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AisocClient } from "../src/client.js";
 import type { Logger } from "../src/config.js";
-import { agenticActorAlertsTool, listAgenticActorsTool, listAgenticBehavioursTool } from "../src/tools/agentic.js";
+import {
+  agenticActorAlertsTool,
+  agenticFrameworkCoverageTool,
+  listAgenticActorsTool,
+  listAgenticBehavioursTool,
+} from "../src/tools/agentic.js";
+import { promoteAgenticActorIndicatorsTool } from "../src/tools/agenticIndicators.js";
 import type { ToolContext } from "../src/tools/types.js";
 
 const SILENT_LOG: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 function ctxReturning(body: unknown) {
   const get = vi.fn().mockResolvedValue(body);
-  const post = vi.fn();
+  const post = vi.fn().mockResolvedValue(body);
   const ctx: ToolContext = { client: { get, post } as unknown as AisocClient, log: SILENT_LOG };
   return { ctx, get, post };
 }
@@ -61,9 +67,48 @@ describe("aisoc_list_agentic_behaviours", () => {
   });
 });
 
+describe("aisoc_agentic_framework_coverage", () => {
+  it("reads the coverage route and takes no arguments", async () => {
+    const { ctx, get, post } = ctxReturning({ frameworks: [] });
+    await agenticFrameworkCoverageTool.handle(ctx, agenticFrameworkCoverageTool.schema.parse({}));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/coverage");
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticFrameworkCoverageTool.schema.parse({ tenant_id: "x" })).toThrow();
+  });
+});
+
+describe("aisoc_promote_agentic_actor_indicators", () => {
+  it("posts to the actor's indicators route with the window, encoding the key", async () => {
+    const { ctx, get, post } = ctxReturning({ indicators: [] });
+    await promoteAgenticActorIndicatorsTool.handle(
+      ctx,
+      promoteAgenticActorIndicatorsTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5d6e2", hours: 72 }),
+    );
+    expect(post).toHaveBeenCalledWith("/api/v1/agentic/actors/fp%3A0d4c2b8e91a7f3c5d6e2/indicators", undefined, {
+      query: { hours: "72" },
+    });
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("refuses anything that is not an actor key, and any tenant a caller tries to set", () => {
+    expect(() => promoteAgenticActorIndicatorsTool.schema.parse({ actor_key: "../../settings" })).toThrow();
+    expect(() =>
+      promoteAgenticActorIndicatorsTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5d6e2", tenant_id: "other" }),
+    ).toThrow();
+  });
+
+  it("declares that it writes but destroys nothing", () => {
+    expect(promoteAgenticActorIndicatorsTool.metadata.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    });
+  });
+});
+
 describe("every agentic tool", () => {
   it("declares itself read-only, and is", () => {
-    for (const t of [listAgenticActorsTool, agenticActorAlertsTool, listAgenticBehavioursTool]) {
+    for (const t of [listAgenticActorsTool, agenticActorAlertsTool, listAgenticBehavioursTool, agenticFrameworkCoverageTool]) {
       expect(t.metadata.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
     const source = readFileSync(fileURLToPath(new URL("../src/tools/agentic.ts", import.meta.url)), "utf8");

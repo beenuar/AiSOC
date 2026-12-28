@@ -324,5 +324,16 @@ describe("agentic", () => {
     await client.agentic.behaviours(48);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/behaviours?hours=48");
   });
+
+  it("reads framework coverage and promotes an actor's addresses", async () => {
+    const client = makeClient();
+    let fetchMock = mockFetch({ frameworks: [] });
+    await client.agentic.coverage();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/coverage");
+    fetchMock = mockFetch({ indicators: [] });
+    await client.agentic.promote("fp:ab12", 72);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/indicators?hours=72");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
+  });
 });
 });

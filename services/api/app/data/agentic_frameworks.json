@@ -1,0 +1,350 @@
+{
+ "_comment": "Agentic offensive frameworks with an ATT&CK software entry, and the techniques ATT&CK maps to each. Transcribed from the cited page; scripts/build_agentic_coverage.py reads it. Add a framework only from a page you have fetched.",
+ "frameworks": [
+  {
+   "id": "S9069",
+   "name": "ARTEX",
+   "source": "https://attack.mitre.org/software/S9069/",
+   "retrieved": "2026-12-28",
+   "description": "An open-source, multi-agent agentic offensive framework written in Go, designed for autonomous penetration testing.",
+   "techniques": [
+    {
+     "id": "T1003",
+     "name": "OS Credential Dumping"
+    },
+    {
+     "id": "T1003.006",
+     "name": "DCSync"
+    },
+    {
+     "id": "T1003.008",
+     "name": "/etc/passwd and /etc/shadow"
+    },
+    {
+     "id": "T1008",
+     "name": "Fallback Channels"
+    },
+    {
+     "id": "T1021.001",
+     "name": "Remote Services: Remote Desktop Protocol"
+    },
+    {
+     "id": "T1021.004",
+     "name": "Remote Services: SSH"
+    },
+    {
+     "id": "T1021.006",
+     "name": "Remote Services: Windows Remote Management"
+    },
+    {
+     "id": "T1049",
+     "name": "System Network Connections Discovery"
+    },
+    {
+     "id": "T1057",
+     "name": "Process Discovery"
+    },
+    {
+     "id": "T1059.001",
+     "name": "Command and Scripting Interpreter: PowerShell"
+    },
+    {
+     "id": "T1059.003",
+     "name": "Windows Command Shell"
+    },
+    {
+     "id": "T1059.004",
+     "name": "Unix Shell"
+    },
+    {
+     "id": "T1059.006",
+     "name": "Python"
+    },
+    {
+     "id": "T1059.007",
+     "name": "JavaScript"
+    },
+    {
+     "id": "T1059.009",
+     "name": "Cloud API"
+    },
+    {
+     "id": "T1069.003",
+     "name": "Permission Groups Discovery: Cloud Groups"
+    },
+    {
+     "id": "T1071.001",
+     "name": "Application Layer Protocol: Web Protocols"
+    },
+    {
+     "id": "T1074.001",
+     "name": "Data Staged: Local Data Staging"
+    },
+    {
+     "id": "T1078",
+     "name": "Valid Accounts"
+    },
+    {
+     "id": "T1078.003",
+     "name": "Valid Accounts: Local Accounts"
+    },
+    {
+     "id": "T1078.004",
+     "name": "Valid Accounts: Cloud Accounts"
+    },
+    {
+     "id": "T1083",
+     "name": "File and Directory Discovery"
+    },
+    {
+     "id": "T1087.002",
+     "name": "Account Discovery: Domain Account"
+    },
+    {
+     "id": "T1087.004",
+     "name": "Account Discovery: Cloud Account"
+    },
+    {
+     "id": "T1090",
+     "name": "Proxy"
+    },
+    {
+     "id": "T1090.002",
+     "name": "External Proxy"
+    },
+    {
+     "id": "T1090.003",
+     "name": "Multi-hop Proxy"
+    },
+    {
+     "id": "T1098",
+     "name": "Account Manipulation"
+    },
+    {
+     "id": "T1098.001",
+     "name": "Additional Cloud Credentials"
+    },
+    {
+     "id": "T1098.003",
+     "name": "Additional Cloud Roles"
+    },
+    {
+     "id": "T1098.004",
+     "name": "SSH Authorized Keys"
+    },
+    {
+     "id": "T1102",
+     "name": "Web Service"
+    },
+    {
+     "id": "T1102.002",
+     "name": "Web Service: Bidirectional Communication"
+    },
+    {
+     "id": "T1105",
+     "name": "Ingress Tool Transfer"
+    },
+    {
+     "id": "T1110.001",
+     "name": "Brute Force: Password Guessing"
+    },
+    {
+     "id": "T1110.002",
+     "name": "Brute Force: Password Cracking"
+    },
+    {
+     "id": "T1110.003",
+     "name": "Brute Force: Password Spraying"
+    },
+    {
+     "id": "T1114",
+     "name": "Email Collection"
+    },
+    {
+     "id": "T1114.002",
+     "name": "Remote Email Collection"
+    },
+    {
+     "id": "T1136",
+     "name": "Create Account"
+    },
+    {
+     "id": "T1190",
+     "name": "Exploit Public-Facing Application"
+    },
+    {
+     "id": "T1199",
+     "name": "Trusted Relationship"
+    },
+    {
+     "id": "T1212",
+     "name": "Exploitation for Credential Access"
+    },
+    {
+     "id": "T1213.003",
+     "name": "Data from Information Repositories: Code Repositories"
+    },
+    {
+     "id": "T1213.006",
+     "name": "Data from Information Repositories: Databases"
+    },
+    {
+     "id": "T1505.003",
+     "name": "Server Software Component: Web Shell"
+    },
+    {
+     "id": "T1518.001",
+     "name": "Software Discovery: Security Software Discovery"
+    },
+    {
+     "id": "T1526",
+     "name": "Cloud Service Discovery"
+    },
+    {
+     "id": "T1528",
+     "name": "Steal Application Access Token"
+    },
+    {
+     "id": "T1530",
+     "name": "Data from Cloud Storage"
+    },
+    {
+     "id": "T1543.005",
+     "name": "Create or Modify System Process: Container Service"
+    },
+    {
+     "id": "T1550.001",
+     "name": "Use Alternate Authentication Material: Application Access Token"
+    },
+    {
+     "id": "T1550.002",
+     "name": "Use Alternate Authentication Material: Pass the Hash"
+    },
+    {
+     "id": "T1550.003",
+     "name": "Use Alternate Authentication Material: Pass the Ticket"
+    },
+    {
+     "id": "T1552.001",
+     "name": "Unsecured Credentials: Credentials In Files"
+    },
+    {
+     "id": "T1552.004",
+     "name": "Unsecured Credentials: Private Keys"
+    },
+    {
+     "id": "T1552.005",
+     "name": "Unsecured Credentials: Cloud Instance Metadata API"
+    },
+    {
+     "id": "T1555",
+     "name": "Credentials from Password Stores"
+    },
+    {
+     "id": "T1555.006",
+     "name": "Cloud Secrets Management Stores"
+    },
+    {
+     "id": "T1557",
+     "name": "Adversary-in-the-Middle"
+    },
+    {
+     "id": "T1558.003",
+     "name": "Steal or Forge Kerberos Tickets: Kerberoasting"
+    },
+    {
+     "id": "T1567.004",
+     "name": "Exfiltration Over Web Service: Exfiltration Over Webhook"
+    },
+    {
+     "id": "T1571",
+     "name": "Non-Standard Port"
+    },
+    {
+     "id": "T1572",
+     "name": "Protocol Tunneling"
+    },
+    {
+     "id": "T1580",
+     "name": "Cloud Infrastructure Discovery"
+    },
+    {
+     "id": "T1586.003",
+     "name": "Compromise Accounts: Cloud Accounts"
+    },
+    {
+     "id": "T1587",
+     "name": "Develop Capabilities"
+    },
+    {
+     "id": "T1588.002",
+     "name": "Obtain Capabilities: Tool"
+    },
+    {
+     "id": "T1588.007",
+     "name": "Obtain Capabilities: Artificial Intelligence"
+    },
+    {
+     "id": "T1590.004",
+     "name": "Gather Victim Network Information: Network Topology"
+    },
+    {
+     "id": "T1593",
+     "name": "Search Open Websites/Domains"
+    },
+    {
+     "id": "T1593.003",
+     "name": "Code Repositories"
+    },
+    {
+     "id": "T1594",
+     "name": "Search Victim-Owned Websites"
+    },
+    {
+     "id": "T1595.001",
+     "name": "Active Scanning: Scanning IP Blocks"
+    },
+    {
+     "id": "T1595.002",
+     "name": "Active Scanning: Vulnerability Scanning"
+    },
+    {
+     "id": "T1595.003",
+     "name": "Active Scanning: Wordlist Scanning"
+    },
+    {
+     "id": "T1596",
+     "name": "Search Open Technical Databases"
+    },
+    {
+     "id": "T1596.002",
+     "name": "WHOIS"
+    },
+    {
+     "id": "T1596.005",
+     "name": "Scan Databases"
+    },
+    {
+     "id": "T1606.002",
+     "name": "Forge Web Credentials: SAML Tokens"
+    },
+    {
+     "id": "T1651",
+     "name": "Cloud Administration Command"
+    },
+    {
+     "id": "T1671",
+     "name": "Cloud Application Integration"
+    },
+    {
+     "id": "T1683.001",
+     "name": "Generate Content: Written Content"
+    },
+    {
+     "id": "T1683.002",
+     "name": "Generate Content: Audio-Visual Content"
+    }
+   ]
+  }
+ ]
+}

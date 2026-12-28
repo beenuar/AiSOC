@@ -1,0 +1,42 @@
+id: hunt-agentic-oast-callback
+name: A host reaching an out-of-band capture or tunnel endpoint
+description: |
+  Agents confirm blind injection by making the target call back to an interaction host, request bin or tunnel, and use the same services to carry data out. The hosts come from the list fusion's callback-rotation watch uses, so a hunt and a detection cannot disagree about what counts.
+version: 1.0.0
+severity: medium
+category: network
+tags:
+  - mitre.attack.t1567.004
+  - mitre.attack.t1102
+  - hunt.network
+  - hunt.agentic
+log_sources:
+  - proxy
+  - dns
+schedule:
+  enabled: true
+  interval_minutes: 60
+  jitter_seconds: 60
+hypothesis:
+  question: |
+    Did any host in the estate reach an interaction, request-capture or tunnel service?
+  indicators:
+    # The source host has to be known for a finding to be something an
+    # analyst can act on.
+    - field: "src_hostname"
+      regex: '.'
+    - field: "dst_hostname"
+      regex: '(?i)(^|\.)(burpcollaborator\.net|requestcatcher\.com|trycloudflare\.com|requestbin\.com|requestbin\.net|ngrok\-free\.app|interactsh\.com|pipedream\.net|beeceptor\.com|webhook\.site|hookbin\.com|interact\.sh|oast\.online|oastify\.com|serveo\.net|ngrok\.app|oast\.live|oast\.site|dnslog\.cn|ngrok\.io|oast\.fun|oast\.pro|loca\.lt|oast\.me|ceye\.io)$'
+expected:
+  positive_incident_id: INC-HUNT-070
+  positive_template_id: hunt-agentic-oast-callback
+  min_match_score: 0.8
+  negative_incident_id: INC-HUNT-070-NEG
+  # The negative keeps the source and changes only the destination, to a
+  # chat workspace's ordinary incoming webhook.
+references:
+  - https://attack.mitre.org/techniques/T1567/004/
+  - https://attack.mitre.org/techniques/T1102/
+author: AiSOC
+created: '2026-12-28'
+modified: '2026-12-28'

@@ -11,7 +11,7 @@ are graded by `scripts/run_hunt_evals.py` (or by
 `scripts/run_evals.py --suite hunt_corpus`, which owns the floors CI gates on;
 the hunt script is a thin wrapper over it rather than a second scorer).
 
-There are **68 hunts** at the time of writing. Every one of them is executable
+There are **71 hunts** at the time of writing. Every one of them is executable
 in the sense the rest of this repository uses the word: it was replayed
 against a scenario and observed to fire. That is not a claim any of them will
 fire on your telemetry, which depends on whether your connectors emit the

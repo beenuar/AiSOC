@@ -8,12 +8,13 @@ hunt agent. This is the selection layer above them:
   ``hunt_campaign_policies`` (migration 179; default OFF, because an LLM
   agent asking questions of the estate on a schedule is automation a
   tenant chooses).
-* **Selection sources, this revision**: APPROVED hunt requests not yet
+* **Selection sources, in priority order**: APPROVED hunt requests not yet
   campaigned (``hunt_source_reports.approved_at`` set — the approval gate —
-  and ``campaigned_at`` null), then corpus hypotheses that have never run
-  for this tenant (the corpus scheduler's own staleness store). The
-  coverage-gap ranker, KEV-exposure matches and new-intel sources are
-  recorded follow-ups, named in the PR rather than silently absent.
+  and ``campaigned_at`` null), then new intelligence about agentic
+  offensive frameworks: indicators tagged ``agentic-offensive-framework``,
+  or whose malware family names a framework AiSOC maps, that arrived after
+  the tenant's ``intel_cursor``. The coverage-gap ranker and KEV-exposure
+  matches are not selection sources yet.
 * **Every selection is recorded with its reason** in the Investigation
   Ledger before the campaign starts, so "why did an agent hunt this" is
   always answerable.
@@ -52,7 +53,7 @@ logger = logging.getLogger("aisoc.hunt.hypothesis_scheduler")
 MAX_LEADS_VERIFIED = 3
 
 _POLICIES_SQL = """
-SELECT tenant_id, cadence_minutes, budgets, max_per_tick
+SELECT tenant_id, cadence_minutes, budgets, max_per_tick, intel_cursor
 FROM hunt_campaign_policies
 WHERE enabled = TRUE
   AND (last_run_at IS NULL OR last_run_at < NOW() - make_interval(mins => cadence_minutes))
@@ -76,6 +77,44 @@ WHERE tenant_id = $1 AND id = $2 AND campaigned_at IS NULL
 """
 
 
+#: The tag AiSOC puts on an indicator it attributes to an agentic offensive
+#: framework (services/api/app/services/agentic_actors.py, AGENTIC_TAG).
+AGENTIC_TAG = "agentic-offensive-framework"
+
+#: Malware-family names, lower case, of the frameworks the API's coverage map
+#: holds (services/api/app/data/agentic_frameworks.json). A third-party feed
+#: names the family rather than carrying AiSOC's tag. A repository test holds
+#: this set equal to that file, so the two cannot drift apart.
+AGENTIC_FRAMEWORK_FAMILIES: tuple[str, ...] = ("artex",)
+
+#: How far back a tenant's first intel selection reads. Turning campaigns on
+#: must not launch a hunt over every indicator ever recorded.
+INTEL_FIRST_LOOKBACK_DAYS = 7
+
+#: How many indicator values the hypothesis names. The campaign is told the
+#: count; the values are a starting point, and a hypothesis is a prompt with a
+#: budget, not a place to paste a feed.
+INTEL_VALUES_NAMED = 10
+
+_NEW_AGENTIC_INTEL_SQL = """
+SELECT count(*) AS n,
+       max(created_at) AS newest,
+       (array_agg(ioc_type || ':' || value ORDER BY created_at DESC))[1:$5] AS sample,
+       array_remove(array_agg(DISTINCT malware_family), NULL) AS families
+FROM threat_intel_iocs
+WHERE tenant_id = $1
+  AND is_active AND NOT false_positive
+  AND (expires_at IS NULL OR expires_at > NOW())
+  AND ($2 = ANY(tags) OR lower(malware_family) = ANY($3::text[]))
+  AND created_at > COALESCE($4, NOW() - make_interval(days => $6))
+"""
+
+_ADVANCE_INTEL_CURSOR_SQL = """
+UPDATE hunt_campaign_policies SET intel_cursor = $2
+WHERE tenant_id = $1 AND (intel_cursor IS NULL OR intel_cursor < $2)
+"""
+
+
 @dataclass
 class Selection:
     tenant_id: str
@@ -83,6 +122,9 @@ class Selection:
     reason: str
     source: str
     request_id: str | None = None
+    #: For a new-intel selection: the newest indicator it covers, which the
+    #: tenant's cursor advances to once the campaign has been launched.
+    intel_until: Any | None = None
 
 
 @dataclass
@@ -111,7 +153,7 @@ def _budgets_from(policy_budgets: Any) -> CampaignBudgets:
     )
 
 
-async def select_for_tenant(conn: Any, tenant_id: str, limit: int) -> list[Selection]:
+async def select_for_tenant(conn: Any, tenant_id: str, limit: int, intel_cursor: Any | None = None) -> list[Selection]:
     """The selection sources, in priority order, each with its reason."""
     selections: list[Selection] = []
     rows = await conn.fetch(_APPROVED_UNCAMPAIGNED_SQL, uuid.UUID(tenant_id), limit)
@@ -131,7 +173,49 @@ async def select_for_tenant(conn: Any, tenant_id: str, limit: int) -> list[Selec
                 request_id=str(row["id"]),
             )
         )
+    if len(selections) < limit:
+        intel = await select_new_agentic_intel(conn, tenant_id, intel_cursor)
+        if intel is not None:
+            selections.append(intel)
     return selections[:limit]
+
+
+async def select_new_agentic_intel(conn: Any, tenant_id: str, intel_cursor: Any | None) -> Selection | None:
+    """One campaign for every agentic-framework indicator since the cursor.
+
+    One, not one per indicator: a feed delivering forty addresses for a
+    framework is one question ("has this framework touched us?"), and forty
+    campaigns would spend forty budgets asking it.
+    """
+    row = await conn.fetchrow(
+        _NEW_AGENTIC_INTEL_SQL,
+        uuid.UUID(tenant_id),
+        AGENTIC_TAG,
+        list(AGENTIC_FRAMEWORK_FAMILIES),
+        intel_cursor,
+        INTEL_VALUES_NAMED,
+        INTEL_FIRST_LOOKBACK_DAYS,
+    )
+    if row is None or not row["n"]:
+        return None
+    count = int(row["n"])
+    families = sorted({str(f) for f in row["families"] or []})
+    named = ", ".join(row["sample"] or [])
+    framework = f" attributed to {', '.join(families)}" if families else ""
+    hypothesis = (
+        f"Hunt for any contact between the estate and {count} indicator(s){framework} that AiSOC or a feed "
+        f"tied to an agentic offensive framework, including {named}. Then look for what such frameworks do once "
+        "in: a web server writing a script or starting a shell, hosts reaching request-capture or tunnel "
+        "services, a script interpreter calling a model provider's API, and credentials minted and privileges "
+        "granted by one identity within the hour."
+    )
+    return Selection(
+        tenant_id=tenant_id,
+        hypothesis=hypothesis,
+        reason=f"{count} new indicator(s) tied to an agentic offensive framework arrived since the last intel campaign",
+        source="new_agentic_intel",
+        intel_until=row["newest"],
+    )
 
 
 async def propose_detection(result: CampaignResult, *, tenant_id: str) -> str | None:
@@ -231,7 +315,12 @@ async def run_once(*, connect: Any | None = None) -> SchedulerSummary:
             tenant_id = str(policy["tenant_id"])
             budgets = _budgets_from(policy["budgets"])
             try:
-                selections = await select_for_tenant(conn, tenant_id, int(policy["max_per_tick"]))
+                selections = await select_for_tenant(
+                    conn,
+                    tenant_id,
+                    int(policy["max_per_tick"]),
+                    policy.get("intel_cursor"),
+                )
                 summary.selected += len(selections)
                 for selection in selections:
                     run_id = str(uuid.uuid4())
@@ -276,6 +365,8 @@ async def run_once(*, connect: Any | None = None) -> SchedulerSummary:
                             uuid.UUID(tenant_id),
                             uuid.UUID(selection.request_id),
                         )
+                    if selection.intel_until is not None:
+                        await conn.execute(_ADVANCE_INTEL_CURSOR_SQL, uuid.UUID(tenant_id), selection.intel_until)
                     if result.outcome == "leads":
                         await verify_leads(result, tenant_id=tenant_id)
                         if await propose_detection(result, tenant_id=tenant_id):
