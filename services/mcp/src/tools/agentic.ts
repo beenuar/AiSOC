@@ -160,16 +160,17 @@ export const agenticContainmentTool: ToolDefinition<typeof AgenticContainmentSch
   metadata: {
     name: "aisoc_agentic_containment",
     description:
-      "Whether this tenant contains each kind of AI-agent intrusion at machine speed (off, preview or live), with which actions and approval timing, and the registered authorised test windows that stand containment down. Read-only: changing either is an operator action.",
+      "Per scenario, whether AI-agent intrusions are contained (off, preview, live) and with what; the authorised test windows that stand it down; and each live run's speed against the attacker's pace. Read-only.",
     inputSchema: zodToJsonSchema(AgenticContainmentSchema),
     annotations: READ_ONLY,
   },
   schema: AgenticContainmentSchema,
   async handle(ctx) {
-    const [policies, tests] = await Promise.all([
+    const [policies, tests, tempo] = await Promise.all([
       ctx.client.get<Record<string, unknown>>("/api/v1/agentic/containment"),
       ctx.client.get<Record<string, unknown>>("/api/v1/agentic/authorised-tests"),
+      ctx.client.get<Record<string, unknown>>("/api/v1/agentic/containment/tempo", { query: { days: "30" } }),
     ]);
-    return json({ ...policies, authorised_tests: tests.tests ?? [] });
+    return json({ ...policies, authorised_tests: tests.tests ?? [], tempo });
   },
 };

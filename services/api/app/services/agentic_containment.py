@@ -573,3 +573,195 @@ async def decide(db: AsyncSession, tenant_id: str | uuid.UUID, alert: dict[str, 
         }
     )
     return base
+
+
+# ── Records and tempo: was containment faster than the agent? ────────────────
+
+_RECORD_SQL = text("""
+    INSERT INTO agentic_containment_records
+        (tenant_id, alert_id, scenario, run_id, status, actions, contained, finished_at)
+    VALUES (CAST(:t AS uuid), CAST(:alert AS uuid), :scenario, :run, :status, CAST(:actions AS jsonb), :contained, :finished)
+    ON CONFLICT (tenant_id, run_id) DO UPDATE
+       SET status = EXCLUDED.status,
+           actions = EXCLUDED.actions,
+           contained = EXCLUDED.contained,
+           finished_at = EXCLUDED.finished_at
+     WHERE agentic_containment_records.tenant_id = CAST(:t AS uuid)
+    RETURNING id::text AS id
+""")
+
+_RECORDS_SQL = text("""
+    SELECT r.id::text AS id, r.alert_id::text AS alert_id, r.scenario, r.run_id, r.status, r.actions,
+           r.contained, r.finished_at, a.title, COALESCE(a.event_time, a.created_at) AS seen_at, a.chain_id
+      FROM agentic_containment_records r
+      LEFT JOIN alerts a ON a.id = r.alert_id AND a.tenant_id = r.tenant_id
+     WHERE r.tenant_id = CAST(:t AS uuid)
+       AND r.finished_at >= now() - make_interval(days => :days)
+     ORDER BY r.finished_at DESC
+     LIMIT 500
+""")
+
+_STAGES_SQL = text("""
+    SELECT chain_id, chain_stage, min(COALESCE(event_time, created_at)) AS first_seen
+      FROM alerts
+     WHERE tenant_id = CAST(:t AS uuid)
+       AND chain_id = ANY(:chains)
+       AND chain_stage IS NOT NULL
+     GROUP BY chain_id, chain_stage
+""")
+
+MAX_RECORD_ACTIONS = 16
+
+
+def _clean_record_actions(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if len(actions) > MAX_RECORD_ACTIONS:
+        raise PolicyError(f"at most {MAX_RECORD_ACTIONS} actions per containment run")
+    out = []
+    for action in actions:
+        capability = str(action.get("capability") or "")
+        if capability not in ACTIONS:
+            raise PolicyError(f"{capability!r} is not a containment action")
+        out.append(
+            {
+                "capability": capability,
+                "executed": action.get("executed") is True,
+                "status": str(action.get("status") or "")[:40],
+            }
+        )
+    return out
+
+
+async def record_run(
+    db: AsyncSession,
+    tenant_id: str | uuid.UUID,
+    *,
+    alert_id: str,
+    scenario: str,
+    run_id: str,
+    status: str,
+    actions: list[dict[str, Any]],
+    finished_at: datetime,
+) -> str:
+    """Store what one live containment run did. Idempotent on the run."""
+    if scenario not in SCENARIOS:
+        raise PolicyError(f"no such scenario: {scenario}")
+    if status not in ("completed", "failed", "cancelled"):
+        raise PolicyError("status must be completed, failed or cancelled")
+    try:
+        alert = str(uuid.UUID(str(alert_id)))
+    except ValueError as exc:
+        raise PolicyError("alert_id must be the alert's id") from exc
+    if finished_at.tzinfo is None:
+        raise PolicyError("finished_at needs a timezone")
+    cleaned = _clean_record_actions(actions)
+    row = (
+        await db.execute(
+            _RECORD_SQL,
+            {
+                "t": str(tenant_id),
+                "alert": alert,
+                "scenario": scenario,
+                "run": run_id,
+                "status": status,
+                "actions": json.dumps(cleaned),
+                "contained": any(a["executed"] for a in cleaned),
+                "finished": finished_at,
+            },
+        )
+    ).one()
+    return str(row._mapping["id"])
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def stage_pace(first_seen_by_stage: list[datetime]) -> float | None:
+    """The attacker's own pace: the median time between reaching one stage and the next.
+
+    ``None`` for a story that reached fewer than two stages, because one
+    stage has no pace to measure. Equal timestamps count, as a zero gap: an
+    agent that lands two stages in the same second is that fast.
+    """
+    times = sorted(first_seen_by_stage)
+    if len(times) < 2:
+        return None
+    return _median([(b - a).total_seconds() for a, b in zip(times, times[1:], strict=False)])
+
+
+async def tempo(db: AsyncSession, tenant_id: str | uuid.UUID, *, days: int = 30) -> dict[str, Any]:
+    """Each live containment run beside the attacker's pace, and how often containment was faster.
+
+    Time to contain runs from when the activity behind the alert happened
+    (its event time, else when the alert was created) to when the run's
+    actions finished. The attacker's pace is the median gap between the
+    stages its attack story reached. A run is **ahead** when it contained
+    in less time than the attacker takes per stage, **behind** when it did
+    not, and **not measured** when the story has fewer than two stages or
+    the alert is gone. A run that touched nothing is **not contained**,
+    whatever its timing.
+    """
+    tenant = str(tenant_id)
+    rows = [dict(r._mapping) for r in (await db.execute(_RECORDS_SQL, {"t": tenant, "days": days})).all()]
+    chains = sorted({r["chain_id"] for r in rows if r.get("chain_id")})
+    stages: dict[str, list[datetime]] = {}
+    if chains:
+        for s in (await db.execute(_STAGES_SQL, {"t": tenant, "chains": chains})).all():
+            m = s._mapping
+            stages.setdefault(m["chain_id"], []).append(m["first_seen"])
+
+    runs: list[dict[str, Any]] = []
+    for r in rows:
+        seen = r.get("seen_at")
+        ttc = (r["finished_at"] - seen).total_seconds() if seen else None
+        pace = stage_pace(stages.get(r.get("chain_id") or "", []))
+        if not r["contained"]:
+            verdict = "not_contained"
+        elif ttc is None or pace is None:
+            verdict = "not_measured"
+        else:
+            verdict = "ahead" if ttc < pace else "behind"
+        runs.append(
+            {
+                "id": r["id"],
+                "alert_id": r["alert_id"],
+                "alert_title": r.get("title"),
+                "scenario": r["scenario"],
+                "run_id": r["run_id"],
+                "status": r["status"],
+                "actions": r["actions"],
+                "contained": r["contained"],
+                "finished_at": r["finished_at"].isoformat(),
+                "time_to_contain_seconds": round(ttc, 1) if ttc is not None else None,
+                "attacker_stage_seconds": round(pace, 1) if pace is not None else None,
+                "verdict": verdict,
+            }
+        )
+
+    def summary(subset: list[dict[str, Any]]) -> dict[str, Any]:
+        contained = [r for r in subset if r["contained"]]
+        timed = [r["time_to_contain_seconds"] for r in contained if r["time_to_contain_seconds"] is not None]
+        measured = [r for r in contained if r["verdict"] in ("ahead", "behind")]
+        ahead = sum(1 for r in measured if r["verdict"] == "ahead")
+        median = _median(timed)
+        return {
+            "runs": len(subset),
+            "contained": len(contained),
+            "median_time_to_contain_seconds": round(median, 1) if median is not None else None,
+            "measured": len(measured),
+            "ahead": ahead,
+            "ahead_rate": round(ahead / len(measured), 3) if measured else None,
+        }
+
+    return {
+        "window_days": days,
+        "totals": summary(runs),
+        "scenarios": {
+            key: summary([r for r in runs if r["scenario"] == key]) for key in SCENARIOS if any(r["scenario"] == key for r in runs)
+        },
+        "runs": runs,
+    }

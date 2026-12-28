@@ -344,6 +344,11 @@ class AgenticClient extends ResourceClient {
     return this.request("PUT", `/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, change);
   }
 
+  /** Each live containment run beside the attacker's pace: ahead, behind, not_contained or not_measured. */
+  async containmentTempo(days = 30): Promise<{ window_days: number; totals: Record<string, number | null>; scenarios: Record<string, Record<string, number | null>>; runs: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/containment/tempo", undefined, { days });
+  }
+
   /** Registered test windows, each with its state and whether its signed scope still verifies. */
   async authorisedTests(): Promise<{ tests: Record<string, unknown>[] }> {
     return this.request("GET", "/api/v1/agentic/authorised-tests");

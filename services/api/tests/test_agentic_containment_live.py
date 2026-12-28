@@ -136,6 +136,8 @@ async def ctx():
                     await conn.execute(text("DELETE FROM agentic_containment_policies WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM authorised_tests WHERE tenant_id = :t"), {"t": t})
                     await conn.execute(text("DELETE FROM agent_approvals WHERE tenant_id = :t"), {"t": t})
+                    await conn.execute(text("DELETE FROM agentic_containment_records WHERE tenant_id = :t"), {"t": t})
+                    await conn.execute(text("DELETE FROM alerts WHERE tenant_id = :t"), {"t": t})
             await owner.dispose()
 
 
@@ -367,3 +369,105 @@ async def test_every_scenario_names_a_detection_that_exists() -> None:
         assert set(scenario.rules) <= known, scenario.key
         assert set(scenario.default_actions) <= set(scenario.allowed) <= set(ACTIONS), scenario.key
     assert set(BEHAVIOURS) <= {r for s in SCENARIOS.values() for r in s.rules}
+
+
+# ── Records and tempo ────────────────────────────────────────────────────────
+
+SERVICE = {"X-AiSOC-Service-Token": "engine-secret"}
+
+
+async def _alert(
+    c: _Ctx, tenant: uuid.UUID, *, at: datetime, chain: str | None, stage: str | None, rule: str = "agentic-web-shell-chain"
+) -> str:
+    async with c.owner.begin() as conn:
+        row = await conn.execute(
+            text(
+                "INSERT INTO alerts (tenant_id, title, severity, rule_id, event_time, created_at, chain_id, chain_stage) "
+                "VALUES (:t, :title, 'critical', :rule, :at, :at, :chain, :stage) RETURNING id::text"
+            ),
+            {"t": tenant, "title": f"{rule} {stage}", "rule": rule, "at": at, "chain": chain, "stage": stage},
+        )
+        return str(row.scalar_one())
+
+
+async def _record(
+    c: _Ctx,
+    tenant: uuid.UUID,
+    alert_id: str,
+    run_id: str,
+    *,
+    finished: datetime,
+    executed: bool,
+    headers=SERVICE,
+    scenario: str = "web_shell_chain",
+) -> httpx.Response:
+    return await c.client.post(
+        "/api/v1/agentic/containment/records",
+        headers=headers,
+        json={
+            "tenant_id": str(tenant),
+            "alert_id": alert_id,
+            "scenario": scenario,
+            "run_id": run_id,
+            "status": "completed",
+            "actions": [{"capability": "isolate_host", "executed": executed, "status": "executed" if executed else "pending_approval"}],
+            "finished_at": finished.isoformat(),
+        },
+    )
+
+
+async def test_containment_is_set_against_the_attackers_own_pace(ctx, monkeypatch) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    t0 = datetime.now(UTC) - timedelta(hours=1)
+    chain = f"chain-{uuid.uuid4().hex[:8]}"
+    # The attacker's story: three stages, 120 s then 180 s apart, so its pace
+    # is a median of 150 s per stage.
+    await _alert(ctx, ctx.tenant, at=t0, chain=chain, stage="reconnaissance", rule="agentic-tempo")
+    shell = await _alert(ctx, ctx.tenant, at=t0 + timedelta(seconds=120), chain=chain, stage="initial-access")
+    await _alert(ctx, ctx.tenant, at=t0 + timedelta(seconds=300), chain=chain, stage="execution", rule="det-endpoint-297")
+    lone = await _alert(ctx, ctx.tenant, at=t0, chain=None, stage=None)
+
+    seen = t0 + timedelta(seconds=120)
+    assert (await _record(ctx, ctx.tenant, shell, "run-ahead", finished=seen + timedelta(seconds=60), executed=True)).status_code == 201
+    assert (await _record(ctx, ctx.tenant, shell, "run-behind", finished=seen + timedelta(seconds=400), executed=True)).status_code == 201
+    assert (await _record(ctx, ctx.tenant, shell, "run-held", finished=seen + timedelta(seconds=30), executed=False)).status_code == 201
+    assert (await _record(ctx, ctx.tenant, lone, "run-alone", finished=t0 + timedelta(seconds=45), executed=True)).status_code == 201
+
+    body = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()
+    by_run = {r["run_id"]: r for r in body["runs"]}
+    assert by_run["run-ahead"]["verdict"] == "ahead"
+    assert by_run["run-ahead"]["time_to_contain_seconds"] == 60.0
+    assert by_run["run-ahead"]["attacker_stage_seconds"] == 150.0
+    assert by_run["run-behind"]["verdict"] == "behind"
+    assert by_run["run-held"]["verdict"] == "not_contained" and by_run["run-held"]["contained"] is False
+    assert by_run["run-alone"]["verdict"] == "not_measured" and by_run["run-alone"]["attacker_stage_seconds"] is None
+    assert body["totals"] == {
+        "runs": 4,
+        "contained": 3,
+        "median_time_to_contain_seconds": 60.0,
+        "measured": 2,
+        "ahead": 1,
+        "ahead_rate": 0.5,
+    }
+    assert set(body["scenarios"]) == {"web_shell_chain"}
+
+
+async def test_a_record_is_the_engines_alone_and_stays_in_its_tenant(ctx, monkeypatch) -> None:
+    monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+    now = datetime.now(UTC)
+    alert = await _alert(ctx, ctx.tenant, at=now - timedelta(minutes=5), chain=None, stage=None)
+
+    assert (await _record(ctx, ctx.tenant, alert, "r1", finished=now, executed=True, headers={})).status_code == 401
+    assert (
+        await _record(ctx, ctx.tenant, alert, "r1", finished=now, executed=True, headers={"X-AiSOC-Service-Token": "guess"})
+    ).status_code == 401
+    assert (await _record(ctx, ctx.tenant, alert, "r1", finished=now, executed=True, scenario="sentient")).status_code == 422
+
+    # Idempotent on the run: a resumed run updates its own row.
+    assert (await _record(ctx, ctx.tenant, alert, "r1", finished=now, executed=False)).status_code == 201
+    assert (await _record(ctx, ctx.tenant, alert, "r1", finished=now, executed=True)).status_code == 201
+    runs = (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"]
+    assert [(r["run_id"], r["contained"]) for r in runs] == [("r1", True)]
+
+    ctx.act_as(ctx.other, ADMIN_PERMS)
+    assert (await ctx.client.get("/api/v1/agentic/containment/tempo")).json()["runs"] == []

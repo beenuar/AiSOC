@@ -303,6 +303,13 @@ class AgenticClient(_ResourceClient):
             await self._put(f"/api/v1/agentic/containment/{quote(scenario, safe='')}", body),
         )
 
+    async def containment_tempo(self, *, days: int = 30) -> dict[str, Any]:
+        """Each live containment run beside the attacker's pace between stages:
+        ``ahead``, ``behind``, ``not_contained`` or ``not_measured``."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/containment/tempo", {"days": days})
+        )
+
     async def authorised_tests(self) -> dict[str, Any]:
         """Registered test windows, each with its state and whether its signed
         scope still verifies."""

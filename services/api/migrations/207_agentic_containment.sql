@@ -1,4 +1,4 @@
--- 207_agentic_containment.sql — containment at machine speed, opted into per
+-- 207_agentic_containment.sql: containment at machine speed, opted into per
 -- tenant and per scenario, with authorised tests that stand it down and
 -- approvals that escalate instead of going quiet.
 --

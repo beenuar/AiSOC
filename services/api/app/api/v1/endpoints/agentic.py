@@ -5,14 +5,18 @@ See `app.services.agentic_actors`.
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import AuthUser, require_permission
-from app.db.rls import TenantDBSession
+from app.api.v1.endpoints.alert_writeback import service_token_valid
+from app.db.database import get_db
+from app.db.rls import TenantDBSession, set_rls_context
 from app.services import agentic_containment
 from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
 from app.services.audit import emit_audit
@@ -249,3 +253,66 @@ async def delete_authorised_test(
         changes={},
     )
     await db.commit()
+
+
+class ContainmentActionIn(BaseModel):
+    capability: str = Field(..., max_length=40)
+    executed: bool = False
+    status: str = Field(default="", max_length=40)
+
+
+class ContainmentRecordIn(BaseModel):
+    tenant_id: uuid.UUID
+    alert_id: uuid.UUID
+    scenario: str = Field(..., max_length=64)
+    run_id: str = Field(..., min_length=1, max_length=64)
+    status: Literal["completed", "failed", "cancelled"]
+    actions: list[ContainmentActionIn] = Field(default_factory=list, max_length=16)
+    finished_at: datetime
+
+
+@router.post(
+    "/containment/records",
+    status_code=status.HTTP_201_CREATED,
+    summary="Record what a live containment run did (the playbook engine's service path only)",
+)
+async def post_containment_record(
+    body: ContainmentRecordIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_aisoc_service_token: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Written by the agents service when a live containment run ends.
+
+    Service-only, on the same shared secret the engine dispatches its steps
+    with: a session cannot write a record of containment that it did not run,
+    which is what a forged "we were faster" would be. The tenant comes from
+    the body because a service peer has no session, and the row is written
+    under that tenant's RLS context.
+    """
+    if not service_token_valid(x_aisoc_service_token):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="the playbook engine's service token is required")
+    await set_rls_context(db, body.tenant_id)
+    try:
+        record_id = await agentic_containment.record_run(
+            db,
+            body.tenant_id,
+            alert_id=str(body.alert_id),
+            scenario=body.scenario,
+            run_id=body.run_id,
+            status=body.status,
+            actions=[a.model_dump() for a in body.actions],
+            finished_at=body.finished_at,
+        )
+    except agentic_containment.PolicyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await db.commit()
+    return {"id": record_id}
+
+
+@router.get("/containment/tempo", summary="Each live containment run beside the attacker's pace: ahead, behind, or not measured")
+async def get_containment_tempo(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> dict[str, Any]:
+    return await agentic_containment.tempo(db, user.tenant_id, days=days)

@@ -360,3 +360,14 @@ async def test_agentic_containment_round_trip(httpx_mock: HTTPXMock) -> None:
         "approval_minutes": 15,
         "escalate_after_minutes": 4,
     }
+
+
+async def test_agentic_containment_tempo(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/containment/tempo?days=7",
+        json={"window_days": 7, "totals": {"runs": 1, "ahead": 1}, "scenarios": {}, "runs": []},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.containment_tempo(days=7)
+    assert body["totals"]["ahead"] == 1

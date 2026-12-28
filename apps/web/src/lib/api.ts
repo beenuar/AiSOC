@@ -9518,6 +9518,37 @@ export interface AuthorisedTestRegistration {
   ends_at: string;
 }
 
+export interface ContainmentTempoSummary {
+  runs: number;
+  contained: number;
+  median_time_to_contain_seconds: number | null;
+  measured: number;
+  ahead: number;
+  ahead_rate: number | null;
+}
+
+export interface ContainmentRun {
+  id: string;
+  alert_id: string;
+  alert_title: string | null;
+  scenario: string;
+  run_id: string;
+  status: string;
+  actions: { capability: string; executed: boolean; status: string }[];
+  contained: boolean;
+  finished_at: string;
+  time_to_contain_seconds: number | null;
+  attacker_stage_seconds: number | null;
+  verdict: 'ahead' | 'behind' | 'not_contained' | 'not_measured';
+}
+
+export interface ContainmentTempo {
+  window_days: number;
+  totals: ContainmentTempoSummary;
+  scenarios: Record<string, ContainmentTempoSummary>;
+  runs: ContainmentRun[];
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9586,6 +9617,9 @@ export const agenticApi = {
       method: 'PUT',
       body: JSON.stringify(change),
     }),
+  /** Each live containment run beside the attacker's pace between stages. */
+  containmentTempo: (days = 30) =>
+    request<ContainmentTempo>('/api/v1/agentic/containment/tempo', { params: { days: String(days) } }),
   authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
   /** Registers a signed test window; containment stands down inside it. Needs settings:write. */
   registerTest: (registration: AuthorisedTestRegistration) =>

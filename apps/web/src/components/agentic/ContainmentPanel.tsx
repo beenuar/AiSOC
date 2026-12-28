@@ -8,6 +8,7 @@ import {
   type ContainmentMode,
   type ContainmentPolicies,
   type ContainmentPolicy,
+  type ContainmentRun,
 } from '@/lib/api';
 
 const MODES: { value: ContainmentMode; label: string }[] = [
@@ -350,6 +351,74 @@ function AuthorisedTests() {
   );
 }
 
+function duration(seconds: number | null): string {
+  if (seconds === null) return 'not measured';
+  if (seconds < 120) return `${Math.round(seconds)} s`;
+  if (seconds < 7200) return `${Math.round(seconds / 60)} min`;
+  return `${(seconds / 3600).toFixed(1)} h`;
+}
+
+const VERDICT: Record<ContainmentRun['verdict'], string> = {
+  ahead: 'Ahead of the attacker',
+  behind: 'Behind the attacker',
+  not_contained: 'Ran, touched nothing',
+  not_measured: 'Pace not measured',
+};
+
+function Tempo() {
+  const { data, error } = useSWR('agentic-containment-tempo', () => agenticApi.containmentTempo(30), {
+    shouldRetryOnError: false,
+  });
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-red-300">
+        Containment speed could not be loaded: {errorText(error)}
+      </p>
+    );
+  }
+  if (!data) return null;
+  const t = data.totals;
+  return (
+    <div className="space-y-2" aria-label="Containment speed">
+      <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">Faster than the attacker?</h3>
+      {t.runs === 0 ? (
+        <p className="text-sm text-fg-muted">
+          No live containment has run in {data.window_days} days. Each live run is set against the attacker&apos;s own
+          pace: the time it takes to move from one stage of its attack story to the next.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-fg-primary">
+            {t.contained} of {t.runs} live run{t.runs === 1 ? '' : 's'} contained · median {duration(t.median_time_to_contain_seconds)}{' '}
+            from activity to contained ·{' '}
+            {t.measured > 0 ? `${t.ahead} of ${t.measured} ahead of the attacker's pace` : "attacker's pace not measured yet"}
+          </p>
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-fg-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Alert</th>
+                <th className="py-1 pr-3 font-normal">Contained in</th>
+                <th className="py-1 pr-3 font-normal">Attacker per stage</th>
+                <th className="py-1 font-normal">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.runs.slice(0, 20).map((r) => (
+                <tr key={r.id} className="border-t border-surface-border">
+                  <td className="py-1 pr-3 text-fg-primary">{r.alert_title ?? r.alert_id}</td>
+                  <td className="py-1 pr-3 text-fg-primary">{r.contained ? duration(r.time_to_contain_seconds) : 'not contained'}</td>
+                  <td className="py-1 pr-3 text-fg-primary">{duration(r.attacker_stage_seconds)}</td>
+                  <td className={`py-1 text-xs ${r.verdict === 'behind' ? 'text-red-300' : 'text-fg-muted'}`}>{VERDICT[r.verdict]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function ContainmentPolicyList({ data, onSaved }: { data: ContainmentPolicies; onSaved: () => void }) {
   const live = data.scenarios.filter((s) => s.mode === 'live').length;
   const preview = data.scenarios.filter((s) => s.mode === 'preview').length;
@@ -385,6 +454,7 @@ export function ContainmentPanel() {
       ) : (
         <p className="text-sm text-fg-muted">Loading containment settings…</p>
       )}
+      <Tempo />
       <AuthorisedTests />
     </section>
   );

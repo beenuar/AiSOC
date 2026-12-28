@@ -88,6 +88,26 @@ database afterwards no longer verifies, stands nothing down, and shows as
 An alert that names no source address, or no target, is never treated as
 inside a test.
 
+## Faster than the attacker?
+
+Each live containment run is recorded when it ends, straight away when no
+approval is required and after the approval when one is. The console's
+**Faster than the attacker?** table, and
+`GET /api/v1/agentic/containment/tempo`, set each run against two clocks:
+
+- **Contained in**: from when the activity behind the alert happened (its
+  event time) to when the run's actions finished.
+- **Attacker per stage**: the median time the attacker took to move from one
+  stage of its attack story to the next, read from the stages the story's
+  alerts reached.
+
+A run is **ahead** when it contained faster than the attacker moves between
+stages, and **behind** when it did not. A run whose story reached fewer than
+two stages is **pace not measured**, because one stage has no pace. A run
+whose actions were all held for an analyst, or had no integration to act
+through, is **ran, touched nothing**, whatever its timing. A preview is a
+dry run and is never recorded.
+
 ## API
 
 | Method and path | Permission | What it does |
@@ -95,14 +115,17 @@ inside a test.
 | `GET /api/v1/agentic/containment` | `settings:read` | Every scenario, its mode, actions and approval timing |
 | `PUT /api/v1/agentic/containment/{scenario}` | `settings:write` | Sets one scenario; audited |
 | `POST /api/v1/agentic/containment/decide` | `alerts:read` | What containment may do about one alert, and why |
+| `GET /api/v1/agentic/containment/tempo` | `alerts:read` | Each live run beside the attacker's pace, and how often containment was ahead |
+| `POST /api/v1/agentic/containment/records` | the playbook engine's service token | Records what a live run did; a session cannot write one |
 | `GET /api/v1/agentic/authorised-tests` | `settings:read` | Registered tests, with state and whether each still verifies |
 | `POST /api/v1/agentic/authorised-tests` | `settings:write` | Registers a signed test window; audited |
 | `DELETE /api/v1/agentic/authorised-tests/{id}` | `settings:write` | Ends a test early; audited |
 | `POST /api/v1/approvals/{id}/escalate` | `approvals:write` | Escalates an unanswered approval once (called by the playbook sweeper) |
 
-Both SDKs expose these calls as `agentic.containment`, `agentic.set_containment`
+Both SDKs expose these calls as `agentic.containment`, `agentic.containment_tempo`
+/ `containmentTempo`, `agentic.set_containment`
 / `setContainment`, `agentic.authorised_tests` / `authorisedTests`,
 `agentic.register_test` / `registerTest` and `agentic.end_test` / `endTest`.
-The MCP server's `aisoc_agentic_containment` tool reads the policies and the
-tests. It cannot change either: turning containment on, or standing it down,
+The MCP server's `aisoc_agentic_containment` tool reads the policies, the
+tests and the last 30 days of containment speed. It cannot change either: turning containment on, or standing it down,
 is an operator's decision.

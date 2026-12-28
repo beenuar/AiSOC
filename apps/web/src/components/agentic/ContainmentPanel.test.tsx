@@ -7,6 +7,7 @@ const setContainment = vi.fn();
 const authorisedTests = vi.fn();
 const registerTest = vi.fn();
 const endTest = vi.fn();
+const containmentTempo = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -17,6 +18,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       authorisedTests: () => authorisedTests(),
       registerTest: (registration: unknown) => registerTest(registration),
       endTest: (id: string) => endTest(id),
+      containmentTempo: (days: number) => containmentTempo(days),
     },
   };
 });
@@ -79,6 +81,8 @@ describe('ContainmentPanel', () => {
     endTest.mockReset();
     containment.mockResolvedValue({ actions: ACTIONS, scenarios: [policy()] });
     authorisedTests.mockResolvedValue({ tests: [] });
+    containmentTempo.mockReset();
+    containmentTempo.mockResolvedValue({ window_days: 30, totals: { runs: 0, contained: 0, median_time_to_contain_seconds: null, measured: 0, ahead: 0, ahead_rate: null }, scenarios: {}, runs: [] });
   });
 
   it('shows each scenario off with only the actions it allows', async () => {
@@ -156,5 +160,27 @@ describe('ContainmentPanel', () => {
     renderPanel();
     expect(await screen.findByText(/Containment settings could not be loaded: 403 Forbidden/)).toBeInTheDocument();
     expect(screen.queryByText(/scenarios live/)).toBeNull();
+  });
+
+  it('explains the speed comparison before any live run, rather than showing zeros', async () => {
+    renderPanel();
+    expect(await screen.findByText(/No live containment has run in 30 days/)).toBeInTheDocument();
+  });
+
+  it('sets each live run against the attacker and says which were behind', async () => {
+    containmentTempo.mockResolvedValue({
+      window_days: 30,
+      totals: { runs: 2, contained: 2, median_time_to_contain_seconds: 90, measured: 2, ahead: 1, ahead_rate: 0.5 },
+      scenarios: {},
+      runs: [
+        { id: '1', alert_id: 'a1', alert_title: 'Web shell on web-01', scenario: 'web_shell_chain', run_id: 'r1', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 60, attacker_stage_seconds: 150, verdict: 'ahead' },
+        { id: '2', alert_id: 'a2', alert_title: 'Callbacks from api-02', scenario: 'callback_rotation', run_id: 'r2', status: 'completed', actions: [], contained: true, finished_at: '2026-12-28T00:00:00Z', time_to_contain_seconds: 400, attacker_stage_seconds: 150, verdict: 'behind' },
+      ],
+    });
+    renderPanel();
+    expect(await screen.findByText(/1 of 2 ahead of the attacker's pace/)).toBeInTheDocument();
+    expect(screen.getByText('Ahead of the attacker')).toBeInTheDocument();
+    expect(screen.getByText('Behind the attacker')).toHaveClass('text-red-300');
+    expect(screen.getByText('7 min')).toBeInTheDocument();
   });
 });

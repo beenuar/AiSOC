@@ -260,3 +260,78 @@ class TestApprovalTiming:
     def test_a_static_deadline_still_reads(self) -> None:
         assert engine._approval_ttl(self._step(expires_in_hours=2)) == 2.0
         assert engine._approval_ttl(self._step(expires_in_hours="{{nothing.here}}"), {}) is None
+
+
+@pytest.mark.asyncio
+class TestALiveRunIsRecorded:
+    """A live containment run reports what it did, once it has ended."""
+
+    @pytest.fixture
+    def api_calls(self, monkeypatch):  # noqa: ANN001, ANN201
+        calls: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request)
+            if request.url.path == "/api/v1/playbook-steps/dispatch":
+                body = json.loads(request.content)
+                return httpx.Response(
+                    200, json={"capability": body["capability"], "status": "executed", "executed": True, "summary": "done"}
+                )
+            if request.url.path == "/api/v1/agentic/containment/records":
+                return httpx.Response(201, json={"id": "rec-1"})
+            return httpx.Response(200, json={})
+
+        def _client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return _RealClient(*args, **kwargs)
+
+        monkeypatch.setattr(httpx, "AsyncClient", _client)
+        monkeypatch.setenv("AISOC_AGENTS_SERVICE_TOKEN", "engine-secret")
+        monkeypatch.setenv("AISOC_PLAYBOOK_ACTIONS_EXECUTE", "1")
+        monkeypatch.setenv("AISOC_API_URL", "http://api.test")
+        from app.playbook import action_bridge
+
+        monkeypatch.setattr(action_bridge, "_API_URL", "http://api.test")
+        return calls
+
+    def _context(self, decision: dict[str, Any]) -> dict[str, Any]:
+        state = _State(WEB_SHELL)
+        state.incident_id = "6f1c2a4e-7b3d-4c58-9a10-2b7e8d9c0f11"
+        return {**alert_trigger.alert_context(state), "containment": decision}
+
+    def _records(self, calls: list[httpx.Request]) -> list[dict[str, Any]]:
+        return [json.loads(r.content) for r in calls if r.url.path == "/api/v1/agentic/containment/records"]
+
+    async def test_the_actions_it_took_are_recorded_against_the_alert(self, api_calls) -> None:  # noqa: ANN001
+        run = await PlaybookEngine().run(_shipped(), self._context(_decision("live", ["isolate_host", "block_ip"], approval=False)))
+        assert run.status.value == "completed"
+        (record,) = self._records(api_calls)
+        assert record["alert_id"] == "6f1c2a4e-7b3d-4c58-9a10-2b7e8d9c0f11"
+        assert record["tenant_id"] == TENANT and record["scenario"] == "web_shell_chain"
+        assert record["run_id"] == run.run_id and record["status"] == "completed"
+        assert sorted(a["capability"] for a in record["actions"]) == ["block_ip", "isolate_host"]
+        assert all(a["executed"] for a in record["actions"])
+        assert record["finished_at"] == run.finished_at
+        assert next(r for r in api_calls if r.url.path.endswith("/records")).headers["x-aisoc-service-token"] == "engine-secret"
+
+    async def test_a_preview_or_a_paused_run_is_not_recorded(self, api_calls, monkeypatch) -> None:  # noqa: ANN001
+        await PlaybookEngine().run(_shipped(), self._context(_decision("preview", ["isolate_host"], approval=False)), dry_run=True)
+        assert self._records(api_calls) == []
+
+        async def _no_pause(*args: Any, **kwargs: Any) -> Any:
+            class _Pause:
+                id = "p1"
+                approval_id = "a1"
+                expires_at = datetime.now(UTC) + timedelta(minutes=15)
+
+            return _Pause()
+
+        monkeypatch.setattr(engine, "_suspend_for_approval", _no_pause)
+        run = await PlaybookEngine().run(_shipped(), self._context(_decision("live", ["isolate_host"])))
+        assert run.status.value == "paused"
+        assert self._records(api_calls) == []
+
+    async def test_a_run_with_no_alert_id_is_not_recorded(self, api_calls) -> None:  # noqa: ANN001
+        context = {**self._context(_decision("live", ["isolate_host"], approval=False)), "alert_id": "a-1"}
+        await PlaybookEngine().run(_shipped(), context)
+        assert self._records(api_calls) == []

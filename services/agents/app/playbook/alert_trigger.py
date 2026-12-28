@@ -168,7 +168,7 @@ async def containment_decision(context: dict[str, Any]) -> dict[str, Any]:
                 headers={"Authorization": f"Bearer {_service_token()}", TENANT_HEADER: tenant_id},
                 json=body,
             )
-    except Exception as exc:  # noqa: BLE001 — every transport failure is the same closed answer
+    except Exception as exc:  # noqa: BLE001 - every transport failure is the same closed answer
         return {"mode": "off", "reason": f"the containment policy could not be read ({type(exc).__name__}); nothing was contained"}
     if response.status_code >= 400:
         return {"mode": "off", "reason": f"the containment policy could not be read (HTTP {response.status_code}); nothing was contained"}

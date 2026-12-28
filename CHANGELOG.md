@@ -115,6 +115,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   most 31 days). The scope is signed when registered, so a row widened later
   stops verifying and stands nothing down. An alert with no source or no
   target is never inside a test.
+- **Was containment faster than the agent?** Each live containment run is
+  recorded when it ends, and `GET /api/v1/agentic/containment/tempo`, the
+  console and the MCP tool set its time from activity to contained against
+  the attacker's median time between stages of its attack story: ahead,
+  behind, pace not measured (fewer than two stages), or ran and touched
+  nothing. Records come only from the playbook engine's service path.
 - **Approvals that escalate.** An approval step can name
   `escalate_after_minutes`. When it passes unanswered, the playbook sweeper
   claims it once and the API pushes it to the tenant's active admins and SOC

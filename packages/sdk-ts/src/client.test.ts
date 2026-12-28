@@ -343,6 +343,13 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
   });
 
+  it("reads containment speed for a window", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ runs: [] });
+    await client.agentic.containmentTempo(7);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/containment/tempo?days=7");
+  });
+
   it("sets one containment scenario and registers and ends a test", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ mode: "live" });

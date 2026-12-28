@@ -3447,6 +3447,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment/records:
+    post:
+      tags:
+      - agentic
+      summary: Record what a live containment run did (the playbook engine's service
+        path only)
+      description: 'Written by the agents service when a live containment run ends.
+
+
+        Service-only, on the same shared secret the engine dispatches its steps
+
+        with: a session cannot write a record of containment that it did not run,
+
+        which is what a forged "we were faster" would be. The tenant comes from
+
+        the body because a service peer has no session, and the row is written
+
+        under that tenant''s RLS context.'
+      operationId: post_containment_record_api_v1_agentic_containment_records_post
+      parameters:
+      - name: x-aisoc-service-token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Service-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentRecordIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Post Containment Record Api V1 Agentic Containment
+                  Records Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment/tempo:
+    get:
+      tags:
+      - agentic
+      summary: 'Each live containment run beside the attacker''s pace: ahead, behind,
+        or not measured'
+      operationId: get_containment_tempo_api_v1_agentic_containment_tempo_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 30
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Containment Tempo Api V1 Agentic Containment Tempo
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -33455,6 +33540,25 @@ components:
       - uploads_enabled
       - consent_text
       title: ConsentResponse
+    ContainmentActionIn:
+      properties:
+        capability:
+          type: string
+          maxLength: 40
+          title: Capability
+        executed:
+          type: boolean
+          title: Executed
+          default: false
+        status:
+          type: string
+          maxLength: 40
+          title: Status
+          default: ''
+      type: object
+      required:
+      - capability
+      title: ContainmentActionIn
     ContainmentDecisionIn:
       properties:
         rule_id:
@@ -33546,6 +33650,51 @@ components:
       required:
       - mode
       title: ContainmentPolicyIn
+    ContainmentRecordIn:
+      properties:
+        tenant_id:
+          type: string
+          format: uuid
+          title: Tenant Id
+        alert_id:
+          type: string
+          format: uuid
+          title: Alert Id
+        scenario:
+          type: string
+          maxLength: 64
+          title: Scenario
+        run_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Run Id
+        status:
+          type: string
+          enum:
+          - completed
+          - failed
+          - cancelled
+          title: Status
+        actions:
+          items:
+            $ref: '#/components/schemas/ContainmentActionIn'
+          type: array
+          maxItems: 16
+          title: Actions
+        finished_at:
+          type: string
+          format: date-time
+          title: Finished At
+      type: object
+      required:
+      - tenant_id
+      - alert_id
+      - scenario
+      - run_id
+      - status
+      - finished_at
+      title: ContainmentRecordIn
     ContentLabelListResponse:
       properties:
         items:

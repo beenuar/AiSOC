@@ -174,7 +174,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_agentic_actor_alerts` | `actor_key`, `hours` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | `hours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
 | `aisoc_agentic_decoys` | `days` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
-| `aisoc_agentic_containment` | none | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, and the authorised test windows that stand it down. Read-only: changing either is an operator action. |
+| `aisoc_agentic_containment` | none | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, the authorised test windows that stand it down, and each live run's speed against the attacker's pace. Read-only: changing a policy or a test is an operator action. |
 | `aisoc_agentic_framework_coverage` | none | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
 | `aisoc_promote_agentic_actor_indicators` | `actor_key`, `hours` | Writes. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`. Additive and audited; blocks nothing. |
 | `aisoc_mcp_gateway_policies` | `agent_id?` | The MCP gateway's per-agent tool allow-lists, mode and injection blocking. An agent with no policy gets no tools. |

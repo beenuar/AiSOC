@@ -828,7 +828,7 @@ async def _emit(run_id: str, event_type: str, payload: dict, http: httpx.AsyncCl
             headers=headers,
             timeout=3,
         )
-    except Exception as exc:  # noqa: BLE001 — the live view is a convenience; the run never waits on it
+    except Exception as exc:  # noqa: BLE001 - the live view is a convenience; the run never waits on it
         logger.debug("Realtime event %s for run %s not delivered: %s", event_type, run_id, exc)
 
 
@@ -2389,6 +2389,15 @@ class PlaybookEngine:
 
             pr.finished_at = datetime.now(UTC).isoformat()
             await _emit(pr.run_id, "run.done", pr.to_dict(), http)
+
+        # A live agentic containment that has ended (not paused on its
+        # approval) is recorded, so its speed can be set against the
+        # attacker's. The module decides what qualifies; this only spares
+        # every other run the import.
+        if "containment" in pr.context and pr.status != RunStatus.PAUSED:
+            from . import containment_record
+
+            await containment_record.report(pr)
 
         return pr
 
