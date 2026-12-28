@@ -118,6 +118,23 @@ SIGNAL_WEIGHTS: dict[str, float] = {
 }
 ADAPTIVE_SIGNALS = frozenset({"blocked_then_mutated", "burst_think_cycles"})
 
+#: The ATT&CK techniques each signal observes. The alert carries the union
+#: for the signals present, and `scripts/build_agentic_coverage.py` reads this
+#: table (by its literal, without importing the service) to say which of an
+#: agentic framework's techniques fusion covers. One table, so the two cannot
+#: disagree.
+SIGNAL_TECHNIQUES: dict[str, list[str]] = {
+    "blocked_then_mutated": ["T1190"],
+    "burst_think_cycles": ["T1595.002"],
+    "rotating_addresses": ["T1090.002", "T1090.003"],
+    "api_fallback_after_blocks": ["T1190"],
+    "path_breadth": ["T1595.003", "T1594"],
+    "anonymizer_egress": ["T1090.003"],
+    "client_shift": ["T1595.002"],
+    "random_marker_names": ["T1595.002"],
+    "machine_rate": ["T1595.002"],
+}
+
 #: What each signal means, in the words the console and the alert use.
 SIGNAL_LABELS: dict[str, str] = {
     "blocked_then_mutated": "A blocked payload came back re-encoded, split or padded",
@@ -837,13 +854,11 @@ def build_alert(message: dict[str, Any], fields: dict[str, Any], finding: TempoF
     connector_id, connector_type, class_uid = extract_provenance(message, ocsf)
     kinds = {s.kind for s in state.signals}
     evidence = "; ".join(f"{SIGNAL_LABELS.get(s.kind, s.kind)} ({s.detail})" for s in state.signals)
-    techniques = ["T1595"]
+    techniques = sorted({t for kind in kinds for t in SIGNAL_TECHNIQUES.get(kind, [])})
     tactics = ["reconnaissance"]
-    if "blocked_then_mutated" in kinds:
-        techniques.append("T1190")
+    if "T1190" in techniques:
         tactics.append("initial-access")
-    if "rotating_addresses" in kinds or "anonymizer_egress" in kinds:
-        techniques.append("T1090")
+    if any(t.startswith("T1090") for t in techniques):
         tactics.append("command-and-control")
     who = f"{len(state.addresses)} addresses behind one fingerprint" if state.key_kind == "fingerprint" else finding.request.ip
     return RawAlert(

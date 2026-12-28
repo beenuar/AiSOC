@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services.agentic_actors import actor_alerts, list_actors, list_behaviours
+from app.services.agentic_actors import actor_alerts, coverage, list_actors, list_behaviours, promote_to_indicators
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/agentic", tags=["agentic"])
 
@@ -49,3 +50,35 @@ async def get_agentic_behaviours(
     hours: Annotated[int, Query(ge=1, le=720)] = 24,
 ) -> dict[str, Any]:
     return await list_behaviours(db, user.tenant_id, hours=hours)
+
+
+@router.get("/coverage", summary="Which of each agentic framework's ATT&CK techniques a loaded rule or fusion detection names")
+async def get_agentic_coverage(
+    user: Annotated[AuthUser, Depends(require_permission("rules:read"))],
+) -> dict[str, Any]:
+    return coverage()
+
+
+@router.post("/actors/{actor_key}/indicators", summary="Record an actor's addresses as indicators, tagged agentic-offensive-framework")
+async def post_agentic_actor_indicators(
+    actor_key: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("threat_intel:write"))],
+    hours: Annotated[int, Query(ge=1, le=720)] = 24,
+) -> dict[str, Any]:
+    result = await promote_to_indicators(db, user.tenant_id, actor_key, hours=hours)
+    if result is None:
+        raise HTTPException(status_code=404, detail="No alert in this tenant names that actor inside the window.")
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:promote_indicators",
+        resource="agentic_actor",
+        resource_id=actor_key,
+        changes={"indicators": [i["value"] for i in result["indicators"]], "confidence": result["confidence"]},
+    )
+    await db.commit()
+    return result

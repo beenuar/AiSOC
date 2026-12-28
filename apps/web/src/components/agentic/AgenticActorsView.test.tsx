@@ -5,6 +5,8 @@ import { SWRConfig } from 'swr';
 const actors = vi.fn();
 const alerts = vi.fn();
 const behaviours = vi.fn();
+const coverage = vi.fn();
+const promote = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -13,6 +15,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       actors: (hours: number, mode?: string) => actors(hours, mode),
       alerts: (key: string, hours: number) => alerts(key, hours),
       behaviours: (hours: number) => behaviours(hours),
+      coverage: () => coverage(),
+      promote: (key: string, hours: number) => promote(key, hours),
     },
   };
 });
@@ -55,11 +59,12 @@ const agent = {
   first_alert_at: '2026-12-20T10:00:00+00:00',
   last_alert_at: '2026-12-20T10:04:00+00:00',
   recent_alert_ids: ['a2', 'a1'],
+  known_infrastructure: [] as Array<Record<string, unknown>>,
 };
 
 const overview = {
   window_hours: 24,
-  totals: { actors: 1, agentic: 1, automated: 0, unknown: 0, tempo_alerts: 1, machine_speed_stories: 1, rotating_actors: 1 },
+  totals: { actors: 1, agentic: 1, automated: 0, unknown: 0, tempo_alerts: 1, machine_speed_stories: 1, rotating_actors: 1, known_infrastructure: 0 },
   actors: [agent],
 };
 
@@ -69,6 +74,9 @@ describe('AgenticActorsView', () => {
     alerts.mockReset();
     behaviours.mockReset();
     behaviours.mockResolvedValue({ window_hours: 24, behaviours: [] });
+    coverage.mockReset();
+    coverage.mockResolvedValue({ rulesets: [], fusion_detections: {}, frameworks: [] });
+    promote.mockReset();
   });
 
   it('lists each actor and explains it on demand', async () => {
@@ -151,5 +159,107 @@ describe('AgenticActorsView', () => {
     expect(screen.getByRole('link', { name: /Web shell upgrade chain on web-01/ })).toHaveAttribute('href', '/alerts/w1');
     expect(screen.getByText('None in this window.')).toBeInTheDocument();
     expect(behaviours).toHaveBeenCalledWith(24);
+  });
+
+  it('marks an actor whose address is already known agent infrastructure', async () => {
+    const known = {
+      ...agent,
+      known_infrastructure: [
+        { value: '198.51.100.0/24', type: 'cidr', source: 'feed-b', framework: 'ARTEX', threat_actor: null, confidence: 50, agentic_framework: true },
+      ],
+    };
+    actors.mockResolvedValueOnce({ ...overview, totals: { ...overview.totals, known_infrastructure: 1 }, actors: [known] });
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    renderView();
+    expect(await screen.findByText('Known agent infrastructure', { selector: 'span' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(await screen.findByText('Already in your intelligence')).toBeInTheDocument();
+    expect(screen.getByText('198.51.100.0/24')).toBeInTheDocument();
+    expect(screen.getByText('Agent framework')).toBeInTheDocument();
+  });
+
+  it('adds the actor\'s addresses to indicators and reports what changed', async () => {
+    actors.mockResolvedValueOnce(overview);
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    promote.mockResolvedValueOnce({
+      actor_key: agent.actor_key,
+      mode: 'agentic',
+      tags: ['agentic-offensive-framework'],
+      confidence: 80,
+      indicators: [
+        { id: 'i1', value: '192.0.2.44', created: false },
+        { id: 'i2', value: '198.51.100.7', created: true },
+        { id: 'i3', value: '203.0.113.1', created: true },
+      ],
+    });
+    renderView();
+    await screen.findByText('3 addresses behind one ja4 fingerprint');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add addresses to indicators' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('2 added, 1 already known and re-tagged, at confidence 80.');
+    expect(promote).toHaveBeenCalledWith(agent.actor_key, 24);
+    expect(screen.getByRole('button', { name: 'Add addresses to indicators' })).toBeDisabled();
+  });
+
+  it('says why indicators were not added', async () => {
+    actors.mockResolvedValueOnce(overview);
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    promote.mockRejectedValueOnce(new Error('HTTP 403'));
+    renderView();
+    await screen.findByText('3 addresses behind one ja4 fingerprint');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add addresses to indicators' }));
+    expect(await screen.findByText('Not added: HTTP 403')).toBeInTheDocument();
+  });
+
+  it('offers no indicator action for a source it could not classify', async () => {
+    actors.mockResolvedValueOnce({ ...overview, actors: [{ ...agent, mode: 'unknown' }] });
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    renderView();
+    await screen.findByText('3 addresses behind one ja4 fingerprint');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    await screen.findByText(/Score 3.60/);
+    expect(screen.queryByRole('button', { name: 'Add addresses to indicators' })).not.toBeInTheDocument();
+  });
+
+  it('shows framework coverage with its gaps first', async () => {
+    actors.mockResolvedValueOnce(overview);
+    coverage.mockReset();
+    coverage.mockResolvedValueOnce({
+      rulesets: [],
+      fusion_detections: {},
+      frameworks: [
+        {
+          id: 'S9069',
+          name: 'ARTEX',
+          source: 'https://attack.mitre.org/software/S9069/',
+          retrieved: '2026-12-28',
+          description: 'A multi-agent offensive framework.',
+          totals: { techniques: 3, covered: 1, indirect: 1, gap: 1 },
+          techniques: [
+            { id: 'T1190', name: 'Exploit Public-Facing Application', status: 'covered', rules: 12, rule_examples: [], fusion_detections: ['agentic-tempo'], related_techniques: [] },
+            { id: 'T1543.005', name: 'Container Service', status: 'indirect', rules: 0, rule_examples: [], fusion_detections: [], related_techniques: ['T1543'] },
+            { id: 'T1213.006', name: 'Databases', status: 'gap', rules: 0, rule_examples: [], fusion_detections: [], related_techniques: [] },
+          ],
+        },
+      ],
+    });
+    renderView();
+    expect(await screen.findByText('Coverage of agent frameworks')).toBeInTheDocument();
+    expect(screen.getByText(/1 of 3 techniques covered · 1 by parent only · 1 gap$/)).toBeInTheDocument();
+    expect(screen.getByText('Nothing loaded names it or its parent')).toBeInTheDocument();
+    expect(screen.getByText('Rules name T1543')).toBeInTheDocument();
+    expect(screen.queryByText('agentic-tempo · 12 rules')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 3 techniques' }));
+    expect(screen.getByText('agentic-tempo · 12 rules')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'its ATT&CK entry' })).toHaveAttribute('href', 'https://attack.mitre.org/software/S9069/');
+  });
+
+  it('says so when coverage cannot be loaded', async () => {
+    actors.mockResolvedValueOnce(overview);
+    coverage.mockReset();
+    coverage.mockRejectedValueOnce(new Error('HTTP 403'));
+    renderView();
+    expect(await screen.findByText(/Framework coverage could not be loaded: HTTP 403/)).toBeInTheDocument();
   });
 });

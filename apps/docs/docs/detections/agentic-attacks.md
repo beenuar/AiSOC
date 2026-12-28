@@ -108,6 +108,76 @@ Attack Agents page lists each behaviour with its count and recent alerts
 
 Each fires once per subject per window and uses the event's own time.
 
+## ATT&CK techniques on every alert
+
+Each signal and behaviour names the techniques it is evidence of, and the
+alert carries the union: a blocked payload retried in a new form is
+`T1190`; rotating addresses behind one fingerprint is `T1090.002` and
+`T1090.003`; broad, fast path walking is `T1595.003` and `T1594`; the web
+shell chain is `T1505.003`, `T1059` and `T1105`; callback rotation is
+`T1567.004` and `T1102`; a first model-API call is `T1102` and `T1071.001`;
+the credential and privilege burst is `T1098`, `T1098.001` and `T1098.003`.
+The tactic follows: reconnaissance always, initial access when `T1190` is
+present, command and control when a proxy technique is.
+
+## Coverage of agent frameworks
+
+The page's **Coverage of agent frameworks** section takes each agentic
+offensive framework that has an ATT&CK software entry and shows, technique by
+technique, whether something AiSOC loads names it:
+
+- **Covered**: a rule in the loaded corpora, or one of the fusion detections
+  above, names the technique.
+- **Parent technique only**: nothing names the sub-technique, but rules name
+  its parent.
+- **Gap**: nothing loaded names it or its parent.
+
+Covered is a statement about what is loaded, not a claim that every use of
+the technique is caught. The first framework mapped is
+[ARTEX (S9069)](https://attack.mitre.org/software/S9069/), with its
+techniques transcribed from that page on the date the section shows. The map
+is built by `scripts/build_agentic_coverage.py`, which CI runs with `--check`
+so it cannot drift from the corpora or the fusion tables. The same data is
+`GET /api/v1/agentic/coverage` (`rules:read`), `client.agentic.coverage()` and
+the MCP tool `aisoc_agentic_framework_coverage`.
+
+## Known infrastructure, and adding to it
+
+An actor whose address is already in your indicator store, as an exact
+address or inside a CIDR, shows what matched: the source, the framework or
+actor it is attributed to, and its confidence. When the indicator is tagged
+`agentic-offensive-framework`, or its malware family names a framework in the
+coverage map, the actor is marked **Known agent infrastructure** and counted
+in the page's totals.
+
+**Add addresses to indicators** on an actor records the addresses it attacked
+from, and nothing else, in your indicator store. They are tagged
+`agentic-offensive-framework`, `agentic-mode:<mode>` and `observed-by-aisoc`,
+at confidence 80 for an agent and 50 for an automated source; a source
+nobody could classify cannot be added. An address already in the store keeps
+its higher confidence and gains the tags. The indicators and an audit entry
+are written in one transaction. It needs `threat_intel:write`
+(`POST /api/v1/agentic/actors/{actor_key}/indicators`,
+`client.agentic.promote()`, or the MCP tool
+`aisoc_promote_agentic_actor_indicators`, which a second person approves
+before it runs). Nothing is blocked: containment stays a governed response
+action.
+
+Indicators tagged this way are published over TAXII with an
+`x_aisoc_agentic` property saying whether an agent operated it, how AiSOC
+classified it, the framework where known, and whether AiSOC observed it
+itself, so a sharing partner can tell an agent's infrastructure from the rest.
+
+## Content pack
+
+`packages/aisoc-packs/packs/agentic-intrusion.json` bundles the
+detections above with the corpus rules for the techniques agents use next
+(Kerberoasting, password spraying, DCSync, scanner user agents, web shell
+uploads), the correlations that make one agent one story, an investigation
+plan, the web application attack playbook and the tests that prove it. The
+pack gate resolves the fusion detections against the modules the fusion
+worker actually imports, so a pack cannot name one that never runs.
+
 ## Settings
 
 | Variable | Default | What it does |

@@ -66,8 +66,14 @@ class _ResourceClient:
             return TypeAdapter(model).validate_python(r.json())
         return r.json()
 
-    async def _post(self, path: str, body: Any, model: Optional[Type[T]] = None) -> Any:
-        r = await self._http.post(path, json=body)
+    async def _post(
+        self,
+        path: str,
+        body: Any,
+        model: Optional[Type[T]] = None,
+        params: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        r = await self._http.post(path, json=body, params=self._clean(params))
         self._raise(r)
         if model is not None:
             return TypeAdapter(model).validate_python(r.json())
@@ -254,6 +260,23 @@ class AgenticClient(_ResourceClient):
             "dict[str, Any]",
             await self._get(
                 f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/alerts", {"hours": hours}
+            ),
+        )
+
+    async def coverage(self) -> dict[str, Any]:
+        """Each agentic framework's ATT&CK techniques with whether a loaded rule
+        or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/coverage"))
+
+    async def promote(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
+        """Records the actor's addresses as indicators in this tenant's store,
+        tagged ``agentic-offensive-framework``. Needs ``threat_intel:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/indicators",
+                None,
+                params={"hours": hours},
             ),
         )
 
