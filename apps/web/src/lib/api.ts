@@ -9614,6 +9614,36 @@ export interface AgenticExposure {
   note: string;
 }
 
+export interface AgenticTimelineEntry {
+  at: string;
+  side: 'attacker' | 'defender';
+  kind: 'alert' | 'containment' | 'block_released' | 'edge_rule' | 'decoy_touch';
+  title: string;
+  stage?: string | null;
+  severity?: string;
+  alert_id?: string;
+  machine_speed?: boolean;
+  contained?: boolean;
+}
+
+export interface AgenticTimeline {
+  actor_key: string;
+  mode: string;
+  window_hours: number;
+  summary: {
+    first_attacker_action_at: string | null;
+    first_contained_at: string | null;
+    time_to_contain_seconds: number | null;
+    stage_reached_before_containment: string | null;
+    furthest_stage: string | null;
+    acted_after_containment: boolean;
+    machine_speed: boolean;
+    decoys_read: boolean;
+    verdict: 'contained' | 'contained_but_kept_acting' | 'not_contained';
+  };
+  entries: AgenticTimelineEntry[];
+}
+
 export interface AttackerViewItem {
   key: string;
   kind: 'exposure' | 'no_auth' | 'shadow_api';
@@ -9778,6 +9808,11 @@ export const agenticApi = {
   actors: (hours = 24, mode?: AgenticMode) =>
     request<AgenticOverview>('/api/v1/agentic/actors', {
       params: mode ? { hours: String(hours), mode } : { hours: String(hours) },
+    }),
+  /** One agent's actions and our responses on one clock. */
+  timeline: (actorKey: string, hours = 72) =>
+    request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
+      params: { hours: String(hours) },
     }),
   alerts: (actorKey: string, hours = 24) =>
     request<{ actor_key: string; window_hours: number; alerts: AgenticActorAlert[] }>(

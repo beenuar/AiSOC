@@ -77,6 +77,38 @@ export const agenticActorAlertsTool: ToolDefinition<typeof AgenticActorAlertsSch
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_actor_timeline
+// ---------------------------------------------------------------------------
+
+const AgenticActorTimelineSchema = z
+  .object({
+    actor_key: z
+      .string()
+      .regex(/^(fp:[0-9a-f]{8,64}|ip:[0-9A-Fa-f:.]{2,45})$/, "an actor key from aisoc_list_agentic_actors")
+      .describe("The actor_key from aisoc_list_agentic_actors."),
+    hours: z.number().int().min(1).max(720).default(72).describe("Look-back window in hours (1-720)."),
+  })
+  .strict();
+
+export const agenticActorTimelineTool: ToolDefinition<typeof AgenticActorTimelineSchema> = {
+  metadata: {
+    name: "aisoc_agentic_actor_timeline",
+    description:
+      "One AI attack agent's actions and our responses (containment, blocks, edge rules, decoy touches) on one clock, with how fast it was contained and how far it got first. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticActorTimelineSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticActorTimelineSchema,
+  async handle(ctx, args) {
+    return json(
+      await ctx.client.get<unknown>(`/api/v1/agentic/actors/${encodeURIComponent(args.actor_key)}/timeline`, {
+        query: { hours: String(args.hours) },
+      }),
+    );
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_list_agentic_behaviours
 // ---------------------------------------------------------------------------
 

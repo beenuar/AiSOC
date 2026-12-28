@@ -3163,6 +3163,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors/{actor_key}/timeline:
+    get:
+      tags:
+      - agentic
+      summary: One agent's actions and our responses on one clock, and whether we
+        were ahead of it
+      operationId: get_agentic_actor_timeline_api_v1_agentic_actors__actor_key__timeline_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: actor_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Actor Key
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 72
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actor Timeline Api V1 Agentic Actors  Actor
+                  Key  Timeline Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/behaviours:
     get:
       tags:

@@ -11,6 +11,7 @@ import type { AisocClient } from "../src/client.js";
 import type { Logger } from "../src/config.js";
 import {
   agenticActorAlertsTool,
+  agenticActorTimelineTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -121,6 +122,17 @@ describe("aisoc_agentic_containment", () => {
       },
     });
     expect(agenticContainmentTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_actor_timeline", () => {
+  it("reads one actor's timeline, encoding the key, and refuses anything that is not a key", async () => {
+    const { ctx, get, post } = ctxReturning({ entries: [] });
+    await agenticActorTimelineTool.handle(ctx, agenticActorTimelineTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5" }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/actors/fp%3A0d4c2b8e91a7f3c5/timeline", { query: { hours: "72" } });
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticActorTimelineTool.schema.parse({ actor_key: "../../settings" })).toThrow();
+    expect(agenticActorTimelineTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

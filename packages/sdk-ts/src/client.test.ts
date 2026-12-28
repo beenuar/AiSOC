@@ -320,6 +320,9 @@ describe("agentic", () => {
     fetchMock = mockFetch({ alerts: [] });
     await client.agentic.actorAlerts("ip:2001:db8::7");
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/ip%3A2001%3Adb8%3A%3A7/alerts?hours=24");
+    fetchMock = mockFetch({ entries: [] });
+    await client.agentic.timeline("fp:ab12");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/timeline?hours=72");
     fetchMock = mockFetch({ behaviours: [] });
     await client.agentic.behaviours(48);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/behaviours?hours=48");

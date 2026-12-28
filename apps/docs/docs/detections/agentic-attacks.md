@@ -79,6 +79,22 @@ the target host, so an operator rotating residential proxies or TOR exits
 stays one actor. Turning fingerprints on in your WAF or CDN logs is the
 single biggest improvement to this page.
 
+## The agent and our response, on one clock
+
+Opening an actor shows its timeline: every alert it caused, at the time it
+acted (the vendor's clock, not when fusion promoted the alert), interleaved
+with what we did about it. That covers each live containment run, each block
+released when its time was up, each edge rule placed on its TLS fingerprint,
+and each decoy it touched from one of its addresses. The summary says when it
+first acted, how long until it was first contained, how far along the kill
+chain it had got by then, and whether it kept acting afterwards: **contained**,
+**contained, but it kept acting**, or **not contained**. A timeline with
+nothing on our side is reported as not contained, not left as an empty
+section.
+
+`GET /api/v1/agentic/actors/{actor_key}/timeline?hours=` (`alerts:read`),
+`client.agentic.timeline()`, MCP `aisoc_agentic_actor_timeline`.
+
 ## Every alert from the actor carries it
 
 Fusion stamps the actor onto every alert from one of its addresses, whatever

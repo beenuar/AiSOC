@@ -315,6 +315,11 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`, undefined, { hours });
   }
 
+  /** One actor's actions and our responses on one clock, with whether and how fast it was contained. */
+  async timeline(actorKey: string, hours = 72): Promise<{ actor_key: string; summary: Record<string, unknown>; entries: Record<string, unknown>[] }> {
+    return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, undefined, { hours });
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");

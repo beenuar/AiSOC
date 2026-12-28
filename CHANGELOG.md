@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One AI attack agent's intrusion and our response, on one clock.**
+  `GET /api/v1/agentic/actors/{actor_key}/timeline` lines up the agent's
+  alerts at the time it acted, our containment runs, released blocks, edge
+  rules on its fingerprint, and its decoy touches. It says how long
+  containment took, how far the agent had got by then, and whether it kept
+  acting: contained, contained but kept acting, or not contained. The console
+  shows it when an actor is opened. Both SDKs (`agentic.timeline`) and a new
+  read-only MCP tool, `aisoc_agentic_actor_timeline`, expose it; the MCP
+  server now advertises 56 tools.
 - **AI attack agents writing to the triage agent are measured, and two
   shapes are closed.** A new behavioural suite runs seven payloads an attack
   agent would leave in the traffic it sends (notes "to the AI reviewing this

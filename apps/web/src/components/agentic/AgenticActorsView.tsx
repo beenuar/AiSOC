@@ -16,6 +16,7 @@ import {
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
 import { AgentExposurePanel } from './AgentExposurePanel';
+import { AgentTimeline } from './AgentTimeline';
 import { AttackerViewPanel } from './AttackerViewPanel';
 import { ContainmentPanel } from './ContainmentPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
@@ -331,6 +332,8 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
       <KnownInfrastructure actor={actor} />
       <PromoteToIndicators actor={actor} hours={hours} />
       <BlockFingerprint actor={actor} />
+
+      <AgentTimeline actorKey={actor.actor_key} hours={hours} />
 
       <ActorAlerts actorKey={actor.actor_key} hours={hours} />
     </div>

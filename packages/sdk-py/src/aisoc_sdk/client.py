@@ -269,6 +269,16 @@ class AgenticClient(_ResourceClient):
             ),
         )
 
+    async def timeline(self, actor_key: str, *, hours: int = 72) -> dict[str, Any]:
+        """One actor's actions and our responses on one clock, with whether
+        and how fast it was contained."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/timeline", {"hours": hours}
+            ),
+        )
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

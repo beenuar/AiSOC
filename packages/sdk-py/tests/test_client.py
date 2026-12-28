@@ -270,6 +270,17 @@ async def test_agentic_actors_and_one_actors_alerts(httpx_mock: HTTPXMock) -> No
     assert alerts["actor_key"] == "ip:2001:db8::7"
 
 
+async def test_agentic_actor_timeline(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/actors/fp%3Aab12/timeline?hours=72",
+        json={"actor_key": "fp:ab12", "summary": {"verdict": "not_contained"}, "entries": []},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.timeline("fp:ab12")
+    assert body["summary"]["verdict"] == "not_contained"
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

@@ -49,6 +49,7 @@ import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
 import {
   agenticActorAlertsTool,
+  agenticActorTimelineTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -96,6 +97,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // Read-only, apart from recording an actor's addresses as indicators.
   listAgenticActorsTool,
   agenticActorAlertsTool,
+  agenticActorTimelineTool,
   listAgenticBehavioursTool,
   agenticFrameworkCoverageTool,
   agenticDecoysTool,

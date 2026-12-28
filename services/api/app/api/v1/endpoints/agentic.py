@@ -19,6 +19,7 @@ from app.services import (
     agentic_containment,
     agentic_edge_rules,
     agentic_exposure,
+    agentic_timeline,
     attacker_view,
     auth_sweep,
     exposed_secrets,
@@ -53,6 +54,22 @@ async def get_agentic_actor_alerts(
     if not alerts:
         raise HTTPException(status_code=404, detail="No alert in this tenant names that actor inside the window.")
     return {"actor_key": actor_key, "window_hours": hours, "alerts": alerts}
+
+
+@router.get(
+    "/actors/{actor_key}/timeline",
+    summary="One agent's actions and our responses on one clock, and whether we were ahead of it",
+)
+async def get_agentic_actor_timeline(
+    actor_key: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    hours: Annotated[int, Query(ge=1, le=720)] = 72,
+) -> dict[str, Any]:
+    try:
+        return await agentic_timeline.build(db, user.tenant_id, actor_key, hours=hours)
+    except agentic_timeline.UnknownActor as exc:
+        raise HTTPException(status_code=404, detail="no agentic actor with that key in the window") from exc
 
 
 @router.get(

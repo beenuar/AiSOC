@@ -20,6 +20,24 @@ vi.mock('@/lib/api', async (importOriginal) => {
     agenticApi: {
       actors: (hours: number, mode?: string) => actors(hours, mode),
       alerts: (key: string, hours: number) => alerts(key, hours),
+      timeline: (key: string) =>
+        Promise.resolve({
+          actor_key: key,
+          mode: 'agentic',
+          window_hours: 72,
+          summary: {
+            first_attacker_action_at: null,
+            first_contained_at: null,
+            time_to_contain_seconds: null,
+            stage_reached_before_containment: null,
+            furthest_stage: null,
+            acted_after_containment: false,
+            machine_speed: false,
+            decoys_read: false,
+            verdict: 'not_contained',
+          },
+          entries: [],
+        }),
       behaviours: (hours: number) => behaviours(hours),
       coverage: () => coverage(),
       promote: (key: string, hours: number) => promote(key, hours),
