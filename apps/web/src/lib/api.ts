@@ -9644,6 +9644,29 @@ export interface AgenticTimeline {
   entries: AgenticTimelineEntry[];
 }
 
+export interface AgenticVerdictEvidence {
+  kind: string;
+  strength: 'strong' | 'supporting' | 'weak';
+  detail: string;
+}
+
+/** "Is this an AI agent?", with the evidence on both sides. */
+export interface AgenticVerdict {
+  question: string;
+  verdict: 'ai_agent' | 'likely_ai_agent' | 'automated' | 'inconclusive' | 'authorised_test';
+  confidence: 'high' | 'medium' | 'low';
+  headline: string;
+  actor_key: string | null;
+  alert_id?: string;
+  mode: string | null;
+  score: number | null;
+  threshold: number | null;
+  evidence_for: AgenticVerdictEvidence[];
+  evidence_against: AgenticVerdictEvidence[];
+  would_change: string[];
+  authorised_test: { id: string; name: string; tester: string; ends_at: string } | null;
+}
+
 export interface AttackerViewItem {
   key: string;
   kind: 'exposure' | 'no_auth' | 'shadow_api';
@@ -9814,6 +9837,13 @@ export const agenticApi = {
     request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
       params: { hours: String(hours) },
     }),
+  /** Is this actor an AI agent? The answer with its evidence. */
+  verdict: (actorKey: string, hours = 72) =>
+    request<AgenticVerdict>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/verdict`, {
+      params: { hours: String(hours) },
+    }),
+  /** Is the source of this alert an AI agent? */
+  alertVerdict: (alertId: string) => request<AgenticVerdict>(`/api/v1/agentic/alerts/${encodeURIComponent(alertId)}/verdict`),
   alerts: (actorKey: string, hours = 24) =>
     request<{ actor_key: string; window_hours: number; alerts: AgenticActorAlert[] }>(
       `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`,

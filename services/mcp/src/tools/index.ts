@@ -50,6 +50,7 @@ import { getTriageVerdictTool } from "./triage.js";
 import {
   agenticActorAlertsTool,
   agenticActorTimelineTool,
+  agenticVerdictTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -98,6 +99,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listAgenticActorsTool,
   agenticActorAlertsTool,
   agenticActorTimelineTool,
+  agenticVerdictTool,
   listAgenticBehavioursTool,
   agenticFrameworkCoverageTool,
   agenticDecoysTool,

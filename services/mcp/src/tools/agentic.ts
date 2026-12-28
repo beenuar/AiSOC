@@ -109,6 +109,44 @@ export const agenticActorTimelineTool: ToolDefinition<typeof AgenticActorTimelin
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_verdict
+// ---------------------------------------------------------------------------
+
+const AgenticVerdictSchema = z
+  .object({
+    actor_key: z
+      .string()
+      .regex(/^(fp:[0-9a-f]{8,64}|ip:[0-9A-Fa-f:.]{2,45})$/, "an actor key from aisoc_list_agentic_actors")
+      .optional()
+      .describe("The actor_key from aisoc_list_agentic_actors. Give this or alert_id, not both."),
+    alert_id: z.string().uuid().optional().describe("An alert id. Give this or actor_key, not both."),
+    hours: z.number().int().min(1).max(720).default(72).describe("Look-back window in hours for an actor (1-720)."),
+  })
+  .strict()
+  .refine((v) => Boolean(v.actor_key) !== Boolean(v.alert_id), { message: "give exactly one of actor_key or alert_id" });
+
+export const agenticVerdictTool: ToolDefinition<typeof AgenticVerdictSchema> = {
+  metadata: {
+    name: "aisoc_agentic_verdict",
+    description:
+      "Is this an AI agent? For one actor or the source of one alert: ai_agent, likely_ai_agent, automated, inconclusive or authorised_test, with a confidence, the evidence for and against, and what would change it. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticVerdictSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticVerdictSchema,
+  async handle(ctx, args) {
+    if (args.alert_id) {
+      return json(await ctx.client.get<unknown>(`/api/v1/agentic/alerts/${encodeURIComponent(args.alert_id)}/verdict`));
+    }
+    return json(
+      await ctx.client.get<unknown>(`/api/v1/agentic/actors/${encodeURIComponent(args.actor_key as string)}/verdict`, {
+        query: { hours: String(args.hours) },
+      }),
+    );
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_list_agentic_behaviours
 // ---------------------------------------------------------------------------
 

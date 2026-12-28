@@ -37,6 +37,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_agentic_verdict",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_ai_threat_coverage",
       "read_only": true,
       "default_enabled": true

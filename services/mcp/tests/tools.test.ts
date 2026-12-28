@@ -74,6 +74,7 @@ const EXPECTED_TOOLS = [
   "aisoc_list_agentic_actors",
   "aisoc_agentic_actor_alerts",
   "aisoc_agentic_actor_timeline",
+  "aisoc_agentic_verdict",
   "aisoc_list_agentic_behaviours",
   "aisoc_agentic_framework_coverage",
   "aisoc_agentic_decoys",

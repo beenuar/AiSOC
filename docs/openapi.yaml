@@ -3204,6 +3204,79 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors/{actor_key}/verdict:
+    get:
+      tags:
+      - agentic
+      summary: Is this an AI agent? The answer, its confidence, the evidence for and
+        against, and what would change it
+      operationId: get_agentic_actor_verdict_api_v1_agentic_actors__actor_key__verdict_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: actor_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Actor Key
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 72
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actor Verdict Api V1 Agentic Actors  Actor
+                  Key  Verdict Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/alerts/{alert_id}/verdict:
+    get:
+      tags:
+      - agentic
+      summary: Is the source of this alert an AI agent? Inconclusive, with what to
+        send, when the alert carries no actor
+      operationId: get_agentic_alert_verdict_api_v1_agentic_alerts__alert_id__verdict_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Alert Verdict Api V1 Agentic Alerts  Alert
+                  Id  Verdict Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/behaviours:
     get:
       tags:

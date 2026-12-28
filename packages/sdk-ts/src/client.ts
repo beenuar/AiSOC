@@ -320,6 +320,16 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, undefined, { hours });
   }
 
+  /** Is this actor an AI agent? The answer, its confidence, the evidence for and against, and what would change it. */
+  async verdict(actorKey: string, hours = 72): Promise<{ verdict: string; confidence: string; headline: string; [k: string]: unknown }> {
+    return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/verdict`, undefined, { hours });
+  }
+
+  /** Is the source of this alert an AI agent? Inconclusive, with what to send, when the alert carries no actor. */
+  async alertVerdict(alertId: string): Promise<{ verdict: string; confidence: string; headline: string; [k: string]: unknown }> {
+    return this.request("GET", `/api/v1/agentic/alerts/${encodeURIComponent(alertId)}/verdict`);
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");

@@ -514,6 +514,12 @@ def _targets(alert: dict[str, Any]) -> list[str]:
     return out
 
 
+async def active_tests(db: AsyncSession, tenant_id: str | uuid.UUID, *, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The tenant's tests that are in their window and not revoked. Signatures are checked by ``covering_test``."""
+    rows = await db.execute(_ACTIVE_TESTS_SQL, {"t": str(tenant_id), "now": now or datetime.now(UTC)})
+    return [dict(r._mapping) for r in rows.all()]
+
+
 def covering_test(tenant_id: str, tests: list[dict[str, Any]], alert: dict[str, Any]) -> dict[str, Any] | None:
     """The active, verified test whose scope holds this alert, if any.
 
@@ -571,7 +577,7 @@ async def decide(db: AsyncSession, tenant_id: str | uuid.UUID, alert: dict[str, 
     if not policy["actions"]:
         base["reason"] = f"{scenario.key} has no action this scenario allows"
         return base
-    tests = [dict(r._mapping) for r in (await db.execute(_ACTIVE_TESTS_SQL, {"t": tenant, "now": now})).all()]
+    tests = await active_tests(db, tenant, now=now)
     covering = covering_test(tenant, tests, alert)
     if covering is not None:
         base["authorised_test"] = covering

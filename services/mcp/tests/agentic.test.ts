@@ -12,6 +12,7 @@ import type { Logger } from "../src/config.js";
 import {
   agenticActorAlertsTool,
   agenticActorTimelineTool,
+  agenticVerdictTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -133,6 +134,22 @@ describe("aisoc_agentic_actor_timeline", () => {
     expect(post).not.toHaveBeenCalled();
     expect(() => agenticActorTimelineTool.schema.parse({ actor_key: "../../settings" })).toThrow();
     expect(agenticActorTimelineTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_verdict", () => {
+  it("asks by actor or by alert, and refuses both or neither", async () => {
+    const { ctx, get, post } = ctxReturning({ verdict: "ai_agent" });
+    await agenticVerdictTool.handle(ctx, agenticVerdictTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5" }));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/actors/fp%3A0d4c2b8e91a7f3c5/verdict", { query: { hours: "72" } });
+    const alertId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
+    await agenticVerdictTool.handle(ctx, agenticVerdictTool.schema.parse({ alert_id: alertId }));
+    expect(get).toHaveBeenLastCalledWith(`/api/v1/agentic/alerts/${alertId}/verdict`);
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticVerdictTool.schema.parse({})).toThrow();
+    expect(() => agenticVerdictTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5", alert_id: alertId })).toThrow();
+    expect(() => agenticVerdictTool.schema.parse({ alert_id: "../../settings" })).toThrow();
+    expect(agenticVerdictTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

@@ -323,6 +323,12 @@ describe("agentic", () => {
     fetchMock = mockFetch({ entries: [] });
     await client.agentic.timeline("fp:ab12");
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/timeline?hours=72");
+    fetchMock = mockFetch({ verdict: "ai_agent" });
+    await client.agentic.verdict("fp:ab12");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/verdict?hours=72");
+    fetchMock = mockFetch({ verdict: "inconclusive" });
+    await client.agentic.alertVerdict("a-1");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/alerts/a-1/verdict");
     fetchMock = mockFetch({ behaviours: [] });
     await client.agentic.behaviours(48);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/behaviours?hours=48");

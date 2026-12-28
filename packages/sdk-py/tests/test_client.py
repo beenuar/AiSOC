@@ -281,6 +281,24 @@ async def test_agentic_actor_timeline(httpx_mock: HTTPXMock) -> None:
     assert body["summary"]["verdict"] == "not_contained"
 
 
+async def test_agentic_verdicts(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/actors/fp%3Aab12/verdict?hours=72",
+        json={"actor_key": "fp:ab12", "verdict": "ai_agent"},
+    )
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/alerts/a-1/verdict",
+        json={"actor_key": None, "verdict": "inconclusive"},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        actor = await client.agentic.verdict("fp:ab12")
+        alert = await client.agentic.alert_verdict("a-1")
+    assert actor["verdict"] == "ai_agent"
+    assert alert["verdict"] == "inconclusive"
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

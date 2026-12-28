@@ -17,6 +17,7 @@ import {
 import { docs } from '@/lib/docs';
 import { AgentExposurePanel } from './AgentExposurePanel';
 import { AgentTimeline } from './AgentTimeline';
+import { AgentVerdict } from './AgentVerdict';
 import { AttackerViewPanel } from './AttackerViewPanel';
 import { ContainmentPanel } from './ContainmentPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
@@ -333,6 +334,7 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
       <PromoteToIndicators actor={actor} hours={hours} />
       <BlockFingerprint actor={actor} />
 
+      <AgentVerdict actorKey={actor.actor_key} hours={hours} />
       <AgentTimeline actorKey={actor.actor_key} hours={hours} />
 
       <ActorAlerts actorKey={actor.actor_key} hours={hours} />

@@ -79,6 +79,28 @@ the target host, so an operator rotating residential proxies or TOR exits
 stays one actor. Turning fingerprints on in your WAF or CDN logs is the
 single biggest improvement to this page.
 
+## Is this an AI agent?
+
+Every actor, and every alert, answers the question an analyst is asked
+first, with its working shown. The answer is one of:
+
+| Answer | When |
+| --- | --- |
+| **Yes, an AI agent** | It changed what it did because of what it saw: a blocked payload came back in a different form, or its requests came in bursts separated by model-length pauses. High confidence when machine-speed stories, rotating addresses or agentic-framework intelligence agree; medium otherwise. |
+| **Probably an AI agent** | No reasoning seen yet, but an indicator in your store tags one of its addresses as agentic attack framework infrastructure. |
+| **A machine, not shown to reason** | Machine rate, breadth, rotation or machine-speed stories, and nothing that shows it adapting. A scanner looks exactly like this. |
+| **Cannot tell** | Too little traffic, or an alert that did not come from the WAF, CDN or edge logs the agent scorer reads. The answer says what to send. |
+| **Your own authorised test** | A signed, active authorised test holds its source and what it touched. A test whose signature no longer verifies covers nothing. |
+
+Each answer lists the evidence for and against it, each line marked strong,
+supporting or weak, and what would change it. Tempo alone never makes an
+actor an AI agent; the same line the scorer holds.
+
+`GET /api/v1/agentic/actors/{actor_key}/verdict` and
+`GET /api/v1/agentic/alerts/{alert_id}/verdict` (`alerts:read`),
+`client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
+`aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
+
 ## The agent and our response, on one clock
 
 Opening an actor shows its timeline: every alert it caused, at the time it

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **"Is this an AI agent?", answered with its evidence.** Each agentic actor
+  and each alert gets an answer (an AI agent, probably one, a machine not
+  shown to reason, cannot tell, or your own authorised test) with a
+  confidence, the evidence for and against it, and what would change it.
+  Reasoning (adapting after blocks, think-then-act pauses) is required to call
+  something an agent; tempo alone never is. A signed, active authorised test
+  makes it your own test. Shown on the actor and on every alert in the
+  console, in both SDKs, and as the read-only MCP tool
+  `aisoc_agentic_verdict`; the MCP server now advertises 57 tools.
 - **One AI attack agent's intrusion and our response, on one clock.**
   `GET /api/v1/agentic/actors/{actor_key}/timeline` lines up the agent's
   alerts at the time it acted, our containment runs, released blocks, edge

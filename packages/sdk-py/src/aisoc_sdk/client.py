@@ -279,6 +279,24 @@ class AgenticClient(_ResourceClient):
             ),
         )
 
+    async def verdict(self, actor_key: str, *, hours: int = 72) -> dict[str, Any]:
+        """Is this actor an AI agent? The answer, its confidence, the evidence
+        for and against, and what would change it."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/verdict", {"hours": hours}
+            ),
+        )
+
+    async def alert_verdict(self, alert_id: str) -> dict[str, Any]:
+        """Is the source of this alert an AI agent? Inconclusive, with what to
+        send, when the alert carries no actor."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(f"/api/v1/agentic/alerts/{quote(alert_id, safe='')}/verdict"),
+        )
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

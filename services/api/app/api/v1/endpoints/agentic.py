@@ -20,6 +20,7 @@ from app.services import (
     agentic_edge_rules,
     agentic_exposure,
     agentic_timeline,
+    agentic_verdict,
     attacker_view,
     auth_sweep,
     exposed_secrets,
@@ -70,6 +71,37 @@ async def get_agentic_actor_timeline(
         return await agentic_timeline.build(db, user.tenant_id, actor_key, hours=hours)
     except agentic_timeline.UnknownActor as exc:
         raise HTTPException(status_code=404, detail="no agentic actor with that key in the window") from exc
+
+
+@router.get(
+    "/actors/{actor_key}/verdict",
+    summary="Is this an AI agent? The answer, its confidence, the evidence for and against, and what would change it",
+)
+async def get_agentic_actor_verdict(
+    actor_key: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    hours: Annotated[int, Query(ge=1, le=720)] = 72,
+) -> dict[str, Any]:
+    try:
+        return await agentic_verdict.for_actor(db, user.tenant_id, actor_key, hours=hours)
+    except agentic_verdict.UnknownActor as exc:
+        raise HTTPException(status_code=404, detail="no agentic actor with that key in the window") from exc
+
+
+@router.get(
+    "/alerts/{alert_id}/verdict",
+    summary="Is the source of this alert an AI agent? Inconclusive, with what to send, when the alert carries no actor",
+)
+async def get_agentic_alert_verdict(
+    alert_id: str,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    try:
+        return await agentic_verdict.for_alert(db, user.tenant_id, alert_id)
+    except agentic_verdict.UnknownAlert as exc:
+        raise HTTPException(status_code=404, detail="no such alert in this tenant") from exc
 
 
 @router.get(

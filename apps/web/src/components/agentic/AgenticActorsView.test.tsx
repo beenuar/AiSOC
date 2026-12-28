@@ -20,6 +20,21 @@ vi.mock('@/lib/api', async (importOriginal) => {
     agenticApi: {
       actors: (hours: number, mode?: string) => actors(hours, mode),
       alerts: (key: string, hours: number) => alerts(key, hours),
+      verdict: (key: string) =>
+        Promise.resolve({
+          question: 'Is this an AI agent?',
+          verdict: 'ai_agent',
+          confidence: 'medium',
+          headline: 'Yes.',
+          actor_key: key,
+          mode: 'agentic',
+          score: 2.4,
+          threshold: 2,
+          evidence_for: [],
+          evidence_against: [],
+          would_change: [],
+          authorised_test: null,
+        }),
       timeline: (key: string) =>
         Promise.resolve({
           actor_key: key,
