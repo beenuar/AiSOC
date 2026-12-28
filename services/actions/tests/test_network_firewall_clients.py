@@ -13,6 +13,7 @@ what catches that drift in CI before a customer does.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -203,7 +204,7 @@ def _ruleset(rules: list[dict]) -> dict:
 async def test_cloudflare_block_ip_zone_returns_the_rule_id_not_the_ruleset_id() -> None:
     """Adding a rule answers with the whole ruleset. The rule's id is found by
     the ref AiSOC gave it; ``result.id`` is the ruleset's."""
-    captured: dict[str, object] = {}
+    captured: dict[str, Any] = {}
     respx.get(_ENTRYPOINT).mock(return_value=httpx.Response(200, json=_ruleset([{"id": "other", "ref": "theirs"}])))
 
     def respond(request: httpx.Request) -> httpx.Response:
