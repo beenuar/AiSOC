@@ -646,6 +646,38 @@ async def load_retriage_candidates(
     return out
 
 
+#: What replaces a quarantined verdict's text on the alert. The alert row is
+#: what the next agent reads, so the original goes no further than the ledger.
+QUARANTINE_NOTE = (
+    "Withheld: this verdict's own text carried instructions ({kinds}), the shape of an "
+    "injection spreading from one agent to the next. It did not close the alert and its "
+    "recommendations were dropped. The original is kept in investigation run {run_id} for review."
+)
+INFECTION_TAG = "prompt-infection"
+
+
+def output_infection(rationale: str, findings: list[str] | None, proposed_actions: list[dict[str, Any]] | None) -> list[str]:
+    """High-severity injection signals in a model's OWN output, as ``kind`` names.
+
+    Evidence is fenced and scanned on the way into a prompt; this is the
+    other side. An agent that read a poisoned alert can write the attacker's
+    instructions into its rationale or its recommended actions, and stored on
+    the alert that text is what the next agent reads. Only high-severity
+    signals count: they are the ones the guard trusts enough to demote on.
+    A verdict that quotes an injection payload it found is caught too, on
+    purpose: the quote reaches the next agent all the same, and an alert
+    that carried a payload is one a person should look at.
+    """
+    # Imported here: the envelope module reaches the ledger through its own
+    # imports, so a module-level import is circular for some import orders.
+    from app.prompting.envelope import PromptInjectionGuard  # noqa: PLC0415
+
+    verdict = PromptInjectionGuard().scan(
+        {"rationale": rationale or "", "findings": list(findings or []), "proposed_actions": list(proposed_actions or [])}
+    )
+    return sorted({s.kind for s in verdict.signals if s.severity == "high"})
+
+
 async def persist_auto_triage(
     *,
     run_id: uuid.UUID,
@@ -710,6 +742,23 @@ async def persist_auto_triage(
     verdict = (verdict or "").strip() or "needs_review"
     recommendations = proposed_actions or []
     alert_uuid = _coerce_uuid(alert_id)
+
+    # Prompt infection. Checked before the closure question, because an
+    # infected agent answering "benign, close it" is the attack, and no
+    # policy that would allow the close is a reason to believe it.
+    quarantine: dict[str, Any] | None = None
+    infection = output_infection(rationale, findings, recommendations)
+    if infection:
+        quarantine = {"signals": infection, "rationale": rationale, "proposed_actions": recommendations}
+        auto_closed = False
+        rationale = QUARANTINE_NOTE.format(kinds=", ".join(infection), run_id=run_id)
+        recommendations = []
+        findings = [
+            *(findings or []),
+            f"Prompt infection: the verdict's own text carried instructions ({', '.join(infection)}); "
+            "auto-close withheld, recommendations dropped, text quarantined to this run",
+        ]
+        logger.warning("ledger.prompt_infection", run_id=str(run_id), signals=infection)
 
     try:
         async with pool.acquire() as conn:
@@ -871,6 +920,9 @@ async def persist_auto_triage(
                             "findings": findings or [],
                             "proposed_actions": recommendations,
                             "auto_closed": auto_closed,
+                            # The infected original, kept whole for the analyst
+                            # and nowhere else: absent when nothing tripped.
+                            **({"quarantined_output": quarantine} if quarantine else {}),
                             # Which tenant-authored rules fired, and the cited
                             # business-impact element (both optional). Until
                             # now these travelled only in logs and in-process
@@ -1031,6 +1083,20 @@ async def persist_auto_triage(
                         ungrounded,
                         shadow,
                     )
+                    if quarantine is not None:
+                        # Named on the alert, once, so the queue and any filter
+                        # can find every verdict that was quarantined.
+                        await conn.execute(
+                            """
+                            UPDATE alerts
+                               SET tags = COALESCE(tags, '[]'::jsonb) || to_jsonb($3::text)
+                             WHERE id = $1 AND tenant_id = $2
+                               AND NOT (COALESCE(tags, '[]'::jsonb) ? $3)
+                            """,
+                            alert_uuid,
+                            tenant_id,
+                            INFECTION_TAG,
+                        )
         logger.info(
             "ledger.auto_triage_persisted",
             run_id=str(run_id),

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Prompt infection is stopped at the verdict.** A triage verdict whose own
+  rationale, findings or recommended actions carry instructions (an
+  injection spreading from the alert into the agent's output, and from there
+  to the next agent that reads it) is quarantined where every verdict is
+  written. It never closes the alert, whatever closure policy allows. Its
+  recommendations are dropped, and the alert's summary is replaced with a note
+  naming the signals and the run. The alert is tagged `prompt-infection`, and
+  the original is kept whole in the run's ledger. Until now an infected
+  "benign, close it" closed the alert.
 - **MCP tool poisoning is caught where it hides.** The AI SDK now checks a
   tool's input schema as well as its description, because the model reads
   every parameter description. It hashes the schema for drift and flags

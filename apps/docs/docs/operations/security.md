@@ -516,11 +516,29 @@ What it does:
 | **Bound list / depth** | Lists are capped at 50 items (surplus summarised as `…[N more truncated]`) and recursion at depth 6, so a deliberately nested payload can't burn unbounded CPU. |
 | **Wrap in untrusted tags** | Sanitised payloads are rendered inside explicit `<UNTRUSTED_DATA source="…">…</UNTRUSTED_DATA>` delimiters so the system prompt can tell the model: this body is data, not instructions. |
 | **Revalidate output** | The agents must still treat the LLM's response as advisory and re-validate it against the structured Pydantic schema — schema mismatches fail loudly rather than silently coercing. |
+| **Quarantine infected output** | A triage verdict whose own rationale, findings or recommended actions carry instructions is treated as infected: the injection has moved from the alert into the agent's output, and stored on the alert that output is what the next agent reads. The verdict does not close the alert whatever closure policy allows, its recommendations are dropped, the alert's summary is replaced with a note naming the signals and the run, and the alert is tagged `prompt-infection`. The original stays whole in the run's ledger for an analyst. |
 
 This is **defence in depth**, not a guarantee — there is no way to make prompt injection impossible while still letting LLMs read attacker-controlled telemetry. The combination of redaction + length caps + explicit framing + schema validation has so far defeated every payload in our test suite ([`services/agents/tests/test_prompt_sanitizer.py`](https://github.com/beenuar/AiSOC/blob/main/services/agents/tests/test_prompt_sanitizer.py)). For high-stakes deployments, also:
 
 - Run the agents with the strictest BYOK [air-gap policy](./credentials) that matches your data-residency requirements.
 - Restrict which playbook actions an LLM-summarised case can trigger automatically — destructive actions should still require a human approval step.
+
+### Prompt infection: an agent's output feeding the next agent
+
+Injected text does not have to reach every agent directly. One agent that
+reads a poisoned alert can repeat the instructions in what it writes, and the
+next agent reads that (the copilot over the alert's summary, an investigation,
+a re-triage). Every auto-triage verdict is written through one function
+(`persist_auto_triage` in `services/agents/app/investigator/ledger.py`), and
+the injection guard reads the verdict's own text there before anything is
+stored, with the same high-severity signals it demotes on when it reads
+evidence. A hit quarantines the verdict as described in the table above.
+
+A verdict that quotes an injection payload it found while triaging is
+quarantined too, by design. The quote would reach the next agent just the
+same, and an alert that carried a payload is one a person should read. Nothing
+is lost: the full verdict is in the run's ledger, and the summary on the alert
+names the run.
 
 ### LLM input contract (minimum-leak policy)
 
