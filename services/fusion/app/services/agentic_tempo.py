@@ -82,6 +82,14 @@ THINK_MAX_SECONDS = float(os.getenv("AISOC_AGENTIC_THINK_MAX_SECONDS", "90"))
 #: Cycles of burst-then-think that make the tempo signal.
 MIN_THINK_CYCLES = int(os.getenv("AISOC_AGENTIC_MIN_THINK_CYCLES", "3"))
 
+#: Routes a burst must ask for that the actor has not asked for earlier in
+#: the window before the pause after it counts as thinking. An agent's burst
+#: is its next set of questions; a person's is a page and its assets, or a
+#: view calling the same few API routes with different ids. Measured by
+#: `scripts/benchmark_agentic_tempo.py`: without it, every simulated person browsing
+#: a site was called an agent.
+MIN_NOVEL_ROUTES = int(os.getenv("AISOC_AGENTIC_MIN_NOVEL_ROUTES", "2"))
+
 #: How soon after a block a re-encoded payload counts as an evasion attempt.
 MUTATION_WINDOW_SECONDS = float(os.getenv("AISOC_AGENTIC_MUTATION_WINDOW_SECONDS", "60"))
 
@@ -94,6 +102,11 @@ MIN_PATH_BREADTH = int(os.getenv("AISOC_AGENTIC_MIN_PATH_BREADTH", "40"))
 #: Requests in the window, at a median gap under a second, that count as a
 #: machine rate. On its own this makes an actor ``automated``, never agentic.
 MIN_MACHINE_RATE_REQUESTS = int(os.getenv("AISOC_AGENTIC_MIN_MACHINE_RATE_REQUESTS", "60"))
+
+#: And at a mean gap under this. The median alone is the gap inside bursts,
+#: so a person clicking through an app in bunches minutes apart read as a
+#: sustained machine rate; the mean is what makes it sustained.
+MACHINE_RATE_MAX_MEAN_GAP_SECONDS = float(os.getenv("AISOC_AGENTIC_MACHINE_RATE_MAX_MEAN_GAP_SECONDS", "2"))
 
 #: Score a finding needs. Every adaptive signal alone sits at or above it, and
 #: no non-adaptive signal reaches it alone; `test_no_passive_signal_fires_alone`
@@ -202,6 +215,16 @@ _PLAIN_FAMILIES = frozenset(
 
 _TOKEN = re.compile(r"[A-Za-z0-9]{10,64}")
 _HEX = re.compile(r"^[0-9a-fA-F]+$")
+
+#: What a browser fetches by itself to draw a page. Not a request a person or
+#: an agent chose, so it is not part of a burst and not a path explored.
+_STATIC_ASSET = re.compile(
+    r"\.(?:css|m?js|map|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp4|webm|mp3|wav)$",
+    re.IGNORECASE,
+)
+#: A path segment that is an identifier rather than a name: digits, a UUID,
+#: or a long hex string. Two requests that differ only here ask one question.
+_ID_SEGMENT = re.compile(r"^(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{12,})$")
 _FILE_STEM = re.compile(r"/([^/?#]+?)\.[A-Za-z0-9]{1,5}$")
 _MAX_PATHS_REMEMBERED = 500
 
@@ -454,6 +477,18 @@ def actor_key(request: WebRequest) -> tuple[str, str]:
     return f"ip:{request.ip}", "address"
 
 
+def is_static_asset(path: str) -> bool:
+    return bool(_STATIC_ASSET.search(path.split("?", 1)[0]))
+
+
+def route(request: WebRequest) -> str:
+    """The question a request asks: its path with identifiers removed, and
+    its parameter names without their values."""
+    segments = ["{id}" if _ID_SEGMENT.match(seg) else seg.lower() for seg in request.path.split("/")]
+    names = sorted({part.split("=", 1)[0].lower() for part in request.query.split("&") if part})
+    return "/".join(segments) + ("?" + "&".join(names) if names else "")
+
+
 def skeleton(target: str) -> str:
     """What a payload means once its disguises are removed.
 
@@ -567,24 +602,31 @@ class TempoFinding:
     request: WebRequest
 
 
-def think_cycles(timestamps: list[float]) -> int:
+def think_cycles(timestamps: list[float], routes: list[str] | None = None) -> int:
     """Bursts of at least `BURST_MIN_REQUESTS` followed by a model-length pause.
 
     The last burst counts only once the pause after it has been seen, which
-    is why a single burst still in progress is zero cycles.
+    is why a single burst still in progress is zero cycles. With ``routes``
+    (one per timestamp), a burst also has to ask for `MIN_NOVEL_ROUTES`
+    routes not asked for in an earlier burst: the tracker always passes them.
     """
     if len(timestamps) < BURST_MIN_REQUESTS:
         return 0
-    ordered = sorted(timestamps)
-    bursts: list[list[float]] = [[ordered[0]]]
-    for previous, current in zip(ordered, ordered[1:], strict=False):
-        if current - previous <= BURST_GAP_SECONDS:
+    pairs = sorted(zip(timestamps, routes if routes is not None else [None] * len(timestamps), strict=False), key=lambda p: p[0])
+    bursts: list[list[tuple[float, str | None]]] = [[pairs[0]]]
+    for previous, current in zip(pairs, pairs[1:], strict=False):
+        if current[0] - previous[0] <= BURST_GAP_SECONDS:
             bursts[-1].append(current)
         else:
             bursts.append([current])
     cycles = 0
+    seen: set[str] = set()
     for burst, following in zip(bursts, bursts[1:], strict=False):
-        pause = following[0] - burst[-1]
+        pause = following[0][0] - burst[-1][0]
+        novel = {r for _, r in burst if r is not None} - seen
+        seen |= {r for _, r in burst if r is not None}
+        if routes is not None and len(novel) < MIN_NOVEL_ROUTES:
+            continue
         if len(burst) >= BURST_MIN_REQUESTS and THINK_MIN_SECONDS <= pause <= THINK_MAX_SECONDS:
             cycles += 1
     return cycles
@@ -657,28 +699,40 @@ class AgenticTempoTracker:
         await r.sadd(families_key, _ua_family(request.user_agent))
         await r.expire(families_key, ttl)
 
+        # A page's assets are fetched by the browser, not chosen: they are not
+        # paths explored and not part of a burst. The request still binds the
+        # address to the actor and still counts toward its user agents above.
+        chosen = not is_static_asset(request.path)
         paths_key = self._key("paths", tenant, actor)
-        if request.path and await r.scard(paths_key) < _MAX_PATHS_REMEMBERED:
+        if chosen and request.path and await r.scard(paths_key) < _MAX_PATHS_REMEMBERED:
             await r.sadd(paths_key, request.path)
         await r.expire(paths_key, ttl)
 
         timestamps: list[float] = []
+        routes: list[str] = []
         mutations = 0
         examples: list[dict[str, str]] = []
         api_fallback = False
         blocked_count = 0
         if request.at is not None:
             ts_key = self._key("ts", tenant, actor)
-            await r.zadd(ts_key, {member: request.at})
+            if chosen:
+                # The route rides in the member, so the window holds when and
+                # what each request asked in one structure.
+                await r.zadd(ts_key, {f"{member}|{route(request)}": request.at})
             newest = await r.zrange(ts_key, -1, -1, withscores=True)
             horizon = (float(newest[0][1]) if newest else request.at) - self._window
             await r.zremrangebyscore(ts_key, "-inf", horizon)
             await r.expire(ts_key, ttl)
-            timestamps = [float(score) for _, score in await r.zrange(ts_key, 0, -1, withscores=True)]
+            for raw_member, score in await r.zrange(ts_key, 0, -1, withscores=True):
+                text = raw_member.decode() if isinstance(raw_member, bytes) else str(raw_member)
+                timestamps.append(float(score))
+                # A member written before routes were stored is its own route.
+                routes.append(text.split("|", 1)[1] if "|" in text else text)
 
             mutations, examples, blocked_count, api_fallback = await self._mutations(tenant, actor, request, horizon)
 
-        state = await self._state(tenant, actor, key_kind, request, timestamps, mutations, examples, blocked_count, api_fallback)
+        state = await self._state(tenant, actor, key_kind, request, timestamps, mutations, examples, blocked_count, api_fallback, routes)
         await r.set(self._key("state", tenant, actor), json.dumps(state.as_dict()), ex=ttl)
 
         if state.mode != "agentic":
@@ -750,6 +804,7 @@ class AgenticTempoTracker:
         examples: list[dict[str, str]],
         blocked_count: int,
         api_fallback: bool,
+        routes: list[str] | None = None,
     ) -> ActorState:
         r = self._redis
         addresses_raw = await r.hkeys(self._key("ips", tenant, actor))
@@ -757,7 +812,7 @@ class AgenticTempoTracker:
         distinct_paths = int(await r.scard(self._key("paths", tenant, actor)) or 0)
 
         signals: list[TempoSignal] = []
-        cycles = think_cycles(timestamps)
+        cycles = think_cycles(timestamps, routes)
         if cycles >= MIN_THINK_CYCLES:
             signals.append(TempoSignal("burst_think_cycles", f"{cycles} burst-then-pause cycles in {len(timestamps)} requests"))
         if mutations:
@@ -792,7 +847,15 @@ class AgenticTempoTracker:
         if request.ip_class in _ANONYMIZER_CLASSES:
             signals.append(TempoSignal("anonymizer_egress", request.ip_class))
         median = _median_gap(timestamps)
-        if len(timestamps) >= MIN_MACHINE_RATE_REQUESTS and median is not None and median < 1.0:
+        span = (max(timestamps) - min(timestamps)) if timestamps else 0.0
+        mean_gap = span / (len(timestamps) - 1) if len(timestamps) > 1 else None
+        if (
+            len(timestamps) >= MIN_MACHINE_RATE_REQUESTS
+            and median is not None
+            and median < 1.0
+            and mean_gap is not None
+            and mean_gap <= MACHINE_RATE_MAX_MEAN_GAP_SECONDS
+        ):
             signals.append(TempoSignal("machine_rate", f"{len(timestamps)} requests at a median gap of {median:.2f}s"))
 
         mode, score = classify(signals)

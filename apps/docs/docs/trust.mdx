@@ -31,6 +31,19 @@ figures drift from the tree.
   [public scoreboard](./benchmark-scoreboard.mdx). A substrate run is the
   deterministic CI gate with no model call; it is labelled so it is never read
   as live agent performance.
+- **Simulated AI attack agents called agents** comes from the agentic tempo
+  benchmark (`scripts/benchmark_agentic_tempo.py`): the real tracker,
+  on a real Redis, over labelled request traces generated from a fixed seed.
+  The traces are **synthetic**: agents that probe in bursts and pause to
+  think, with and without re-encoded retries of blocked payloads; agents that
+  think too slowly to be seen (counted as misses); wordlist and rate-limited
+  scanners; and people browsing a server-rendered site and a single-page app
+  with every asset request in the log. It measures whether the tracker
+  separates the behaviours it was designed around, not how it performs on any
+  deployment's traffic or against any particular framework. It is also not a
+  held-out test: the benchmark found that every simulated person was being
+  called an agent, and the tracker was changed in response. CI reruns it on
+  every change to fusion and fails if any figure moves.
 - **Open code-scanning alerts** is counted when this site is deployed. In the
   repository the figure is empty and reads "not measured".
 

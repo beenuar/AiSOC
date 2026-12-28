@@ -183,3 +183,39 @@ def test_marker_names(path: str, query: str, expected: list[str]) -> None:
 
 def test_marker_styles_differ_when_a_convention_drifts() -> None:
     assert marker_style("x8Kq2vLm4Zr") != marker_style("q8k2vlm4zr7p1x9c3b5n")
+
+
+def test_a_burst_that_asks_nothing_new_is_not_thinking() -> None:
+    from app.services.agentic_tempo import think_cycles
+
+    stamps = [b * 20 + i * 0.2 for b in range(5) for i in range(4)]
+    same = ["/api/v2/session", "/api/v2/items/{id}", "/api/v2/cart", "/api/v2/user"] * 5
+    probing = [f"/probe-{b}-{i}" for b in range(5) for i in range(4)]
+    assert think_cycles(stamps, same) == 1  # only the first view asked anything new
+    assert think_cycles(stamps, probing) == 4
+    assert think_cycles(stamps) == 4  # time alone, as before
+
+
+def test_a_route_drops_identifiers_and_parameter_values() -> None:
+    from app.services.agentic_tempo import WebRequest, is_static_asset, route
+
+    def req(path: str, query: str = "") -> WebRequest:
+        return WebRequest(
+            ip="192.0.2.1",
+            at=0.0,
+            path=path,
+            query=query,
+            method="GET",
+            user_agent="",
+            host="",
+            tls_fingerprint="",
+            tls_kind="",
+            blocked=False,
+            ip_class="",
+        )
+
+    assert route(req("/orders/1841")) == route(req("/orders/77"))
+    assert route(req("/items/3f2b1c4d-9e8f-4a7b-b6c5-d4e3f2a1b0c9")) == "/items/{id}"
+    assert route(req("/search", "q=boots&page=2")) == route(req("/search", "page=9&q=lamp")) == "/search?page&q"
+    assert route(req("/admin")) != route(req("/admin/login"))
+    assert is_static_asset("/static/app.css") and is_static_asset("/img/p/12.JPG") and not is_static_asset("/api/v1/export")
