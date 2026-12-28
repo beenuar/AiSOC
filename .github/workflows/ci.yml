@@ -2843,6 +2843,18 @@ jobs:
       - name: Apply the migration chain
         working-directory: services/api
         run: '"$RUNNER_TEMP/.venv-api-sql/bin/python" -m app.scripts.run_migrations'
+      # The API reads the honeytokens service's tables for decoy coverage
+      # (app/services/decoy_coverage.py), and in a deployment that chain runs
+      # against the same database. Without it here those statements name
+      # tables this job never created, and the gate fails on the schema
+      # rather than on the SQL. Applied with the API's environment, which
+      # carries alembic, SQLAlchemy and asyncpg; the chain keeps its own
+      # version table.
+      - name: Apply the honeytokens chain the API reads
+        working-directory: services/honeytokens
+        env:
+          HONEYTOKEN_DATABASE_MIGRATION_URL: postgresql+asyncpg://aisoc:aisoc_ci_secret@localhost:5432/aisoc
+        run: env -u DATABASE_URL PYTHONPATH=. "$RUNNER_TEMP/.venv-api-sql/bin/alembic" upgrade head
       - name: Gate self-test
         run: '"$RUNNER_TEMP/.venv-api-sql/bin/python" scripts/check_raw_sql_prepare.py --self-test'
       - name: Prepare every literal statement as the runtime role
