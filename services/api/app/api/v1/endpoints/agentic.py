@@ -20,6 +20,7 @@ from app.services import (
     agentic_containment,
     agentic_edge_rules,
     agentic_exposure,
+    agentic_lab,
     agentic_timeline,
     agentic_verdict,
     attacker_view,
@@ -115,6 +116,55 @@ async def get_agentic_briefing(
     days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> dict[str, Any]:
     return await agentic_briefing.build(db, user.tenant_id, days=days)
+
+
+class LabAnswers(BaseModel):
+    verdict: str = Field(max_length=40)
+    scenario: str = Field(max_length=60)
+    action: str = Field(max_length=40)
+    evidence: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.get("/lab", summary="AI attack agent training drills (synthetic, labelled as such) and your attempts")
+async def get_agentic_lab(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return {
+        "synthetic": True,
+        "drills": agentic_lab.catalogue(),
+        "attempts": await agentic_lab.my_attempts(db, user.tenant_id, user.user_id),
+    }
+
+
+@router.get("/lab/{drill_id}", summary="One drill: the briefing, the evidence and the questions, without the answer")
+async def get_agentic_lab_drill(
+    drill_id: str,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    try:
+        return agentic_lab.drill(drill_id)
+    except agentic_lab.UnknownDrill as exc:
+        raise HTTPException(status_code=404, detail="no such drill") from exc
+
+
+@router.post(
+    "/lab/{drill_id}/attempts",
+    status_code=status.HTTP_201_CREATED,
+    summary="Answer a drill and see the score, the answer key and why",
+)
+async def post_agentic_lab_attempt(
+    drill_id: str,
+    body: LabAnswers,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    try:
+        result = await agentic_lab.attempt(db, user.tenant_id, user.user_id, drill_id, body.model_dump())
+    except agentic_lab.UnknownDrill as exc:
+        raise HTTPException(status_code=404, detail="no such drill") from exc
+    await db.commit()
+    return result
 
 
 @router.get(

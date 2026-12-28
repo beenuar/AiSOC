@@ -9737,6 +9737,43 @@ export interface AgenticBriefing {
   markdown: string;
 }
 
+export interface AgenticLabDrillSummary {
+  id: string;
+  title: string;
+  difficulty: string;
+  summary: string;
+  synthetic: true;
+}
+
+export interface AgenticLabOption {
+  value: string;
+  label: string;
+}
+
+/** A training drill as a learner sees it: no answer key. */
+export interface AgenticLabDrill extends AgenticLabDrillSummary {
+  briefing: string;
+  evidence: { id: string; text: string }[];
+  questions: { verdict: AgenticLabOption[]; scenario: AgenticLabOption[]; action: AgenticLabOption[] };
+}
+
+export interface AgenticLabAnswers {
+  verdict: string;
+  scenario: string;
+  action: string;
+  evidence: string[];
+}
+
+export interface AgenticLabResult {
+  id: string;
+  scenario_id: string;
+  score: number;
+  breakdown: Record<'verdict' | 'scenario' | 'action' | 'evidence', { given: string | string[]; expected: string | string[]; points: number; of: number }>;
+  key: AgenticLabAnswers;
+  explanation: string;
+  synthetic: true;
+}
+
 export interface AttackerViewItem {
   key: string;
   kind: 'exposure' | 'no_auth' | 'shadow_api';
@@ -9907,6 +9944,16 @@ export const agenticApi = {
     request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
       params: { hours: String(hours) },
     }),
+  /** Training drills (synthetic) and the caller's own attempts. */
+  lab: () =>
+    request<{ synthetic: true; drills: AgenticLabDrillSummary[]; attempts: { id: string; scenario_id: string; score: number; created_at: string }[] }>(
+      '/api/v1/agentic/lab',
+    ),
+  /** One drill, without its answer. */
+  labDrill: (id: string) => request<AgenticLabDrill>(`/api/v1/agentic/lab/${encodeURIComponent(id)}`),
+  /** Answer a drill; returns the score, the key and why. */
+  labAttempt: (id: string, answers: AgenticLabAnswers) =>
+    request<AgenticLabResult>(`/api/v1/agentic/lab/${encodeURIComponent(id)}/attempts`, { method: 'POST', body: JSON.stringify(answers) }),
   /** The executive briefing on AI attack agents for the last `days`. */
   briefing: (days = 7) => request<AgenticBriefing>('/api/v1/agentic/briefing', { params: { days: String(days) } }),
   /** Is this actor an AI agent? The answer with its evidence. */

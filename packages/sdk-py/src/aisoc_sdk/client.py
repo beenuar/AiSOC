@@ -314,6 +314,23 @@ class AgenticClient(_ResourceClient):
         ``markdown`` rendering."""
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/briefing", {"days": days}))
 
+    async def lab(self) -> dict[str, Any]:
+        """The AI attack agent training drills (synthetic, labelled as such) and your attempts."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/lab"))
+
+    async def lab_drill(self, drill_id: str) -> dict[str, Any]:
+        """One drill: briefing, evidence and questions, without the answer."""
+        return cast(
+            "dict[str, Any]", await self._get(f"/api/v1/agentic/lab/{quote(drill_id, safe='')}")
+        )
+
+    async def lab_attempt(self, drill_id: str, answers: dict[str, Any]) -> dict[str, Any]:
+        """Answer a drill (verdict, scenario, action, evidence); returns the score, the key and why."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(f"/api/v1/agentic/lab/{quote(drill_id, safe='')}/attempts", answers),
+        )
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

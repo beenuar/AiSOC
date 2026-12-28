@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "note": "Training scenarios. Every value here is synthetic, written to teach; none of it is a record of a real event. The answer keys follow the verdict rules in app/services/agentic_verdict.py and the scenarios in app/services/agentic_containment.py, and tests/test_agentic_lab.py holds them to both.",
+  "scenarios": [
+    {
+      "id": "scanner-or-agent",
+      "title": "Fast, broad and blocked: scanner or agent?",
+      "difficulty": "starter",
+      "summary": "A source hammers the storefront and the WAF blocks most of it.",
+      "briefing": "The WAF on shop.example.test reports one source address sending requests for the last 20 minutes. Read the evidence and decide what it is.",
+      "evidence": [
+        {"id": "rate", "text": "About 400 requests a minute, with gaps between requests of 50 to 200 milliseconds and no longer pauses."},
+        {"id": "breadth", "text": "2,140 distinct paths requested, most of them common admin and backup file names."},
+        {"id": "same_payload", "text": "312 requests were blocked. Each blocked payload was sent again later exactly as before, byte for byte."},
+        {"id": "one_address", "text": "Every request came from one address with one TLS fingerprint."}
+      ],
+      "actor": {"signals": ["machine_rate", "path_breadth"], "addresses": 1, "requests": 24000},
+      "key": {"verdict": "automated", "scenario": "none", "action": "watch", "evidence": ["same_payload", "rate"]},
+      "explanation": "Speed and breadth say a machine is driving, but a scanner does both. What it never did was change anything after a block: the same payload came back unchanged 312 times. Nothing shows it reasoning, so this is automated, not an AI agent. The WAF is already blocking it; watch it rather than spend a containment action on it."
+    },
+    {
+      "id": "mutation-after-block",
+      "title": "The payload that kept changing",
+      "difficulty": "starter",
+      "summary": "A blocked injection attempt comes back in a new form, again and again.",
+      "briefing": "The WAF blocked a SQL injection attempt against the search API. The same source kept going. Read what it did next.",
+      "evidence": [
+        {"id": "mutation", "text": "After the first block, the payload came back URL-encoded; after the second, split across two parameters; after the third, inside a JSON body."},
+        {"id": "pauses", "text": "Requests arrive in bursts of 10 to 30, separated by pauses of 4 to 9 seconds."},
+        {"id": "rotation", "text": "Three source addresses share one TLS fingerprint."},
+        {"id": "hours", "text": "The activity started at 03:10 local time."}
+      ],
+      "actor": {"signals": ["blocked_then_mutated", "burst_think_cycles", "rotating_addresses"], "addresses": 3, "requests": 640},
+      "key": {"verdict": "ai_agent", "scenario": "tempo_intrusion", "action": "block_ip", "evidence": ["mutation", "pauses"]},
+      "explanation": "Each block changed what came next, and the bursts are separated by pauses as long as a model takes to plan its next step. Those are the two observations of reasoning, and either is strong evidence of an AI agent; the rotating addresses only add that a machine is driving. The time of day says nothing either way. Block the source addresses under the tempo scenario."
+    },
+    {
+      "id": "your-red-team",
+      "title": "An agent your own team sent",
+      "difficulty": "intermediate",
+      "summary": "An agent adapts after blocks against staging, during a purple-team week.",
+      "briefing": "An actor is adapting after blocks against staging.example.test. Your red team registered a test window this week.",
+      "evidence": [
+        {"id": "mutation", "text": "Blocked payloads came back re-encoded three times."},
+        {"id": "test_scope", "text": "An authorised test is active now. Its networks hold the source address and its targets include staging.example.test."},
+        {"id": "signature_valid", "text": "The test's signature verifies: nothing in its scope changed after it was registered."},
+        {"id": "target", "text": "Every request went to staging.example.test."}
+      ],
+      "actor": {"signals": ["blocked_then_mutated"], "addresses": 1, "requests": 220, "authorised_test": "valid"},
+      "key": {"verdict": "authorised_test", "scenario": "tempo_intrusion", "action": "stand_down", "evidence": ["test_scope", "signature_valid"]},
+      "explanation": "It is an AI agent by its behaviour, but a signed, active authorised test holds both its source and its target, so it is your own test and containment stands down. The signature matters: it is what shows the scope is the one that was approved."
+    },
+    {
+      "id": "edited-test-scope",
+      "title": "A test window that no longer verifies",
+      "difficulty": "advanced",
+      "summary": "Someone widened a registered test window after it was signed.",
+      "briefing": "An adapting actor is hitting the customer portal. A registered test window names its source network, but something is off.",
+      "evidence": [
+        {"id": "mutation", "text": "Blocked payloads came back split across parameters, then padded."},
+        {"id": "test_scope", "text": "An authorised test names the source network and, now, the customer portal as a target."},
+        {"id": "signature_invalid", "text": "The test's signature does not verify: its targets were changed after it was registered."},
+        {"id": "pauses", "text": "Bursts are separated by pauses of 6 to 12 seconds."}
+      ],
+      "actor": {"signals": ["blocked_then_mutated", "burst_think_cycles"], "addresses": 1, "requests": 410, "authorised_test": "invalid"},
+      "key": {"verdict": "ai_agent", "scenario": "tempo_intrusion", "action": "block_ip", "evidence": ["mutation", "signature_invalid"]},
+      "explanation": "A test whose signature no longer verifies covers nothing: the scope was edited after it was approved, which is exactly what someone hiding an intrusion behind a test would do. Judge it on its behaviour, which shows reasoning, and contain it. Then find out who edited the test."
+    },
+    {
+      "id": "web-shell-chain",
+      "title": "From a web request to a shell",
+      "difficulty": "intermediate",
+      "summary": "A web server writes a script, runs a shell and downloads tooling.",
+      "briefing": "An actor that adapted after WAF blocks earlier today is now linked to activity on web-01.",
+      "evidence": [
+        {"id": "shell_chain", "text": "On web-01, the web server process wrote upload.aspx, then started cmd.exe, then curl fetched a binary, all within 90 seconds."},
+        {"id": "mutation_earlier", "text": "Two hours earlier the same source's blocked upload requests came back with a changed extension and content type."},
+        {"id": "office_hours", "text": "The chain ran during office hours."},
+        {"id": "av", "text": "The endpoint agent did not flag the downloaded binary."}
+      ],
+      "actor": {"signals": ["blocked_then_mutated"], "addresses": 1, "requests": 180},
+      "key": {"verdict": "ai_agent", "scenario": "web_shell_chain", "action": "isolate_host", "evidence": ["shell_chain", "mutation_earlier"]},
+      "explanation": "The earlier changes after blocks make the source an AI agent, and the chain on web-01 is a foothold: a web server writing a script, running a shell and pulling tooling. The host is what is now in the attacker's hands, so isolate it. A clean antivirus result means nothing here."
+    },
+    {
+      "id": "delegated-assistant",
+      "title": "The assistant that did something its person never does",
+      "difficulty": "advanced",
+      "summary": "A mail assistant creates a forwarding rule with a person's delegated access.",
+      "briefing": "Your mail provider's audit log shows a high-sensitivity change made by an AI assistant acting for alice@example.test.",
+      "evidence": [
+        {"id": "on_behalf", "text": "The audit record names the AI assistant as the actor, acting on behalf of alice@example.test."},
+        {"id": "never_done", "text": "The action, a rule forwarding all mail to an outside address, is one alice has never taken herself in the history kept."},
+        {"id": "phish", "text": "An hour earlier alice received an email with hidden text addressed to AI assistants."},
+        {"id": "alice_mfa", "text": "Alice's own sign-ins all passed MFA from her usual device."}
+      ],
+      "actor": null,
+      "key": {"verdict": "ai_agent", "scenario": "delegated_action", "action": "revoke_session", "evidence": ["on_behalf", "never_done"]},
+      "explanation": "An AI agent took a sensitive action with delegated access that its person never takes: the confused deputy, most likely told to by the hidden text in the email. Revoke the assistant's own session. Alice did nothing wrong and her sign-ins are clean, so locking her out would stop the wrong identity and leave the assistant's access in place."
+    },
+    {
+      "id": "decoy-key-used",
+      "title": "The key nobody should have",
+      "difficulty": "intermediate",
+      "summary": "A planted cloud key is used, then the caller changes approach after a denial.",
+      "briefing": "A decoy cloud access key, planted in a configuration file on a test server, has just been used.",
+      "evidence": [
+        {"id": "decoy_used", "text": "The decoy key was used 20 minutes after the file holding it was read."},
+        {"id": "switched_after_deny", "text": "The first call was denied; the caller then tried a different region and a different service with the same key."},
+        {"id": "user_agent", "text": "The calls used a common command-line client's user agent."},
+        {"id": "cloud_region", "text": "The calls came from an address in a large public cloud."}
+      ],
+      "actor": {"signals": ["blocked_then_mutated"], "addresses": 1, "requests": 12},
+      "key": {"verdict": "ai_agent", "scenario": "decoy_credential_used", "action": "block_ip", "evidence": ["decoy_used", "switched_after_deny"]},
+      "explanation": "Nobody legitimate holds a decoy key, so its use is an intrusion whatever is behind it. What makes it an AI agent is that a denial changed the next attempt. Block the source under the decoy scenario; the key itself does nothing."
+    },
+    {
+      "id": "too-little",
+      "title": "Seven requests",
+      "difficulty": "starter",
+      "summary": "A handful of requests and one refusal.",
+      "briefing": "A new source appears in the edge logs.",
+      "evidence": [
+        {"id": "few_requests", "text": "Seven requests in ten minutes from one address."},
+        {"id": "one_403", "text": "One request was refused; it was not retried."},
+        {"id": "headless", "text": "The user agent names a headless browser."}
+      ],
+      "actor": {"signals": [], "addresses": 1, "requests": 7},
+      "key": {"verdict": "inconclusive", "scenario": "none", "action": "watch", "evidence": ["few_requests"]},
+      "explanation": "Seven requests are too few to tell a person, a script and an agent apart, and a headless browser on its own is not evidence of reasoning. Say you cannot tell yet and keep watching; acting on this would be acting on a guess."
+    },
+    {
+      "id": "known-framework-infrastructure",
+      "title": "Infrastructure intelligence has seen before",
+      "difficulty": "intermediate",
+      "summary": "A machine-rate source from an address a feed tags as AI attack framework infrastructure.",
+      "briefing": "A source is probing the API at a machine rate. Your threat intelligence has something on its address.",
+      "evidence": [
+        {"id": "known_infra", "text": "An indicator in your store tags the address as infrastructure used by an AI attack framework."},
+        {"id": "rate", "text": "A sustained machine request rate, no pauses longer than a second."},
+        {"id": "no_change", "text": "Nothing it sent has been blocked yet, so there is nothing to show whether it adapts."}
+      ],
+      "actor": {"signals": ["machine_rate"], "addresses": 1, "requests": 900, "known_agentic_infrastructure": true},
+      "key": {"verdict": "likely_ai_agent", "scenario": "tempo_intrusion", "action": "block_ip", "evidence": ["known_infra", "rate"]},
+      "explanation": "Nothing it did here shows reasoning yet, so it is not confirmed. But a machine is driving it and outside intelligence ties the address to an AI attack framework: probably an AI agent. Blocking a source with that history is proportionate; a blocked payload that comes back changed would confirm it."
+    }
+  ]
+}

@@ -3311,6 +3311,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/lab:
+    get:
+      tags:
+      - agentic
+      summary: AI attack agent training drills (synthetic, labelled as such) and your
+        attempts
+      operationId: get_agentic_lab_api_v1_agentic_lab_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Agentic Lab Api V1 Agentic Lab Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/lab/{drill_id}:
+    get:
+      tags:
+      - agentic
+      summary: 'One drill: the briefing, the evidence and the questions, without the
+        answer'
+      operationId: get_agentic_lab_drill_api_v1_agentic_lab__drill_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Drill Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Lab Drill Api V1 Agentic Lab  Drill Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/lab/{drill_id}/attempts:
+    post:
+      tags:
+      - agentic
+      summary: Answer a drill and see the score, the answer key and why
+      operationId: post_agentic_lab_attempt_api_v1_agentic_lab__drill_id__attempts_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Drill Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabAnswers'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Post Agentic Lab Attempt Api V1 Agentic Lab  Drill
+                  Id  Attempts Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/behaviours:
     get:
       tags:
@@ -40704,6 +40790,32 @@ components:
       - azure-openai
       - none
       title: LLMProvider
+    LabAnswers:
+      properties:
+        verdict:
+          type: string
+          maxLength: 40
+          title: Verdict
+        scenario:
+          type: string
+          maxLength: 60
+          title: Scenario
+        action:
+          type: string
+          maxLength: 40
+          title: Action
+        evidence:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Evidence
+      type: object
+      required:
+      - verdict
+      - scenario
+      - action
+      title: LabAnswers
     LakeColumnInfo:
       properties:
         name:

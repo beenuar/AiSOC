@@ -321,6 +321,33 @@ async def test_agentic_briefing(httpx_mock: HTTPXMock) -> None:
     assert body["markdown"] == "# x"
 
 
+async def test_agentic_lab(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/lab", json={"drills": [{"id": "too-little"}]}
+    )
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/lab/too-little", json={"id": "too-little"}
+    )
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/api/v1/agentic/lab/too-little/attempts",
+        json={"score": 100},
+        status_code=201,
+    )
+    answers = {
+        "verdict": "inconclusive",
+        "scenario": "none",
+        "action": "watch",
+        "evidence": ["few_requests"],
+    }
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.lab())["drills"][0]["id"] == "too-little"
+        assert (await client.agentic.lab_drill("too-little"))["id"] == "too-little"
+        assert (await client.agentic.lab_attempt("too-little", answers))["score"] == 100
+    sent = httpx_mock.get_requests()[-1]
+    assert json.loads(sent.content) == answers
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

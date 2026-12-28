@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A training lab for AI attack agents.** `/agentic/lab` has nine drills
+  (synthetic and labelled so) covering a scanner that never adapts, an agent
+  that rewrites its payload after blocks, an authorised test, an edited test
+  window, a web shell chain, a delegated assistant, a decoy key, too little to
+  tell, and known framework infrastructure. Each asks for the verdict,
+  containment scenario, first action and deciding evidence, and returns the
+  score, the key and why. A test holds every key to the product's verdict
+  rules and containment catalogue. Attempts are personal and per tenant
+  (migration `214_agentic_lab.sql`). Both SDKs expose it.
 - **An executive briefing on AI attack agents.** `/agentic/briefing` answers,
   for the last 7, 30 or 90 days: were we attacked by AI agents, did we stop
   them and how fast, what would an agent reach first, and are our own AI tools

@@ -101,6 +101,17 @@ actor an AI agent; the same line the scorer holds.
 `client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
 `aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
 
+## Training lab
+
+`/agentic/lab` holds drills on AI attack agents: a scanner that never adapts,
+an agent that rewrites its payload after each block, your own red team inside
+a signed test window, a test window edited after it was signed, a web shell
+chain, an assistant acting beyond its person, a decoy key used, too little to
+tell, and infrastructure intelligence has seen before. Each asks for the
+verdict, the containment scenario, the first action and the deciding evidence,
+then shows the answer and why. The drills are synthetic and labelled so; see
+[training mode](../concepts/training-mode.md#ai-attack-agent-drills).
+
 ## The executive briefing
 
 `/agentic/briefing` is one page for leadership, for the last 7, 30 or 90

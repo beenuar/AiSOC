@@ -669,6 +669,10 @@ export function AgenticActorsView() {
             <Link href="/agentic/briefing" className="text-accent hover:underline">
               Executive briefing
             </Link>
+            {' · '}
+            <Link href="/agentic/lab" className="text-accent hover:underline">
+              Training lab
+            </Link>
           </p>
         </div>
         <div className="flex gap-2">

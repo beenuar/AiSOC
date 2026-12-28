@@ -340,6 +340,24 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/briefing", undefined, { days });
   }
 
+  /** The AI attack agent training drills (synthetic, labelled as such) and your attempts. */
+  async lab(): Promise<{ drills: Record<string, unknown>[]; attempts: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/lab");
+  }
+
+  /** One drill: briefing, evidence and questions, without the answer. */
+  async labDrill(drillId: string): Promise<Record<string, unknown>> {
+    return this.request("GET", `/api/v1/agentic/lab/${encodeURIComponent(drillId)}`);
+  }
+
+  /** Answer a drill; returns the score, the key and why. */
+  async labAttempt(
+    drillId: string,
+    answers: { verdict: string; scenario: string; action: string; evidence: string[] },
+  ): Promise<{ score: number; explanation: string; [k: string]: unknown }> {
+    return this.request("POST", `/api/v1/agentic/lab/${encodeURIComponent(drillId)}/attempts`, answers);
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");
