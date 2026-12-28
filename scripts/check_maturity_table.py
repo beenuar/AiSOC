@@ -280,7 +280,9 @@ EVIDENCE: dict[str, Evidence] = {
             "so the loop deciding whether a fault is worth retrying was never graded."
         ),
     ),
-    "68-hunt YAML library": Evidence(
+    # Keyed without the count: the label used to open with it ("68-hunt"),
+    # so adding a hunt broke the match between this entry and its row.
+    "YAML hunt library": Evidence(
         tests=("tests/isolation/test_hunt_lake_live.py",),
         workflow="lake-live.yml",
         job="lake-live",
