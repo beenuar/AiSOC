@@ -601,6 +601,12 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("AGENTIC_BLOCK_EXPIRY_ENABLED", "AISOC_AGENTIC_BLOCK_EXPIRY_ENABLED"),
     )
     AGENTIC_BLOCK_EXPIRY_INTERVAL_SECONDS: int = 60
+    # Takes each tenant's attacker's-eye snapshot when its own interval is up
+    # (``app.services.attacker_view``). On by default: a tenant that has not
+    # turned the view on is read and left alone, and one that has must not
+    # depend on a second switch. This is how often it checks who is due.
+    AGENTIC_ATTACKER_VIEW_ENABLED: bool = True
+    AGENTIC_ATTACKER_VIEW_CHECK_SECONDS: int = 900
     # Findings delivered into each opted-in tenant's Amazon Security Lake as
     # OCSF Parquet (app/services/security_lake.py). Tenants opt in through
     # their own settings, so the worker runs by default and does nothing for

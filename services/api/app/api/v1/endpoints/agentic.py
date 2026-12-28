@@ -19,6 +19,7 @@ from app.services import (
     agentic_containment,
     agentic_edge_rules,
     agentic_exposure,
+    attacker_view,
     auth_sweep,
     exposed_secrets,
     shadow_apis,
@@ -390,6 +391,73 @@ async def get_agentic_exposure(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict[str, Any]:
     return await agentic_exposure.score(db, user.tenant_id, limit=limit)
+
+
+@router.get("/attacker-view", summary="The latest attacker's-eye snapshot: what an AI agent would find, and what changed")
+async def get_attacker_view(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+) -> dict[str, Any]:
+    return await attacker_view.latest(db, user.tenant_id)
+
+
+class AttackerViewSettingsIn(BaseModel):
+    enabled: bool
+    interval_hours: int = Field(24, ge=1, le=168)
+    run_sweep: bool = Field(True, description="Re-run the missing-login sweep first, when the deployment allows probing.")
+
+
+@router.put("/attacker-view/settings", summary="Turn the scheduled attacker's-eye view on or off, and how often it runs")
+async def put_attacker_view_settings(
+    body: AttackerViewSettingsIn,
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    try:
+        result = await attacker_view.set_settings(
+            db,
+            user.tenant_id,
+            enabled=body.enabled,
+            interval_hours=body.interval_hours,
+            run_sweep=body.run_sweep,
+            updated_by=user.user_id,
+        )
+    except attacker_view.SettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:attacker_view_settings",
+        resource="attacker_view_settings",
+        resource_id=None,
+        changes={k: result[k] for k in ("enabled", "interval_hours", "run_sweep")},
+    )
+    await db.commit()
+    return result
+
+
+@router.post("/attacker-view/run", summary="Take an attacker's-eye snapshot now and raise an alert for each new item")
+async def post_attacker_view_run(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
+) -> dict[str, Any]:
+    result = await attacker_view.run(db, user.tenant_id)
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=getattr(user, "api_key_prefix", None),
+        action="agentic:attacker_view_run",
+        resource="attacker_view_snapshots",
+        resource_id=result["snapshot_id"],
+        changes={k: result[k] for k in ("items", "new", "gone", "baseline")},
+    )
+    await db.commit()
+    return result
 
 
 @router.get("/auth-sweep", summary="What the missing-authentication sweep last saw on each exposed service")

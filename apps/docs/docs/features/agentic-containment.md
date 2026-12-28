@@ -231,6 +231,30 @@ target. It runs only when the deployment allows active probing
 `settings:write` asks; each run is audited. `AISOC_EASM_ALLOW_PRIVATE_TARGETS`
 lets a lab sweep private addresses and is off by default.
 
+## What an agent would find, re-read on a schedule
+
+An agent re-reads its target's surface continuously, so the day a service
+starts answering without a login is the day it is found. **What an agent would
+find, re-read on a schedule** re-reads the same surface for a tenant that turns
+it on:
+
+- assets the exposure score puts in the critical or high band,
+- services the missing-login sweep found answering without a login (the sweep
+  is re-run first when the deployment allows active probing), and
+- undeclared API endpoints an AI agent asked for, or that are sensitive paths.
+
+Each run is a snapshot. An item that was not in the previous snapshot raises
+one alert (`agentic-attacker-view:<kind>`; critical for a service open without
+a login, high otherwise), so what changed is what reaches the queue. The first
+snapshot is the baseline and raises nothing. An item that goes away is
+reported gone; if it comes back it raises again. A view that could not be read
+(no lake, for example) carries its items over from the previous snapshot, so
+an outage neither raises nor clears anything. The last 30 snapshots are kept.
+
+It is off until a tenant turns it on, and runs every 1 to 168 hours (24 by
+default). A snapshot can also be taken on demand. It reads and asks; it never
+attacks.
+
 ## API endpoints nobody declared
 
 An agent finds the endpoints a team forgot: an old version left running beside
@@ -322,6 +346,9 @@ dry run and is never recorded.
 | `POST /api/v1/agentic/edge-rules` | `actions:execute` | Blocks a fingerprint or closes a path, through governed dispatch; audited |
 | `DELETE /api/v1/agentic/edge-rules/{id}` | `actions:execute` | Removes a rule by the id Cloudflare returned; audited |
 | `GET /api/v1/agentic/exposure?limit=` | `alerts:read` | Internet-facing assets ranked by what an agent gets from reaching them, with every point's reason |
+| `GET /api/v1/agentic/attacker-view` | `alerts:read` | The schedule and the latest attacker's-eye snapshot |
+| `PUT /api/v1/agentic/attacker-view/settings` | `settings:write` | Turns the schedule on or off and sets its interval; audited |
+| `POST /api/v1/agentic/attacker-view/run` | `settings:write` | Takes a snapshot now, raising an alert for each new item; audited |
 | `GET /api/v1/agentic/auth-sweep` | `alerts:read` | What the missing-login sweep last saw on each exposed service |
 | `POST /api/v1/agentic/auth-sweep` | `settings:write` | Runs the sweep, when the deployment allows active probing; audited |
 | `GET /api/v1/agentic/shadow-apis?days=` | `alerts:read` | API endpoints the lake saw traffic on, undeclared ones first, with agent requests and sensitive paths |
@@ -337,11 +364,13 @@ Both SDKs expose these calls as `agentic.containment`, `agentic.containment_temp
 / `containmentTempo`, `agentic.set_containment`
 / `setContainment`, `agentic.authorised_tests` / `authorisedTests`,
 `agentic.register_test` / `registerTest`, `agentic.end_test` / `endTest`,
-`agentic.exposure` / `exposure`, `agentic.auth_sweep` / `authSweep`,
+`agentic.exposure` / `exposure`, `agentic.attacker_view` / `attackerView`,
+`agentic.set_attacker_view` / `setAttackerView`, `agentic.run_attacker_view` / `runAttackerView`,
+`agentic.auth_sweep` / `authSweep`,
 `agentic.run_auth_sweep` / `runAuthSweep`, `agentic.shadow_apis` / `shadowApis`,
 `agentic.api_inventory` / `apiInventory`, `agentic.declare_api` / `declareApi` and
 `agentic.import_openapi` / `importOpenApi`.
 The MCP server's `aisoc_agentic_containment` tool reads the policies, the
 tests and the last 30 days of containment speed. It cannot change either: turning containment on, or standing it down,
 is an operator's decision. The `aisoc_agentic_exposure` tool reads the exposure
-ranking with the sweep's findings, and `aisoc_shadow_apis` reads the undeclared endpoints.
+ranking with the sweep's findings and the latest snapshot, and `aisoc_shadow_apis` reads the undeclared endpoints.

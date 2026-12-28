@@ -29,6 +29,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       containmentTempo: (days: number) => containmentTempo(days),
       edgeRules: () => edgeRules(),
       placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
+      attackerView: () =>
+        Promise.resolve({ settings: { enabled: false, interval_hours: 24, run_sweep: true, last_run_at: null }, snapshot: null }),
       authSweep: () => Promise.resolve({ enabled: false, probed_services: [], findings: [] }),
       shadowApis: () =>
         Promise.resolve({ window_days: 7, inventory_size: 0, agentic_sources: 0, status: 'not_measured', reason: 'No lake.', endpoints: [], totals: null }),

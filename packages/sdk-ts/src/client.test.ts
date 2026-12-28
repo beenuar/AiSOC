@@ -350,6 +350,21 @@ describe("agentic", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposure?limit=10");
   });
 
+  it("reads, schedules and runs the attacker's-eye view", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ snapshot: null });
+    await client.agentic.attackerView();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/attacker-view");
+    await client.agentic.setAttackerView({ enabled: true });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      interval_hours: 24,
+      run_sweep: true,
+      enabled: true,
+    });
+    await client.agentic.runAttackerView();
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/attacker-view/run");
+  });
+
   it("reads and runs the missing-login sweep", async () => {
     const client = makeClient();
     const fetchMock = mockFetch({ enabled: true, findings: [] });

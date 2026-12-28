@@ -156,7 +156,7 @@ graph LR
 | `aisoc_list_agentic_behaviours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
 | `aisoc_agentic_decoys` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
 | `aisoc_agentic_containment` | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, the authorised test windows that stand it down, and each live run's speed against the attacker's pace. Read-only: changing a policy or a test is an operator action. |
-| `aisoc_agentic_exposure` | Internet-facing assets ranked by what an AI attack agent gets from reaching them, every point with its reason, and what the missing-login sweep last saw on each exposed service. |
+| `aisoc_agentic_exposure` | Internet-facing assets ranked by what an AI attack agent gets from reaching them, every point with its reason, what the missing-login sweep last saw, and the latest attacker's-eye snapshot. |
 | `aisoc_shadow_apis` | API endpoints the event lake saw traffic on that the API inventory does not declare, with requests from AI agents, refusals and sensitive paths. Says not measured when it cannot read. |
 | `aisoc_exposed_secrets` | A GitHub organisation's open secret-scanning alerts, the ones an agent can reach first, and the verb that takes each away. Secrets are never sent. |
 | `aisoc_agentic_framework_coverage` | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |

@@ -363,6 +363,26 @@ class AgenticClient(_ResourceClient):
             "dict[str, Any]", await self._get("/api/v1/agentic/exposure", {"limit": str(limit)})
         )
 
+    async def attacker_view(self) -> dict[str, Any]:
+        """The schedule and the latest attacker's-eye snapshot."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/attacker-view"))
+
+    async def set_attacker_view(
+        self, *, enabled: bool, interval_hours: int = 24, run_sweep: bool = True
+    ) -> dict[str, Any]:
+        """Turn the scheduled attacker's-eye view on or off. Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._put(
+                "/api/v1/agentic/attacker-view/settings",
+                {"enabled": enabled, "interval_hours": interval_hours, "run_sweep": run_sweep},
+            ),
+        )
+
+    async def run_attacker_view(self) -> dict[str, Any]:
+        """Take a snapshot now; each item not in the previous one raises an alert."""
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/attacker-view/run", {}))
+
     async def auth_sweep(self) -> dict[str, Any]:
         """What the missing-authentication sweep last saw on each exposed service."""
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/auth-sweep"))

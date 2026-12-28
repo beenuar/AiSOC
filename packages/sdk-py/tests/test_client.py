@@ -421,6 +421,28 @@ async def test_agentic_exposure(httpx_mock: HTTPXMock) -> None:
     assert body["summary"]["assets_scored"] == 0
 
 
+async def test_agentic_attacker_view(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE_URL}/api/v1/agentic/attacker-view", json={"snapshot": None}
+    )
+    httpx_mock.add_response(
+        method="PUT",
+        url=f"{BASE_URL}/api/v1/agentic/attacker-view/settings",
+        json={"enabled": True},
+    )
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/api/v1/agentic/attacker-view/run", json={"new": 0}
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.agentic.attacker_view())["snapshot"] is None
+        assert (await client.agentic.set_attacker_view(enabled=True, interval_hours=6))[
+            "enabled"
+        ] is True
+        assert (await client.agentic.run_attacker_view())["new"] == 0
+    put = next(r for r in httpx_mock.get_requests() if r.method == "PUT")
+    assert json.loads(put.content) == {"enabled": True, "interval_hours": 6, "run_sweep": True}
+
+
 async def test_agentic_auth_sweep(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET", url=f"{BASE_URL}/api/v1/agentic/auth-sweep", json={"enabled": True}

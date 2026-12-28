@@ -3593,6 +3593,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/attacker-view:
+    get:
+      tags:
+      - agentic
+      summary: 'The latest attacker''s-eye snapshot: what an AI agent would find,
+        and what changed'
+      operationId: get_attacker_view_api_v1_agentic_attacker_view_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Attacker View Api V1 Agentic Attacker View Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/attacker-view/settings:
+    put:
+      tags:
+      - agentic
+      summary: Turn the scheduled attacker's-eye view on or off, and how often it
+        runs
+      operationId: put_attacker_view_settings_api_v1_agentic_attacker_view_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttackerViewSettingsIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Attacker View Settings Api V1 Agentic Attacker
+                  View Settings Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/attacker-view/run:
+    post:
+      tags:
+      - agentic
+      summary: Take an attacker's-eye snapshot now and raise an alert for each new
+        item
+      operationId: post_attacker_view_run_api_v1_agentic_attacker_view_run_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Attacker View Run Api V1 Agentic Attacker View
+                  Run Post
+      security:
+      - HTTPBearer: []
   /api/v1/agentic/auth-sweep:
     get:
       tags:
@@ -31550,6 +31618,27 @@ components:
       - node_count
       - edge_count
       title: AttackPathResponse
+    AttackerViewSettingsIn:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        interval_hours:
+          type: integer
+          maximum: 168.0
+          minimum: 1.0
+          title: Interval Hours
+          default: 24
+        run_sweep:
+          type: boolean
+          title: Run Sweep
+          description: Re-run the missing-login sweep first, when the deployment allows
+            probing.
+          default: true
+      type: object
+      required:
+      - enabled
+      title: AttackerViewSettingsIn
     AttemptIn:
       properties:
         caseId:

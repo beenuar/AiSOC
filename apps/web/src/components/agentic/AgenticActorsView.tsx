@@ -16,6 +16,7 @@ import {
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
 import { AgentExposurePanel } from './AgentExposurePanel';
+import { AttackerViewPanel } from './AttackerViewPanel';
 import { ContainmentPanel } from './ContainmentPanel';
 import { ExposedSecretsPanel } from './ExposedSecretsPanel';
 import { ShadowApisPanel } from './ShadowApisPanel';
@@ -742,6 +743,8 @@ export function AgenticActorsView() {
       <ContainmentPanel />
 
       <AgentExposurePanel />
+
+      <AttackerViewPanel />
 
       <ShadowApisPanel />
 

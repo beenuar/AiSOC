@@ -130,6 +130,7 @@ describe("aisoc_agentic_exposure", () => {
     await agenticExposureTool.handle(ctx, agenticExposureTool.schema.parse({ limit: 5 }));
     expect(get).toHaveBeenCalledWith("/api/v1/agentic/exposure", { query: { limit: 5 } });
     expect(get).toHaveBeenCalledWith("/api/v1/agentic/auth-sweep");
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/attacker-view");
     expect(post).not.toHaveBeenCalled();
     expect(agenticExposureTool.schema.parse({}).limit).toBe(50);
     expect(() => agenticExposureTool.schema.parse({ limit: 0 })).toThrow();

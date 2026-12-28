@@ -9614,6 +9614,33 @@ export interface AgenticExposure {
   note: string;
 }
 
+export interface AttackerViewItem {
+  key: string;
+  kind: 'exposure' | 'no_auth' | 'shadow_api';
+  title: string;
+  detail: string;
+}
+
+export interface AttackerViewSettings {
+  enabled: boolean;
+  interval_hours: number;
+  run_sweep: boolean;
+  last_run_at: string | null;
+}
+
+export interface AttackerViewRun {
+  snapshot_id: string;
+  taken_at: string;
+  items: number;
+  new: number;
+  gone: number;
+  baseline: boolean;
+  views: Record<string, string>;
+  new_items: AttackerViewItem[];
+  gone_keys: string[];
+  alert_ids: string[];
+}
+
 export interface AuthSweepFinding {
   target: string;
   address: string | null;
@@ -9775,6 +9802,16 @@ export const agenticApi = {
   edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
   /** Internet-facing assets ranked by what an AI attack agent gets from reaching them. */
   exposure: (limit = 50) => request<AgenticExposure>('/api/v1/agentic/exposure', { params: { limit: String(limit) } }),
+  attackerView: () =>
+    request<{
+      settings: AttackerViewSettings;
+      snapshot: { id: string; taken_at: string; items: AttackerViewItem[]; summary: Omit<AttackerViewRun, 'snapshot_id' | 'taken_at' | 'new_items' | 'gone_keys' | 'alert_ids'> } | null;
+    }>('/api/v1/agentic/attacker-view'),
+  /** Turns the scheduled attacker's-eye view on or off. Needs settings:write. */
+  setAttackerView: (body: { enabled: boolean; interval_hours: number; run_sweep: boolean }) =>
+    request<AttackerViewSettings>('/api/v1/agentic/attacker-view/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  /** Takes a snapshot now; each new item raises an alert. Needs settings:write. */
+  runAttackerView: () => request<AttackerViewRun>('/api/v1/agentic/attacker-view/run', { method: 'POST' }),
   authSweep: () =>
     request<{ enabled: boolean; probed_services: string[]; findings: AuthSweepFinding[] }>('/api/v1/agentic/auth-sweep'),
   /** Asks each exposed no-login-by-default service one read-only question without a credential. Needs settings:write. */

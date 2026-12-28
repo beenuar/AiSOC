@@ -379,6 +379,21 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/agentic/exposure", undefined, { limit: String(limit) });
   }
 
+  /** The schedule and the latest attacker's-eye snapshot. */
+  async attackerView(): Promise<{ settings: Record<string, unknown>; snapshot: Record<string, unknown> | null }> {
+    return this.request("GET", "/api/v1/agentic/attacker-view");
+  }
+
+  /** Turns the scheduled attacker's-eye view on or off. Needs settings:write. */
+  async setAttackerView(body: { enabled: boolean; interval_hours?: number; run_sweep?: boolean }): Promise<Record<string, unknown>> {
+    return this.request("PUT", "/api/v1/agentic/attacker-view/settings", { interval_hours: 24, run_sweep: true, ...body });
+  }
+
+  /** Takes a snapshot now; each item not in the previous one raises an alert. */
+  async runAttackerView(): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/attacker-view/run", {});
+  }
+
   /** What the missing-authentication sweep last saw on each exposed service. */
   async authSweep(): Promise<{ enabled: boolean; probed_services: string[]; findings: Record<string, unknown>[] }> {
     return this.request("GET", "/api/v1/agentic/auth-sweep");

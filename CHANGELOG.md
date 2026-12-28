@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **What an AI attack agent would find, re-read on a schedule.** A tenant that
+  turns it on gets a snapshot every 1 to 168 hours (migration 213; a new
+  scheduled worker, `AGENTIC_ATTACKER_VIEW_ENABLED`). Each snapshot holds the
+  assets in the critical or high exposure band, the services the
+  missing-login sweep found open (re-run first when probing is allowed), and
+  the undeclared API endpoints an agent asked for or that are sensitive. An
+  item that was not in the previous snapshot raises one alert. The first
+  snapshot is the baseline. An item that goes away is reported gone and
+  raises again if it returns. A view that could not be read carries its items
+  over, so an outage neither raises nor clears anything. The console turns it
+  on, sets the interval and takes a snapshot on demand. Both SDKs expose it,
+  and the `aisoc_agentic_exposure` MCP tool returns the latest snapshot.
 - **Which exposed services answer without a login, checked rather than
   assumed.** `POST /api/v1/agentic/auth-sweep` asks each service whose
   default has no login (Redis, Memcached, Elasticsearch, CouchDB, the Docker
