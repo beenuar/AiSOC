@@ -23,12 +23,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
 
 import { ContainmentPanel } from './ContainmentPanel';
 
-const ACTIONS = {
-  block_ip: 'Block the source address at the firewall',
-  isolate_host: 'Isolate the host from the network',
-  revoke_session: "Revoke the identity's active sessions",
-  disable_user: 'Disable the identity',
-};
+// The API labels every action. One label is enough here, and the rest show
+// how an action the console has no label for still renders, by its name.
+const ACTIONS = { isolate_host: 'Isolate the host from the network' };
 
 function policy(overrides: Record<string, unknown> = {}) {
   return {
@@ -89,7 +86,8 @@ describe('ContainmentPanel', () => {
     const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
     expect(within(row).getByLabelText('Mode')).toHaveValue('off');
     expect(within(row).getByLabelText('Isolate the host from the network')).toBeChecked();
-    expect(within(row).queryByLabelText('Disable the identity')).toBeNull();
+    expect(within(row).getByLabelText('block_ip')).toBeChecked();
+    expect(within(row).queryByLabelText('disable_user')).toBeNull();
     expect(screen.getByText('0 scenarios live · 0 in preview · 1 off')).toBeInTheDocument();
   });
 
@@ -98,7 +96,7 @@ describe('ContainmentPanel', () => {
     renderPanel();
     const row = await screen.findByRole('listitem', { name: 'Web shell upgrade chain' });
     fireEvent.change(within(row).getByLabelText('Mode'), { target: { value: 'live' } });
-    fireEvent.click(within(row).getByLabelText('Block the source address at the firewall'));
+    fireEvent.click(within(row).getByLabelText('block_ip'));
     fireEvent.change(within(row).getByLabelText('Approval minutes for Web shell upgrade chain'), { target: { value: '10' } });
     fireEvent.change(within(row).getByLabelText('Escalation minutes for Web shell upgrade chain'), { target: { value: '4' } });
     fireEvent.click(within(row).getByRole('button', { name: 'Save' }));

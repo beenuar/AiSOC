@@ -828,8 +828,8 @@ async def _emit(run_id: str, event_type: str, payload: dict, http: httpx.AsyncCl
             headers=headers,
             timeout=3,
         )
-    except Exception:
-        pass  # non-critical
+    except Exception as exc:  # noqa: BLE001 — the live view is a convenience; the run never waits on it
+        logger.debug("Realtime event %s for run %s not delivered: %s", event_type, run_id, exc)
 
 
 # ---------------------------------------------------------------------------
