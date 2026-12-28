@@ -329,7 +329,9 @@ async def post_edge_rule(
         actor_id=user.user_id,
         actor_email=user.email,
         api_key_prefix=getattr(user, "api_key_prefix", None),
-        action=f"agentic:edge_rule_{body.kind}",
+        # Two constants, not an interpolation of the request: the audit trail's
+        # action names are a closed vocabulary.
+        action="agentic:edge_rule_fingerprint" if body.kind == "fingerprint" else "agentic:edge_rule_virtual_patch",
         resource="agentic_edge_rule",
         resource_id=rule["id"],
         changes={"target": rule["target"], "state": rule["state"], "expires_at": rule["expires_at"], "reason": body.reason},
