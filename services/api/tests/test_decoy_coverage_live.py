@@ -54,6 +54,17 @@ async def owner():
             pytest.fail("needs live PostgreSQL with the API migration chain")
         pytest.skip("needs live PostgreSQL with the API migration chain (integration.yml)")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    # The unit job sets a Postgres URL with nothing listening behind it. That
+    # is "no database here", the same answer as no URL at all; the
+    # integration job sets MSSP_ISOLATION_REQUIRED, where it is a failure.
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    except Exception as exc:
+        await engine.dispose()
+        if REQUIRED:
+            pytest.fail(f"no database answered: {type(exc).__name__}: {exc}")
+        pytest.skip(f"no database ({type(exc).__name__})")
     yield engine
     await engine.dispose()
 
