@@ -249,3 +249,21 @@ async def test_expected_activity_update_is_a_put_and_preview_names_the_alert(
         preview = await client.expected_activity.preview("a-9")
     assert updated["version"] == 2
     assert preview["status"] == "match"
+
+
+async def test_agentic_actors_and_one_actors_alerts(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/actors?hours=168&mode=agentic",
+        json={"window_hours": 168, "totals": {"agentic": 1}, "actors": [{"actor_key": "fp:ab12"}]},
+    )
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/actors/ip%3A2001%3Adb8%3A%3A7/alerts?hours=24",
+        json={"actor_key": "ip:2001:db8::7", "alerts": []},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        overview = await client.agentic.actors(hours=168, mode="agentic")
+        alerts = await client.agentic.actor_alerts("ip:2001:db8::7")
+    assert overview["actors"][0]["actor_key"] == "fp:ab12"
+    assert alerts["actor_key"] == "ip:2001:db8::7"

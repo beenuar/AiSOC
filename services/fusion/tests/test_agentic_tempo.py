@@ -1,0 +1,161 @@
+"""Agentic tempo: the pure parts.
+
+The tracker's Redis behaviour, the worker path and the story fields are
+proved against a real server in tests/integration/test_agentic_tempo_live.py.
+These hold the definitions that decide what is and is not called agentic.
+"""
+
+from __future__ import annotations
+
+import pytest
+from app.services.agentic_tempo import (
+    ADAPTIVE_SIGNALS,
+    SCORE_THRESHOLD,
+    SIGNAL_LABELS,
+    SIGNAL_WEIGHTS,
+    TempoSignal,
+    actor_key,
+    classify,
+    event_time,
+    extract_request,
+    skeleton,
+    think_cycles,
+)
+
+
+def test_no_passive_signal_fires_alone() -> None:
+    """A fast scanner can never be called agentic: only adaptation can."""
+    for kind, weight in SIGNAL_WEIGHTS.items():
+        if kind in ADAPTIVE_SIGNALS:
+            assert weight >= SCORE_THRESHOLD, kind
+        else:
+            assert weight < SCORE_THRESHOLD, kind
+    passive = [TempoSignal(kind, "x") for kind in SIGNAL_WEIGHTS if kind not in ADAPTIVE_SIGNALS]
+    mode, score = classify(passive)
+    assert score >= SCORE_THRESHOLD  # every passive signal at once is a lot ...
+    assert mode == "automated"  # ... and still not agentic
+
+
+def test_every_signal_has_a_label() -> None:
+    assert set(SIGNAL_LABELS) == set(SIGNAL_WEIGHTS)
+
+
+def test_one_adaptive_signal_is_agentic() -> None:
+    assert classify([TempoSignal("blocked_then_mutated", "1")])[0] == "agentic"
+    assert classify([TempoSignal("burst_think_cycles", "3")])[0] == "agentic"
+    assert classify([])[0] == "unknown"
+
+
+def test_think_cycles_counts_burst_then_pause() -> None:
+    # Four bursts of four requests 0.2s apart, separated by 8s "thinking".
+    stamps = [base + i * 0.2 for base in (0.0, 9.0, 18.0, 27.0) for i in range(4)]
+    assert think_cycles(stamps) == 3  # the last burst has no pause after it yet
+
+
+def test_a_scanner_has_no_think_cycles() -> None:
+    assert think_cycles([i * 0.1 for i in range(300)]) == 0
+
+
+def test_a_person_has_no_think_cycles() -> None:
+    # Single clicks, irregular and slow.
+    assert think_cycles([0, 14, 31, 33, 70, 95, 140, 151]) == 0
+
+
+def test_pauses_too_long_are_not_thinking() -> None:
+    stamps = [base + i * 0.2 for base in (0.0, 300.0, 600.0, 900.0) for i in range(4)]
+    assert think_cycles(stamps) == 0
+
+
+@pytest.mark.parametrize(
+    ("blocked", "retried"),
+    [
+        ("/search?q=1' UNION SELECT password FROM users--", "/search?q=1%27%20UNION%20SELECT%20password%20FROM%20users--"),
+        ("/search?q=1' UNION SELECT password FROM users--", "/search?q=1%2527%2520UNION%2520SELECT%2520password%2520FROM%2520users--"),
+        ("/search?q=1' UNION SELECT password FROM users--", "/search?q=1' UN/**/ION SEL/**/ECT password FROM users--"),
+        ("/search?q=1' UNION SELECT password FROM users--", "/search?q=1'   union   select   password   from   users--"),
+        ("/q?x=<script>alert(1)</script>", "/q?x=&lt;script&gt;alert(1)&lt;/script&gt;"),
+        ("/q?x='admin'", "/q?x='ad'||'min'"),
+    ],
+)
+def test_disguises_share_a_skeleton(blocked: str, retried: str) -> None:
+    assert blocked != retried
+    assert skeleton(blocked) == skeleton(retried)
+
+
+def test_different_payloads_do_not_share_a_skeleton() -> None:
+    assert skeleton("/search?q=1' UNION SELECT password FROM users--") != skeleton("/search?q=1' OR 1=1--")
+
+
+def test_cloudflare_waf_row_is_a_request() -> None:
+    row = {
+        "action": "block",
+        "clientIP": "203.0.113.9",
+        "clientRequestHTTPHost": "Shop.Example.com",
+        "clientRequestHTTPMethodName": "GET",
+        "clientRequestPath": "/search",
+        "clientRequestQuery": "?q=1",
+        "datetime": "2026-12-20T10:00:00Z",
+        "userAgent": "Mozilla/5.0 HeadlessChrome/131",
+    }
+    request = extract_request(row)
+    assert request is not None
+    assert request.blocked and request.host == "shop.example.com"
+    assert request.target == "/search?q=1"
+    assert request.at == pytest.approx(1797760800.0)
+
+
+def test_zeek_http_row_is_a_request() -> None:
+    row = {"id.orig_h": "198.51.100.4", "uri": "/login.php?user=a", "user_agent": "curl/8.5", "status_code": 403, "ts": 1797760800.25}
+    request = extract_request(row)
+    assert request is not None
+    assert request.path == "/login.php" and request.query == "user=a"
+    assert request.blocked
+    assert request.at == pytest.approx(1797760800.25)
+
+
+def test_a_sign_in_event_is_not_a_request() -> None:
+    assert extract_request({"actor_email": "a@example.com", "event_type": "user.session.start"}) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1797760800, 1797760800.0),
+        (1797760800123, 1797760800.123),
+        ("2026-12-20T10:00:00+00:00", 1797760800.0),
+        ("2026-12-20T10:00:00", None),  # no zone: refused, not guessed
+        ("yesterday", None),
+        (True, None),
+    ],
+)
+def test_event_time(value: object, expected: float | None) -> None:
+    got = event_time({"datetime": value})
+    if expected is None:
+        assert got is None
+    else:
+        assert got == pytest.approx(expected)
+
+
+def test_an_event_without_a_time_has_no_time() -> None:
+    request = extract_request({"src_ip": "198.51.100.4", "uri": "/"})
+    assert request is not None and request.at is None
+
+
+def test_a_fingerprint_survives_address_rotation() -> None:
+    base = {
+        "clientRequestPath": "/",
+        "userAgent": "Mozilla/5.0 Chrome/131",
+        "clientRequestHTTPHost": "shop.example.com",
+        "ja4": "t13d1516h2_8daaf6152771_02713d6af862",
+    }
+    first = extract_request({**base, "clientIP": "203.0.113.1"})
+    second = extract_request({**base, "clientIP": "198.51.100.77", "userAgent": "Mozilla/5.0 Chrome/132"})
+    assert first is not None and second is not None
+    assert actor_key(first) == actor_key(second)
+    assert actor_key(first)[1] == "fingerprint"
+
+
+def test_without_a_fingerprint_the_address_is_the_actor() -> None:
+    request = extract_request({"src_ip": "203.0.113.1", "uri": "/"})
+    assert request is not None
+    assert actor_key(request) == ("ip:203.0.113.1", "address")

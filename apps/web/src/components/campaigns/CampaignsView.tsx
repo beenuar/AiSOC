@@ -106,7 +106,25 @@ function CampaignRow({ campaign, open, onToggle }: { campaign: CampaignSummary; 
         onClick={onToggle}
         className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left"
       >
-        <span className="font-mono text-xs text-fg-muted">{campaign.chain_id}</span>
+        <span className="flex items-center gap-2">
+          <span className="font-mono text-xs text-fg-muted">{campaign.chain_id}</span>
+          {campaign.agentic ? (
+            <span
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-200"
+              title="An alert in this story came from a source whose requests show an AI attack agent's tempo"
+            >
+              AI agent
+            </span>
+          ) : null}
+          {campaign.machine_speed ? (
+            <span
+              className="rounded border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[11px] text-red-200"
+              title="Crossed three or more kill-chain stages inside fifteen minutes of event time"
+            >
+              Machine speed
+            </span>
+          ) : null}
+        </span>
         <span className="text-sm text-fg-primary">
           {campaign.alerts} alerts · {campaign.open_alerts} open · {span(campaign.span_hours)} · highest{' '}
           {campaign.highest_severity}

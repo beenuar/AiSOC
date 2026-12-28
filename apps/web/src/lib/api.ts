@@ -9309,6 +9309,10 @@ export interface CampaignSummary {
   multi_day: boolean;
   stages: string[];
   highest_severity: string;
+  /** The story crossed three or more stages inside fifteen minutes of event time. */
+  machine_speed?: boolean;
+  /** An alert in the story came from an actor fusion called agentic. */
+  agentic?: boolean;
 }
 
 export interface CampaignAlert {
@@ -9343,6 +9347,82 @@ export const campaignsApi = {
       params: { days: String(days) },
     }),
   get: (chainId: string) => request<CampaignDetail>(`/api/v1/campaigns/${encodeURIComponent(chainId)}`),
+};
+
+// ─── AI attack agents: sources running an agent's loop against the estate ─────
+
+export type AgenticMode = 'agentic' | 'automated' | 'unknown';
+
+export interface AgenticSignal {
+  kind: string;
+  label: string;
+  detail: string;
+  weight: number;
+}
+
+export interface AgenticActor {
+  actor_key: string;
+  key_kind: string;
+  mode: AgenticMode;
+  score: number;
+  threshold: number;
+  signals: AgenticSignal[];
+  addresses: string[];
+  requests_in_window: number;
+  think_cycles: number;
+  mutations: number;
+  distinct_paths: number;
+  user_agent_family: string;
+  tls_kind: string;
+  host: string;
+  mutation_examples: { blocked: string; retried_as: string }[];
+  alerts: number;
+  tempo_alerts: number;
+  stories: number;
+  machine_speed_stories: number;
+  parallel_chains: number;
+  highest_severity: string;
+  first_alert_at: string;
+  last_alert_at: string;
+  recent_alert_ids: string[];
+}
+
+export interface AgenticOverview {
+  window_hours: number;
+  totals: {
+    actors: number;
+    agentic: number;
+    automated: number;
+    unknown: number;
+    tempo_alerts: number;
+    machine_speed_stories: number;
+    rotating_actors: number;
+  };
+  actors: AgenticActor[];
+}
+
+export interface AgenticActorAlert {
+  id: string;
+  title: string;
+  severity: string;
+  status: string;
+  rule_id: string | null;
+  created_at: string;
+  chain_id: string | null;
+  chain_stage: string | null;
+  machine_speed: boolean;
+}
+
+export const agenticApi = {
+  actors: (hours = 24, mode?: AgenticMode) =>
+    request<AgenticOverview>('/api/v1/agentic/actors', {
+      params: mode ? { hours: String(hours), mode } : { hours: String(hours) },
+    }),
+  alerts: (actorKey: string, hours = 24) =>
+    request<{ actor_key: string; window_hours: number; alerts: AgenticActorAlert[] }>(
+      `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`,
+      { params: { hours: String(hours) } },
+    ),
 };
 
 // ── Custom rule fixtures ─────────────────────────────────────────────────────

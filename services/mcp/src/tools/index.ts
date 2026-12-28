@@ -47,6 +47,7 @@ import { lakeQueryTool, lakeSchemaTool } from "./lake.js";
 import { getReplayReportTool, listReplayReportsTool } from "./replay.js";
 import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
+import { agenticActorAlertsTool, listAgenticActorsTool } from "./agentic.js";
 import {
   listExpectedActivityTool,
   listRuleExceptionsTool,
@@ -80,6 +81,10 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listRuleExceptionsTool,
   listExpectedActivityTool,
   previewExpectedActivityTool,
+  // Sources running an AI attack agent's loop, and the alerts each caused.
+  // Read-only.
+  listAgenticActorsTool,
+  agenticActorAlertsTool,
   getInvestigationTool,
   // Training mode scenarios and scores. Read-only.
   trainingScoresTool,

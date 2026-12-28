@@ -129,6 +129,7 @@ class FusionEngine:
         asset_resolver: Any = None,
         memory_provider: Any = None,
         privilege_resolver: Any = None,
+        agentic_tempo: Any = None,
     ) -> None:
         self._dedup = deduplicator
         self._correlator = correlator
@@ -153,6 +154,11 @@ class FusionEngine:
         # queue's priority basis (optional; None = every alert stamps
         # "unknown", which is the honest state and not a silent default).
         self._privilege_resolver = privilege_resolver
+        # Agentic tempo (app/services/agentic_tempo.py): the actor behind
+        # this alert's source address, when one has been measured. Optional;
+        # None stamps nothing, and an address with no measured actor stamps
+        # nothing either, rather than an actor of unknown mode.
+        self._agentic_tempo = agentic_tempo
         # Confidence + explainability is intrinsic to a fused alert — every
         # alert leaves the engine with a high/med/low label and an evidence
         # chain. The scorer is pure / stateless so we instantiate a default.
@@ -249,6 +255,22 @@ class FusionEngine:
             except Exception as exc:
                 logger.warning("fuse_identity_privilege_failed", error=str(exc))
 
+        # --- Step 2.8: The actor behind the source address ---
+        # Every alert from an address the tempo tracker has measured carries
+        # that actor: a SQL injection rule firing on one request becomes
+        # "one request from an actor running an AI agent's loop", and the
+        # chain grouper below reads the same stamp for the actor's cadence
+        # and for the stories it is running at once.
+        actor: dict[str, Any] | None = None
+        if self._agentic_tempo is not None and alert.src_ip:
+            try:
+                state = await self._agentic_tempo.actor_for_address(str(alert.tenant_id), alert.src_ip)
+                if state is not None:
+                    actor = state.as_dict()
+                    fused.enrichments["agentic_actor"] = actor
+            except Exception as exc:
+                logger.warning("fuse_agentic_actor_failed", error=str(exc))
+
         # --- Step 3: ML scoring ---
         try:
             fused = await self._ml_scorer.score(fused)
@@ -288,7 +310,7 @@ class FusionEngine:
         # never blocks the alert.
         if self._chain_grouper is not None:
             try:
-                assignment = await self._chain_grouper.assign(alert)
+                assignment = await self._chain_grouper.assign(alert, actor=actor)
                 if assignment is not None:
                     fused.enrichments["attack_chain"] = assignment.to_dict()
             except Exception as exc:

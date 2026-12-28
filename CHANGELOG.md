@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **AI attack agents are told apart from people and from scanners.** Fusion
+  now measures the loop an agentic offensive framework runs, per source of web
+  requests: bursts of requests separated by the seconds a model spends
+  thinking, and a payload the WAF or server blocked coming back within a
+  minute re-encoded, split by comments or concatenation, or padded. A source
+  showing either is called an AI agent and raises one `agentic-tempo` alert per
+  window naming every signal and its evidence; a source that is only fast is
+  `automated` and never an agent, which a test holds. When the source carries a
+  JA4 or JA3 fingerprint, an operator rotating proxies stays one actor. All
+  timing uses the vendor's own timestamp, so a polled batch never reads as a
+  burst. The Cloudflare WAF connector now selects `clientRequestQuery`, so
+  payload changes are visible from it.
+- **Every alert from such a source carries it, and its story says how fast it
+  moved.** Fusion stamps the actor onto every alert from one of its addresses
+  (`enrichment_data.agentic_actor`). The attack story records the actor's
+  cadence (`actor_mode` was `unknown` on every story until now), whether the
+  story crossed three or more kill-chain stages inside fifteen minutes of event
+  time (`machine_speed`, with `stage_seconds`), and how many stories the actor
+  runs at once (`parallel_chains`). Rule alerts now carry the vendor's event
+  time rather than none.
+- **AI Attack Agents in the console, the API, both SDKs and MCP.** A page under
+  Threat Operations lists every measured source, agentic first, with why it was
+  classified, the payloads it retried, the addresses behind one fingerprint and
+  every alert it caused; with nothing measured it says what to connect.
+  `GET /api/v1/agentic/actors` and `/api/v1/agentic/actors/{actor_key}/alerts`
+  (`alerts:read`), `client.agentic` in Python and TypeScript, and the read-only
+  MCP tools `aisoc_list_agentic_actors` and `aisoc_agentic_actor_alerts` serve
+  the same data. Campaigns marks a story **AI agent** and **Machine speed**.
+
 ## [25.1.0] - 2026-12-27
 
 ### Added

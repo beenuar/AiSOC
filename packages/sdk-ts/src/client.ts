@@ -251,6 +251,66 @@ class ExpectedActivityClient extends ResourceClient {
   }
 }
 
+export type AgenticMode = "agentic" | "automated" | "unknown";
+
+export interface AgenticSignal {
+  kind: string;
+  label: string;
+  detail: string;
+  weight: number;
+}
+
+export interface AgenticActor {
+  actor_key: string;
+  key_kind: string;
+  mode: AgenticMode;
+  score: number;
+  threshold: number;
+  signals: AgenticSignal[];
+  addresses: string[];
+  requests_in_window: number;
+  think_cycles: number;
+  mutations: number;
+  distinct_paths: number;
+  user_agent_family: string;
+  tls_kind: string;
+  host: string;
+  mutation_examples: { blocked: string; retried_as: string }[];
+  alerts: number;
+  tempo_alerts: number;
+  stories: number;
+  machine_speed_stories: number;
+  parallel_chains: number;
+  highest_severity: string;
+  first_alert_at: string;
+  last_alert_at: string;
+  recent_alert_ids: string[];
+}
+
+export interface AgenticOverview {
+  window_hours: number;
+  totals: Record<"actors" | "agentic" | "automated" | "unknown" | "tempo_alerts" | "machine_speed_stories" | "rotating_actors", number>;
+  actors: AgenticActor[];
+}
+
+/**
+ * Sources whose requests show an AI attack agent's tempo, measured by fusion.
+ * `agentic` only when the source adapted; a source that is only fast is
+ * `automated`.
+ */
+class AgenticClient extends ResourceClient {
+  async actors(params: { hours?: number; mode?: AgenticMode } = {}): Promise<AgenticOverview> {
+    const query: Record<string, unknown> = { hours: params.hours ?? 24 };
+    if (params.mode) query.mode = params.mode;
+    return this.request<AgenticOverview>("GET", "/api/v1/agentic/actors", undefined, query);
+  }
+
+  /** Every alert one actor caused in the window, newest first. */
+  async actorAlerts(actorKey: string, hours = 24): Promise<{ actor_key: string; window_hours: number; alerts: Record<string, unknown>[] }> {
+    return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`, undefined, { hours });
+  }
+}
+
 class ConnectorsClient extends ResourceClient {
   async list(params?: PaginationParams): Promise<Page<Connector>> {
     return this.request<Page<Connector>>("GET", "/api/v1/connectors", undefined, params as Record<string, unknown>);
@@ -413,6 +473,7 @@ export class AiSOCClient {
   readonly ruleExceptions: RuleExceptionsClient;
   /** Duties triage checks findings against. */
   readonly expectedActivity: ExpectedActivityClient;
+  readonly agentic: AgenticClient;
 
   constructor(opts: AiSOCClientOptions) {
     const args: [string, string, Record<string, string>, (typeof globalThis.fetch) | undefined] = [
@@ -433,6 +494,7 @@ export class AiSOCClient {
     this.liveActions = new LiveActionsClient(...args);
     this.ruleExceptions = new RuleExceptionsClient(...args);
     this.expectedActivity = new ExpectedActivityClient(...args);
+    this.agentic = new AgenticClient(...args);
   }
 
   /**

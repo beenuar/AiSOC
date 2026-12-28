@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import builtins
 from typing import Any, Optional, Type, TypeVar, cast
+from urllib.parse import quote
 
 import httpx
 from pydantic import TypeAdapter
@@ -225,6 +226,31 @@ class ExpectedActivityClient(_ResourceClient):
         )
 
 
+class AgenticClient(_ResourceClient):
+    """Sources whose requests show an AI attack agent's tempo, measured by fusion.
+
+    ``mode`` is ``agentic`` only when the source adapted: a blocked payload
+    retried in a new form, or bursts of requests separated by model-length
+    pauses. A source that is only fast is ``automated``.
+    """
+
+    async def actors(self, *, hours: int = 24, mode: str | None = None) -> dict[str, Any]:
+        """``{"window_hours", "totals", "actors": [...]}``, agentic first."""
+        params: dict[str, Any] = {"hours": hours}
+        if mode is not None:
+            params["mode"] = mode
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/actors", params))
+
+    async def actor_alerts(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
+        """Every alert one actor caused in the window, newest first."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/alerts", {"hours": hours}
+            ),
+        )
+
+
 class ConnectorsClient(_ResourceClient):
     async def list(self, page: int = 1, page_size: int = 20) -> Page[Connector]:
         return await self._get(
@@ -329,6 +355,7 @@ class AiSOCClient:
         self.api_keys: ApiKeysClient
         self.rule_exceptions: RuleExceptionsClient
         self.expected_activity: ExpectedActivityClient
+        self.agentic: AgenticClient
 
     async def __aenter__(self) -> "AiSOCClient":
         self._http = httpx.AsyncClient(
@@ -348,6 +375,7 @@ class AiSOCClient:
         self.api_keys = ApiKeysClient(self._http)
         self.rule_exceptions = RuleExceptionsClient(self._http)
         self.expected_activity = ExpectedActivityClient(self._http)
+        self.agentic = AgenticClient(self._http)
         return self
 
     async def __aexit__(self, *_: Any) -> None:

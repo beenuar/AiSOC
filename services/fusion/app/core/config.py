@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     # accumulation itself, and the threshold is calibrated so no single
     # signal can reach it.
     weak_signal_aggregation_enabled: bool = Field(default=True, alias="AISOC_WEAK_SIGNAL_AGGREGATION_ENABLED")
+    # The loop an AI attack agent runs, per actor (app/services/agentic_tempo.py).
+    # On by default: it reads only events that are web requests, and its state
+    # lives in the Redis fusion already uses.
+    agentic_tempo_enabled: bool = Field(default=True, alias="AISOC_AGENTIC_TEMPO_ENABLED")
     # Wave 2 item 2.4 — API behaviour from access logs. Off unless a tenant
     # opts in, which the plan requires and the cost justifies: templating
     # every access-log line is hot-path work, and most deployments ingest no

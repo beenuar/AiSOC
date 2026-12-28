@@ -106,6 +106,7 @@ query AiSOCFirewallEvents($zoneTag: String!, $since: Time!, $until: Time!, $limi
         clientRequestHTTPHost
         clientRequestHTTPMethodName
         clientRequestPath
+        clientRequestQuery
         datetime
         rayName
         ruleId

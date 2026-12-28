@@ -34,6 +34,7 @@ const routeLabels: Record<string, { title: string; description: string }> = {
   '/alerts': { title: 'Alerts', description: 'Security alerts and incidents' },
   '/cases': { title: 'Cases', description: 'Incident case management' },
   '/campaigns': { title: 'Campaigns', description: 'Attack stories that span alerts, hosts and days' },
+  '/agentic': { title: 'AI Attack Agents', description: 'Sources whose requests show the loop an AI attack agent runs' },
   '/hunt': { title: 'Threat Hunting', description: 'Proactive threat hunts and queries' },
   '/detection': { title: 'Detection Rules', description: 'SIEM detection rules and tuning' },
   '/threat-intel': { title: 'Threat Intelligence', description: 'IOC lookup and threat feeds' },

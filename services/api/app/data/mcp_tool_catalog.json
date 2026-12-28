@@ -7,6 +7,11 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_agentic_actor_alerts",
+      "read_only": false,
+      "default_enabled": false
+    },
+    {
       "name": "aisoc_ai_threat_coverage",
       "read_only": true,
       "default_enabled": true
@@ -115,6 +120,11 @@
       "name": "aisoc_list_actions",
       "read_only": true,
       "default_enabled": true
+    },
+    {
+      "name": "aisoc_list_agentic_actors",
+      "read_only": false,
+      "default_enabled": false
     },
     {
       "name": "aisoc_list_alerts",

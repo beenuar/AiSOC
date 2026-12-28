@@ -19,6 +19,10 @@
 export { AiSOCClient } from "./client.js";
 export type {
   AiSOCClientOptions,
+  AgenticActor,
+  AgenticMode,
+  AgenticOverview,
+  AgenticSignal,
   ExpectedActivityDuty,
   ExpectedActivityInput,
   RuleException,

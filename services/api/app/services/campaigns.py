@@ -61,6 +61,12 @@ class CampaignSummary:
     multi_day: bool
     stages: list[str]
     highest_severity: str
+    #: Fusion measured the story crossing three or more kill-chain stages
+    #: inside fifteen minutes of event time (`attack_chain.machine_speed`).
+    machine_speed: bool = False
+    #: An alert in the story came from an actor fusion's tempo tracker
+    #: called agentic (`attack_chain.agentic`).
+    agentic: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -119,6 +125,8 @@ _LIST_SQL = text("""
            min(coalesce(event_time, created_at)) AS first_seen,
            max(coalesce(event_time, created_at)) AS last_seen,
            array_remove(array_agg(DISTINCT chain_stage), NULL) AS stages,
+           coalesce(bool_or((enrichment_data -> 'attack_chain' ->> 'machine_speed')::boolean), false) AS machine_speed,
+           coalesce(bool_or((enrichment_data -> 'attack_chain' ->> 'agentic')::boolean), false) AS agentic,
            max(CASE lower(severity)
                    WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
                    WHEN 'low' THEN 1 ELSE 0 END) AS severity_rank
@@ -182,6 +190,8 @@ async def list_campaigns(db: AsyncSession, tenant_id: uuid.UUID, *, days: int = 
                 multi_day=span >= timedelta(days=1),
                 stages=sorted(r.stages or []),
                 highest_severity=_rank_name(int(r.severity_rank or 0)),
+                machine_speed=bool(r.machine_speed),
+                agentic=bool(r.agentic),
             )
         )
     return out

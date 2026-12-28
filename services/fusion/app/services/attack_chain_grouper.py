@@ -21,6 +21,7 @@ error into the fusion pipeline.
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -100,6 +101,13 @@ _SEVERITY_ORDER = ("info", "low", "medium", "high", "critical")
 #: three stages on one authenticated context is a narrative.
 _ESCALATION_MIN_STAGES = 3
 
+#: A story that crosses `_ESCALATION_MIN_STAGES` stages inside this many
+#: seconds of event time moved faster than a person triages, which is the
+#: tempo of an AI attack agent. Fifteen minutes: the reports on agentic
+#: offensive frameworks describe stages compressing from days to hours, and
+#: an analyst queue rarely reaches an alert inside a quarter of an hour.
+MACHINE_SPEED_SECONDS = float(os.getenv("AISOC_MACHINE_SPEED_STORY_SECONDS", "900"))
+
 
 def _severity_index(value: str) -> int:
     try:
@@ -144,6 +152,13 @@ class ChainMember:
     #: later weak link can be refused against a story that was established on
     #: strong evidence — see `_anchored_on_strong_evidence`.
     link_strength: str = LINK_WEAK
+    #: When the alert's event happened, as epoch seconds, when it says. `ts`
+    #: above is when fusion saw it, which for a polled connector can be
+    #: minutes later and the same instant for a whole batch, so it cannot
+    #: measure how fast a story moved. None when the alert names no time.
+    event_ts: float | None = None
+    #: The tempo tracker's actor behind this alert's source, when measured.
+    actor_key: str = ""
 
 
 @dataclass
@@ -184,12 +199,49 @@ class ChainAssignment:
     stage_span: int = 0
     #: ``automated`` | ``interactive`` | ``unknown`` for this alert's actor.
     actor_mode: str = "unknown"
+    #: Seconds of event time from the story's first staged member to its
+    #: last. None when any staged member carries no event time: a span
+    #: built from processing times would measure the polling interval.
+    stage_seconds: float | None = None
+    #: The story crossed `_ESCALATION_MIN_STAGES` stages inside
+    #: `MACHINE_SPEED_SECONDS` of event time.
+    machine_speed: bool = False
+    #: The measured actor behind this alert, and how many stories that actor
+    #: is part of inside the window, this one included. Zero when no actor
+    #: was measured, which is not the same as one.
+    actor_key: str = ""
+    parallel_chains: int = 0
+    #: The tempo tracker called this actor agentic.
+    agentic: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def _actor_mode(alert: Any) -> str:
+def _event_ts(alert: Any) -> float | None:
+    moment = getattr(alert, "event_time", None)
+    if moment is None:
+        return None
+    try:
+        return float(moment.timestamp())
+    except (AttributeError, OverflowError, OSError, ValueError):
+        return None
+
+
+def story_velocity(members: list[ChainMember]) -> tuple[float | None, bool]:
+    """Seconds of event time across the story's staged members, and whether
+    that is machine speed. None when any staged member has no event time."""
+    staged = [m for m in members if m.stage_ordinal >= 0]
+    if len({m.stage_ordinal for m in staged}) < _ESCALATION_MIN_STAGES:
+        return None, False
+    if any(m.event_ts is None for m in staged):
+        return None, False
+    times = [m.event_ts for m in staged if m.event_ts is not None]
+    span = max(times) - min(times)
+    return span, span <= MACHINE_SPEED_SECONDS
+
+
+def _actor_mode(alert: Any, actor: dict[str, Any] | None = None) -> str:
     """Whether this action was automated or interactive — or unknown.
 
     The plan sources this from Phase 1.4's cadence classes (a token or app
@@ -209,7 +261,14 @@ def _actor_mode(alert: Any) -> str:
 
     When 1.4 lands it sets `cadence` on the alert and this starts answering.
     The console renders `unknown` as "not classified", never as blank.
+
+    The one measured cadence available today is the agentic tempo tracker's,
+    for web traffic: an actor it classified as ``agentic`` or ``automated``
+    from the timing of its own requests is ``automated`` here. Its
+    ``unknown`` stays ``unknown``.
     """
+    if actor and str(actor.get("mode") or "") in {"agentic", "automated"}:
+        return "automated"
     cadence = getattr(alert, "cadence", None)
     if not cadence:
         return "unknown"
@@ -321,7 +380,7 @@ class AttackChainGrouper:
     def _members_key(self, chain_id: str) -> str:
         return f"chain:members:{chain_id}"
 
-    async def assign(self, alert: Any) -> ChainAssignment | None:
+    async def assign(self, alert: Any, *, actor: dict[str, Any] | None = None) -> ChainAssignment | None:
         """Form or extend the attack story for ``alert``.
 
         Returns the assignment, or ``None`` when the alert carries no link at
@@ -390,8 +449,10 @@ class AttackChainGrouper:
                 stage=_stage_name(stage_ord),
                 ts=time.time(),
                 rule_id=rule_id,
-                actor_mode=_actor_mode(alert),
+                actor_mode=_actor_mode(alert, actor),
                 link_strength=joined_by.strength,
+                event_ts=_event_ts(alert),
+                actor_key=str((actor or {}).get("actor_key") or ""),
             )
 
             members = await self._load_members(chain_id)
@@ -405,6 +466,22 @@ class AttackChainGrouper:
             position = next((i + 1 for i, m in enumerate(ordered) if m.alert_id == member.alert_id), len(members))
 
             severity, escalation_reason, stage_span = story_severity(members)
+            stage_seconds, machine_speed = story_velocity(members)
+            if machine_speed and escalation_reason:
+                escalation_reason += f"; it crossed them in {stage_seconds:.0f}s of event time, faster than a person triages"
+
+            parallel = 0
+            if member.actor_key:
+                # One actor running several stories at once is the shape of
+                # an operator driving parallel agent chains. Counted on wall
+                # time because it is the stories' liveness that matters,
+                # not when their events happened.
+                actor_index = f"chain:actor:{tenant_id}:{member.actor_key}"
+                now = time.time()
+                await self._redis.zadd(actor_index, {chain_id: now})
+                await self._redis.zremrangebyscore(actor_index, "-inf", now - self._window)
+                await self._redis.expire(actor_index, self._window)
+                parallel = int(await self._redis.zcard(actor_index) or 0)
 
             return ChainAssignment(
                 chain_id=chain_id,
@@ -420,6 +497,11 @@ class AttackChainGrouper:
                 escalation_reason=escalation_reason,
                 stage_span=stage_span,
                 actor_mode=member.actor_mode,
+                stage_seconds=stage_seconds,
+                machine_speed=machine_speed,
+                actor_key=member.actor_key,
+                parallel_chains=parallel,
+                agentic=str((actor or {}).get("mode") or "") == "agentic",
             )
         except Exception as exc:  # noqa: BLE001 — chaining is additive; never break fusion
             logger.warning("attack_chain.assign_failed", error=str(exc))

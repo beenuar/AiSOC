@@ -27,6 +27,7 @@ from aiokafka.errors import (
 from app.core.config import settings
 from app.core.kafka_security import kafka_client_kwargs
 from app.models.alert import AlertSeverity, FusionDecision, RawAlert
+from app.services.agentic_tempo import build_alert as agentic_tempo_alert
 from app.services.ai_asset_recorder import AiAssetRecorder
 from app.services.alert_outbox import AlertNotificationOutbox, NotificationRelay
 from app.services.alert_sink import AlertSink, PersistOutcome, PersistResult
@@ -242,6 +243,7 @@ class FusionWorker:
         long_horizon: Any | None = None,
         api_behaviour: Any | None = None,
         weak_signals: Any | None = None,
+        agentic_tempo: Any | None = None,
         ueba_cache: UebaSignalCache | None = None,
         overlays: OverlayCache | None = None,
         sessions: SessionStore | None = None,
@@ -279,6 +281,12 @@ class FusionWorker:
         #: Unlike the four above this does not publish derived fields; it
         #: returns findings the worker promotes, like the windowed engine.
         self._weak_signals = weak_signals
+        #: The loop an AI attack agent runs: bursts, model-length pauses and
+        #: blocked payloads retried in a new form, per actor. Like the weak
+        #: signals it returns findings the worker promotes; unlike them it
+        #: also keeps per-actor state the fusion engine stamps onto every
+        #: alert from the same actor. See app/services/agentic_tempo.py.
+        self._agentic_tempo = agentic_tempo
         self._ueba_cache = ueba_cache
         #: Depth 6.1 — the observed AI estate. Optional in the same sense the
         #: lake writer is: a deployment that passes nothing behaves exactly
@@ -1257,6 +1265,17 @@ class FusionWorker:
                         session=session,
                     )
 
+                # Agentic tempo reads the same namespace, for the same reason:
+                # the vendor's own columns are only visible once `raw_event`
+                # has been merged into it.
+                if self._agentic_tempo is not None:
+                    await self._observe_agentic_tempo(
+                        payload,
+                        context,
+                        source_event_id=validation.source_event_id,
+                        session=session,
+                    )
+
             # Wave 2 — stateful/windowed detections (brute force, spray, scans)
             # count this event into its sliding window and fire once on threshold.
             if self._windowed is not None:
@@ -1364,6 +1383,40 @@ class FusionWorker:
                 continue
             _METRICS["detected"] += 1
             await self._fuse_and_persist(alert, source_event_id=source_event_id, session=session)
+
+    async def _observe_agentic_tempo(
+        self,
+        payload: dict[str, Any],
+        context: dict[str, Any],
+        *,
+        source_event_id: str | None = None,
+        session: SessionRef | None = None,
+    ) -> None:
+        """Record this event against its actor and promote a first crossing.
+
+        Advisory in the same way the weak-signal aggregator is: an
+        unreachable Redis costs the tempo finding, never the event.
+        """
+        if self._detector is None or self._agentic_tempo is None:
+            return
+        tenant = str(payload.get("tenant_id") or (payload.get("ocsf_event") or {}).get("tenant_uid") or "")
+        if not tenant:
+            return
+        fields = self._detector.namespace(payload, context)
+        if not fields:
+            return
+        try:
+            finding = await self._agentic_tempo.observe(tenant, fields)
+        except Exception as exc:  # noqa: BLE001 - advisory enrichment, detections are not
+            logger.warning("fusion.agentic_tempo_failed", error=str(exc)[:200])
+            return
+        if finding is None:
+            return
+        alert = agentic_tempo_alert(payload, fields, finding)
+        if alert is None:
+            return
+        _METRICS["detected"] += 1
+        await self._fuse_and_persist(alert, source_event_id=source_event_id, session=session)
 
     async def _raise_refused_asset_alerts(self) -> None:
         """a refused AI asset observed again becomes a triage alert.
