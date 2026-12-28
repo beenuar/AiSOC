@@ -28,13 +28,15 @@ HUNTS = ROOT / "hunts"
 
 def _literal(path: Path, name: str):  # noqa: ANN202 - a parsed literal of any shape
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        target = None
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target = node.targets[0]
+            target: ast.expr = node.targets[0]
+            value: ast.expr | None = node.value
         elif isinstance(node, ast.AnnAssign):
-            target = node.target
-        if isinstance(target, ast.Name) and target.id == name and node.value is not None:
-            return ast.literal_eval(node.value)
+            target, value = node.target, node.value
+        else:
+            continue
+        if isinstance(target, ast.Name) and target.id == name and value is not None:
+            return ast.literal_eval(value)
     raise AssertionError(f"{name} is not assigned a literal in {path}")
 
 
