@@ -29,7 +29,7 @@
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "eslint": "^10.17.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8.77.0"
   },
