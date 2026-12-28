@@ -311,7 +311,10 @@ BEHAVIOURS: dict[str, dict[str, str]] = {
     },
     "agentic-delegated-action-unprecedented": {
         "label": "An agent doing for a person what they never do",
-        "meaning": "An AI agent took a high- or critical-sensitivity action with a person's delegated access that the person has never taken themselves.",
+        "meaning": (
+            "An AI agent took a high- or critical-sensitivity action with a person's delegated access "
+            "that the person has never taken themselves."
+        ),
     },
     "agentic-unattributed-sensitive-action": {
         "label": "An agent's sensitive action for nobody",
