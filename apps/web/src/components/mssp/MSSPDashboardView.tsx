@@ -27,6 +27,7 @@ import { ApiError, msspApi, type Portfolio, type PortfolioAlert, type PortfolioT
 import { VirtualDataTable, type VirtualColumn } from '@aisoc/ui';
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { AgentClustersPanel } from '@/components/mssp/AgentClustersPanel';
 
 type TenantFilter = 'all' | 'critical' | 'sla' | 'no-connectors';
 
@@ -429,6 +430,8 @@ export default function MSSPDashboardView() {
           />
         )}
       </section>
+
+      <AgentClustersPanel />
 
       <section className="rounded-xl border border-gray-800/60 bg-gray-900/40 overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-800/60">

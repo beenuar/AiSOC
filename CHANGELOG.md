@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One AI attack agent across an MSSP's customers.** The managed-portfolio
+  page shows each agent seen in more than one customer: which customers, in
+  the order it reached them, how fast it spread, and the customers it has not
+  reached yet. Actors are joined by TLS fingerprint or a reused address,
+  transitively. Only the operator's own portfolio is read; another provider's
+  customers are never named, counted or used to link. Also
+  `GET /api/v1/mssp/portfolio/agentic-clusters`, both SDKs, and the read-only
+  MCP tool `aisoc_agentic_portfolio_clusters`; the MCP server now advertises
+  58 tools.
 - **"Is this an AI agent?", answered with its evidence.** Each agentic actor
   and each alert gets an answer (an AI agent, probably one, a machine not
   shown to reason, cannot tell, or your own authorised test) with a

@@ -147,6 +147,35 @@ export const agenticVerdictTool: ToolDefinition<typeof AgenticVerdictSchema> = {
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_portfolio_clusters
+// ---------------------------------------------------------------------------
+
+const AgenticPortfolioClustersSchema = z
+  .object({
+    hours: z.number().int().min(1).max(720).default(168).describe("Look-back window in hours (1-720)."),
+    min_customers: z.number().int().min(1).max(1000).default(2).describe("Only agents seen in at least this many customers."),
+  })
+  .strict();
+
+export const agenticPortfolioClustersTool: ToolDefinition<typeof AgenticPortfolioClustersSchema> = {
+  metadata: {
+    name: "aisoc_agentic_portfolio_clusters",
+    description:
+      "For an MSSP operator: one AI attack agent across the customers you manage, in the order it reached them, and the customers it has not reached yet. Scoped to the caller's own portfolio; 403 for anyone outside an operator organisation. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticPortfolioClustersSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticPortfolioClustersSchema,
+  async handle(ctx, args) {
+    return json(
+      await ctx.client.get<unknown>("/api/v1/mssp/portfolio/agentic-clusters", {
+        query: { hours: String(args.hours), min_tenants: String(args.min_customers) },
+      }),
+    );
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_list_agentic_behaviours
 // ---------------------------------------------------------------------------
 

@@ -297,6 +297,17 @@ class AgenticClient(_ResourceClient):
             await self._get(f"/api/v1/agentic/alerts/{quote(alert_id, safe='')}/verdict"),
         )
 
+    async def portfolio_clusters(self, *, hours: int = 168, min_tenants: int = 2) -> dict[str, Any]:
+        """For an MSSP operator: one AI attack agent across customers, in the
+        order it reached them, and the customers it has not reached yet."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                "/api/v1/mssp/portfolio/agentic-clusters",
+                {"hours": hours, "min_tenants": min_tenants},
+            ),
+        )
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

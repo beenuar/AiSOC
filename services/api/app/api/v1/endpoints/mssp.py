@@ -58,7 +58,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -79,7 +79,7 @@ from app.models.organization import (
     OrganizationTenant,
 )
 from app.models.tenant import Tenant, User
-from app.services import mssp_portfolio, mssp_session
+from app.services import agentic_clusters, mssp_portfolio, mssp_session
 from app.services.audit import emit_audit
 from app.services.org_scope import PortfolioScope, narrow, resolve_portfolio_scope
 
@@ -1127,6 +1127,26 @@ async def mssp_overview(
         return PortfolioSummaryOut(**mssp_portfolio.EMPTY_SUMMARY)
     rollups = await mssp_portfolio.tenant_rollups(db, scope)
     return PortfolioSummaryOut(**mssp_portfolio.summarise(rollups))
+
+
+@router.get("/portfolio/agentic-clusters")
+async def list_portfolio_agentic_clusters(
+    hours: int = Query(168, ge=1, le=720),
+    min_tenants: int = Query(2, ge=1, le=1000, description="Only agents seen in at least this many customers."),
+    tenant_id: list[uuid.UUID] | None = Query(None),
+    scope: PortfolioScope = Depends(_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """One AI attack agent across the portfolio: which customers, in what order, and who it has not reached yet."""
+    effective = narrow(scope, tenant_id) if tenant_id else scope
+    if effective.is_empty:
+        return {
+            "window_hours": hours,
+            "min_tenants": min_tenants,
+            "totals": {"clusters": 0, "tenants_affected": 0, "tenants_in_scope": 0},
+            "clusters": [],
+        }
+    return await agentic_clusters.portfolio_clusters(db, effective, hours=hours, min_tenants=min_tenants)
 
 
 @router.get("/tenants", response_model=list[PortfolioTenantOut])

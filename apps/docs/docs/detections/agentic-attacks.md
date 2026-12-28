@@ -101,6 +101,26 @@ actor an AI agent; the same line the scorer holds.
 `client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
 `aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
 
+## One agent across an MSSP's customers
+
+An agent run against a provider's customers does not stop at the first one.
+On the managed-portfolio page, an operator sees each AI attack agent that has
+reached more than one of their customers: which customers, in the order it
+reached them, how long it took to spread, and the customers in their scope it
+has **not reached yet**, which are the ones to warn and harden now.
+
+Actors in different customers are one agent when they share a TLS
+fingerprint or a source address, and the link is transitive: an agent that
+changed fingerprint in one customer but reused an address from another is
+still one agent. Only the operator's own portfolio is read, under the same
+rules as every portfolio view: a customer of another provider is never named,
+counted or used to link, an operator granted some customers sees only those,
+and seeded demo rows never join a real cluster.
+
+`GET /api/v1/mssp/portfolio/agentic-clusters?hours=&min_tenants=`,
+`client.agentic.portfolio_clusters()` / `portfolioClusters()`, MCP
+`aisoc_agentic_portfolio_clusters`.
+
 ## The agent and our response, on one clock
 
 Opening an actor shows its timeline: every alert it caused, at the time it

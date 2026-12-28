@@ -1762,6 +1762,40 @@ export interface Portfolio {
   tenants: PortfolioTenant[];
 }
 
+export interface AgenticClusterTenant {
+  tenant_id: string;
+  tenant_name: string;
+  first_seen: string | null;
+  last_seen: string | null;
+  alerts: number;
+  actor_keys: string[];
+}
+
+/** One AI attack agent across the portfolio. */
+export interface AgenticCluster {
+  cluster_id: string;
+  mode: 'agentic' | 'automated' | 'unknown';
+  highest_severity: string;
+  actor_keys: string[];
+  fingerprints: string[];
+  addresses: string[];
+  addresses_total: number;
+  signals: string[];
+  alerts: number;
+  tenants: AgenticClusterTenant[];
+  first_tenant: AgenticClusterTenant;
+  spread_minutes: number;
+  not_yet_hit: { tenant_id: string; tenant_name: string }[];
+  not_yet_hit_total: number;
+}
+
+export interface AgenticClusters {
+  window_hours: number;
+  min_tenants: number;
+  totals: { clusters: number; tenants_affected: number; tenants_in_scope: number };
+  clusters: AgenticCluster[];
+}
+
 export interface PortfolioAlert {
   alert_id: string;
   tenant_id: string;
@@ -1790,6 +1824,13 @@ export const msspApi = {
    */
   async getPortfolio(): Promise<Portfolio> {
     return request<Portfolio>("/api/v1/mssp/portfolio");
+  },
+
+  /** One AI attack agent across customers: which, in what order, and who it has not reached yet. */
+  async listAgenticClusters(params: { hours?: number; minTenants?: number } = {}): Promise<AgenticClusters> {
+    return request<AgenticClusters>("/api/v1/mssp/portfolio/agentic-clusters", {
+      params: { hours: String(params.hours ?? 168), min_tenants: String(params.minTenants ?? 2) },
+    });
   },
 
   /** Open alerts across the portfolio. Excludes seeded demo rows by default. */

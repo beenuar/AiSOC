@@ -78,6 +78,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_agentic_containment` | `settings:read` |
 | `aisoc_agentic_actor_timeline` | `alerts:read` |
 | `aisoc_agentic_verdict` | `alerts:read` |
+| `aisoc_agentic_portfolio_clusters` | `alerts:read` (and membership of an operator organisation) |
 | `aisoc_agentic_exposure` | `alerts:read` |
 | `aisoc_shadow_apis` | `alerts:read` |
 | `aisoc_exposed_secrets` | `alerts:read` |
@@ -138,7 +139,7 @@ Print the resolved paths for your own machine with `node dist/index.js install -
 ## Tools exposed
 
 
-The server advertises **57 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
+The server advertises **58 tools**. Discovery tools list things, deep-dive tools fetch one thing, the lake pair runs governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning.
 
 Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client that takes them seriously can decide what it may call without an operator vouching for each tool by name. **All but two are read-only.** The exceptions are `aisoc_run_investigation`, which starts an agent run, and `aisoc_promote_agentic_actor_indicators`, which adds indicator rows; both are annotated as such rather than being quietly marked read-only. No tool is annotated destructive, because none is.
 
@@ -182,6 +183,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_agentic_containment` | none | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, the authorised test windows that stand it down, and each live run's speed against the attacker's pace. Read-only: changing a policy or a test is an operator action. |
 | `aisoc_agentic_actor_timeline` | `actor_key`, `hours` | One AI attack agent's actions and our responses on one clock, with how fast it was contained and how far it got first. |
 | `aisoc_agentic_verdict` | `actor_key` or `alert_id`, `hours` | Is this an AI agent? The answer, its confidence, the evidence for and against, and what would change it. |
+| `aisoc_agentic_portfolio_clusters` | `hours`, `min_customers` | For an MSSP operator: one AI attack agent across your customers, in the order it reached them, and who it has not reached yet. |
 | `aisoc_agentic_exposure` | `limit` | Internet-facing assets ranked by what an AI attack agent gets from reaching them, with every point's reason, what the missing-login sweep last saw, and the latest attacker's-eye snapshot. |
 | `aisoc_shadow_apis` | `days` | API endpoints the event lake saw traffic on that the API inventory does not declare, with requests from AI agents and sensitive paths. |
 | `aisoc_exposed_secrets` | `org` | A GitHub organisation's open secret-scanning alerts, the ones an agent can reach first, and the verb that takes each away. Secrets are never sent. |

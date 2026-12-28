@@ -13,6 +13,7 @@ import {
   agenticActorAlertsTool,
   agenticActorTimelineTool,
   agenticVerdictTool,
+  agenticPortfolioClustersTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -150,6 +151,19 @@ describe("aisoc_agentic_verdict", () => {
     expect(() => agenticVerdictTool.schema.parse({ actor_key: "fp:0d4c2b8e91a7f3c5", alert_id: alertId })).toThrow();
     expect(() => agenticVerdictTool.schema.parse({ alert_id: "../../settings" })).toThrow();
     expect(agenticVerdictTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_portfolio_clusters", () => {
+  it("reads the caller's own portfolio and takes no tenant to read", async () => {
+    const { ctx, get, post } = ctxReturning({ clusters: [] });
+    await agenticPortfolioClustersTool.handle(ctx, agenticPortfolioClustersTool.schema.parse({}));
+    expect(get).toHaveBeenCalledWith("/api/v1/mssp/portfolio/agentic-clusters", { query: { hours: "168", min_tenants: "2" } });
+    expect(post).not.toHaveBeenCalled();
+    await agenticPortfolioClustersTool.handle(ctx, agenticPortfolioClustersTool.schema.parse({ min_customers: 3 }));
+    expect(get).toHaveBeenLastCalledWith("/api/v1/mssp/portfolio/agentic-clusters", { query: { hours: "168", min_tenants: "3" } });
+    expect(() => agenticPortfolioClustersTool.schema.parse({ tenant_id: "00000000-0000-0000-0000-000000000001" })).toThrow();
+    expect(agenticPortfolioClustersTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

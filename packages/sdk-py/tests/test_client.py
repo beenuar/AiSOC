@@ -299,6 +299,17 @@ async def test_agentic_verdicts(httpx_mock: HTTPXMock) -> None:
     assert alert["verdict"] == "inconclusive"
 
 
+async def test_agentic_portfolio_clusters(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/mssp/portfolio/agentic-clusters?hours=168&min_tenants=2",
+        json={"totals": {"clusters": 1}, "clusters": [{"cluster_id": "c1"}]},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.portfolio_clusters()
+    assert body["clusters"][0]["cluster_id"] == "c1"
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

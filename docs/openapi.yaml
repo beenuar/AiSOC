@@ -18488,6 +18488,64 @@ paths:
                 $ref: '#/components/schemas/PortfolioSummaryOut'
       security:
       - HTTPBearer: []
+  /api/v1/mssp/portfolio/agentic-clusters:
+    get:
+      tags:
+      - mssp
+      summary: List Portfolio Agentic Clusters
+      description: 'One AI attack agent across the portfolio: which customers, in
+        what order, and who it has not reached yet.'
+      operationId: list_portfolio_agentic_clusters_api_v1_mssp_portfolio_agentic_clusters_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 168
+          title: Hours
+      - name: min_tenants
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          description: Only agents seen in at least this many customers.
+          default: 2
+          title: Min Tenants
+        description: Only agents seen in at least this many customers.
+      - name: tenant_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              format: uuid
+          - type: 'null'
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Portfolio Agentic Clusters Api V1 Mssp Portfolio
+                  Agentic Clusters Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/mssp/tenants:
     get:
       tags:
