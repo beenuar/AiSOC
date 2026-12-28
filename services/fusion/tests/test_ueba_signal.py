@@ -93,6 +93,31 @@ async def test_alert_entities_maps_user_device_ip():
     assert ("ip", "10.0.0.9") in ents
 
 
+async def test_an_agent_that_acted_is_looked_up_as_the_agent():
+    """UEBA scores an agent acting for a person as the agent, so an alert about
+    what the agent did must look the agent up, or its anomaly never counts."""
+    raw = {"activity": {"actor": {"kind": "ai_agent", "id": "copilot-mail-agent", "on_behalf_of": "alice"}}}
+    ents = alert_entities(_alert(raw_event=raw))
+    assert ents[0] == ("ai_agent", "copilot-mail-agent")
+    assert ("user", "alice") in ents, "the person is still looked up too"
+
+
+@pytest.mark.parametrize("actor", [{"kind": "human", "id": "alice"}, {"kind": "ai_agent"}, "not-a-dict"])
+async def test_no_agent_is_looked_up_without_one(actor):
+    ents = alert_entities(_alert(raw_event={"activity": {"actor": actor}}))
+    assert not [e for e in ents if e[0] == "ai_agent"]
+
+
+async def test_an_agents_anomaly_boosts_the_alert_about_it():
+    cache = UebaSignalCache(_FakeRedis())
+    await cache.record(_ueba_msg(entity_type="ai_agent", entity_id="copilot-mail-agent", risk="critical", score=6.1))
+    alert = _alert(raw_event={"activity": {"actor": {"kind": "ai_agent", "id": "copilot-mail-agent"}}})
+    signal = await cache.lookup(TENANT, alert_entities(alert))
+    assert signal is not None and signal.entity_type == "ai_agent"
+    boosted = apply_ueba_boost(_fused(alert), signal)
+    assert boosted.confidence_score > 0.5
+
+
 # ── cache round-trip ─────────────────────────────────────────────────────────
 
 

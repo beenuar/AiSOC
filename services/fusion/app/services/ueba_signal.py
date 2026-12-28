@@ -71,10 +71,20 @@ def _key(tenant_id: str, entity_type: str, entity_id: str) -> str:
 def alert_entities(alert: Any) -> list[tuple[str, str]]:
     """(entity_type, entity_id) pairs the UEBA cache is keyed by, for an alert.
 
-    UEBA entity types are user / device / ip (see services/ueba). We map the
-    alert's username -> user, hostname -> device, src/dst IP -> ip.
+    We map the alert's username -> user, hostname -> device, src/dst IP -> ip,
+    and, first, the AI agent the event says acted. UEBA scores an agent that
+    acted for a person as the agent (``activity.actor.kind == "ai_agent"``,
+    read by ingest from the vendor's own field), so the alert about what the
+    agent did has to look the agent up or the agent's anomaly never counts.
     """
     out: list[tuple[str, str]] = []
+    raw = getattr(alert, "raw_event", None)
+    activity = raw.get("activity") if isinstance(raw, dict) else None
+    actor = activity.get("actor") if isinstance(activity, dict) else None
+    if isinstance(actor, dict) and actor.get("kind") == "ai_agent":
+        agent = next((str(actor[k]).strip() for k in ("id", "name") if isinstance(actor.get(k), str) and actor[k].strip()), "")
+        if agent:
+            out.append(("ai_agent", agent))
     if getattr(alert, "username", None):
         out.append(("user", str(alert.username)))
     if getattr(alert, "hostname", None):

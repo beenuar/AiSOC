@@ -233,6 +233,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An AI agent acting for a person was baselined as the person.** UEBA read
+  the entity from the vendor payload, which for an agent acting in a SaaS or
+  cloud audit log names the person it acted for. So the person's baseline
+  learned the agent's habits, and the agent had none. UEBA now scores the
+  event against the agent whenever ingest's normalized actor says one acted.
+  Fusion looks the agent's anomaly up for alerts about what it did, which it
+  previously never checked.
 - **An MCP manifest whose annotations or input schema changed was stored as
   the same manifest.** The recorder compared only tool names and description
   hashes, so `annotation_drift` (a read-only tool that stopped being one)
