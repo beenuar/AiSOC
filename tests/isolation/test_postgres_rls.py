@@ -862,8 +862,10 @@ def test_an_exact_length_check_is_read_in_either_spelling() -> None:
     # `authorised_tests.signature` is `length(signature) = 64`; reading only
     # `char_length` left it on the short filler, the row was refused, and the
     # table's isolation assertions would have passed on no rows.
-    assert _EXACT_LEN.search("CHECK ((length(signature) = 64))").group(1) == "64"
-    assert _EXACT_LEN.search("CHECK ((char_length(content_sha256) = 64))").group(1) == "64"
+    for definition in ("CHECK ((length(signature) = 64))", "CHECK ((char_length(content_sha256) = 64))"):
+        match = _EXACT_LEN.search(definition)
+        assert match is not None, definition
+        assert match.group(1) == "64"
     assert _EXACT_LEN.search("CHECK ((octet_length(x) = 64))") is None
 
 
