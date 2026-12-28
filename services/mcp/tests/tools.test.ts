@@ -74,6 +74,8 @@ const EXPECTED_TOOLS = [
   "aisoc_list_agentic_actors",
   "aisoc_agentic_actor_alerts",
   "aisoc_list_agentic_behaviours",
+  "aisoc_agentic_framework_coverage",
+  "aisoc_promote_agentic_actor_indicators",
   // The MCP gateway's per-agent allow-lists.
   "aisoc_mcp_gateway_policies",
   // Training mode scenarios and scores.

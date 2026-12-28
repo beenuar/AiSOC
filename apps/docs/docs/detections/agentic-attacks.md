@@ -29,14 +29,14 @@ WAF, Imperva and Zeek HTTP connectors). Per source it records:
 | Signal | What it means | Weight |
 | --- | --- | --- |
 | Blocked, then mutated | A request the WAF or server refused came back within a minute, to the same path, with a payload that means the same thing once decoding, comments, string concatenation, case and padding are removed. This is an agent working around a control. | 2.4 |
-| Burst and think cycles | Three or more bursts of requests separated by pauses of 2 to 90 seconds: the model reading a result and choosing its next action. | 2.0 |
+| Burst and think cycles | Three or more bursts of requests separated by pauses of 2 to 90 seconds, where each burst asks for at least two routes the source has not asked for before: the model reading a result and choosing its next action. A route is a path with its identifiers removed and its parameter names without values, so a person opening one product page after another asks one question, not many. Requests for stylesheets, scripts, images and fonts are left out: a browser fetches them by itself. | 2.0 |
 | Rotating addresses | Three or more source addresses behind one TLS fingerprint. | 1.2 |
 | API fallback | A turn to API paths after three or more blocked requests. | 0.9 |
-| Path breadth | Forty or more distinct paths in the window. | 0.6 |
+| Path breadth | Forty or more distinct paths in the window, static assets not counted. | 0.6 |
 | Client switch | A plain client (curl, a scripting library, a browser) and a headless browser or automation framework from one address. | 0.6 |
 | Machine-generated marker names | Three or more probe files or parameter names that look generated (letters and digits switching at least three times, high entropy, not hexadecimal), with the detail noting when the naming style drifts. | 0.5 |
 | Anonymizing egress | The address is a known VPN, proxy or TOR exit. | 0.5 |
-| Machine rate | Sixty or more requests at a median gap under a second. | 0.4 |
+| Machine rate | Sixty or more requests at a median gap under a second and a mean gap of two seconds or less, so a person's clicks bunched minutes apart do not count. | 0.4 |
 
 A source is called an **AI agent** only when it shows one of the first two
 signals, the ones that show adaptation, and its score reaches 2.0. A source
@@ -46,9 +46,29 @@ never be called an agent. A source with neither is **not classified**.
 
 The first time a source is called an AI agent in a window, fusion raises one
 alert, `AI attack agent tempo` (rule `agentic-tempo`): high when a blocked
-payload was retried in a new form, medium otherwise, mapped to ATT&CK T1595,
-plus T1190 for an evasion attempt and T1090 for rotation or anonymizing
-egress. It names every signal and its evidence.
+payload was retried in a new form, medium otherwise, with the ATT&CK techniques of the signals present (see
+below). It names every signal and its evidence.
+
+## How well it separates agents from people
+
+`scripts/benchmark_agentic_tempo.py` runs the real tracker, on a
+real Redis, over 210 labelled actors whose request traces are generated from
+a fixed seed, and the result is published on the [trust page](../trust.mdx).
+The traces are synthetic. They model agents probing in bursts with and
+without re-encoded retries, agents that think for longer than the 90-second
+ceiling, wordlist and rate-limited scanners, and people on a server-rendered
+site and a single-page app with every asset request logged. The current
+result: 60 of 60 agents within the think ceiling are called agents, the 15
+slower ones are not, and none of 90 people or 45 scanners is.
+
+Read that as a statement about the behaviours the tracker was designed
+around, not about any deployment's traffic. It is also not a held-out test:
+its first run called 80 of 90 people agents, because a page and its assets
+followed by reading looked like a burst and a pause, and the asset and new
+route rules above were added in response. An agent driving a real browser
+that loads assets, or one that pauses longer than the ceiling and is never
+blocked, will not be called an agent by tempo alone. CI reruns the
+benchmark on every change to fusion and fails when any figure moves.
 
 ## One actor behind rotating addresses
 
@@ -108,6 +128,101 @@ Attack Agents page lists each behaviour with its count and recent alerts
 
 Each fires once per subject per window and uses the event's own time.
 
+## ATT&CK techniques on every alert
+
+Each signal and behaviour names the techniques it is evidence of, and the
+alert carries the union: a blocked payload retried in a new form is
+`T1190`; rotating addresses behind one fingerprint is `T1090.002` and
+`T1090.003`; broad, fast path walking is `T1595.003` and `T1594`; the web
+shell chain is `T1505.003`, `T1059` and `T1105`; callback rotation is
+`T1567.004` and `T1102`; a first model-API call is `T1102` and `T1071.001`;
+the credential and privilege burst is `T1098`, `T1098.001` and `T1098.003`.
+The tactic follows: reconnaissance always, initial access when `T1190` is
+present, command and control when a proxy technique is.
+
+## Coverage of agent frameworks
+
+The page's **Coverage of agent frameworks** section takes each agentic
+offensive framework that has an ATT&CK software entry and shows, technique by
+technique, whether something AiSOC loads names it:
+
+- **Covered**: a rule in the loaded corpora, or one of the fusion detections
+  above, names the technique.
+- **Parent technique only**: nothing names the sub-technique, but rules name
+  its parent.
+- **Gap**: nothing loaded names it or its parent.
+
+Covered is a statement about what is loaded, not a claim that every use of
+the technique is caught. The first framework mapped is
+[ARTEX (S9069)](https://attack.mitre.org/software/S9069/), with its
+techniques transcribed from that page on the date the section shows. The map
+is built by `scripts/build_agentic_coverage.py`, which CI runs with `--check`
+so it cannot drift from the corpora or the fusion tables. The same data is
+`GET /api/v1/agentic/coverage` (`rules:read`), `client.agentic.coverage()` and
+the MCP tool `aisoc_agentic_framework_coverage`.
+
+## Known infrastructure, and adding to it
+
+An actor whose address is already in your indicator store, as an exact
+address or inside a CIDR, shows what matched: the source, the framework or
+actor it is attributed to, and its confidence. When the indicator is tagged
+`agentic-offensive-framework`, or its malware family names a framework in the
+coverage map, the actor is marked **Known agent infrastructure** and counted
+in the page's totals.
+
+**Add addresses to indicators** on an actor records the addresses it attacked
+from, and nothing else, in your indicator store. They are tagged
+`agentic-offensive-framework`, `agentic-mode:<mode>` and `observed-by-aisoc`,
+at confidence 80 for an agent and 50 for an automated source; a source
+nobody could classify cannot be added. An address already in the store keeps
+its higher confidence and gains the tags. The indicators and an audit entry
+are written in one transaction. It needs `threat_intel:write`
+(`POST /api/v1/agentic/actors/{actor_key}/indicators`,
+`client.agentic.promote()`, or the MCP tool
+`aisoc_promote_agentic_actor_indicators`, which a second person approves
+before it runs). Nothing is blocked: containment stays a governed response
+action.
+
+Indicators tagged this way are published over TAXII with an
+`x_aisoc_agentic` property saying whether an agent operated it, how AiSOC
+classified it, the framework where known, and whether AiSOC observed it
+itself, so a sharing partner can tell an agent's infrastructure from the rest.
+
+## Content pack
+
+`packages/aisoc-packs/packs/agentic-intrusion.json` bundles the
+detections above with the corpus rules for the techniques agents use next
+(Kerberoasting, password spraying, DCSync, scanner user agents, web shell
+uploads), the correlations that make one agent one story, an investigation
+plan, the web application attack playbook and the tests that prove it. The
+pack gate resolves the fusion detections against the modules the fusion
+worker actually imports, so a pack cannot name one that never runs.
+
+## Hunts for what agents leave behind
+
+Three hunts in the corpus look back over the event lake for traces of an
+agent that tempo did not see, on the hunt schedule:
+
+| Hunt | What it looks for |
+| --- | --- |
+| `hunt-agentic-web-server-writes-script` | A web server's worker process writing a file a web server would execute (`.aspx`, `.jsp`, `.php` and the like). |
+| `hunt-agentic-oast-callback` | A known host reaching an interaction, request-capture or tunnel service, from the same host list the callback-rotation watch uses. |
+| `hunt-agentic-model-api-from-script` | A script interpreter or shell tool (Python, Node, PowerShell, curl and similar) connecting to a model provider's API, from the provider list the first-model-call watch uses. |
+
+Each matches the lake's own column names, and a test feeds them rows shaped
+the way the lake returns them. A test also holds their host lists equal to
+fusion's.
+
+When a tenant has hunt campaigns turned on, new intelligence about an agent
+framework is a reason to run one: indicators tagged
+`agentic-offensive-framework`, or whose malware family names a framework in
+the coverage map, that arrived since the last such campaign select one
+campaign, with the indicators and the post-entry behaviours above in its
+hypothesis and the reason recorded in the investigation ledger. An
+`intel_cursor` on the tenant's campaign policy stops the same indicators
+selecting a second campaign. The first selection after campaigns are turned
+on reads the last seven days only.
+
 ## Settings
 
 | Variable | Default | What it does |
@@ -116,6 +231,8 @@ Each fires once per subject per window and uses the event's own time.
 | `AISOC_AGENTIC_WINDOW_SECONDS` | `900` | The window of event time a source's requests are considered in. |
 | `AISOC_AGENTIC_THINK_MIN_SECONDS`, `AISOC_AGENTIC_THINK_MAX_SECONDS` | `2`, `90` | The pause that counts as a model thinking. |
 | `AISOC_AGENTIC_MUTATION_WINDOW_SECONDS` | `60` | How soon after a block a re-encoded payload counts. |
+| `AISOC_AGENTIC_MIN_NOVEL_ROUTES` | `2` | New routes a burst must ask for before the pause after it counts as thinking. |
+| `AISOC_AGENTIC_MACHINE_RATE_MAX_MEAN_GAP_SECONDS` | `2` | The mean gap at or under which a machine rate counts. |
 | `AISOC_MACHINE_SPEED_STORY_SECONDS` | `900` | The story velocity that counts as machine speed. |
 | `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the three post-entry watches off. |
 | `AISOC_WEB_SHELL_CHAIN_WINDOW_SECONDS` | `21600` | How far apart the stages of a web shell chain may be. |
