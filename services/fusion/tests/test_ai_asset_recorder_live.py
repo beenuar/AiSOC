@@ -270,6 +270,70 @@ async def test_mcp_manifests_version_and_drift(pool):
     assert drift[0]["findings"][0]["kind"] == "instruction_shaped_description"
 
 
+def _consent(app_id: str, scopes: list[str], *, principal: str | None = None) -> dict:
+    """An LLM-usage audit consent grant as the connector emits it: its own dict
+    as JSON under `raw_data`, the scopes under `granted_scopes`."""
+    import json as _json
+
+    fields = {"event_type": "oauth_consent", "application_id": app_id, "application_name": f"{app_id} assistant", "granted_scopes": scopes}
+    ocsf: dict = {"source_type": "llm_usage", "raw_data": _json.dumps(fields), "metadata": {"product": {"vendor_name": "Example AI"}}}
+    if principal:
+        ocsf["actor"] = {"user": {"name": principal}}
+    return {"tenant_id": str(TENANT), "ocsf_event": ocsf}
+
+
+async def test_a_new_risky_unreviewed_ai_asset_is_raised_once(pool):
+    """Shadow AI: an AI app granted a whole mailbox that nobody has reviewed is
+    reported when it first appears, not left in an inventory nobody opens."""
+    recorder = _recorder(pool)
+    await recorder.observe(_consent("mail-copilot-x", ["Mail.ReadWrite", "offline_access"]))
+    await recorder.flush()
+    notices = recorder.drain_shadow()
+    assert len(notices) == 1
+    notice = notices[0]
+    assert (notice["kind"], notice["external_id"], notice["display_name"]) == (
+        "oauth_grant",
+        "mail-copilot-x",
+        "mail-copilot-x assistant",
+    )
+    assert notice["risk_score"] >= 50
+    assert any("whole mailbox" in r for r in notice["risk_reasons"])
+
+    # Seen again: already in the inventory, not news.
+    await recorder.observe(_consent("mail-copilot-x", ["Mail.ReadWrite", "offline_access"]))
+    await recorder.flush()
+    assert recorder.drain_shadow() == []
+
+
+async def test_the_shadow_ai_alert_says_why_it_scores_what_it_does(pool):
+    from app.workers.consumer import shadow_ai_alert
+
+    notice = {
+        "tenant_id": str(TENANT),
+        "kind": "oauth_grant",
+        "external_id": "mail-copilot-x",
+        "display_name": "mail-copilot-x assistant",
+        "vendor": "Example AI",
+        "discovery_source": "oauth_audit",
+        "principal": "",
+        "risk_score": 60,
+        "risk_reasons": ["Holds an OAuth scope covering a whole mailbox, drive or org (Mail.ReadWrite)."],
+    }
+    alert = shadow_ai_alert(notice)
+    assert alert.title == "Unreviewed AI asset: mail-copilot-x assistant (oauth grant, risk 60)"
+    assert alert.severity.value == "medium"
+    assert "with no person linked" in alert.description and "whole mailbox" in alert.description
+    assert shadow_ai_alert({**notice, "risk_score": 80}).severity.value == "high"
+
+
+async def test_a_low_risk_new_ai_asset_waits_in_the_inventory(pool):
+    recorder = _recorder(pool)
+    await recorder.observe(_consent("calendar-helper", ["openid", "profile"], principal="dev@example.com"))
+    await recorder.flush()
+    assert recorder.drain_shadow() == [], "undeclared alone is an inventory row to review, not an alert"
+    assert (await _row(pool, "calendar-helper"))["risk_score"] < 50
+
+
 def _manifest(server: str, tools: list[dict]) -> dict:
     import json as _json
 

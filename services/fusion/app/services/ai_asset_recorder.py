@@ -319,8 +319,17 @@ ON CONFLICT ON CONSTRAINT aisoc_ai_assets_identity DO UPDATE SET
                              THEN aisoc_ai_assets.risk_reasons
                              ELSE EXCLUDED.risk_reasons END,
     updated_at        = NOW()
-RETURNING aisoc_ai_assets.sanctioned
+-- `xmax = 0` holds only for a row this statement inserted: the first
+-- sighting of an asset, which is when shadow AI is news.
+RETURNING aisoc_ai_assets.sanctioned, (aisoc_ai_assets.xmax = 0) AS inserted
 """
+
+#: A newly seen, unreviewed AI asset at or above this score is raised for
+#: triage once. Being undeclared, unlinked to a person and unlinked to a
+#: device add up to 45 at most, so reaching 50 takes a real risk: a broad
+#: OAuth scope, prompts disabled, an unvetted install, secrets in prompts or
+#: tools that change an estate. Below it the asset waits in the inventory.
+SHADOW_ALERT_SCORE = 50
 
 
 @dataclass
@@ -999,6 +1008,8 @@ class AiAssetRecorder:
         #: the drift findings the flush computed against the stored version.
         self._manifests: dict[tuple[str, str], dict[str, Any]] = {}
         self._mcp_drift: list[dict[str, Any]] = []
+        #: Newly inserted, unreviewed assets at or above SHADOW_ALERT_SCORE.
+        self._shadow: list[dict[str, Any]] = []
 
     @property
     def metrics(self) -> dict[str, int]:
@@ -1084,6 +1095,13 @@ class AiAssetRecorder:
         self._mcp_drift = []
         return out
 
+    def drain_shadow(self) -> list[dict[str, Any]]:
+        """Newly seen, unreviewed AI assets risky enough to raise, since the last
+        drain. Each is reported on the flush that inserted it and never again."""
+        out = self._shadow
+        self._shadow = []
+        return out
+
     def drain_refused(self) -> list[dict[str, str]]:
         """Sightings that landed on a refused asset since the last drain.
 
@@ -1144,7 +1162,7 @@ class AiAssetRecorder:
                     # inside one `try`, so the first row Postgres rejected
                     # discarded every sighting queued after it.
                     try:
-                        sanctioned = await self._upsert(conn, sighting, score, reasons)
+                        sanctioned, inserted = await self._upsert(conn, sighting, score, reasons)
                     except Exception as exc:  # noqa: BLE001 — one bad row must not cost the batch
                         rejected += 1
                         logger.warning(
@@ -1155,6 +1173,21 @@ class AiAssetRecorder:
                         )
                         continue
                     written += 1
+                    if inserted and sanctioned is None and score >= SHADOW_ALERT_SCORE:
+                        self._metrics["shadow_seen"] = self._metrics.get("shadow_seen", 0) + 1
+                        self._shadow.append(
+                            {
+                                "tenant_id": sighting.tenant_id,
+                                "kind": sighting.kind,
+                                "external_id": sighting.external_id,
+                                "display_name": sighting.display_name or sighting.external_id,
+                                "vendor": sighting.vendor or "",
+                                "discovery_source": sighting.discovery_source,
+                                "principal": sighting.principal or "",
+                                "risk_score": score,
+                                "risk_reasons": list(reasons),
+                            }
+                        )
                     if sanctioned is False:
                         self._metrics["refused_seen"] += 1
                         self._refused.append(
@@ -1175,8 +1208,9 @@ class AiAssetRecorder:
         return written
 
     @staticmethod
-    async def _upsert(conn: Any, sighting: _Sighting, score: int, reasons: Any) -> Any:
-        return await conn.fetchval(
+    async def _upsert(conn: Any, sighting: _Sighting, score: int, reasons: Any) -> tuple[Any, bool]:
+        """Write one sighting; returns (sanctioned, whether this inserted the row)."""
+        row = await conn.fetchrow(
             _UPSERT_SQL,
             sighting.tenant_id,
             sighting.kind,
@@ -1193,6 +1227,9 @@ class AiAssetRecorder:
             _utc(sighting.last_seen),
             sighting.count,
         )
+        if row is None:
+            return None, False
+        return row["sanctioned"], bool(row["inserted"])
 
 
 def _json(value: Any) -> str:

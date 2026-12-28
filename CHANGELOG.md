@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Shadow AI is raised when it appears, not left in an inventory nobody
+  opens.** A newly seen AI asset that nobody has reviewed now raises one
+  triage alert, on the sighting that first put it in the inventory, when its
+  risk score reaches 50. Undeclared, no person and no device reach 45 at
+  most, so 50 takes a real risk: an OAuth grant over a whole mailbox,
+  prompts disabled, an unvetted install, secrets in prompts or tools that
+  change an estate. The alert lists every reason for the score; it is high
+  from 75. Later sightings never page again. Until now only a refused asset
+  that kept running raised anything.
 - **Prompt infection is stopped at the verdict.** A triage verdict whose own
   rationale, findings or recommended actions carry instructions (an
   injection spreading from the alert into the agent's output, and from there
