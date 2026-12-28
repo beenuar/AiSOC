@@ -691,7 +691,8 @@ async def test_a_fingerprint_block_is_placed_and_removed_by_its_handle(ctx, monk
     assert removed.json() == {"id": rule["id"], "state": "removed"}
     assert sent[1]["capability"] == "allow_fingerprint"
     assert sent[1]["params"] == {"rule_id": "rule-1", "ruleset_id": "RS1", "cf_zone_id": "Z1"}
-    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+    gone = await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")
+    assert gone.status_code == 404
 
     async with ctx.owner.connect() as conn:
         audits = (
@@ -742,7 +743,8 @@ async def test_a_rule_that_was_not_placed_says_so_and_has_nothing_to_remove(ctx,
     assert rule["expires_at"] is None, "a rule that was never placed has nothing to expire"
     if status == "failed":
         assert "vendor said no" in rule["detail"]
-    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+    gone = await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")
+    assert gone.status_code == 404
 
 
 async def test_edge_rules_need_actions_execute_and_stay_in_their_tenant(ctx, monkeypatch) -> None:
@@ -757,7 +759,8 @@ async def test_edge_rules_need_actions_execute_and_stay_in_their_tenant(ctx, mon
 
     ctx.act_as(ctx.other, EXEC_PERMS)
     assert (await ctx.client.get("/api/v1/agentic/edge-rules")).json()["rules"] == []
-    assert (await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")).status_code == 404
+    gone = await ctx.client.delete(f"/api/v1/agentic/edge-rules/{rule['id']}")
+    assert gone.status_code == 404
 
 
 async def test_an_edge_rule_with_an_end_time_is_removed_by_the_worker(ctx, monkeypatch) -> None:
