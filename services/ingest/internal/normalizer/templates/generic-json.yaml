@@ -19,6 +19,16 @@ field_map:
   url: url
   alert_id: finding.uid
   id: finding.uid
+  # The machine an event is about. Windows events forwarded by a collector
+  # (Fluent Bit, NXLog, WEF) carry it as Computer; Winlogbeat as
+  # winlog.computer_name. A shipper's own hostname or host.name often names
+  # the collector instead, so those land on src_endpoint and the lake reads
+  # the device first: a forwarded event is filed under the machine it came
+  # from, not under the box that relayed it.
+  Computer: device.hostname
+  winlog.computer_name: device.hostname
+  hostname: src_endpoint.hostname
+  host.name: src_endpoint.hostname
 severity_field: severity
 severity_map:
   info: 1

@@ -357,6 +357,11 @@ const navSections: NavSection[] = [
         icon: <PuzzleIcon />,
       },
       {
+        label: 'Hosts & telemetry',
+        href: '/hosts',
+        icon: <EyeIcon />,
+      },
+      {
         label: 'Users',
         href: '/settings/users',
         icon: <UsersIcon />,

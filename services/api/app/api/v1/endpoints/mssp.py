@@ -58,7 +58,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -69,6 +69,7 @@ from app.api.v1.deps import CurrentUser, require_interactive_session, require_pe
 from app.api.v1.endpoints.auth import get_current_user
 from app.core.role_grants import RoleGrantDenied, authorize_role_grant
 from app.core.security import create_access_token, create_refresh_token
+from app.db.clickhouse import LakeQueryError, LakeQueryNotConfiguredError
 from app.db.database import get_db
 from app.models.mssp import MSSPDelegation, MSSPTenantMetrics, MSSPTenantNote
 from app.models.organization import (
@@ -79,7 +80,7 @@ from app.models.organization import (
     OrganizationTenant,
 )
 from app.models.tenant import Tenant, User
-from app.services import mssp_portfolio, mssp_session
+from app.services import host_inventory, mssp_portfolio, mssp_session
 from app.services.audit import emit_audit
 from app.services.org_scope import PortfolioScope, narrow, resolve_portfolio_scope
 
@@ -1127,6 +1128,25 @@ async def mssp_overview(
         return PortfolioSummaryOut(**mssp_portfolio.EMPTY_SUMMARY)
     rollups = await mssp_portfolio.tenant_rollups(db, scope)
     return PortfolioSummaryOut(**mssp_portfolio.summarise(rollups))
+
+
+@router.get("/portfolio/hosts")
+async def list_portfolio_hosts(
+    hours: int = Query(24, ge=1, le=24 * 30),
+    tenant_id: list[uuid.UUID] | None = Query(None),
+    scope: PortfolioScope = Depends(_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Hosts that sent telemetry, per customer. The same name in two customers is two hosts."""
+    effective = narrow(scope, tenant_id) if tenant_id else scope
+    if effective.is_empty:
+        return {"window_hours": hours, "totals": {"tenants": 0, "hosts": 0, "tenants_without_telemetry": 0}, "tenants": []}
+    try:
+        return await host_inventory.portfolio(db, effective, hours=hours)
+    except LakeQueryNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail="lake backend not configured") from exc
+    except LakeQueryError as exc:
+        raise HTTPException(status_code=502, detail="the event lake did not answer") from exc
 
 
 @router.get("/tenants", response_model=list[PortfolioTenantOut])

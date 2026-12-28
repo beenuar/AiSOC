@@ -506,3 +506,28 @@ async def test_an_attacker_chosen_user_agent_is_bounded():
     row = event_to_row(_with_activity(location={"client": {"raw": "x" * 50_000}}))
     assert row is not None
     assert len(row["client_raw"]) <= 1024
+
+
+def test_a_syslog_device_hostname_reaches_the_host_column() -> None:
+    # The syslog template writes the sender's hostname to device.hostname.
+    # Reading only device.name left every syslog event with no host in the
+    # lake, so no host inventory or hunt by host could see it.
+    msg = {"tenant_id": TENANT, "ocsf_event": {"class_uid": 1001, "time": 1_760_000_000_000, "device": {"hostname": "fw-site-a"}}}
+    row = event_to_row(msg)
+    assert row is not None
+    assert row["src_hostname"] == "fw-site-a"
+
+
+def test_a_forwarded_event_is_filed_under_its_machine_not_its_relay() -> None:
+    msg = {
+        "tenant_id": TENANT,
+        "ocsf_event": {
+            "class_uid": 1001,
+            "time": 1_760_000_000_000,
+            "device": {"hostname": "WS-01"},
+            "src_endpoint": {"hostname": "fluentbit-site-a"},
+        },
+    }
+    row = event_to_row(msg)
+    assert row is not None
+    assert row["src_hostname"] == "WS-01"
