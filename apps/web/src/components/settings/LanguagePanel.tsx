@@ -1,8 +1,14 @@
-"use client";
+'use client';
 
-import { clsx } from "clsx";
-import { useLocale } from "@/components/i18n/LocaleProvider";
-import { BASE_LOCALE, LOCALES, localeCoverage, surfaceCoverage, type LocaleCode } from "@/lib/i18n";
+import { clsx } from 'clsx';
+import { useLocale } from '@/components/i18n/LocaleProvider';
+import {
+  BASE_LOCALE,
+  LOCALES,
+  localeCoverage,
+  surfaceCoverage,
+  type LocaleCode,
+} from '@/lib/i18n';
 
 /**
  * The console's language switcher, and its honest scope statement.
@@ -36,18 +42,18 @@ function ScopeRow({ label, surface }: { label: string; surface: string }) {
   // Zero of zero is not full coverage. A surface the catalogue has never
   // heard of is "not translated", never 100% — the confident-zero defect
   // reads exactly as well with a percentage on top of it.
-  const state = total === 0 ? "absent" : translated === total ? "covered" : "fallback";
+  const state = total === 0 ? 'absent' : translated === total ? 'covered' : 'fallback';
 
   const tone = {
-    covered: "border-green-500/30 bg-green-500/10 text-green-300",
-    fallback: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-    absent: "border-gray-700 bg-gray-800/60 text-gray-400",
+    covered: 'border-green-500/30 bg-green-500/10 text-green-300',
+    fallback: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+    absent: 'border-gray-700 bg-gray-800/60 text-gray-400',
   }[state];
 
   const badge = {
-    covered: t("language.covered"),
-    fallback: t("language.fallback"),
-    absent: t("language.absent"),
+    covered: t('language.covered'),
+    fallback: t('language.fallback'),
+    absent: t('language.absent'),
   }[state];
 
   return (
@@ -56,10 +62,10 @@ function ScopeRow({ label, surface }: { label: string; surface: string }) {
       <span className="flex items-center gap-2">
         {total > 0 && (
           <span className="text-xs tabular-nums text-gray-500">
-            {t("language.coverage", { translated, total })}
+            {t('language.coverage', { translated, total })}
           </span>
         )}
-        <span className={clsx("rounded-full border px-2 py-0.5 text-xs", tone)}>{badge}</span>
+        <span className={clsx('rounded-full border px-2 py-0.5 text-xs', tone)}>{badge}</span>
       </span>
     </li>
   );
@@ -70,8 +76,8 @@ export function LanguagePanel() {
 
   return (
     <div>
-      <p className="text-sm font-medium text-gray-300">{t("settings.language")}</p>
-      <p className="mt-1 text-xs text-gray-500">{t("language.description")}</p>
+      <p className="text-sm font-medium text-gray-300">{t('settings.language')}</p>
+      <p className="mt-1 text-xs text-gray-500">{t('language.description')}</p>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         {(Object.keys(LOCALES) as LocaleCode[]).map((code) => {
@@ -86,10 +92,10 @@ export function LanguagePanel() {
               onClick={() => setLocale(code)}
               aria-pressed={active}
               className={clsx(
-                "rounded-xl border p-3 text-start transition-colors",
+                'rounded-xl border p-3 text-start transition-colors',
                 active
-                  ? "border-blue-500/60 bg-blue-500/10"
-                  : "border-gray-800 bg-gray-950/40 hover:border-gray-700"
+                  ? 'border-blue-500/60 bg-blue-500/10'
+                  : 'border-gray-800 bg-gray-950/40 hover:border-gray-700',
               )}
             >
               {/*
@@ -100,8 +106,8 @@ export function LanguagePanel() {
               <span className="block text-sm font-medium text-gray-100">{meta.label}</span>
               <span className="mt-1 block text-xs text-gray-500">
                 {code === BASE_LOCALE
-                  ? t("language.covered")
-                  : t("language.coverage", { translated, total })}
+                  ? t('language.covered')
+                  : t('language.coverage', { translated, total })}
               </span>
             </button>
           );
@@ -109,8 +115,8 @@ export function LanguagePanel() {
       </div>
 
       <div className="mt-4 rounded-xl border border-gray-800 bg-gray-950/40 p-4">
-        <p className="text-sm font-medium text-gray-300">{t("language.scopeTitle")}</p>
-        <p className="mt-1 text-xs leading-relaxed text-gray-500">{t("language.scopeNote")}</p>
+        <p className="text-sm font-medium text-gray-300">{t('language.scopeTitle')}</p>
+        <p className="mt-1 text-xs leading-relaxed text-gray-500">{t('language.scopeNote')}</p>
         {/*
           Written out one destination per line rather than mapped over a
           list, so each key is a literal the reader — and the gate — can
@@ -119,15 +125,15 @@ export function LanguagePanel() {
           like it covers everything.
         */}
         <ul className="mt-3 divide-y divide-gray-800/60">
-          <ScopeRow label={t("language.navigation")} surface="nav" />
-          <ScopeRow label={t("nav.alerts")} surface="alerts" />
-          <ScopeRow label={t("nav.cases")} surface="cases" />
-          <ScopeRow label={t("nav.hunt")} surface="hunt" />
-          <ScopeRow label={t("nav.settings")} surface="settings" />
-          <ScopeRow label={t("nav.explore")} surface="explore" />
-          <ScopeRow label={t("nav.msspDashboard")} surface="mssp" />
+          <ScopeRow label={t('language.navigation')} surface="nav" />
+          <ScopeRow label={t('nav.alerts')} surface="alerts" />
+          <ScopeRow label={t('nav.cases')} surface="cases" />
+          <ScopeRow label={t('nav.hunt')} surface="hunt" />
+          <ScopeRow label={t('nav.settings')} surface="settings" />
+          <ScopeRow label={t('nav.explore')} surface="explore" />
+          <ScopeRow label={t('nav.msspDashboard')} surface="mssp" />
         </ul>
-        <p className="mt-3 text-xs text-gray-500">{t("language.contribute")}</p>
+        <p className="mt-3 text-xs text-gray-500">{t('language.contribute')}</p>
       </div>
     </div>
   );
