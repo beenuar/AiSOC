@@ -14,6 +14,7 @@ import {
   agenticActorTimelineTool,
   agenticVerdictTool,
   agenticPortfolioClustersTool,
+  agenticBriefingTool,
   agenticContainmentTool,
   agenticDecoysTool,
   agenticExposureTool,
@@ -164,6 +165,17 @@ describe("aisoc_agentic_portfolio_clusters", () => {
     expect(get).toHaveBeenLastCalledWith("/api/v1/mssp/portfolio/agentic-clusters", { query: { hours: "168", min_tenants: "3" } });
     expect(() => agenticPortfolioClustersTool.schema.parse({ tenant_id: "00000000-0000-0000-0000-000000000001" })).toThrow();
     expect(agenticPortfolioClustersTool.metadata.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("aisoc_agentic_briefing", () => {
+  it("reads the briefing for a period and nothing else", async () => {
+    const { ctx, get, post } = ctxReturning({ markdown: "# x" });
+    await agenticBriefingTool.handle(ctx, agenticBriefingTool.schema.parse({}));
+    expect(get).toHaveBeenCalledWith("/api/v1/agentic/briefing", { query: { days: "7" } });
+    expect(post).not.toHaveBeenCalled();
+    expect(() => agenticBriefingTool.schema.parse({ days: 365 })).toThrow();
+    expect(agenticBriefingTool.metadata.annotations?.readOnlyHint).toBe(true);
   });
 });
 

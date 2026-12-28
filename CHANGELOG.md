@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An executive briefing on AI attack agents.** `/agentic/briefing` answers,
+  for the last 7, 30 or 90 days: were we attacked by AI agents, did we stop
+  them and how fast, what would an agent reach first, and are our own AI tools
+  a way in; then lists only the decisions the facts support. Unmeasured
+  figures say "Not measured", never zero. Prints, copies and downloads as
+  markdown. Also `GET /api/v1/agentic/briefing`, both SDKs, and the read-only
+  MCP tool `aisoc_agentic_briefing`; the MCP server now advertises 59 tools.
 - **One AI attack agent across an MSSP's customers.** The managed-portfolio
   page shows each agent seen in more than one customer: which customers, in
   the order it reached them, how fast it spread, and the customers it has not

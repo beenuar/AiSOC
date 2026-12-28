@@ -308,6 +308,12 @@ class AgenticClient(_ResourceClient):
             ),
         )
 
+    async def briefing(self, *, days: int = 7) -> dict[str, Any]:
+        """The executive briefing on AI attack agents: attacked, stopped and
+        how fast, what is exposed, our own AI, and the decisions. Includes a
+        ``markdown`` rendering."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/briefing", {"days": days}))
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""

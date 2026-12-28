@@ -104,6 +104,7 @@ TOOL_PERMISSIONS: dict[str, str] = {
     "aisoc_agentic_actor_timeline": "alerts:read",
     "aisoc_agentic_verdict": "alerts:read",
     "aisoc_agentic_portfolio_clusters": "alerts:read",
+    "aisoc_agentic_briefing": "alerts:read",
     "aisoc_agentic_exposure": "alerts:read",
     "aisoc_shadow_apis": "alerts:read",
     "aisoc_exposed_secrets": "alerts:read",

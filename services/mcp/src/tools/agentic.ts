@@ -176,6 +176,30 @@ export const agenticPortfolioClustersTool: ToolDefinition<typeof AgenticPortfoli
 };
 
 // ---------------------------------------------------------------------------
+// aisoc_agentic_briefing
+// ---------------------------------------------------------------------------
+
+const AgenticBriefingSchema = z
+  .object({
+    days: z.number().int().min(1).max(90).default(7).describe("Period in days (1-90)."),
+  })
+  .strict();
+
+export const agenticBriefingTool: ToolDefinition<typeof AgenticBriefingSchema> = {
+  metadata: {
+    name: "aisoc_agentic_briefing",
+    description:
+      "Executive briefing on AI attack agents: how many, contained and how fast, what an agent reaches first, our own AI tools, and the decisions the facts support, as data and markdown. Read-only.",
+    inputSchema: zodToJsonSchema(AgenticBriefingSchema),
+    annotations: READ_ONLY,
+  },
+  schema: AgenticBriefingSchema,
+  async handle(ctx, args) {
+    return json(await ctx.client.get<unknown>("/api/v1/agentic/briefing", { query: { days: String(args.days) } }));
+  },
+};
+
+// ---------------------------------------------------------------------------
 // aisoc_list_agentic_behaviours
 // ---------------------------------------------------------------------------
 

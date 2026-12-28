@@ -310,6 +310,17 @@ async def test_agentic_portfolio_clusters(httpx_mock: HTTPXMock) -> None:
     assert body["clusters"][0]["cluster_id"] == "c1"
 
 
+async def test_agentic_briefing(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/agentic/briefing?days=30",
+        json={"headline": "h", "decisions": [], "markdown": "# x"},
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        body = await client.agentic.briefing(days=30)
+    assert body["markdown"] == "# x"
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",

@@ -335,6 +335,11 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", "/api/v1/mssp/portfolio/agentic-clusters", undefined, { hours, min_tenants: minTenants });
   }
 
+  /** The executive briefing on AI attack agents, with a `markdown` rendering. */
+  async briefing(days = 7): Promise<{ headline: string; decisions: Record<string, unknown>[]; markdown: string; [k: string]: unknown }> {
+    return this.request("GET", "/api/v1/agentic/briefing", undefined, { days });
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");

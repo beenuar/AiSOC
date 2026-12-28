@@ -3277,6 +3277,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/briefing:
+    get:
+      tags:
+      - agentic
+      summary: 'Executive briefing on AI attack agents: attacked, stopped and how
+        fast, what is exposed, our own AI, decisions'
+      operationId: get_agentic_briefing_api_v1_agentic_briefing_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 90
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Briefing Api V1 Agentic Briefing Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/behaviours:
     get:
       tags:

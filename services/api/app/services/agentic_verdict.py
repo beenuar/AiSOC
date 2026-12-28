@@ -105,8 +105,11 @@ def _host_names(value: Any) -> list[str]:
     return out
 
 
-async def _covering_test(db: AsyncSession, tenant_id: uuid.UUID, actor: AgenticActor, hosts: list[str]) -> dict[str, Any] | None:
-    targets = [h for h in [actor.host, *hosts] if h]
+async def authorised_test_for(
+    db: AsyncSession, tenant_id: uuid.UUID, actor: AgenticActor, hosts: list[str] | None = None
+) -> dict[str, Any] | None:
+    """The signed, active authorised test that covers this actor, if any."""
+    targets = [h for h in [actor.host, *(hosts or [])] if h]
     if not targets or not actor.addresses:
         return None
     tests = await agentic_containment.active_tests(db, tenant_id)
@@ -215,7 +218,7 @@ async def for_actor(
     actor = next((a for a in overview.actors if a.actor_key == actor_key), None)
     if actor is None:
         raise UnknownActor(actor_key)
-    covering = await _covering_test(db, tenant_id, actor, hosts or [])
+    covering = await authorised_test_for(db, tenant_id, actor, hosts)
     return {**judge(actor, authorised_test=covering), "window_hours": hours}
 
 

@@ -665,7 +665,10 @@ export function AgenticActorsView() {
         <div>
           <h1 className="text-xl font-semibold text-fg-primary">AI Attack Agents</h1>
           <p className="mt-0.5 text-sm text-fg-muted">
-            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.
+            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.{' '}
+            <Link href="/agentic/briefing" className="text-accent hover:underline">
+              Executive briefing
+            </Link>
           </p>
         </div>
         <div className="flex gap-2">

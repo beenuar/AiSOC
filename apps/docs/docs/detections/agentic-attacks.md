@@ -101,6 +101,33 @@ actor an AI agent; the same line the scorer holds.
 `client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
 `aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
 
+## The executive briefing
+
+`/agentic/briefing` is one page for leadership, for the last 7, 30 or 90
+days, answering the four questions a board asks about AI-driven attacks:
+
+1. **Were we attacked by AI agents?** How many, how many were confirmed by
+   their behaviour and how many are likely from intelligence, how many were
+   only automated, and how many were your own authorised tests.
+2. **Did we stop them, and how fast?** Contained, contained but kept acting,
+   not contained, the furthest an uncontained agent got, the median time to
+   contain, and how often containment was faster than the attacker's own
+   pace.
+3. **What would an AI agent reach first?** The exposure score's critical and
+   high assets, by name.
+4. **Are our own AI tools a way in?** AI tools nobody reviewed, refused tools
+   still running, and alerts that tried to instruct the triage agent.
+
+Then the decisions the facts support, and only those: there is no "turn on
+containment" ask unless an AI agent went uncontained in a scenario whose
+containment is off, and an empty period with no scored sources asks you to
+check the edge logs are connected before reading it as quiet. Anything that
+could not be measured says "Not measured", never zero. The page prints, and
+copies or downloads as markdown.
+
+`GET /api/v1/agentic/briefing?days=` (`alerts:read`), `client.agentic.briefing()`,
+MCP `aisoc_agentic_briefing`.
+
 ## One agent across an MSSP's customers
 
 An agent run against a provider's customers does not stop at the first one.

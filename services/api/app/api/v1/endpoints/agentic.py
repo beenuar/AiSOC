@@ -16,6 +16,7 @@ from app.api.v1.deps import AuthUser, require_permission
 from app.core.config import settings
 from app.db.rls import TenantDBSession
 from app.services import (
+    agentic_briefing,
     agentic_containment,
     agentic_edge_rules,
     agentic_exposure,
@@ -102,6 +103,18 @@ async def get_agentic_alert_verdict(
         return await agentic_verdict.for_alert(db, user.tenant_id, alert_id)
     except agentic_verdict.UnknownAlert as exc:
         raise HTTPException(status_code=404, detail="no such alert in this tenant") from exc
+
+
+@router.get(
+    "/briefing",
+    summary="Executive briefing on AI attack agents: attacked, stopped and how fast, what is exposed, our own AI, decisions",
+)
+async def get_agentic_briefing(
+    db: TenantDBSession,
+    user: Annotated[AuthUser, Depends(require_permission("alerts:read"))],
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+) -> dict[str, Any]:
+    return await agentic_briefing.build(db, user.tenant_id, days=days)
 
 
 @router.get(

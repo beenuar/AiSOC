@@ -9708,6 +9708,35 @@ export interface AgenticVerdict {
   authorised_test: { id: string; name: string; tester: string; ends_at: string } | null;
 }
 
+export interface AgenticBriefingDecision {
+  kind: string;
+  title: string;
+  detail: string;
+  count: number;
+}
+
+/** One page for leadership on AI attack agents, from this tenant's rows. */
+export interface AgenticBriefing {
+  tenant_id: string;
+  period: { from: string; to: string; days: number };
+  headline: string;
+  agents: { sources: number; ai_agents: number; confirmed: number; likely: number; automated: number; inconclusive: number; authorised_tests: number };
+  response: {
+    ai_agents_contained: number;
+    ai_agents_kept_acting_after_containment: number;
+    ai_agents_not_contained: number;
+    ai_agents_not_read: number;
+    containment_runs: number;
+    median_time_to_contain_seconds: number | null;
+    ahead_of_attacker_rate: number | null;
+    furthest_stage_uncontained: string | null;
+  };
+  exposure: { measured: boolean; assets_scored: number; critical: number | null; high: number | null; top: { name: string; band: string }[] };
+  own_ai: { unreviewed_ai_assets: number; refused_still_running: number; prompt_infections: number };
+  decisions: AgenticBriefingDecision[];
+  markdown: string;
+}
+
 export interface AttackerViewItem {
   key: string;
   kind: 'exposure' | 'no_auth' | 'shadow_api';
@@ -9878,6 +9907,8 @@ export const agenticApi = {
     request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
       params: { hours: String(hours) },
     }),
+  /** The executive briefing on AI attack agents for the last `days`. */
+  briefing: (days = 7) => request<AgenticBriefing>('/api/v1/agentic/briefing', { params: { days: String(days) } }),
   /** Is this actor an AI agent? The answer with its evidence. */
   verdict: (actorKey: string, hours = 72) =>
     request<AgenticVerdict>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/verdict`, {
