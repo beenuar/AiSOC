@@ -125,11 +125,13 @@ export function LanguagePanel() {
           like it covers everything.
         */}
         <ul className="mt-3 divide-y divide-gray-800/60">
+          <ScopeRow label={t('language.navigation')} surface="nav" />
           <ScopeRow label={t('nav.alerts')} surface="alerts" />
           <ScopeRow label={t('nav.cases')} surface="cases" />
           <ScopeRow label={t('nav.hunt')} surface="hunt" />
           <ScopeRow label={t('nav.settings')} surface="settings" />
           <ScopeRow label={t('nav.explore')} surface="explore" />
+          <ScopeRow label={t('nav.msspDashboard')} surface="mssp" />
         </ul>
         <p className="mt-3 text-xs text-gray-500">{t('language.contribute')}</p>
       </div>

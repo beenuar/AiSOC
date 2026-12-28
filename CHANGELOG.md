@@ -9,15 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
-  Security alerts through the Alert Manager API with a partner-level API
-  client configured once: each AiSOC tenant's connector reads only the Acronis
-  customer tenants mapped to it, and any alert from another tenant is dropped
-  and counted, never delivered. A partner client with no customer named is
-  refused with the list of customers it can see. Pages in ascending
-  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
-  without a vendor cursor; keeps severity, device, alert and incident IDs.
-  Read-only. 103 connectors.
+- **French console** (#2690, from #2671). French (`fr`) is a console
+  language beside English and Arabic, chosen per user in Settings > Language
+  and synced to the user's profile. It is complete against the catalogue.
+  The catalogue now also covers the whole sidebar (every section and entry)
+  and the MSSP portfolio dashboard, including its hosts-per-customer panel,
+  in all three languages; alert data, tenant names, identifiers and
+  technical fields are left as they are. The language panel lists the
+  translated surfaces, so the rest of the console, still English, is stated
+  rather than discovered.
 - **Hosts and telemetry health** (#2687, from #2671). `/hosts` lists every
   host that sent telemetry in a window whether or not it alerted, with its
   events, last event, sources, collectors and alerts, and a link to its events
@@ -103,6 +103,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.
+- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
+  Security alerts through the Alert Manager API with a partner-level API
+  client configured once: each AiSOC tenant's connector reads only the Acronis
+  customer tenants mapped to it, and any alert from another tenant is dropped
+  and counted, never delivered. A partner client with no customer named is
+  refused with the list of customers it can see. Pages in ascending
+  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
+  without a vendor cursor; keeps severity, device, alert and incident IDs.
+  Read-only. 103 connectors.
 
 ### Fixed
 
