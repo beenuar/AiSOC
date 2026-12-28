@@ -252,6 +252,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Containment had no scenario for an AI agent's delegated actions.** The two
+  delegation detections reached the containment playbook with no scenario and
+  no identity to act on. Their alerts now name the agent's own principal, and
+  a `delegated_action` scenario (off by default) can revoke that agent's
+  sessions or disable it, leaving the person it acted for signed in.
 - **What an agent did for a person became "normal for the person".** Fusion's
   per-person rarity counted every event naming the person, including what an
   agent, app, token or service account did with their access. So an agent's
