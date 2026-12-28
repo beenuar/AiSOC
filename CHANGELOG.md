@@ -77,6 +77,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   indicators tied to an agentic offensive framework select one campaign with
   its reason recorded, and a per-tenant cursor (migration 206) stops them
   selecting another.
+- **Decoys for AI attack agents.** Plant an environment file, an admin
+  login, an API description, an upload or robots.txt entries on your own
+  site from the Honeytokens page, and route that path to a new responder
+  (`honeytokens-decoys`, its own process and port, in Compose and Helm). Any
+  touch is an alert through the honeytoken outbox. Logins, uploads and API
+  writes always "succeed", listings page forever behind a bounded tarpit,
+  and each decoy carries hostnames under a private-use domain that exist
+  nowhere else. Every response is static and passive, which a new gate
+  (`check_decoys_are_passive.py`) enforces. Passwords, bodies and cookies
+  are never kept.
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.
@@ -97,6 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs a sustained mean, not just bunched clicks. The same benchmark now
   calls none of them agents, and every agent inside the think ceiling still
   is.
+- **Creating, listing or reading a honeytoken answered 500.** The response
+  model read `metadata` from the database row by attribute, which on that
+  model is the ORM's schema object rather than the column.
 - **Scheduled hunts naming `process_name` matched nothing.** Events read from
   the lake for a scheduled hunt carried the process only as `process`, while
   the API's lake compiler resolves the lake's own column name.

@@ -1,0 +1,85 @@
+{{- if and .Values.honeytokens.enabled .Values.honeytokens.decoys.enabled }}
+# The decoy responder for AI attack agents (services/honeytokens/app/decoys).
+# The honeytokens image, started as `python serve.py decoys`: a separate pod
+# and Service from the token API, because this one answers whoever the
+# ingress or reverse proxy sends to it. Route only the decoy paths here. It
+# applies no migrations and serves nothing active
+# (scripts/check_decoys_are_passive.py).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aisoc.fullname" . }}-honeytokens-decoys
+  labels:
+    {{- include "aisoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: honeytokens-decoys
+spec:
+  replicas: {{ .Values.honeytokens.decoys.replicaCount | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "aisoc.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: honeytokens-decoys
+  template:
+    metadata:
+      labels:
+        {{- include "aisoc.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: honeytokens-decoys
+    spec:
+      containers:
+        - name: decoys
+          image: "{{ .Values.honeytokens.image.repository }}:{{ .Values.honeytokens.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.honeytokens.image.pullPolicy | default "IfNotPresent" }}
+          command: ["python", "serve.py", "decoys"]
+          ports:
+            - name: decoys
+              containerPort: 8015
+              protocol: TCP
+          env:
+            - name: HONEYTOKEN_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "aisoc.fullname" . }}-secrets
+                  key: honeytoken-database-url
+            - name: HONEYTOKEN_ALERT_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "aisoc.fullname" . }}-secrets
+                  key: honeytoken-alert-webhook-url
+                  optional: true
+            - name: HONEYTOKEN_DECOY_MARKER_DOMAIN
+              value: {{ .Values.honeytokens.decoys.markerDomain | default "corp.internal" | quote }}
+            - name: HONEYTOKEN_DECOY_TRUSTED_PROXIES
+              value: {{ .Values.honeytokens.decoys.trustedProxies | default "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" | quote }}
+          # A TCP probe: every path is a decoy or a 404, and a health route
+          # would tell an attacker what is listening.
+          livenessProbe:
+            tcpSocket:
+              port: decoys
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            tcpSocket:
+              port: decoys
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml (.Values.honeytokens.decoys.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "384Mi"))) | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aisoc.fullname" . }}-honeytokens-decoys
+  labels:
+    {{- include "aisoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: honeytokens-decoys
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8015
+      targetPort: decoys
+      protocol: TCP
+      name: decoys
+  selector:
+    {{- include "aisoc.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: honeytokens-decoys
+{{- end }}

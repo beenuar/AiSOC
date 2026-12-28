@@ -198,6 +198,13 @@ plan, the web application attack playbook and the tests that prove it. The
 pack gate resolves the fusion detections against the modules the fusion
 worker actually imports, so a pack cannot name one that never runs.
 
+## Decoys
+
+Decoys planted on your own sites (an environment file, an admin login, an
+API description, an upload) turn an agent's first look into an alert, tell
+it that it has won, and slow it down. See
+[Decoys for AI attack agents](./agent-decoys.md).
+
 ## Hunts for what agents leave behind
 
 Three hunts in the corpus look back over the event lake for traces of an

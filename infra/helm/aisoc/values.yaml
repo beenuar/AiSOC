@@ -431,6 +431,15 @@ honeytokens:
   replicaCount: 1
   tokenTtlDays: 90
   otelEndpoint: ""
+  # The decoy responder for AI attack agents: its own pod and Service, so the
+  # token API is never behind the listener a reverse proxy sends attackers to.
+  decoys:
+    enabled: false
+    replicaCount: 1
+    markerDomain: corp.internal
+    # Peers whose X-Forwarded-For is believed: the cluster's ingress.
+    trustedProxies: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    resources: {}
   image:
     repository: ghcr.io/beenuar/aisoc-honeytokens
     tag: ""              # defaults to Chart.AppVersion; first release tag was v11.1.0

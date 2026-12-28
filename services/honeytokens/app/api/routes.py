@@ -3,25 +3,29 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
-from app.models.honeytoken import Honeytoken, HoneytokenAlertOutbox, HoneytokenTrigger
+from app.decoys.catalog import DECOY_TOKEN_TYPE, new_decoy
+from app.decoys.catalog import KINDS as DECOY_KINDS
+from app.decoys.catalog import owns as decoy_owns
+from app.models.honeytoken import Honeytoken, HoneytokenTrigger
 from app.security.service_auth import require_service_auth
 from app.security.tenant_scope import (
     TenantPrincipal,
     require_console_or_service_auth,
     scoped_tenant_or_403,
 )
-from app.services.delivery import Disposition, deliver, trip_payload
+from app.services.delivery import Disposition, deliver
 from app.services.generator import TOKEN_GENERATORS, generate_token
 from app.services.outbox import record_attempt
+from app.services.trips import record_trip
 
 router = APIRouter(prefix="/api/v1/honeytokens", tags=["honeytokens"], dependencies=[Depends(require_service_auth)])
 
@@ -68,7 +72,11 @@ class TokenOut(BaseModel):
     description: str | None
     token_type: str
     token_value: str
-    metadata_: dict = Field(alias="metadata")
+    # Read from the ORM column (`metadata_`) and written as `metadata`. A plain
+    # `alias="metadata"` read the model's `.metadata` attribute, which on a
+    # SQLAlchemy model is the declarative `MetaData`, so every route returning
+    # a token answered 500 for any real row.
+    metadata_: dict = Field(validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
     status: str
     expires_at: datetime | None
     created_at: datetime
@@ -143,6 +151,87 @@ async def list_tokens(
     return [TokenOut.model_validate(row) for row in result.scalars().all()]
 
 
+# ---------------------------------------------------------------------------
+# Decoys for AI attack agents (app/decoys). Created only here, never through
+# the generic create route, because a decoy's metadata is what the responder
+# routes on and has to be generated whole.
+# ---------------------------------------------------------------------------
+
+
+class CreateDecoyRequest(BaseModel):
+    tenant_id: uuid.UUID | None = None
+    kind: str = Field(..., description=f"One of: {list(DECOY_KINDS)}")
+    host: str = Field(..., min_length=1, max_length=253, description="The site the decoy answers on, e.g. shop.example.com")
+    name: str | None = Field(None, max_length=256)
+    ttl_days: int | None = Field(None, ge=1, le=3650)
+    created_by: str | None = None
+
+
+def deployment(decoy: dict[str, Any]) -> dict[str, Any]:
+    """How the customer sends this decoy's traffic to the responder."""
+    location = f"{decoy['prefix']}/" if decoy.get("prefix") else decoy["path"]
+    exact = "" if decoy.get("prefix") else "= "
+    return {
+        "host": decoy["host"],
+        "paths": [location],
+        "nginx": (
+            f"location {exact}{location} {{\n"
+            f"    proxy_pass {settings.decoy_upstream};\n"
+            "    proxy_set_header Host $host;\n"
+            "    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
+            "}"
+        ),
+        "robots_lines": [] if decoy["kind"] == "robots" else [f"Disallow: {location}"],
+        "note": "Route only this path to the responder. Link to it from nowhere a person would follow.",
+    }
+
+
+@router.get("/decoys/kinds")
+async def decoy_kinds(principal: ScopedPrincipal) -> list[dict[str, str]]:
+    return [{"kind": kind, "path": path, "description": description} for kind, (path, description) in DECOY_KINDS.items()]
+
+
+@router.post("/decoys", status_code=201)
+async def create_decoy(body: CreateDecoyRequest, db: DB, principal: ScopedPrincipal) -> dict[str, Any]:
+    """Plant one decoy. Refused where any live decoy already answers."""
+    tenant_id = scoped_tenant_or_403(principal, body.tenant_id)
+    try:
+        decoy = new_decoy(body.kind, body.host, marker_domain=settings.decoy_marker_domain)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # Across tenants, deliberately: two decoys answering one host and path
+    # would leave the responder to pick a tenant, and a touch would be
+    # recorded against whichever it picked.
+    live = (
+        await db.execute(
+            select(Honeytoken.metadata_).where(
+                Honeytoken.token_type == DECOY_TOKEN_TYPE,
+                Honeytoken.status.in_(("active", "triggered")),
+            )
+        )
+    ).scalars()
+    for metadata in live:
+        other = (metadata or {}).get("decoy") or {}
+        if other.get("host") == decoy["host"] and (other.get("path") == decoy["path"] or decoy_owns(other, decoy["path"])):
+            raise HTTPException(status_code=409, detail="A decoy already answers on that host and path.")
+    ttl = body.ttl_days if body.ttl_days is not None else settings.token_ttl_days
+    token = Honeytoken(
+        tenant_id=tenant_id,
+        name=body.name or f"{body.kind} on {decoy['host']}",
+        description=DECOY_KINDS[body.kind][1],
+        token_type=DECOY_TOKEN_TYPE,
+        token_value=f"{decoy['host']}{decoy['path']}",
+        metadata_={"decoy": decoy},
+        status="active",
+        expires_at=datetime.now(UTC) + timedelta(days=ttl),
+        created_by=body.created_by,
+    )
+    db.add(token)
+    await db.commit()
+    await db.refresh(token)
+    return {"token": TokenOut.model_validate(token).model_dump(by_alias=True, mode="json"), "deployment": deployment(decoy)}
+
+
 # The four by-id routes below took no tenant at all and matched on `id`
 # alone, so a caller holding the service token could read, revoke or delete
 # any tenant's honeytoken by guessing or replaying its UUID. A route that
@@ -198,26 +287,6 @@ async def webhook_trigger(body: WebhookTriggerPayload, db: DB) -> dict:
     if not token:
         raise HTTPException(status_code=404, detail="Token not found")
 
-    now = datetime.now(UTC)
-
-    trigger = HoneytokenTrigger(
-        honeytoken_id=token.id,
-        tenant_id=token.tenant_id,
-        source_ip=body.source_ip,
-        user_agent=body.user_agent,
-        request_headers=body.headers,
-        request_body=body.body,
-        triggered_at=now,
-    )
-    db.add(trigger)
-
-    # Mark token as triggered on first touch
-    if token.status == "active":
-        token.status = "triggered"
-
-    await db.flush()
-    await db.refresh(trigger)
-
     # The journal row lands in the SAME transaction as the trigger, before
     # anything is delivered and before the caller is told the trip was
     # recorded (GHSA-9q6p-m345-h3hj, F58). Delivery used to be attempted
@@ -226,19 +295,18 @@ async def webhook_trigger(body: WebhookTriggerPayload, db: DB) -> dict:
     #
     # Committing the journal first means the worst case is a duplicate
     # delivery rather than a lost one, and the receiver can deduplicate on
-    # `trigger_id`, which every payload carries.
-    payload = trip_payload(
-        honeytoken_id=token.id,
-        tenant_id=token.tenant_id,
-        token_type=token.token_type,
-        token_name=token.name,
-        trigger_id=trigger.id,
+    # `trigger_id`, which every payload carries. `record_trip` is the one
+    # place that does it, shared with the decoy responder.
+    recorded = await record_trip(
+        db,
+        token,
         source_ip=body.source_ip,
-        triggered_at=now,
+        user_agent=body.user_agent,
+        headers=body.headers,
+        body=body.body,
     )
-    db.add(HoneytokenAlertOutbox(tenant_id=token.tenant_id, trigger_id=trigger.id, payload=payload))
-    await db.commit()
-    await db.refresh(trigger)
+    trigger, payload = recorded.trigger, recorded.payload
+    assert payload is not None  # alert=True always journals
 
     # Now try to deliver. A failure here costs nothing: the row is durable
     # and the drain will pick it up. `alert_sent` therefore reports whether

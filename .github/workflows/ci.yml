@@ -517,6 +517,14 @@ jobs:
       - name: Content packs resolve against the shipped corpus
         run: python3 scripts/check_content_packs.py
 
+      # Decoys answer attackers' agents on customers' own sites. They may
+      # mislead; they may not run, load or instruct anything. Renders every
+      # decoy kind on every path it owns and fails on active content.
+      - name: Every decoy response is passive
+        run: |
+          python3 scripts/check_decoys_are_passive.py --self-test
+          python3 scripts/check_decoys_are_passive.py
+
       # Wave 15. backup.sh backed up five stores and restore.sh
       # restored two, which is a backup nobody had proven they could
       # use. Runs in the direction that drifts — a store gains a

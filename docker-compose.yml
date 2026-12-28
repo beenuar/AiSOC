@@ -1873,6 +1873,50 @@ services:
       - aisoc
     restart: unless-stopped
 
+  honeytokens-decoys:
+    # The decoy responder for AI attack agents (services/honeytokens/app/decoys).
+    # Same image as `honeytokens`, a different process and port: it answers
+    # whoever the customer's reverse proxy sends to it, so the authenticated
+    # token API must never be behind the same listener. It applies no
+    # migrations (the `honeytokens` container owns the chain), connects as the
+    # runtime role only, and every response is passive
+    # (scripts/check_decoys_are_passive.py). Published on loopback like
+    # everything else; route only the decoy paths to it.
+    profiles: ["extras"]
+    image: ghcr.io/beenuar/aisoc-honeytokens:${AISOC_VERSION:-latest}
+    pull_policy: ${AISOC_PULL_POLICY:-missing}
+    container_name: aisoc-honeytokens-decoys
+    command: ["python", "serve.py", "decoys"]
+    depends_on:
+      honeytokens:
+        condition: service_healthy
+    ports:
+      - "${AISOC_BIND_ADDR:-127.0.0.1}:8016:8015"
+    environment:
+      OTEL_EXPORTER: ${OTEL_EXPORTER:-none}
+      DATABASE_URL: postgresql+asyncpg://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
+      AISOC_SERVICE_TOKEN: ${AISOC_SERVICE_TOKEN:-}
+      HONEYTOKEN_ALERT_WEBHOOK_URL: "${HONEYTOKEN_ALERT_WEBHOOK_URL:-}"
+      # The domain decoy markers are minted under, and the reverse proxies
+      # whose X-Forwarded-For is believed. Documented in
+      # apps/docs/docs/detections/agent-decoys.md.
+      HONEYTOKEN_DECOY_MARKER_DOMAIN: "${HONEYTOKEN_DECOY_MARKER_DOMAIN:-corp.internal}"
+      HONEYTOKEN_DECOY_TRUSTED_PROXIES: "${HONEYTOKEN_DECOY_TRUSTED_PROXIES:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}"
+    # A TCP connect, not an HTTP probe: every path this listener answers is
+    # either a decoy or a 404, and a health route would tell an attacker
+    # what is listening.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "python -c \"import socket; socket.create_connection(('127.0.0.1', 8015), 2).close()\" || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - aisoc
+    restart: unless-stopped
+
   purple-team:
     # Gated behind the `extras` profile: image isn't published to GHCR yet, so
     # `aisoc serve` skips it by default. Opt in with `--profile extras`.
