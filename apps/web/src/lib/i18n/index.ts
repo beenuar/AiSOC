@@ -27,8 +27,9 @@
 import { BASE_LOCALE, LOCALES, type LocaleCode } from './locales';
 import { en } from './messages/en';
 import { ar } from './messages/ar';
+import { fr } from './messages/fr';
 
-const CATALOGUES: Record<LocaleCode, unknown> = { en, ar };
+const CATALOGUES: Record<LocaleCode, unknown> = { en, ar, fr };
 
 /** Walk a dotted path, returning a string only if the leaf is one. */
 function lookup(catalogue: unknown, path: string): string | undefined {

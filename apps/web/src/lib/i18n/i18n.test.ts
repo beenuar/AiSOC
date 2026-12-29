@@ -104,12 +104,18 @@ describe('locales', () => {
   it('falls back to the base locale, not to an arbitrary supported one', () => {
     // "We do not have your language" should render the language the product
     // was written in.
-    expect(negotiateLocale(['fr', 'de'])).toBe(BASE_LOCALE);
+    expect(negotiateLocale(['de', 'ja'])).toBe(BASE_LOCALE);
     expect(negotiateLocale([])).toBe(BASE_LOCALE);
   });
 
+  it('matches French on its primary subtag', () => {
+    expect(negotiateLocale(['fr-FR', 'en'])).toBe('fr');
+    expect(negotiateLocale(['fr-CA'])).toBe('fr');
+  });
+
   it('rejects an unknown locale code', () => {
-    expect(isLocaleCode('fr')).toBe(false);
+    expect(isLocaleCode('de')).toBe(false);
+    expect(isLocaleCode('fr')).toBe(true);
     expect(isLocaleCode('en')).toBe(true);
   });
 });

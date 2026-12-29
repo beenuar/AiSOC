@@ -406,7 +406,10 @@ def event_to_row(message: dict[str, Any]) -> dict[str, Any] | None:
         "src_port": _as_int(_get(ocsf, "src_endpoint", "port")),
         "dst_port": _as_int(_get(ocsf, "dst_endpoint", "port")),
         "protocol": _as_str(ocsf.get("protocol") or _get(ocsf, "connection_info", "protocol_name")),
-        "src_hostname": _as_str(_get(ocsf, "device", "name") or _get(ocsf, "src_endpoint", "hostname")),
+        # The machine the event is about: device.name, or device.hostname as
+        # the syslog and generic templates write it, before src_endpoint,
+        # which for a forwarded event is often the relay.
+        "src_hostname": _as_str(_get(ocsf, "device", "name") or _get(ocsf, "device", "hostname") or _get(ocsf, "src_endpoint", "hostname")),
         "dst_hostname": _as_str(_get(ocsf, "dst_endpoint", "hostname")),
         "user_name": _as_str(_get(ocsf, "actor", "user", "name")),
         "process_name": _as_str(_get(ocsf, "process", "name")),
