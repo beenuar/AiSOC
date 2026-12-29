@@ -58,6 +58,7 @@ from app.api.v1.endpoints import (
     graph,
     graph_ws,
     health,
+    host_inventory,
     hunt_reports,
     hunts,
     identity_graph,
@@ -269,6 +270,7 @@ api_router.include_router(health.router)
 api_router.include_router(insights.router)
 api_router.include_router(sla.router)
 api_router.include_router(software_inventory.router)
+api_router.include_router(host_inventory.router)
 api_router.include_router(investigations.router)
 api_router.include_router(kill_switch.router)
 
