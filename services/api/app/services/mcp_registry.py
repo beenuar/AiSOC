@@ -323,6 +323,9 @@ async def update_server(
             command = changes.get("command")
     validate_target(transport=transport, url=url, command=command)
 
+    for field in ("timeout_seconds", "max_response_bytes"):
+        if field in changes and changes[field] is None:
+            raise McpRegistryError(f"{field} cannot be null; omit it to keep the current limit")
     if "tool_allowlist" in changes:
         row.tool_allowlist = _validate_allowlist(changes["tool_allowlist"])
     timeout_seconds = int(changes.get("timeout_seconds", row.timeout_seconds))
