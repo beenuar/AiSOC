@@ -73,6 +73,13 @@ describe('AgentClustersPanel', () => {
     expect(screen.getByText(/connect them to see an agent move between customers/)).toBeTruthy();
   });
 
+  it('shows the failure, not a crashed dashboard, when the answer has the wrong shape', async () => {
+    // What a proxy or a stale route returning the portfolio object would hand it.
+    listAgenticClusters.mockResolvedValue({ org_name: 'Example Operator', tenants: [] });
+    renderIt();
+    expect(await screen.findByText('Could not load agents across customers')).toBeTruthy();
+  });
+
   it('says so when the view cannot be loaded', async () => {
     listAgenticClusters.mockRejectedValueOnce(new Error('HTTP 500'));
     renderIt();

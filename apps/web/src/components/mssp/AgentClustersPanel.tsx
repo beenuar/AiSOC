@@ -68,11 +68,11 @@ export function AgentClustersPanel() {
       <div className="px-5 py-4 border-b border-gray-800/60">
         <h2 className="text-lg font-semibold text-white">{t('msspAgents.title')}</h2>
       </div>
-      {error ? (
+      {error || (data && !Array.isArray(data.clusters)) ? (
         <ErrorState
           title={t('msspAgents.loadFailed')}
           description={t('msspAgents.loadFailedHint')}
-          error={error}
+          error={error ?? new Error('unexpected response')}
           className="m-5"
         />
       ) : !data ? (
