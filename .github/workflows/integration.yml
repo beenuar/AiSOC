@@ -1934,6 +1934,10 @@ jobs:
           AI_RECORDER_LIVE_PG_DSN: postgresql://aisoc:aisoc_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
+          # Two of these tests read the alert builders in app.workers.consumer,
+          # which imports aiokafka at module level; this job's API install
+          # does not carry it. Same range as the isolation workflow.
+          pip install --quiet "aiokafka>=0.10,<0.15"
           python -m pytest tests/test_ai_asset_recorder_live.py -v --tb=short -rs | tee /tmp/ai-recorder.log
           grep -qE '[1-9][0-9]* passed' /tmp/ai-recorder.log \
             || { echo "::error::the AI recorder live suite did not report any passing test"; exit 1; }
