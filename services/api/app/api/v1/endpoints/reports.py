@@ -15,12 +15,12 @@ Author: Beenu <beenu@cyble.com>
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -225,8 +225,8 @@ async def get_artefact(
 )
 async def weekly_digest(
     fmt: str = Query("json", alias="format", pattern="^(json|html|pdf)$"),
-    period_start: datetime | None = Query(None, description="ISO timestamp; defaults to now-7d"),
-    period_end: datetime | None = Query(None, description="ISO timestamp; defaults to now"),
+    period_start: AwareDatetime | None = Query(None, description="ISO timestamp; defaults to now-7d"),
+    period_end: AwareDatetime | None = Query(None, description="ISO timestamp; defaults to now"),
     db: AsyncSession = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ) -> ExecutiveDigest | HTMLResponse | Response:
@@ -239,7 +239,9 @@ async def weekly_digest(
     * ``pdf``   — Server-side PDF generated via WeasyPrint (requires the
                   WeasyPrint native library stack; returns 503 when unavailable)
     """
-    if period_start and period_end and period_start >= period_end:
+    # Validate and query against the same instant when the caller omits the upper bound.
+    period_end = period_end or datetime.now(UTC)
+    if period_start is not None and period_start >= period_end:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="period_start must be earlier than period_end",
