@@ -50,7 +50,11 @@ _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 _NUMBER = re.compile(r"^\d+$")
 _HEX = re.compile(r"^[0-9a-fA-F]{16,}$")
 _TOKEN = re.compile(r"^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_\-]{24,}$")
-_EMAIL = re.compile(r"^[^@/\s]+@[^@/\s]+\.[^@/\s]+$")
+# Domain labels exclude the dot, so there is one way to split a domain and
+# matching stays linear on request data (the earlier `[^@/\s]+\.[^@/\s]+`
+# backtracked polynomially on long runs of '!.').
+_EMAIL = re.compile(r"^[^@/\s]{1,64}@[^@/\s.]+(?:\.[^@/\s.]+)+$")
+_EMAIL_MAX = 254
 _API = re.compile(r"^/(?:api|apis|graphql|rest|rpc|gql|v\d+)(?:/|$)|/api/|/v\d+/|\.json$", re.IGNORECASE)
 _HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
 
@@ -87,7 +91,7 @@ def segment(value: str) -> str:
         return "{uuid}"
     if _HEX.match(value):
         return "{hash}"
-    if _EMAIL.match(value):
+    if len(value) <= _EMAIL_MAX and _EMAIL.match(value):
         return "{email}"
     if _TOKEN.match(value):
         return "{token}"
