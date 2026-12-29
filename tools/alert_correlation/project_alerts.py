@@ -21,10 +21,13 @@ FROM alerts WHERE tenant_id=$1 AND created_at >= now() - $2 * interval '1 hour'
 ORDER BY created_at DESC, id LIMIT $3
 """
 
+# Alert.id alone is unique, and opening a case creates an Alert that has only an id.
+# Merge on the id so that node is adopted. A node held by another tenant is skipped.
 WRITE = """
 UNWIND $rows AS row
-MERGE (a:Alert {tenant_id:$tenant, id:row.id})
-SET a.connector_type=row.source, a.severity=row.severity
+MERGE (a:Alert {id:row.id})
+WITH a, row WHERE coalesce(a.tenant_id, $tenant) = $tenant
+SET a.tenant_id=$tenant, a.connector_type=row.source, a.severity=row.severity
 FOREACH (incident IN row.incidents |
   MERGE (i:Incident {tenant_id:$tenant, id:incident})
   MERGE (a)-[:PART_OF]->(i)
@@ -38,10 +41,11 @@ SET a.observed_hostname = head([x IN row.hosts | x.name]),
     a.observed_resource_keys = [x IN row.resources | x.key],
     a.observed_resource_names = [x IN row.resources | x.name]
 FOREACH (c IN row.accounts |
-  MERGE (ca:CloudAccount {tenant_id:$tenant, id:c.key})
-  SET ca.provider=c.provider, ca.account_id=c.name
-  MERGE (a)-[:INVOLVES]->(ca)
+  MERGE (ca:CloudAccount {id:c.key})
+  SET ca.tenant_id=$tenant, ca.provider=c.provider, ca.account_id=c.name
+  MERGE (a)-[:IN_ACCOUNT]->(ca)
 )
+RETURN count(a) AS written
 """
 
 
@@ -53,6 +57,7 @@ MERGE (a)-[e:SHARED_AWS_PRINCIPAL {
   principal:row.principal, left_alert:row.left_alert, right_alert:row.right_alert
 }]->(b)
 SET e.seconds_apart=row.seconds
+RETURN count(e) AS written
 """
 
 AWS_ACTOR = re.compile(
@@ -269,6 +274,14 @@ async def alert_cursor(db, tenant, hours, limit):
     return await db.cursor(READ, tenant, hours, limit + 1)
 
 
+async def write(graph, query, tenant, rows):
+    """Return the rows the graph wrote, which can be fewer than the rows sent."""
+    import neo4j
+
+    result = await graph.execute_query(neo4j.Query(query, timeout=20), tenant=tenant, rows=rows)
+    return result.records[0]["written"]
+
+
 async def run(args):
     import asyncpg
     import neo4j
@@ -322,15 +335,15 @@ async def run(args):
                             sources[kind, entity["key"]].add(row["source"])
                             counts[kind] += 1
                 if batch and args.apply:
-                    await graph.execute_query(neo4j.Query(WRITE, timeout=20), tenant=tenant, rows=batch)
-                    counts["committed_alerts"] += len(batch)
+                    written = await write(graph, WRITE, tenant, batch)
+                    counts["committed_alerts"] += written
+                    counts["skipped_alerts"] += len(batch) - written
             evidence = candidates(observations)
             counts["incident_candidates"] = len(evidence)
             if args.apply:
                 for start in range(0, len(evidence), 100):
                     batch = evidence[start : start + 100]
-                    await graph.execute_query(neo4j.Query(EVIDENCE, timeout=20), tenant=tenant, rows=batch)
-                    counts["committed_candidates"] += len(batch)
+                    counts["committed_candidates"] += await write(graph, EVIDENCE, tenant, batch)
             for (kind, _), connectors in sources.items():
                 if len(connectors) > 1:
                     counts["shared_" + kind] += 1

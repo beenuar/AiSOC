@@ -1,7 +1,15 @@
+import argparse
+import asyncio
 import json
+import sys
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID
 
-from tools.alert_correlation.project_alerts import candidates, project
+import pytest
+
+from tools.alert_correlation.project_alerts import candidates, project, run
 
 ACCOUNT = "123456789012"
 
@@ -134,11 +142,59 @@ def test_unresolved_observations_do_not_create_competing_entity_ids():
     assert "a.observed_resource_keys" in WRITE
 
 
-def test_tenant_is_set_locally_before_opening_the_alert_cursor():
-    import asyncio
-    from unittest.mock import AsyncMock
-    from uuid import UUID
+def test_writes_merge_on_the_constrained_key_and_guard_the_tenant():
+    """`Alert.id` and `CloudAccount.id` are unique on their own, and a case creates an Alert with only an id.
 
+    Merging on `{tenant_id, id}` misses that node and then violates the constraint.
+    """
+    from tools.alert_correlation.project_alerts import WRITE
+
+    assert "MERGE (a:Alert {id:row.id})" in WRITE
+    assert "WHERE coalesce(a.tenant_id, $tenant) = $tenant" in WRITE
+    assert "MERGE (ca:CloudAccount {id:c.key})" in WRITE
+    # The incident context queries walk INVOLVES two hops, so an account must not become a hub on it.
+    assert "INVOLVES" not in WRITE
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_run_reports_what_the_graph_wrote_and_preview_writes_nothing(monkeypatch, capsys, apply):
+    queries = []
+
+    class Graph:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute_query(self, query, **params):
+            queries.append(query)
+            return SimpleNamespace(records=[{"written": 1}])
+
+    cursor = SimpleNamespace(fetch=AsyncMock(side_effect=[[FIRST, FIRST | {"id": "alert-9"}], []]))
+    db = MagicMock(execute=AsyncMock(), close=AsyncMock(), cursor=AsyncMock(return_value=cursor))
+    db.transaction.return_value = Graph()
+    neo4j = SimpleNamespace(
+        AsyncGraphDatabase=SimpleNamespace(driver=lambda *a, **k: Graph()),
+        Query=lambda text, timeout: text,
+    )
+    monkeypatch.setitem(sys.modules, "asyncpg", SimpleNamespace(connect=AsyncMock(return_value=db)))
+    monkeypatch.setitem(sys.modules, "neo4j", neo4j)
+    for name in ("DATABASE_URL", "NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD"):
+        monkeypatch.setenv(name, "unused")
+
+    asyncio.run(run(argparse.Namespace(tenant=UUID(int=1), hours=2, limit=100, apply=apply)))
+    report = json.loads(capsys.readouterr().out)
+    assert report["scanned"] == 2
+    if apply:
+        assert (report["committed_alerts"], report["skipped_alerts"]) == (1, 1)
+    else:
+        assert "committed_alerts" not in report
+        assert all(q.startswith("EXPLAIN ") for q in queries)
+    db.close.assert_awaited_once()
+
+
+def test_tenant_is_set_locally_before_opening_the_alert_cursor():
     from tools.alert_correlation.project_alerts import READ, alert_cursor
 
     db = AsyncMock()

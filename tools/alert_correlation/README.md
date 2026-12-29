@@ -13,7 +13,12 @@ AiSOC has no built-in `coralogix` connector. That branch only runs for a custom 
 The alert payload lacks authoritative host, user and resolved identity IDs. Hostnames, actor names, source IPs
 and resource references therefore stay on the Alert as `observed_*` properties. This leaves canonical Host,
 User and Identity nodes and their existing links untouched. CloudAccount uses the same tenant, provider and
-account ID key as the context importer. The read-only transaction sets `app.current_tenant_id` locally for
+account ID key as the context importer, and alerts reach it through the existing `IN_ACCOUNT` relationship.
+Alerts are merged on `id`, the property the product's constraint covers, so an Alert that a case created first
+is completed in place. An Alert already held by another tenant is left alone and counted in `skipped_alerts`.
+
+`Incident` nodes and their `PART_OF` and `SHARED_AWS_PRINCIPAL` relationships belong to this tool. The console
+and the incident context queries do not read them. The read-only transaction sets `app.current_tenant_id` locally for
 row-level security and retains the explicit tenant filter.
 
 ## Run
@@ -60,6 +65,7 @@ Run `python -m pytest -q tests/tools/test_alert_correlation.py` for projection a
 Coralogix permutations. These observations are stored on the alert and cannot join incidents.
 `vendor_references` counts alerts carrying a service and vendor alert ID. These references can
 overlap with `unlinked` because they identify a finding without identifying an affected resource.
+`committed_alerts` and `committed_candidates` count what the graph wrote, not what was sent.
 Each alert retains up to 64 distinct sorted values per list. JumpCloud resource observations
 require an organization, resource type and ID in the nested `raw_data.raw_event` payload.
 
