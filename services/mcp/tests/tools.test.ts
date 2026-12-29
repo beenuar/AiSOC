@@ -80,6 +80,8 @@ const EXPECTED_TOOLS = [
   "aisoc_agentic_exposure",
   "aisoc_exposed_secrets",
   "aisoc_promote_agentic_actor_indicators",
+  // Hosts that send telemetry, their collectors, and expected sources.
+  "aisoc_host_inventory",
   // The MCP gateway's per-agent allow-lists.
   "aisoc_mcp_gateway_policies",
   // Training mode scenarios and scores.
