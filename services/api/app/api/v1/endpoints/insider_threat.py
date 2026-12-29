@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,6 +65,12 @@ class RiskProfileOut(BaseModel):
     updated_at: str
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("last_evaluated_at", "updated_at", mode="before")
+    @classmethod
+    def _profile_timestamp(cls, value: object) -> object:
+        # PostgreSQL returns datetimes for these two string fields on both reads and saves.
+        return value.isoformat() if isinstance(value, datetime) else value
 
 
 class WatchlistUpdate(BaseModel):

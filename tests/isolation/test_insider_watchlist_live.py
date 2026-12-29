@@ -289,3 +289,51 @@ async def test_hr_door_lists_a_departing_member_end_to_end(pools, session_factor
         second = await sweep_hr(db)
         await db.commit()
     assert second.hr_watchlisted == 0
+
+
+async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps(session_factory, monkeypatch):
+    """The profile and the watchlist response share the same timestamp contract."""
+    import httpx
+    from app.api.v1 import deps
+    from app.db import database
+    from app.db.rls import set_rls_context
+    from app.main import create_application
+    from app.middleware import audit_middleware
+    from app.models.insider_threat import UserRiskProfile
+    from app.models.tenant import Tenant, User
+    from sqlalchemy import insert, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    tenant, actor, profile = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    email = f"operator-{actor.hex}@example.test"
+
+    # Keep the handler, its lookback case and the middleware under one outer rollback.
+    async with session_factory() as outer:
+        await outer.execute(insert(Tenant).values(id=tenant, name="Profile test", slug=f"profile-{tenant.hex}"))
+        await set_rls_context(outer, tenant)
+        await outer.execute(
+            insert(User).values(id=actor, tenant_id=tenant, email=email, username=actor.hex, hashed_password="x", role="admin")
+        )
+        await outer.execute(insert(UserRiskProfile).values(id=profile, tenant_id=tenant))
+        sessions = async_sessionmaker(await outer.connection(), expire_on_commit=False, join_transaction_mode="create_savepoint")
+        for module in (database, audit_middleware):
+            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        app = create_application()
+        app.dependency_overrides[deps.get_current_user] = lambda: deps.CurrentUser(actor, tenant, "admin", email)
+        path = "/api/v1/insider-threat/profiles"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            for listed in (True, False):
+                response = await client.patch(f"{path}/{profile}/watchlist", json={"is_watchlisted": listed, "watchlist_reason": "Fixture"})
+                detail = await client.get(f"{path}/{profile}")
+                profiles = await client.get(path)
+                assert response.status_code == detail.status_code == profiles.status_code == 200
+                saved = await outer.scalar(
+                    select(UserRiskProfile)
+                    .where(UserRiskProfile.id == profile, UserRiskProfile.tenant_id == tenant)
+                    .execution_options(populate_existing=True)
+                )
+                assert saved.is_watchlisted is listed
+                for row in (response.json(), detail.json(), profiles.json()[0]):
+                    assert row["is_watchlisted"] is listed
+                    assert datetime.fromisoformat(row["last_evaluated_at"]) == saved.last_evaluated_at
+                    assert datetime.fromisoformat(row["updated_at"]) == saved.updated_at
