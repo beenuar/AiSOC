@@ -1121,6 +1121,18 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_mssp_delegated_session_live.py -v --tb=short'
 
+      - name: Chat collection and retention decisions are audited (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_chat_retention_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/chat-retention-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/chat-retention-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/chat-retention-live.log; then
+            echo '::error::the chat retention test must execute against PostgreSQL'
+            exit 1
+          fi
+
       # Both read AISOC_TEST_POSTGRES_DSN and skip without it, and no workflow
       # set it, so they had only ever skipped in CI. They run as the
       # NOBYPASSRLS runtime role, the one production connects as.
