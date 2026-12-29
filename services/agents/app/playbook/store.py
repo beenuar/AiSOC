@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -149,9 +150,21 @@ class PlaybookStore:
         except Exception as exc:
             logger.error("Failed to load playbooks: %s", exc)
 
-    def _save(self) -> None:
-        data = [pb.model_dump() for pb in self._playbooks.values()]
-        self._manifest_path.write_text(json.dumps(data, indent=2))
+    def _save(self, pending: dict[str, Playbook]) -> None:
+        # Write beside the manifest so replacement is atomic on the same filesystem.
+        # A failed edit must never be visible in memory or included in a later save.
+        data = [pb.model_dump() for pb in pending.values()]
+        tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self._dir, prefix=".index-", delete=False)
+        try:
+            with tmp:
+                json.dump(data, tmp, indent=2)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp.name, self._manifest_path)
+        except BaseException:
+            Path(tmp.name).unlink(missing_ok=True)
+            raise
+        self._playbooks = pending
 
     # ------------------------------------------------------------------
     # CRUD
@@ -203,8 +216,7 @@ class PlaybookStore:
         # whatever the request body said. Validating a body-supplied owner
         # would leave a value to get wrong; there is no such value.
         playbook = playbook.model_copy(update={"created_at": now, "updated_at": now, "tenant_id": tenant_id})
-        self._playbooks[playbook.id] = playbook
-        self._save()
+        self._save({**self._playbooks, playbook.id: playbook})
         return playbook
 
     def update(self, playbook_id: str, data: dict[str, Any], *, tenant_id: str) -> Playbook | None:
@@ -215,16 +227,16 @@ class PlaybookStore:
         data = {k: v for k, v in data.items() if k != "tenant_id"}
         data["updated_at"] = now
         updated = pb.model_copy(update=data)
-        self._playbooks[playbook_id] = updated
-        self._save()
+        self._save({**self._playbooks, playbook_id: updated})
         return updated
 
     def delete(self, playbook_id: str, *, tenant_id: str) -> bool:
         pb = self._playbooks.get(playbook_id)
         if pb is None or not self._owned(pb, tenant_id):
             return False
-        del self._playbooks[playbook_id]
-        self._save()
+        pending = self._playbooks.copy()
+        del pending[playbook_id]
+        self._save(pending)
         return True
 
     # ------------------------------------------------------------------
@@ -279,12 +291,12 @@ class PlaybookStore:
         from .templates import STARTER_PLAYBOOKS
 
         now = datetime.now(UTC).isoformat()
-        count = 0
+        pending: dict[str, Playbook] = {}
         for pb_dict in STARTER_PLAYBOOKS:
             pb = Playbook.model_validate(pb_dict)
             pb = pb.model_copy(update={"tenant_id": None, "created_at": now, "updated_at": now})
-            self._playbooks[pb.id] = pb
-            count += 1
-        self._save()
+            pending[pb.id] = pb
+        self._save(pending)
+        count = len(pending)
         logger.info("Seeded %d default playbooks", count)
         return count
