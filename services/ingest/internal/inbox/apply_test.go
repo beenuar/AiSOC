@@ -523,3 +523,27 @@ func TestCanonicalSeverity_CoversAllOCSFLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestApply_GenericJSONFilesAForwardedEventUnderItsMachine(t *testing.T) {
+	// A Windows event relayed by a Fluent Bit collector names the machine as
+	// Computer and the collector as hostname. The machine must reach the
+	// device, which the lake reads first, or every forwarded event is filed
+	// under the collector.
+	registry := NewRegistry()
+	if err := registry.LoadEmbedded(); err != nil {
+		t.Fatalf("LoadEmbedded: %v", err)
+	}
+	tmpl, err := registry.Get("generic-json")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	out := tmpl.Apply(map[string]any{"Computer": "WS-01", "hostname": "fluentbit-site-a", "message": "4624"}, "t", "inbox:generic-json", "2026-12-28T10:00:00Z")
+	device, _ := out["device"].(map[string]any)
+	if device["hostname"] != "WS-01" {
+		t.Errorf("device.hostname = %v; want the machine named by Computer", device["hostname"])
+	}
+	src, _ := out["src_endpoint"].(map[string]any)
+	if src["hostname"] != "fluentbit-site-a" {
+		t.Errorf("src_endpoint.hostname = %v", src["hostname"])
+	}
+}
