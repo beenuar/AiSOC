@@ -778,7 +778,8 @@ llmGateway:
       memory: 256Mi
     limits:
       cpu: 500m
-      memory: 512Mi
+      # Leave room above the observed 500Mi working set for inference bursts.
+      memory: 1Gi
   # Rendered into a ConfigMap. Kept minimal here; a deployment with its
   # own model routing replaces this wholesale.
   config: |

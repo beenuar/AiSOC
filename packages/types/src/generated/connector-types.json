@@ -10,8 +10,8 @@
     "aliases": 2,
     "canonical-fold": 5,
     "profile": 7,
-    "registry": 102,
-    "total": 114
+    "registry": 103,
+    "total": 115
   },
   "generatedFrom": [
     "services/connectors/app/connectors/__init__.py",
@@ -19,6 +19,7 @@
   ],
   "members": [
     "abnormal_security",
+    "acronis_cyber_protect",
     "ai_gateway",
     "ai_guardrail",
     "ai_runtime",
@@ -135,6 +136,7 @@
   ],
   "origins": {
     "abnormal_security": "registry",
+    "acronis_cyber_protect": "registry",
     "ai_gateway": "registry",
     "ai_guardrail": "profile",
     "ai_runtime": "profile",
