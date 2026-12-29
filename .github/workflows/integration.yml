@@ -1124,15 +1124,15 @@ jobs:
       # Both read AISOC_TEST_POSTGRES_DSN and skip without it, and no workflow
       # set it, so they had only ever skipped in CI. They run as the
       # NOBYPASSRLS runtime role, the one production connects as.
-      - name: Alert stats are one grouped statement (live Postgres)
+      - name: Alert stats and weekly digest totals (live Postgres)
         working-directory: services/api
         env:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_stats_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/alert-stats-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_stats_live.py tests/test_admin_history_weekly_digest_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/alert-stats-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/alert-stats-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/alert-stats-live.log; then
-            echo '::error::alert stats live test must execute against PostgreSQL; a skip is not passing evidence'
+            echo '::error::alert stats and digest tests must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
           fi
 
