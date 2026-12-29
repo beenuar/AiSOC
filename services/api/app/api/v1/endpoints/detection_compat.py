@@ -27,15 +27,17 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.models.detection_rule import DetectionRule
 from app.services import rule_fixtures
+from app.services.audit import emit_audit
 from app.services.builtin_rules import builtin_by_uuid
 from app.services.detection_catalogue import (
     CatalogueFilters,
@@ -1125,6 +1127,7 @@ async def get_detection_coverage(
 @router.post("/rules/bulk-toggle", response_model=BulkToggleResponse)
 async def bulk_toggle_rules(
     body: BulkToggleBody,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
 ) -> BulkToggleResponse:
@@ -1197,11 +1200,41 @@ async def bulk_toggle_rules(
         await db.commit()
         return BulkToggleResponse(updated=0, skipped=skipped, refused=refused)
 
-    now = datetime.now(UTC)
-    await db.execute(update(DetectionRule).where(DetectionRule.id.in_(owned)).values(status=target_status, updated_at=now, author=actor))
+    # A rule can disappear between selection and the write. Report and
+    # audit only rows that the database actually updated.
+    saved = set(
+        await db.scalars(
+            update(DetectionRule)
+            .where(DetectionRule.id.in_(owned), DetectionRule.tenant_id == current_user.tenant_id)
+            .values(status=target_status, updated_at=datetime.now(UTC), author=actor)
+            .returning(DetectionRule.id)
+        )
+    )
+    skipped.extend(raw for rid, raw in parsed.items() if rid in owned and rid not in saved)
+    if saved:
+        # Preserve request order and bound the list even for a whole catalogue.
+        rule_ids = list(islice((str(rid) for rid in parsed if rid in saved), 100))
+        await emit_audit(
+            db=db,
+            tenant_id=current_user.tenant_id,
+            actor_id=None if current_user.role == "api_service" else current_user.user_id,
+            actor_email=current_user.email,
+            api_key_prefix=current_user.api_key_prefix,
+            request=request,
+            action="detection.rule.bulk_toggle",
+            resource="detection_rule",
+            changes={
+                "enabled": body.enabled,
+                "updated": len(saved),
+                "skipped": len(skipped),
+                "refused": len(refused),
+                "rule_ids": rule_ids,
+                "omitted_ids": len(saved) - len(rule_ids),
+            },
+        )
     await db.commit()
 
-    return BulkToggleResponse(updated=len(owned), skipped=skipped, refused=refused)
+    return BulkToggleResponse(updated=len(saved), skipped=skipped, refused=refused)
 
 
 @router.get("/drift", response_model=DriftResponse)

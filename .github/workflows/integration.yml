@@ -1140,13 +1140,13 @@ jobs:
       # rolls back, as the NOBYPASSRLS runtime role — the same role and the
       # same fixture shape as the alert-stats step above, and the only role
       # check_runtime_db_role.py permits behind AISOC_TEST_POSTGRES_DSN.
-      - name: Rule noise is measured per tenant (live Postgres)
+      - name: Rule noise and bulk changes are recorded per tenant (live Postgres)
         working-directory: services/api
         env:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py tests/test_admin_history_detection_bulk_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/rule-noise-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/rule-noise-live.log; then
             echo '::error::the rule noise live test must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
