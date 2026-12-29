@@ -78,6 +78,9 @@ async def sweep_once() -> dict[str, int]:
     # stage came due in the same tick as its TTL should escalate, not be
     # cancelled with no outcome for the run to read.
     verifications = await engine.resume_due_verifications()
+    # Before expiry, for the same reason: an approval whose escalation and
+    # deadline land in one tick should still reach the admins first.
+    escalated = await engine.escalate_due_approvals()
     # Wave-2 6.3. One statement expires the due pauses and hands back what
     # each one declared about its deadline, because the declaration lives
     # on a row the expiry stops being `waiting` — a separate read would
@@ -87,17 +90,20 @@ async def sweep_once() -> dict[str, int]:
     # default, so every existing playbook is unaffected.
     expired = await playbook_pause.expire_due_returning()
     timeouts = await engine.run_timeout_outcomes(expired)
-    if resumed or verifications or expired or timeouts:
+    if resumed or verifications or escalated or expired or timeouts:
         logger.info(
-            "playbook_sweeper: resumed %d wait(s), finished %d verification(s), ran %d timeout outcome(s), expired %d pause(s)",
+            "playbook_sweeper: resumed %d wait(s), finished %d verification(s), escalated %d approval(s), "
+            "ran %d timeout outcome(s), expired %d pause(s)",
             len(resumed),
             len(verifications),
+            len(escalated),
             len(timeouts),
             len(expired),
         )
     return {
         "resumed": len(resumed),
         "verifications": len(verifications),
+        "escalated": len(escalated),
         "timeout_outcomes": len(timeouts),
         "expired": len(expired),
     }

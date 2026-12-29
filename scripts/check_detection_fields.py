@@ -301,6 +301,9 @@ _BASELINE_DERIVED_FIELDS = frozenset(
         "baseline_location_rarity",
         "baseline_principal_volume_z",
         "baseline_peer_deviation",
+        # Set when an agent, app, token or service account acted for the
+        # principal (ingest's `activity.actor.kind`, lifted by fusion).
+        "baseline_delegated_by",
         # Sub-principal baselines (wave-2 7.3, and wave-2 1.4's mechanism).
         # `baselines.SUB_PRINCIPAL_FIELDS` generates these from its keys, so
         # a kind added there must be added here too — which is precisely

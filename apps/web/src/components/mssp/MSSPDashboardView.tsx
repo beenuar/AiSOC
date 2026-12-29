@@ -30,6 +30,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { useLocale } from '@/components/i18n/LocaleProvider';
 import { formatDate, type LocaleCode } from '@/lib/i18n';
 import { HostsPerCustomerPanel } from '@/components/mssp/HostsPerCustomerPanel';
+import { AgentClustersPanel } from '@/components/mssp/AgentClustersPanel';
 
 type TenantFilter = 'all' | 'critical' | 'sla' | 'no-connectors';
 
@@ -446,6 +447,7 @@ export default function MSSPDashboardView() {
         )}
       </section>
 
+      <AgentClustersPanel />
       <HostsPerCustomerPanel />
 
       <section className="rounded-xl border border-gray-800/60 bg-gray-900/40 overflow-hidden">

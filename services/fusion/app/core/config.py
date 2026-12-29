@@ -146,6 +146,10 @@ class Settings(BaseSettings):
     # a web shell's upgrade chain per host, rotating webhook and callback
     # endpoints per source, and a source's first call to a model API.
     agentic_behaviours_enabled: bool = Field(default=True, alias="AISOC_AGENTIC_BEHAVIOURS_ENABLED")
+    #: Watch every event for the hostnames planted in the tenant's decoys
+    #: (services/honeytokens/app/decoys). Reads the decoys' rows; with no
+    #: honeytokens tables there are no markers and nothing is reported.
+    decoy_markers_enabled: bool = Field(default=True, alias="AISOC_DECOY_MARKERS_ENABLED")
     # Wave 2 item 2.4 — API behaviour from access logs. Off unless a tenant
     # opts in, which the plan requires and the cost justifies: templating
     # every access-log line is hot-path work, and most deployments ingest no

@@ -190,5 +190,10 @@ KNOWN_CAPABILITIES: frozenset[str] = frozenset(
         "remove_workspace_member",
         "restore_spend_cap",
         "set_spend_cap",
+        # EDGE RULES AGAINST AI ATTACK AGENTS
+        "allow_fingerprint",
+        "block_fingerprint",
+        "remove_virtual_patch",
+        "virtual_patch",
     }
 )

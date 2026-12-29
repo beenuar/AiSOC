@@ -89,6 +89,18 @@ one caller, an agent reaching a resource outside its declared scope. These
 need history and correlation, which is what a SOC platform has and a
 request-path guardrail does not.
 
+**Agents in your SaaS and cloud audit logs have baselines of their own.**
+When a mail assistant reads a mailbox or a coding agent pushes to a
+repository, the vendor's audit record usually names the person it acted for.
+Ingest reads the vendor's own field for what kind of actor it was
+(`activity.actor.kind`, never guessed), and when that is an AI agent UEBA
+scores the event against the agent, not the person. Otherwise the person's
+baseline would learn a machine's habits and the agent, which is what a
+hijacking changes, would have no baseline at all. An alert about what the
+agent did looks the agent's behavioural anomaly up first, so an agent acting
+out of character raises the confidence of the alert about it. An agent event
+with no agent identity falls back to the person; nothing is invented.
+
 ## AiSOC's own MCP server is monitored
 
 `services/mcp` emits the same telemetry as any other monitored asset, through
