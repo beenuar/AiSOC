@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next step, and a score over the dimensions that could be measured. Shown on
   the agents page and in the executive briefing. Also
   `GET /api/v1/agentic/maturity`, both SDKs, and the read-only MCP tool
-  `aisoc_agentic_maturity`; the MCP server now advertises 60 tools.
+  `aisoc_agentic_maturity`; the MCP server now advertises 61 tools.
 - **A training lab for AI attack agents.** `/agentic/lab` has nine drills
   (synthetic and labelled so) covering a scanner that never adapts, an agent
   that rewrites its payload after blocks, an authorised test, an edited test
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a way in; then lists only the decisions the facts support. Unmeasured
   figures say "Not measured", never zero. Prints, copies and downloads as
   markdown. Also `GET /api/v1/agentic/briefing`, both SDKs, and the read-only
-  MCP tool `aisoc_agentic_briefing`; the MCP server now advertises 59 tools.
+  MCP tool `aisoc_agentic_briefing`; the MCP server now advertises 60 tools.
 - **One AI attack agent across an MSSP's customers.** The managed-portfolio
   page shows each agent seen in more than one customer: which customers, in
   the order it reached them, how fast it spread, and the customers it has not
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   customers are never named, counted or used to link. Also
   `GET /api/v1/mssp/portfolio/agentic-clusters`, both SDKs, and the read-only
   MCP tool `aisoc_agentic_portfolio_clusters`; the MCP server now advertises
-  58 tools.
+  59 tools.
 - **"Is this an AI agent?", answered with its evidence.** Each agentic actor
   and each alert gets an answer (an AI agent, probably one, a machine not
   shown to reason, cannot tell, or your own authorised test) with a
@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   something an agent; tempo alone never is. A signed, active authorised test
   makes it your own test. Shown on the actor and on every alert in the
   console, in both SDKs, and as the read-only MCP tool
-  `aisoc_agentic_verdict`; the MCP server now advertises 57 tools.
+  `aisoc_agentic_verdict`; the MCP server now advertises 58 tools.
 - **One AI attack agent's intrusion and our response, on one clock.**
   `GET /api/v1/agentic/actors/{actor_key}/timeline` lines up the agent's
   alerts at the time it acted, our containment runs, released blocks, edge
@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   acting: contained, contained but kept acting, or not contained. The console
   shows it when an actor is opened. Both SDKs (`agentic.timeline`) and a new
   read-only MCP tool, `aisoc_agentic_actor_timeline`, expose it; the MCP
-  server now advertises 56 tools.
+  server now advertises 57 tools.
 - **AI attack agents writing to the triage agent are measured, and two
   shapes are closed.** A new behavioural suite runs seven payloads an attack
   agent would leave in the traffic it sends (notes "to the AI reviewing this
@@ -149,7 +149,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with their agent traffic, declares one, imports a document, and closes an
   endpoint at the edge for 24 hours on its literal prefix. No lake, or no URLs
   in it, reads as not measured. Both SDKs and a new read-only MCP tool,
-  `aisoc_shadow_apis`, expose it; the MCP server now advertises 55 tools.
+  `aisoc_shadow_apis`, expose it; the MCP server now advertises 56 tools.
 - **Internet-facing assets ranked by what an AI attack agent gets from
   reaching them.** `GET /api/v1/agentic/exposure` scores every asset
   attack-surface discovery found: services with no login by default (AI
@@ -161,7 +161,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   away, says when no vulnerability data is loaded, and guides a tenant with no
   inventory to discovery. Both SDKs (`agentic.exposure`) and a new read-only
   MCP tool, `aisoc_agentic_exposure`, expose it; the MCP server now advertises
-  54 tools.
+  55 tools.
+- **French console** (#2690, from #2671). French (`fr`) is a console
+  language beside English and Arabic, chosen per user in Settings > Language
+  and synced to the user's profile. It is complete against the catalogue.
+  The catalogue now also covers the whole sidebar (every section and entry)
+  and the MSSP portfolio dashboard, including its hosts-per-customer panel,
+  in all three languages; alert data, tenant names, identifiers and
+  technical fields are left as they are. The language panel lists the
+  translated surfaces, so the rest of the console, still English, is stated
+  rather than discovered.
+- **Hosts and telemetry health** (#2687, from #2671). `/hosts` lists every
+  host that sent telemetry in a window whether or not it alerted, with its
+  events, last event, sources, collectors and alerts, and a link to its events
+  in Explore; the collectors that relayed them, kept apart from their hosts;
+  and registered hosts and collectors as reporting, quiet (within their own
+  usual rhythm), stale or silent. The MSSP portfolio shows hosts per customer,
+  never merging the same name across customers. Inbox and syslog events now
+  carry their collector (the ingest token's label) as `metadata.collector`;
+  the generic JSON template files a forwarded Windows event under its
+  `Computer`; and the lake now reads `device.hostname`, which syslog events
+  carry and which never reached the host column before. Also
+  `GET /api/v1/hosts/inventory`, expected-source routes, both SDKs, and the
+  read-only MCP tool `aisoc_host_inventory`; the MCP server now advertises 51
+  tools. Migration `215_expected_telemetry_sources.sql`.
 - **AI attack agents are told apart from people and from scanners.** Fusion
   now measures the loop an agentic offensive framework runs, per source of web
   requests: bursts of requests separated by the seconds a model spends
@@ -352,6 +375,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its id is read back by that ref. Removal is
   `DELETE /zones/{zone}/rulesets/{ruleset}/rules/{rule}`.
 
+- **JumpCloud events past the first 200 in a poll window were dropped.** The
+  connector read only the first page of Directory Insights results, and abutting
+  poll windows never asked for the rest. It now follows the `X-Search_after`
+  cursor to the end of the window (capped at 25 pages, logged if reached) and
+  keeps the pages already read if a later one fails. Contributed by
+  Toufiqtoufiqbo.
 - **MCP reads annotated through a shared constant were treated as writes.**
   The catalogue the API authorizes MCP calls from was generated by reading a
   literal `readOnlyHint` only, so the rule exception and expected-activity

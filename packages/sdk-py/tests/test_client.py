@@ -358,6 +358,33 @@ async def test_agentic_maturity(httpx_mock: HTTPXMock) -> None:
         assert (await client.agentic.maturity())["score"] == 43
 
 
+async def test_hosts_inventory_and_expected_sources(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{BASE_URL}/api/v1/hosts/inventory?hours=168&limit=200&q=WS",
+        json={"hosts": [{"host": "WS-01"}]},
+    )
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/api/v1/hosts/expected", json={"id": "e1"}, status_code=201
+    )
+    httpx_mock.add_response(
+        method="DELETE", url=f"{BASE_URL}/api/v1/hosts/expected/e1", status_code=204
+    )
+    async with AiSOCClient(base_url=BASE_URL, token=TOKEN) as client:
+        assert (await client.hosts.inventory(hours=168, q="WS"))["hosts"][0]["host"] == "WS-01"
+        assert (
+            await client.hosts.add_expected("collector", "fluentbit-site-a", stale_after_minutes=30)
+        )["id"] == "e1"
+        await client.hosts.remove_expected("e1")
+    sent = json.loads(httpx_mock.get_requests()[1].content)
+    assert sent == {
+        "kind": "collector",
+        "name": "fluentbit-site-a",
+        "stale_after_minutes": 30,
+        "note": "",
+    }
+
+
 async def test_agentic_behaviours(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         method="GET",
