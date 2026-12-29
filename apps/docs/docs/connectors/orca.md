@@ -144,8 +144,16 @@ since the last ingested one. That is the expected steady state for a quiet
 tenant.
 
 **`orca.fetch_failed` with `reason=rate_limited`** — Orca answered HTTP 429.
-The poll returns nothing and the next one re-reads the window; if it
+The poll is recorded as failed and the next one re-reads the window; if it
 persists, lengthen the polling interval.
+
+**The connector turns unhealthy after a poll** — the first request of the poll
+failed, so nothing was read and the last sync time did not move. The
+`orca.fetch_failed` log line carries the HTTP `status`, or a `reason` of
+`html_response`, `invalid_json` or `rate_limited`; `orca.fetch_exception` names
+a connection error or timeout. `html_response` means **API URL** points at the
+Orca web console: use the API address described below. The connector returns to
+healthy on the next successful poll, including one that finds no new alerts.
 
 **Tenant on a region-specific endpoint** — set the **API URL** field to
 the regional value (e.g. `https://api.eu.orcasecurity.io`). The console

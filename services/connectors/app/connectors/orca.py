@@ -214,8 +214,8 @@ class OrcaConnector(BaseConnector):
         window_end = datetime.now(UTC)
         # Two intervals of overlap plus the persisted cursor: the scheduler
         # drops a run when the previous poll is still active, and a failed
-        # poll returns nothing, so without the overlap the interval between
-        # two good polls would never be requested. apply_checkpoint below
+        # poll raises without reading anything, so without the overlap the
+        # interval between two good polls would never be requested. apply_checkpoint below
         # drops the rows the overlap re-reads.
         effective_since = self.contiguous_since_seconds(since_seconds, now=window_end)
         window_start = (window_end - timedelta(seconds=effective_since)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -262,26 +262,20 @@ class OrcaConnector(BaseConnector):
                         status=429,
                         retry_after=first.headers.get("retry-after"),
                     )
-                    return []
-                if first.status_code != 200:
-                    logger.warning(
-                        "orca.fetch_failed",
-                        status=first.status_code,
-                        body=first.text[:300],
-                    )
-                    return []
+                    raise RuntimeError("Orca rate limited the poll (HTTP 429)")
+                # An empty list is a successful poll to the scheduler. Raise on
+                # failures so it records unhealthy and does not advance last_sync.
                 if _is_html_response(first):
-                    logger.warning(
-                        "orca.fetch_failed",
-                        reason="html_response",
-                        error=_HTML_ERROR,
-                    )
-                    return []
+                    logger.warning("orca.fetch_failed", reason="html_response", status=first.status_code, error=_HTML_ERROR)
+                    raise RuntimeError(_HTML_ERROR)
+                if first.status_code != 200:
+                    logger.warning("orca.fetch_failed", status=first.status_code)
+                    raise RuntimeError(f"Orca poll failed with HTTP {first.status_code}")
                 try:
                     first.json()
-                except ValueError as exc:
-                    logger.warning("orca.fetch_failed", reason="invalid_json", error=str(exc))
-                    return []
+                except ValueError:
+                    logger.warning("orca.fetch_failed", reason="invalid_json")
+                    raise RuntimeError("Orca returned invalid JSON") from None
 
                 items = await read_offset_pages(
                     first,
@@ -290,9 +284,10 @@ class OrcaConnector(BaseConnector):
                     page_size=_PAGE_SIZE,
                     feed="orca.alerts",
                 )
-        except Exception as exc:
-            logger.warning("orca.fetch_exception", error=str(exc))
-            return []
+        except httpx.HTTPError as exc:
+            # The type only: an httpx message can repeat the request URL.
+            logger.warning("orca.fetch_exception", error=type(exc).__name__)
+            raise RuntimeError(f"Orca request failed: {type(exc).__name__}") from None
 
         rows = self.apply_checkpoint([_flatten(i) for i in items])
         return [self.normalize(r) for r in rows]
