@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -187,6 +188,9 @@ class _MockSession:
             self.waitlist[row.id] = row
             return
         raise RuntimeError(f"unexpected row type in mock session: {type(row)}")
+
+    def begin_nested(self) -> nullcontext[None]:
+        return nullcontext()
 
     async def commit(self) -> None:
         self.commit_calls += 1
