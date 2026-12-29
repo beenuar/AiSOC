@@ -21,7 +21,7 @@
  * a single entry point without duplicating those workbenches.
  */
 
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   lakeApi,
@@ -210,6 +210,19 @@ function toCsv(columns: string[], rows: unknown[][]): string {
   return [columns.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join('\n');
 }
 
+/**
+ * The SQL that opens Explore on one host's events, from `?host=` (the host
+ * inventory links here). The name is a single-quoted literal with quotes and
+ * backslashes escaped, so a host name taken from a log cannot end the string;
+ * the lake API still rewrites the query to the caller's tenant.
+ */
+export function hostQuery(search: string): string | null {
+  const host = new URLSearchParams(search).get('host');
+  if (!host || host.length > 255) return null;
+  const literal = host.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  return `SELECT event_time, severity, connector_type, src_hostname, user_name\nFROM raw_events\nWHERE lower(src_hostname) = lower('${literal}')\nORDER BY event_time DESC\nLIMIT 100`;
+}
+
 function EventsExplorer() {
   const [question, setQuestion] = useState('');
   const [hours, setHours] = useState(24);
@@ -221,6 +234,12 @@ function EventsExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [facetFilters, setFacetFilters] = useState<Partial<Record<EntityFacet, string>>>({});
+
+  // Opened from the host inventory: start on that host's events.
+  useEffect(() => {
+    const fromHost = hostQuery(window.location.search);
+    if (fromHost) setSql(fromHost);
+  }, []);
 
   const runSql = useCallback(async (query: string) => {
     setRunning(true);
