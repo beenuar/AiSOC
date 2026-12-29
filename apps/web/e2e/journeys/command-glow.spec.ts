@@ -209,6 +209,21 @@ test.beforeEach(async ({ page }) => {
     // contains "/mssp/portfolio" as a prefix and expects an ARRAY — match
     // it before the portfolio object.
     if (url.includes("/api/v1/mssp/portfolio/alerts")) return json([]);
+    // The two panels below the grid read their own endpoints under the same
+    // prefix; each gets its real, empty shape rather than the portfolio.
+    if (url.includes("/api/v1/mssp/portfolio/agentic-clusters"))
+      return json({
+        window_hours: 168,
+        min_tenants: 2,
+        totals: { clusters: 0, tenants_affected: 0, tenants_in_scope: 2 },
+        clusters: [],
+      });
+    if (url.includes("/api/v1/mssp/portfolio/hosts"))
+      return json({
+        window_hours: 24,
+        totals: { tenants: 0, hosts: 0, tenants_without_telemetry: 0 },
+        tenants: [],
+      });
     if (url.includes("/api/v1/mssp/portfolio")) return json(PORTFOLIO);
     if (url.includes("/api/v1/alerts")) return json(ALERTS_LIST);
     // Array-shaped endpoints crash on `{}` — SavedViewsBar maps over this.

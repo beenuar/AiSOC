@@ -35,6 +35,7 @@ import structlog
 
 from app.closure.authorization import authorize_auto_closure
 from app.investigator.chatops_notify import notify_chatops
+from app.investigator.output_guard import output_infection
 
 logger = structlog.get_logger()
 
@@ -646,6 +647,16 @@ async def load_retriage_candidates(
     return out
 
 
+#: What replaces a quarantined verdict's text on the alert. The alert row is
+#: what the next agent reads, so the original goes no further than the ledger.
+QUARANTINE_NOTE = (
+    "Withheld: this verdict's own text carried instructions ({kinds}), the shape of an "
+    "injection spreading from one agent to the next. It did not close the alert and its "
+    "recommendations were dropped. The original is kept in investigation run {run_id} for review."
+)
+INFECTION_TAG = "prompt-infection"
+
+
 async def persist_auto_triage(
     *,
     run_id: uuid.UUID,
@@ -710,6 +721,23 @@ async def persist_auto_triage(
     verdict = (verdict or "").strip() or "needs_review"
     recommendations = proposed_actions or []
     alert_uuid = _coerce_uuid(alert_id)
+
+    # Prompt infection. Checked before the closure question, because an
+    # infected agent answering "benign, close it" is the attack, and no
+    # policy that would allow the close is a reason to believe it.
+    quarantine: dict[str, Any] | None = None
+    infection = output_infection(rationale, findings, recommendations)
+    if infection:
+        quarantine = {"signals": infection, "rationale": rationale, "proposed_actions": recommendations}
+        auto_closed = False
+        rationale = QUARANTINE_NOTE.format(kinds=", ".join(infection), run_id=run_id)
+        recommendations = []
+        findings = [
+            *(findings or []),
+            f"Prompt infection: the verdict's own text carried instructions ({', '.join(infection)}); "
+            "auto-close withheld, recommendations dropped, text quarantined to this run",
+        ]
+        logger.warning("ledger.prompt_infection", run_id=str(run_id), signals=infection)
 
     try:
         async with pool.acquire() as conn:
@@ -871,6 +899,9 @@ async def persist_auto_triage(
                             "findings": findings or [],
                             "proposed_actions": recommendations,
                             "auto_closed": auto_closed,
+                            # The infected original, kept whole for the analyst
+                            # and nowhere else: absent when nothing tripped.
+                            **({"quarantined_output": quarantine} if quarantine else {}),
                             # Which tenant-authored rules fired, and the cited
                             # business-impact element (both optional). Until
                             # now these travelled only in logs and in-process
@@ -1031,6 +1062,20 @@ async def persist_auto_triage(
                         ungrounded,
                         shadow,
                     )
+                    if quarantine is not None:
+                        # Named on the alert, once, so the queue and any filter
+                        # can find every verdict that was quarantined.
+                        await conn.execute(
+                            """
+                            UPDATE alerts
+                               SET tags = COALESCE(tags, '[]'::jsonb) || to_jsonb($3::text)
+                             WHERE id = $1 AND tenant_id = $2
+                               AND NOT (COALESCE(tags, '[]'::jsonb) ? $3)
+                            """,
+                            alert_uuid,
+                            tenant_id,
+                            INFECTION_TAG,
+                        )
         logger.info(
             "ledger.auto_triage_persisted",
             run_id=str(run_id),

@@ -133,3 +133,24 @@ When a source did not supply a link, the console renders **"not learned"** in
 the colour of a finding rather than a blank cell, and the tooltip names what
 that source is blind to. An asset nobody is accountable for is the row this
 inventory exists to surface.
+
+## When a new AI asset is raised, and when it waits
+
+Most new AI assets are rows to review: an undeclared tool a developer
+installed, a model your gateway saw for the first time. Raising each one
+would bury the few that matter, so a new asset becomes a triage alert only
+when it is unreviewed and its risk score reaches 50 on the sighting that
+first put it in the inventory. Being undeclared, unlinked to a person and
+unlinked to a device add up to 45 at most, so reaching 50 takes a real risk:
+
+- an OAuth grant covering a whole mailbox, drive or organisation,
+- an agent started with its permission prompts disabled,
+- an install from an unvetted source,
+- credential material in its prompts, or
+- tools that change an estate.
+
+The alert lists every reason the asset scored what it did. It is high from 75
+up and medium below. It is raised once, when the asset first appears; later
+sightings update the row without paging anyone. Approving or refusing the
+asset is the response, and a refused asset that keeps running raises its own
+high alert.

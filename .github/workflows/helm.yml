@@ -87,10 +87,12 @@ jobs:
             --set optionalServices.teams-bot.enabled=true \
             --set optionalServices.escalations.enabled=true \
             --set optionalServices.osquery-tls.enabled=true \
+            --set honeytokens.enabled=true \
+            --set honeytokens.decoys.enabled=true \
             > /tmp/full.yaml
           # The profile-gated services render only when enabled, so this is
           # the one render that exercises their template at all.
-          for component in slack-bot teams-bot escalations osquery-tls; do
+          for component in slack-bot teams-bot escalations osquery-tls honeytokens honeytokens-decoys; do
             grep -q "app.kubernetes.io/component: $component" /tmp/full.yaml \
               || { echo "::error::optionalServices.$component rendered nothing"; exit 1; }
           done

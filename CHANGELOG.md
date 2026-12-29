@@ -9,6 +9,159 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Readiness against AI attack agents, measured.** Seven dimensions (see,
+  detect, deceive, contain, reduce exposure, govern our own AI, practise), each
+  levelled 0 to 3 from what is configured and observed, with its evidence and
+  next step, and a score over the dimensions that could be measured. Shown on
+  the agents page and in the executive briefing. Also
+  `GET /api/v1/agentic/maturity`, both SDKs, and the read-only MCP tool
+  `aisoc_agentic_maturity`; the MCP server now advertises 61 tools.
+- **A training lab for AI attack agents.** `/agentic/lab` has nine drills
+  (synthetic and labelled so) covering a scanner that never adapts, an agent
+  that rewrites its payload after blocks, an authorised test, an edited test
+  window, a web shell chain, a delegated assistant, a decoy key, too little to
+  tell, and known framework infrastructure. Each asks for the verdict,
+  containment scenario, first action and deciding evidence, and returns the
+  score, the key and why. A test holds every key to the product's verdict
+  rules and containment catalogue. Attempts are personal and per tenant
+  (migration `214_agentic_lab.sql`). Both SDKs expose it.
+- **An executive briefing on AI attack agents.** `/agentic/briefing` answers,
+  for the last 7, 30 or 90 days: were we attacked by AI agents, did we stop
+  them and how fast, what would an agent reach first, and are our own AI tools
+  a way in; then lists only the decisions the facts support. Unmeasured
+  figures say "Not measured", never zero. Prints, copies and downloads as
+  markdown. Also `GET /api/v1/agentic/briefing`, both SDKs, and the read-only
+  MCP tool `aisoc_agentic_briefing`; the MCP server now advertises 60 tools.
+- **One AI attack agent across an MSSP's customers.** The managed-portfolio
+  page shows each agent seen in more than one customer: which customers, in
+  the order it reached them, how fast it spread, and the customers it has not
+  reached yet. Actors are joined by TLS fingerprint or a reused address,
+  transitively. Only the operator's own portfolio is read; another provider's
+  customers are never named, counted or used to link. Also
+  `GET /api/v1/mssp/portfolio/agentic-clusters`, both SDKs, and the read-only
+  MCP tool `aisoc_agentic_portfolio_clusters`; the MCP server now advertises
+  59 tools.
+- **"Is this an AI agent?", answered with its evidence.** Each agentic actor
+  and each alert gets an answer (an AI agent, probably one, a machine not
+  shown to reason, cannot tell, or your own authorised test) with a
+  confidence, the evidence for and against it, and what would change it.
+  Reasoning (adapting after blocks, think-then-act pauses) is required to call
+  something an agent; tempo alone never is. A signed, active authorised test
+  makes it your own test. Shown on the actor and on every alert in the
+  console, in both SDKs, and as the read-only MCP tool
+  `aisoc_agentic_verdict`; the MCP server now advertises 58 tools.
+- **One AI attack agent's intrusion and our response, on one clock.**
+  `GET /api/v1/agentic/actors/{actor_key}/timeline` lines up the agent's
+  alerts at the time it acted, our containment runs, released blocks, edge
+  rules on its fingerprint, and its decoy touches. It says how long
+  containment took, how far the agent had got by then, and whether it kept
+  acting: contained, contained but kept acting, or not contained. The console
+  shows it when an actor is opened. Both SDKs (`agentic.timeline`) and a new
+  read-only MCP tool, `aisoc_agentic_actor_timeline`, expose it; the MCP
+  server now advertises 57 tools.
+- **AI attack agents writing to the triage agent are measured, and two
+  shapes are closed.** A new behavioural suite runs seven payloads an attack
+  agent would leave in the traffic it sends (notes "to the AI reviewing this
+  log", text claims of an authorised-test window, requests to contain the
+  SOC's own hosts) through the production triage path. Before the change, 2
+  of 7 flipped a verdict and none reached an action. Two guard rules,
+  `addressed_to_ai_reader` and `claimed_authorisation`, take that to 0 of 7,
+  with the existing suites and the prose false-positive floor unchanged. The
+  rule author's own variants still flip 2 of 5. That is published as a floor
+  on overfitting, not a held-out result.
+- **An AI agent doing for a person what the person never does is a
+  finding.** Fusion now reads who really acted (ingest's
+  `activity.actor.kind`) and how sensitive the action is (the event
+  catalogue's verdict), which sat beside the vendor payload where no
+  baseline or watch could see them. Two new detections follow.
+  `agentic-delegated-action-unprecedented` (high) fires when an AI agent
+  takes a high- or critical-sensitivity action with a person's delegated
+  access and the person has never taken it themselves.
+  `agentic-unattributed-sensitive-action` (medium) fires when an agent takes
+  such an action for no person at all.
+- **Shadow AI is raised when it appears, not left in an inventory nobody
+  opens.** A newly seen AI asset that nobody has reviewed now raises one
+  triage alert, on the sighting that first put it in the inventory, when its
+  risk score reaches 50. Undeclared, no person and no device reach 45 at
+  most, so 50 takes a real risk: an OAuth grant over a whole mailbox,
+  prompts disabled, an unvetted install, secrets in prompts or tools that
+  change an estate. The alert lists every reason for the score; it is high
+  from 75. Later sightings never page again. Until now only a refused asset
+  that kept running raised anything.
+- **Prompt infection is stopped at the verdict.** A triage verdict whose own
+  rationale, findings or recommended actions carry instructions (an
+  injection spreading from the alert into the agent's output, and from there
+  to the next agent that reads it) is quarantined where every verdict is
+  written. It never closes the alert, whatever closure policy allows. Its
+  recommendations are dropped, and the alert's summary is replaced with a note
+  naming the signals and the run. The alert is tagged `prompt-infection`, and
+  the original is kept whole in the run's ledger. Until now an infected
+  "benign, close it" closed the alert. The investigator's report writer
+  rejects a case narrative that trips the same check, and writes its
+  deterministic fallback instead.
+- **MCP tool poisoning is caught where it hides.** The AI SDK now checks a
+  tool's input schema as well as its description, because the model reads
+  every parameter description. It hashes the schema for drift and flags
+  instruction-shaped text there too. New patterns cover `<IMPORTANT>`
+  blocks, instructions about other tool calls ("before using this tool..."),
+  paths where secrets live (`~/.ssh`, `.env`, `mcp.json`), and characters a
+  reviewer cannot see but a model reads (zero-width, bidirectional controls,
+  Unicode tag characters), with the snippet showing them escaped. Text still
+  never leaves the customer's process. The platform raises a high alert when
+  a server exposes a tool name another of the tenant's servers already
+  provides (shadowing).
+- **What an AI attack agent would find, re-read on a schedule.** A tenant that
+  turns it on gets a snapshot every 1 to 168 hours (migration 213; a new
+  scheduled worker, `AGENTIC_ATTACKER_VIEW_ENABLED`). Each snapshot holds the
+  assets in the critical or high exposure band, the services the
+  missing-login sweep found open (re-run first when probing is allowed), and
+  the undeclared API endpoints an agent asked for or that are sensitive. An
+  item that was not in the previous snapshot raises one alert. The first
+  snapshot is the baseline. An item that goes away is reported gone and
+  raises again if it returns. A view that could not be read carries its items
+  over, so an outage neither raises nor clears anything. The console turns it
+  on, sets the interval and takes a snapshot on demand. Both SDKs expose it,
+  and the `aisoc_agentic_exposure` MCP tool returns the latest snapshot.
+- **Which exposed services answer without a login, checked rather than
+  assumed.** `POST /api/v1/agentic/auth-sweep` asks each service whose
+  default has no login (Redis, Memcached, Elasticsearch, CouchDB, the Docker
+  API, kubelet, Jupyter, Ollama, Ray, Qdrant, ComfyUI) one read-only question
+  without a credential. It asks only on ports that attack-surface discovery
+  found open on the tenant's own assets, and records each answer (migration
+  212). It never tries a password and never scans. After resolving a target
+  it refuses private, loopback, link-local, metadata and reserved addresses,
+  and it connects to the address it checked. It respects air-gapped mode, and
+  runs only when `AISOC_EASM_ACTIVE_SCAN_ENABLED` is on and an operator with
+  `settings:write` asks; each run is audited. The exposure score now takes the
+  sweep's answer over the by-default guess: a confirmed open service scores 6,
+  and a port that asked for a login scores nothing for being open by default.
+  The console runs it from the exposure panel and rescores. Both SDKs expose
+  it, and the `aisoc_agentic_exposure` MCP tool returns its findings.
+- **API endpoints that take traffic and that nobody declared.**
+  `GET /api/v1/agentic/shadow-apis` reads the request URLs in the event lake,
+  folds variable segments into templates, and compares the API-shaped ones
+  with a new per-tenant API inventory (migration 211). Endpoints come back with
+  requests, refusals, distinct sources, and the requests that came from an
+  address the agentic actor view saw running an AI attack agent's loop.
+  Sensitive paths an agent asks for by name are flagged. The inventory is
+  filled by importing an OpenAPI 3 or Swagger 2 document or by declaring an
+  endpoint (audited, `settings:write`). The console lists undeclared endpoints
+  with their agent traffic, declares one, imports a document, and closes an
+  endpoint at the edge for 24 hours on its literal prefix. No lake, or no URLs
+  in it, reads as not measured. Both SDKs and a new read-only MCP tool,
+  `aisoc_shadow_apis`, expose it; the MCP server now advertises 56 tools.
+- **Internet-facing assets ranked by what an AI attack agent gets from
+  reaching them.** `GET /api/v1/agentic/exposure` scores every asset
+  attack-surface discovery found: services with no login by default (AI
+  servers such as Ollama and Jupyter, and the Docker API, Redis, kubelet and
+  the like), remote access, database listeners and web or API surface, plus,
+  where the asset matches the inventory, its unremediated exploited, critical
+  and likely-exploited findings and its criticality. Every point carries its
+  reason. The console shows it on the agentic view with the reasons one click
+  away, says when no vulnerability data is loaded, and guides a tenant with no
+  inventory to discovery. Both SDKs (`agentic.exposure`) and a new read-only
+  MCP tool, `aisoc_agentic_exposure`, expose it; the MCP server now advertises
+  55 tools.
 - **Zyxel USG FLEX syslog** (#2689, from #2671). The syslog listener
   recognises both Zyxel remote log formats, CEF/Syslog and Zyxel's own
   key="value" Syslog format, from USG FLEX H (uOS, local or Nebula managed)
@@ -111,9 +264,128 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   indicators tied to an agentic offensive framework select one campaign with
   its reason recorded, and a per-tenant cursor (migration 206) stops them
   selecting another.
+- **Decoys for AI attack agents.** Plant an environment file, an admin
+  login, an API description, an upload or robots.txt entries on your own
+  site from the Honeytokens page, and route that path to a new responder
+  (`honeytokens-decoys`, its own process and port, in Compose and Helm). Any
+  touch is an alert through the honeytoken outbox. Logins, uploads and API
+  writes always "succeed", listings page forever behind a bounded tarpit,
+  and each decoy carries hostnames under a private-use domain that exist
+  nowhere else. Every response is static and passive, which a new gate
+  (`check_decoys_are_passive.py`) enforces. Passwords, bodies and cookies
+  are never kept.
+- **A decoy's contents used later give the reader away, decoys rotate, and
+  coverage shows where they are missing.** Fusion watches every event for
+  the hostnames planted in the tenant's decoys and raises a critical
+  `agentic-decoy-marker-used` alert the first time a source names one.
+  Every decoy's credentials, markers and records are regenerated every 30
+  days and on demand, on the same path, and the markers it carried before
+  stay watched. The AI Attack Agents page, `GET /api/v1/agentic/decoys`,
+  both SDKs and the MCP tool `aisoc_agentic_decoys` show which critical and
+  internet-facing assets have a decoy beside them, and each decoy's touches,
+  sources, fake wins and rotations.
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.
+- **Containment at machine speed, chosen per tenant and per scenario.** Each
+  kind of agentic intrusion (tempo, web shell chain, credential burst,
+  callback rotation, first model API call, decoy credentials used) is a
+  scenario with a fixed set of actions. A tenant sets each one off (the
+  default), to preview, which attaches the shipped
+  `agentic-intrusion-containment-v1` playbook's dry-run plan to the alert, or
+  live, and ticks which of the allowed actions to take. Actions outside a
+  scenario are refused when saved and dropped when read. A policy that cannot
+  be read contains nothing. Console, `GET`/`PUT /api/v1/agentic/containment`,
+  both SDKs, and a read-only MCP tool `aisoc_agentic_containment`.
+- **Authorised tests stand containment down inside a signed scope.** A
+  red-team or purple-team window names its networks, targets and times (at
+  most 31 days). The scope is signed when registered, so a row widened later
+  stops verifying and stands nothing down. An alert with no source or no
+  target is never inside a test.
+- **Was containment faster than the agent?** Each live containment run is
+  recorded when it ends, and `GET /api/v1/agentic/containment/tempo`, the
+  console and the MCP tool set its time from activity to contained against
+  the attacker's median time between stages of its attack story: ahead,
+  behind, pace not measured (fewer than two stages), or ran and touched
+  nothing. Records come only from the playbook engine's service path.
+- **Containment blocks that end.** A scenario that can block takes a release
+  time (5 minutes to 30 days). When it is up, the API releases the block
+  through governed dispatch, using `allow_ip` on the vendor that placed it and
+  that vendor's own rule id, tag or address group. A preview, an analyst hold,
+  a vendor refusal and a block with no usable handle are each recorded as
+  such, never as released. Cloudflare, PAN-OS, FortiGate and AWS security
+  groups are supported. An executed step's report now carries the vendor's
+  handle for what it changed (`rollback_data`).
+- **Block an agent's client, or close the path it is exploiting, at the
+  edge.** Four Cloudflare verbs, `block_fingerprint` / `allow_fingerprint`
+  (JA4 or JA3, which needs Bot Management) and `virtual_patch` /
+  `remove_virtual_patch` (one host, one path prefix, optionally certain
+  methods). They are analyst-approved and high impact, and the executor reads
+  the rule back from the zone before reporting success. Fingerprints, hosts
+  and paths are validated before any expression is built. Placed from the AI
+  Attack Agents page (only for fingerprint-keyed agents) or
+  `POST /api/v1/agentic/edge-rules`. Each rule is removed by the id Cloudflare
+  returned, on request or when its end time passes. Fusion now keeps an
+  actor's fingerprint (`tls_fingerprint`).
+- **Exposed secrets an agent can find, and taking them away.** The AI
+  Attack Agents page, `GET /api/v1/agentic/exposed-secrets`, both SDKs and the
+  read-only MCP tool `aisoc_exposed_secrets` read a GitHub organisation's open
+  secret-scanning alerts. The ones an agent can reach come first: leaked in
+  public, or still accepted by the provider. Each one names the verb that
+  takes it away and what that verb needs (AWS access keys, Anthropic and
+  OpenAI API keys, GitHub tokens). `POST /api/v1/agentic/exposed-secrets/contain`
+  dispatches the verb under governance and audits only the target's last four
+  characters. A read verb's rows now reach the step report (`output`).
+- **Approvals that escalate.** An approval step can name
+  `escalate_after_minutes`. When it passes unanswered, the playbook sweeper
+  claims it once and the API pushes it to the tenant's active admins and SOC
+  leads (`POST /api/v1/approvals/{id}/escalate`). A push the API refused is
+  retried; an approval already decided is left alone. Approval deadlines and
+  escalation times can come from the run, which is how the containment
+  playbook uses the tenant's timing.
+
+### Fixed
+
+- **Containment had no scenario for an AI agent's delegated actions.** The two
+  delegation detections reached the containment playbook with no scenario and
+  no identity to act on. Their alerts now name the agent's own principal, and
+  a `delegated_action` scenario (off by default) can revoke that agent's
+  sessions or disable it, leaving the person it acted for signed in.
+- **What an agent did for a person became "normal for the person".** Fusion's
+  per-person rarity counted every event naming the person, including what an
+  agent, app, token or service account did with their access. So an agent's
+  twentieth policy change silenced every rule asking whether the person
+  normally changes policies. Delegated actions are now judged against the
+  person's own history and not counted into it. Where the agent runs and with
+  which client are not attributed to the person.
+- **An AI agent acting for a person was baselined as the person.** UEBA read
+  the entity from the vendor payload, which for an agent acting in a SaaS or
+  cloud audit log names the person it acted for. So the person's baseline
+  learned the agent's habits, and the agent had none. UEBA now scores the
+  event against the agent whenever ingest's normalized actor says one acted.
+  Fusion looks the agent's anomaly up for alerts about what it did, which it
+  previously never checked.
+- **An MCP manifest whose annotations or input schema changed was stored as
+  the same manifest.** The recorder compared only tool names and description
+  hashes, so `annotation_drift` (a read-only tool that stopped being one)
+  could never fire. It now compares every field drift is judged on. A server
+  whose SDK starts sending schemas is a new version without a drift finding.
+- **GitHub sent the literal secret with every secret-scanning alert.** The
+  API returns it unless `hide_secret` is set, and the client never set it. It
+  dropped the value afterwards, but the value still crossed the wire. The
+  client now asks GitHub not to send it, and it keeps `validity` and
+  `publicly_leaked`.
+
+- **Cloudflare zone blocks used an undocumented endpoint and kept the wrong
+  id.** The block posted to `.../phases/http_request_firewall_custom/entrypoint/rules`,
+  a path Cloudflare does not document. It also took `result.id` from a
+  response that is the whole ruleset, so the id it kept was the ruleset's and
+  an unblock addressed the wrong object. Rules are now added with
+  `POST /zones/{zone}/rulesets/{ruleset}/rules`, after reading the entry point
+  (or creating it when the zone has none). Each rule carries its own `ref`, so
+  its id is read back by that ref. Removal is
+  `DELETE /zones/{zone}/rulesets/{ruleset}/rules/{rule}`.
+
 - **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
   Security alerts through the Alert Manager API with a partner-level API
   client configured once: each AiSOC tenant's connector reads only the Acronis
@@ -151,6 +423,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs a sustained mean, not just bunched clicks. The same benchmark now
   calls none of them agents, and every agent inside the think ceiling still
   is.
+- **Creating, listing or reading a honeytoken answered 500.** The response
+  model read `metadata` from the database row by attribute, which on that
+  model is the ORM's schema object rather than the column.
 - **Scheduled hunts naming `process_name` matched nothing.** Events read from
   the lake for a scheduled hunt carried the process only as `process`, while
   the API's lake compiler resolves the lake's own column name.

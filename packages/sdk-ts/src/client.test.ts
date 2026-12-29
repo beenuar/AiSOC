@@ -336,6 +336,28 @@ describe("agentic", () => {
     fetchMock = mockFetch({ alerts: [] });
     await client.agentic.actorAlerts("ip:2001:db8::7");
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/ip%3A2001%3Adb8%3A%3A7/alerts?hours=24");
+    fetchMock = mockFetch({ entries: [] });
+    await client.agentic.timeline("fp:ab12");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/timeline?hours=72");
+    fetchMock = mockFetch({ verdict: "ai_agent" });
+    await client.agentic.verdict("fp:ab12");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/verdict?hours=72");
+    fetchMock = mockFetch({ verdict: "inconclusive" });
+    await client.agentic.alertVerdict("a-1");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/alerts/a-1/verdict");
+    fetchMock = mockFetch({ clusters: [] });
+    await client.agentic.portfolioClusters();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/mssp/portfolio/agentic-clusters?hours=168&min_tenants=2");
+    fetchMock = mockFetch({ markdown: "# x" });
+    await client.agentic.briefing(30);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/briefing?days=30");
+    fetchMock = mockFetch({ score: 100 });
+    await client.agentic.labAttempt("too-little", { verdict: "inconclusive", scenario: "none", action: "watch", evidence: ["few_requests"] });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/lab/too-little/attempts");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    fetchMock = mockFetch({ score: 43 });
+    await client.agentic.maturity();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/maturity");
     fetchMock = mockFetch({ behaviours: [] });
     await client.agentic.behaviours(48);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/behaviours?hours=48");
@@ -350,6 +372,113 @@ describe("agentic", () => {
     await client.agentic.promote("fp:ab12", 72);
     expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/actors/fp%3Aab12/indicators?hours=72");
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
+  });
+
+  it("reads decoy coverage for a window", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ deployed: true });
+    await client.agentic.decoys(7);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/decoys?days=7");
+  });
+
+  it("reads agent-reachable exposure with a limit", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ assets: [], summary: {}, next_step: "", note: "" });
+    await client.agentic.exposure(10);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposure?limit=10");
+  });
+
+  it("reads, schedules and runs the attacker's-eye view", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ snapshot: null });
+    await client.agentic.attackerView();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/attacker-view");
+    await client.agentic.setAttackerView({ enabled: true });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      interval_hours: 24,
+      run_sweep: true,
+      enabled: true,
+    });
+    await client.agentic.runAttackerView();
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/attacker-view/run");
+  });
+
+  it("reads and runs the missing-login sweep", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ enabled: true, findings: [] });
+    await client.agentic.authSweep();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/auth-sweep");
+    await client.agentic.runAuthSweep();
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("POST");
+  });
+
+  it("reads shadow APIs and edits the API inventory", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ status: "measured" });
+    await client.agentic.shadowApis(3);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/shadow-apis?days=3");
+    await client.agentic.declareApi({ host: "shop.example.com", path_template: "/api/x/{id}" });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      note: null,
+      host: "shop.example.com",
+      path_template: "/api/x/{id}",
+    });
+    await client.agentic.importOpenApi({ paths: {} });
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/api-inventory/openapi");
+    expect(JSON.parse(String((fetchMock.mock.calls[2][1] as RequestInit).body))).toEqual({ spec: { paths: {} }, host: null });
+  });
+
+  it("reads exposed secrets for an organisation and contains one", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ read: true, secrets: [] });
+    await client.agentic.exposedSecrets("acme");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/exposed-secrets?org=acme");
+    await client.agentic.containSecret({ secret_type: "anthropic_api_key", target: "key_1", reason: "r" });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      params: {},
+      secret_type: "anthropic_api_key",
+      target: "key_1",
+      reason: "r",
+    });
+  });
+
+  it("places and removes an edge rule", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ id: "e1", state: "active" });
+    await client.agentic.placeEdgeRule({ kind: "fingerprint", fingerprint: "t13d1516h2_8daaf6152771_02713d6af862", reason: "r" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/edge-rules");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
+    await client.agentic.removeEdgeRule("e/1");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://aisoc.test/api/v1/agentic/edge-rules/e%2F1");
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("DELETE");
+  });
+
+  it("reads containment speed for a window", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ runs: [] });
+    await client.agentic.containmentTempo(7);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/containment/tempo?days=7");
+  });
+
+  it("sets one containment scenario and registers and ends a test", async () => {
+    const client = makeClient();
+    const fetchMock = mockFetch({ mode: "live" });
+    await client.agentic.setContainment("web_shell_chain", { mode: "live", actions: ["isolate_host"] });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/agentic/containment/web_shell_chain");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("PUT");
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({ mode: "live", actions: ["isolate_host"] });
+    await client.agentic.registerTest({
+      name: "Q1",
+      tester: "red",
+      source_networks: ["192.0.2.0/24"],
+      target_patterns: ["web-*"],
+      starts_at: "2026-12-28T00:00:00Z",
+      ends_at: "2026-12-28T06:00:00Z",
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://aisoc.test/api/v1/agentic/authorised-tests");
+    await client.agentic.endTest("t/1");
+    expect(fetchMock.mock.calls[2][0]).toBe("https://aisoc.test/api/v1/agentic/authorised-tests/t%2F1");
+    expect((fetchMock.mock.calls[2][1] as RequestInit).method).toBe("DELETE");
   });
 });
 });

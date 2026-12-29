@@ -198,6 +198,26 @@ export const fr: Translation<Messages> = {
     noConnectors: 'Aucune source de données connectée',
   },
 
+  msspAgents: {
+    title: 'Agents d\'attaque IA chez vos clients',
+    loadFailed: 'Impossible de charger les agents chez vos clients',
+    loadFailedHint: 'La vue des agents du portefeuille n\'a pas répondu. Rien n\'est affiché à sa place.',
+    empty: 'Aucun agent d\'attaque IA n\'a été vu chez plus d\'un de vos {tenants} clients au cours des {days} derniers jours. Les agents sont reconnus à partir des journaux WAF, CDN, répartiteur de charge et passerelle d\'API : les clients qui ne les ont pas connectés ne peuvent pas être comparés. Connectez-les pour voir un agent passer d\'un client à l\'autre.',
+    modeAgentic: 'Agent IA',
+    modeAutomated: 'Source automatisée',
+    reach: 'chez {count} clients, atteints en {spread}',
+    stats: '{alerts} alertes · {fingerprints} empreinte(s) · {addresses} adresse(s)',
+    orderLabel: 'Clients dans l\'ordre où il les a atteints',
+    notReached: 'Pas encore atteints : {names}.',
+    andMore: ' et {count} autres',
+    warnFingerprint: 'Prévenez-les et bloquez son empreinte en bordure de leur réseau avant qu\'il n\'arrive.',
+    warnAddresses: 'Prévenez-les et bloquez ses adresses en bordure de leur réseau avant qu\'il n\'arrive.',
+    reachedAll: 'Il a atteint tous les clients de votre périmètre.',
+    spreadMinutes: '{n} min',
+    spreadHours: '{n} h',
+    spreadDays: '{n} jours',
+  },
+
   msspHosts: {
     title: 'Hôtes envoyant de la télémétrie, par client',
     loadFailed: 'Le nombre d\'hôtes n\'a pas pu être lu depuis le lac d\'événements.',

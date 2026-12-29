@@ -1762,6 +1762,40 @@ export interface Portfolio {
   tenants: PortfolioTenant[];
 }
 
+export interface AgenticClusterTenant {
+  tenant_id: string;
+  tenant_name: string;
+  first_seen: string | null;
+  last_seen: string | null;
+  alerts: number;
+  actor_keys: string[];
+}
+
+/** One AI attack agent across the portfolio. */
+export interface AgenticCluster {
+  cluster_id: string;
+  mode: 'agentic' | 'automated' | 'unknown';
+  highest_severity: string;
+  actor_keys: string[];
+  fingerprints: string[];
+  addresses: string[];
+  addresses_total: number;
+  signals: string[];
+  alerts: number;
+  tenants: AgenticClusterTenant[];
+  first_tenant: AgenticClusterTenant;
+  spread_minutes: number;
+  not_yet_hit: { tenant_id: string; tenant_name: string }[];
+  not_yet_hit_total: number;
+}
+
+export interface AgenticClusters {
+  window_hours: number;
+  min_tenants: number;
+  totals: { clusters: number; tenants_affected: number; tenants_in_scope: number };
+  clusters: AgenticCluster[];
+}
+
 export interface PortfolioAlert {
   alert_id: string;
   tenant_id: string;
@@ -1879,6 +1913,13 @@ export const msspApi = {
    */
   async getPortfolio(): Promise<Portfolio> {
     return request<Portfolio>("/api/v1/mssp/portfolio");
+  },
+
+  /** One AI attack agent across customers: which, in what order, and who it has not reached yet. */
+  async listAgenticClusters(params: { hours?: number; minTenants?: number } = {}): Promise<AgenticClusters> {
+    return request<AgenticClusters>("/api/v1/mssp/portfolio/agentic-clusters", {
+      params: { hours: String(params.hours ?? 168), min_tenants: String(params.minTenants ?? 2) },
+    });
   },
 
   /** Open alerts across the portfolio. Excludes seeded demo rows by default. */
@@ -9463,6 +9504,7 @@ export interface AgenticActor {
   distinct_paths: number;
   user_agent_family: string;
   tls_kind: string;
+  tls_fingerprint: string;
   host: string;
   mutation_examples: { blocked: string; retried_as: string }[];
   alerts: number;
@@ -9517,6 +9559,444 @@ export interface AgenticCoverage {
   frameworks: AgenticFrameworkCoverage[];
 }
 
+export interface DecoyCoverageAsset {
+  host: string;
+  criticality: string | null;
+  internet_facing: boolean;
+  sources: string[];
+  decoys?: string[];
+  covered?: boolean;
+}
+
+export interface DecoyStats {
+  id: string;
+  kind: string;
+  host: string;
+  path: string | null;
+  status: string;
+  touches: number;
+  sources: number;
+  fake_wins: number;
+  last_touch: string | null;
+  rotations: number;
+  rotated_at: string | null;
+  planted_at: string | null;
+  on_important_asset: boolean;
+}
+
+export interface DecoyCoverage {
+  window_days: number;
+  deployed: boolean;
+  note?: string;
+  totals: { important: number; covered: number | null; decoys: number | null; touched?: number; fake_wins?: number };
+  assets: DecoyCoverageAsset[];
+  decoys: DecoyStats[];
+}
+
+export type ContainmentMode = 'off' | 'preview' | 'live';
+
+export interface ContainmentPolicy {
+  scenario: string;
+  label: string;
+  why: string;
+  allowed_actions: string[];
+  mode: ContainmentMode;
+  actions: string[];
+  require_approval: boolean;
+  approval_minutes: number;
+  escalate_after_minutes: number | null;
+  block_expires_minutes: number | null;
+  version: number;
+  updated_by: string | null;
+  updated_at: string | null;
+  configured: boolean;
+}
+
+export interface ContainmentPolicies {
+  actions: Record<string, string>;
+  scenarios: ContainmentPolicy[];
+}
+
+export interface ContainmentPolicyChange {
+  mode: ContainmentMode;
+  actions?: string[];
+  require_approval?: boolean;
+  approval_minutes?: number;
+  escalate_after_minutes?: number | null;
+  block_expires_minutes?: number | null;
+}
+
+export interface AuthorisedTest {
+  id: string;
+  name: string;
+  tester: string;
+  source_networks: string[];
+  target_patterns: string[];
+  starts_at: string;
+  ends_at: string;
+  created_by: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  state: 'active' | 'scheduled' | 'ended' | 'revoked' | 'signature_invalid';
+  signature_verified: boolean;
+}
+
+export interface AuthorisedTestRegistration {
+  name: string;
+  tester: string;
+  source_networks: string[];
+  target_patterns: string[];
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface ContainmentTempoSummary {
+  runs: number;
+  contained: number;
+  median_time_to_contain_seconds: number | null;
+  measured: number;
+  ahead: number;
+  ahead_rate: number | null;
+}
+
+export interface ContainmentRun {
+  id: string;
+  alert_id: string;
+  alert_title: string | null;
+  scenario: string;
+  run_id: string;
+  status: string;
+  actions: { capability: string; executed: boolean; status: string }[];
+  contained: boolean;
+  finished_at: string;
+  time_to_contain_seconds: number | null;
+  attacker_stage_seconds: number | null;
+  verdict: 'ahead' | 'behind' | 'not_contained' | 'not_measured';
+  block_expiries: {
+    vendor_id: string;
+    target: string;
+    expires_at: string;
+    state: 'pending' | 'releasing' | 'released' | 'held' | 'previewed' | 'failed' | 'unsupported';
+    detail: string | null;
+    settled_at: string | null;
+  }[];
+}
+
+export interface ContainmentTempo {
+  window_days: number;
+  totals: ContainmentTempoSummary;
+  scenarios: Record<string, ContainmentTempoSummary>;
+  runs: ContainmentRun[];
+}
+
+export interface EdgeRule {
+  id: string;
+  kind: 'fingerprint' | 'virtual_patch';
+  target: string;
+  params: Record<string, unknown>;
+  reason: string;
+  vendor_id: string;
+  state: 'active' | 'held' | 'previewed' | 'failed' | 'removing' | 'removed' | 'removal_held' | 'removal_failed';
+  detail: string | null;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  removed_at: string | null;
+  removable: boolean;
+}
+
+export interface EdgeRuleRequest {
+  kind: 'fingerprint' | 'virtual_patch';
+  reason: string;
+  fingerprint?: string;
+  host?: string;
+  path?: string;
+  methods?: string[];
+  expires_minutes?: number | null;
+}
+
+export interface ExposureReason {
+  factor: string;
+  points: number;
+  detail: string;
+}
+
+export interface ExposedAsset {
+  value: string;
+  asset_type: string;
+  host: string;
+  score: number;
+  band: 'critical' | 'high' | 'medium' | 'low';
+  matched_asset: { id: string; name: string; criticality: string } | null;
+  reasons: ExposureReason[];
+}
+
+export interface AgenticExposure {
+  assets: ExposedAsset[];
+  summary: {
+    assets_scored: number;
+    by_band: Record<'critical' | 'high' | 'medium' | 'low', number>;
+    matched_to_inventory: number;
+    with_vulnerability_data: boolean;
+  };
+  next_step: string;
+  note: string;
+}
+
+export interface AgenticTimelineEntry {
+  at: string;
+  side: 'attacker' | 'defender';
+  kind: 'alert' | 'containment' | 'block_released' | 'edge_rule' | 'decoy_touch';
+  title: string;
+  stage?: string | null;
+  severity?: string;
+  alert_id?: string;
+  machine_speed?: boolean;
+  contained?: boolean;
+}
+
+export interface AgenticTimeline {
+  actor_key: string;
+  mode: string;
+  window_hours: number;
+  summary: {
+    first_attacker_action_at: string | null;
+    first_contained_at: string | null;
+    time_to_contain_seconds: number | null;
+    stage_reached_before_containment: string | null;
+    furthest_stage: string | null;
+    acted_after_containment: boolean;
+    machine_speed: boolean;
+    decoys_read: boolean;
+    verdict: 'contained' | 'contained_but_kept_acting' | 'not_contained';
+  };
+  entries: AgenticTimelineEntry[];
+}
+
+export interface AgenticVerdictEvidence {
+  kind: string;
+  strength: 'strong' | 'supporting' | 'weak';
+  detail: string;
+}
+
+/** "Is this an AI agent?", with the evidence on both sides. */
+export interface AgenticVerdict {
+  question: string;
+  verdict: 'ai_agent' | 'likely_ai_agent' | 'automated' | 'inconclusive' | 'authorised_test';
+  confidence: 'high' | 'medium' | 'low';
+  headline: string;
+  actor_key: string | null;
+  alert_id?: string;
+  mode: string | null;
+  score: number | null;
+  threshold: number | null;
+  evidence_for: AgenticVerdictEvidence[];
+  evidence_against: AgenticVerdictEvidence[];
+  would_change: string[];
+  authorised_test: { id: string; name: string; tester: string; ends_at: string } | null;
+}
+
+export interface AgenticBriefingDecision {
+  kind: string;
+  title: string;
+  detail: string;
+  count: number;
+}
+
+/** One page for leadership on AI attack agents, from this tenant's rows. */
+export interface AgenticBriefing {
+  tenant_id: string;
+  period: { from: string; to: string; days: number };
+  headline: string;
+  agents: { sources: number; ai_agents: number; confirmed: number; likely: number; automated: number; inconclusive: number; authorised_tests: number };
+  response: {
+    ai_agents_contained: number;
+    ai_agents_kept_acting_after_containment: number;
+    ai_agents_not_contained: number;
+    ai_agents_not_read: number;
+    containment_runs: number;
+    median_time_to_contain_seconds: number | null;
+    ahead_of_attacker_rate: number | null;
+    furthest_stage_uncontained: string | null;
+  };
+  exposure: { measured: boolean; assets_scored: number; critical: number | null; high: number | null; top: { name: string; band: string }[] };
+  own_ai: { unreviewed_ai_assets: number; refused_still_running: number; prompt_infections: number };
+  decisions: AgenticBriefingDecision[];
+  readiness: { score: number; stage: string; measured: number; of: number; next_steps: { key: string; label: string; step: string }[] };
+  markdown: string;
+}
+
+export interface AgenticLabDrillSummary {
+  id: string;
+  title: string;
+  difficulty: string;
+  summary: string;
+  synthetic: true;
+}
+
+export interface AgenticLabOption {
+  value: string;
+  label: string;
+}
+
+/** A training drill as a learner sees it: no answer key. */
+export interface AgenticLabDrill extends AgenticLabDrillSummary {
+  briefing: string;
+  evidence: { id: string; text: string }[];
+  questions: { verdict: AgenticLabOption[]; scenario: AgenticLabOption[]; action: AgenticLabOption[] };
+}
+
+export interface AgenticLabAnswers {
+  verdict: string;
+  scenario: string;
+  action: string;
+  evidence: string[];
+}
+
+export interface AgenticLabResult {
+  id: string;
+  scenario_id: string;
+  score: number;
+  breakdown: Record<'verdict' | 'scenario' | 'action' | 'evidence', { given: string | string[]; expected: string | string[]; points: number; of: number }>;
+  key: AgenticLabAnswers;
+  explanation: string;
+  synthetic: true;
+}
+
+export interface AgenticMaturityDimension {
+  key: string;
+  label: string;
+  level: number | null;
+  of: number;
+  evidence: string[];
+  next_step: string | null;
+}
+
+/** Readiness against AI attack agents, measured. */
+export interface AgenticMaturity {
+  score: number;
+  stage: 'initial' | 'developing' | 'defined' | 'leading';
+  measured: number;
+  of: number;
+  dimensions: AgenticMaturityDimension[];
+  next_steps: { key: string; label: string; step: string }[];
+  assessed_at: string;
+}
+
+export interface AttackerViewItem {
+  key: string;
+  kind: 'exposure' | 'no_auth' | 'shadow_api';
+  title: string;
+  detail: string;
+}
+
+export interface AttackerViewSettings {
+  enabled: boolean;
+  interval_hours: number;
+  run_sweep: boolean;
+  last_run_at: string | null;
+}
+
+export interface AttackerViewRun {
+  snapshot_id: string;
+  taken_at: string;
+  items: number;
+  new: number;
+  gone: number;
+  baseline: boolean;
+  views: Record<string, string>;
+  new_items: AttackerViewItem[];
+  gone_keys: string[];
+  alert_ids: string[];
+}
+
+export interface AuthSweepFinding {
+  target: string;
+  address: string | null;
+  port: number;
+  service: string;
+  state: 'no_auth' | 'auth_required' | 'unreachable' | 'inconclusive' | 'refused_target';
+  evidence: string;
+  checked_at?: string | null;
+}
+
+export interface ShadowApi {
+  host: string;
+  path_template: string;
+  documented: boolean;
+  sensitive: string | null;
+  edge_prefix: string | null;
+  hits: number;
+  sources_at_least: number;
+  refused: number;
+  agent_hits: number;
+  distinct_paths: number;
+  first_seen: string;
+  last_seen: string;
+}
+
+export interface ShadowApis {
+  window_days: number;
+  inventory_size: number;
+  agentic_sources: number;
+  status: 'measured' | 'not_measured';
+  reason: string;
+  endpoints: ShadowApi[];
+  totals: { api_endpoints: number; shadow: number; shadow_hit_by_agents: number; sensitive: number } | null;
+}
+
+export interface ApiInventoryEntry {
+  id: string;
+  host: string;
+  path_template: string;
+  source: 'declared' | 'openapi';
+  note: string | null;
+  created_at: string | null;
+}
+
+export interface ExposedSecret {
+  number: number | null;
+  secret_type: string;
+  secret_type_display_name: string;
+  repository: string | null;
+  html_url: string | null;
+  created_at: string | null;
+  validity: string;
+  publicly_leaked: boolean;
+  push_protection_bypassed: boolean;
+  agent_reachable: boolean;
+  why: string[];
+  rotation: {
+    vendor_id: string;
+    capability: string;
+    target: string;
+    requires: string[];
+    reversible: boolean;
+    integration: boolean;
+  } | null;
+}
+
+export interface ExposedSecrets {
+  org: string;
+  read: boolean;
+  status: string;
+  reason: string;
+  secrets: ExposedSecret[];
+  totals: { open: number; agent_reachable: number; publicly_leaked: number; active: number; with_a_verb: number } | null;
+}
+
+export interface ContainedSecret {
+  secret_type: string;
+  vendor_id: string;
+  capability: string;
+  status: string;
+  executed: boolean;
+  summary: string;
+  detail: string;
+  reversible: boolean;
+}
+
 export interface AgenticPromotion {
   actor_key: string;
   mode: AgenticMode;
@@ -9569,12 +10049,105 @@ export const agenticApi = {
     request<AgenticOverview>('/api/v1/agentic/actors', {
       params: mode ? { hours: String(hours), mode } : { hours: String(hours) },
     }),
+  /** One agent's actions and our responses on one clock. */
+  timeline: (actorKey: string, hours = 72) =>
+    request<AgenticTimeline>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, {
+      params: { hours: String(hours) },
+    }),
+  /** Readiness against AI attack agents: seven measured dimensions with evidence and next steps. */
+  maturity: () => request<AgenticMaturity>('/api/v1/agentic/maturity'),
+  /** Training drills (synthetic) and the caller's own attempts. */
+  lab: () =>
+    request<{ synthetic: true; drills: AgenticLabDrillSummary[]; attempts: { id: string; scenario_id: string; score: number; created_at: string }[] }>(
+      '/api/v1/agentic/lab',
+    ),
+  /** One drill, without its answer. */
+  labDrill: (id: string) => request<AgenticLabDrill>(`/api/v1/agentic/lab/${encodeURIComponent(id)}`),
+  /** Answer a drill; returns the score, the key and why. */
+  labAttempt: (id: string, answers: AgenticLabAnswers) =>
+    request<AgenticLabResult>(`/api/v1/agentic/lab/${encodeURIComponent(id)}/attempts`, { method: 'POST', body: JSON.stringify(answers) }),
+  /** The executive briefing on AI attack agents for the last `days`. */
+  briefing: (days = 7) => request<AgenticBriefing>('/api/v1/agentic/briefing', { params: { days: String(days) } }),
+  /** Is this actor an AI agent? The answer with its evidence. */
+  verdict: (actorKey: string, hours = 72) =>
+    request<AgenticVerdict>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/verdict`, {
+      params: { hours: String(hours) },
+    }),
+  /** Is the source of this alert an AI agent? */
+  alertVerdict: (alertId: string) => request<AgenticVerdict>(`/api/v1/agentic/alerts/${encodeURIComponent(alertId)}/verdict`),
   alerts: (actorKey: string, hours = 24) =>
     request<{ actor_key: string; window_hours: number; alerts: AgenticActorAlert[] }>(
       `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`,
       { params: { hours: String(hours) } },
     ),
   coverage: () => request<AgenticCoverage>('/api/v1/agentic/coverage'),
+  /** Important assets with and without a decoy beside them, and each decoy's touches. */
+  decoys: (days = 30) => request<DecoyCoverage>('/api/v1/agentic/decoys', { params: { days: String(days) } }),
+  /** Each agentic intrusion scenario, whether this tenant contains it, and with what. */
+  containment: () => request<ContainmentPolicies>('/api/v1/agentic/containment'),
+  /** Turns containment for one scenario off, to preview, or live. Needs settings:write. */
+  setContainment: (scenario: string, change: ContainmentPolicyChange) =>
+    request<ContainmentPolicy>(`/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, {
+      method: 'PUT',
+      body: JSON.stringify(change),
+    }),
+  /** Each live containment run beside the attacker's pace between stages. */
+  containmentTempo: (days = 30) =>
+    request<ContainmentTempo>('/api/v1/agentic/containment/tempo', { params: { days: String(days) } }),
+  authorisedTests: () => request<{ tests: AuthorisedTest[] }>('/api/v1/agentic/authorised-tests'),
+  edgeRules: () => request<{ rules: EdgeRule[] }>('/api/v1/agentic/edge-rules'),
+  /** Internet-facing assets ranked by what an AI attack agent gets from reaching them. */
+  exposure: (limit = 50) => request<AgenticExposure>('/api/v1/agentic/exposure', { params: { limit: String(limit) } }),
+  attackerView: () =>
+    request<{
+      settings: AttackerViewSettings;
+      snapshot: { id: string; taken_at: string; items: AttackerViewItem[]; summary: Omit<AttackerViewRun, 'snapshot_id' | 'taken_at' | 'new_items' | 'gone_keys' | 'alert_ids'> } | null;
+    }>('/api/v1/agentic/attacker-view'),
+  /** Turns the scheduled attacker's-eye view on or off. Needs settings:write. */
+  setAttackerView: (body: { enabled: boolean; interval_hours: number; run_sweep: boolean }) =>
+    request<AttackerViewSettings>('/api/v1/agentic/attacker-view/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  /** Takes a snapshot now; each new item raises an alert. Needs settings:write. */
+  runAttackerView: () => request<AttackerViewRun>('/api/v1/agentic/attacker-view/run', { method: 'POST' }),
+  authSweep: () =>
+    request<{ enabled: boolean; probed_services: string[]; findings: AuthSweepFinding[] }>('/api/v1/agentic/auth-sweep'),
+  /** Asks each exposed no-login-by-default service one read-only question without a credential. Needs settings:write. */
+  runAuthSweep: () =>
+    request<{ checked: number; not_checked_over_limit: number; by_state: Record<string, number>; findings: AuthSweepFinding[] }>(
+      '/api/v1/agentic/auth-sweep',
+      { method: 'POST' },
+    ),
+  /** API endpoints the lake saw traffic on, undeclared ones first, with the agent traffic on each. */
+  shadowApis: (days = 7) => request<ShadowApis>('/api/v1/agentic/shadow-apis', { params: { days: String(days) } }),
+  apiInventory: () => request<{ endpoints: ApiInventoryEntry[] }>('/api/v1/agentic/api-inventory'),
+  /** Declares one endpoint this tenant serves. Needs settings:write. */
+  declareApi: (body: { host: string; path_template: string; note?: string | null }) =>
+    request<{ host: string; path_template: string; added: boolean; id: string | null }>('/api/v1/agentic/api-inventory', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /** Imports every path of an OpenAPI or Swagger document. Needs settings:write. */
+  importOpenApi: (spec: Record<string, unknown>, host?: string | null) =>
+    request<{ endpoints: number; added: number; already_present: number; hosts: string[] }>('/api/v1/agentic/api-inventory/openapi', {
+      method: 'POST',
+      body: JSON.stringify({ spec, host: host || null }),
+    }),
+  /** Reads the GitHub organisation's open secret-scanning alerts and says which an agent can reach. */
+  exposedSecrets: (org: string) => request<ExposedSecrets>('/api/v1/agentic/exposed-secrets', { params: { org } }),
+  /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */
+  containSecret: (body: { secret_type: string; target: string; params: Record<string, string>; reason: string }) =>
+    request<ContainedSecret>('/api/v1/agentic/exposed-secrets/contain', { method: 'POST', body: JSON.stringify(body) }),
+  /** Blocks a client fingerprint or closes a path at the edge, through governed dispatch. Needs actions:execute. */
+  placeEdgeRule: (rule: EdgeRuleRequest) =>
+    request<EdgeRule>('/api/v1/agentic/edge-rules', { method: 'POST', body: JSON.stringify(rule) }),
+  removeEdgeRule: (ruleId: string) =>
+    request<{ id: string; state: EdgeRule['state'] }>(`/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`, {
+      method: 'DELETE',
+    }),
+  /** Registers a signed test window; containment stands down inside it. Needs settings:write. */
+  registerTest: (registration: AuthorisedTestRegistration) =>
+    request<AuthorisedTest>('/api/v1/agentic/authorised-tests', { method: 'POST', body: JSON.stringify(registration) }),
+  endTest: (testId: string) =>
+    request<void>(`/api/v1/agentic/authorised-tests/${encodeURIComponent(testId)}`, { method: 'DELETE' }),
   /** Records the actor's addresses as indicators in this tenant's store. Needs threat_intel:write. */
   promote: (actorKey: string, hours = 24) =>
     request<AgenticPromotion>(`/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/indicators`, {
