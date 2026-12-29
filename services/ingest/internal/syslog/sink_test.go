@@ -96,6 +96,29 @@ func TestTheTenantComesFromTheTokenAndNowhereElse(t *testing.T) {
 	}
 }
 
+func TestEachEventNamesTheCollectorThatRelayedIt(t *testing.T) {
+	// One relay forwards for many devices: the message's hostname names the
+	// device, and the token's label names the relay, so a relay that goes
+	// quiet is not mistaken for every device behind it having nothing to say.
+	pub := &capturingPublisher{}
+	sink, err := NewPublishingSink(&fakeTokens{token: tenantToken(RequiredTemplateID)}, realTemplates(t), pub, "tok_abc")
+	if err != nil {
+		t.Fatalf("NewPublishingSink: %v", err)
+	}
+	msg, err := Parse(`<34>1 2026-10-08T22:14:15Z fw-site-a sshd - - - login failed`)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if err := sink.Deliver(context.Background(), []*Message{msg}); err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	metadata, _ := pub.batches[0][0].OcsfEvent["metadata"].(map[string]any)
+	collector, _ := metadata["collector"].(map[string]any)
+	if collector["name"] != "edge firewalls" || collector["kind"] != "syslog" {
+		t.Errorf("metadata.collector = %v; want the token label as the relay's name", collector)
+	}
+}
+
 func TestEachFormatIsProjectedThroughItsOwnTemplate(t *testing.T) {
 	// A CEF line carries a vendor, a product and a severity of its own.
 	// Projecting it through the plain syslog template would throw all three

@@ -114,6 +114,7 @@ func (s *PublishingSink) Deliver(ctx context.Context, messages []*Message) error
 		}
 		connectorRef := "syslog:" + templateID
 		ocsf := tmpl.Apply(msg.Fields(), tenantID, connectorRef, receivedAt)
+		inbox.StampCollector(ocsf, "syslog", tok, templateID)
 		events = append(events, &normalizer.NormalizedEvent{
 			ID:                   uuid.NewString(),
 			ConnectorID:          connectorRef,
