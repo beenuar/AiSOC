@@ -81,7 +81,10 @@ def test_each_api_live_suite_selects_the_migrations_job() -> None:
     selector = next(step["run"] for step in jobs["changes"]["steps"] if "migration_paths=" in step.get("run", ""))
     paths = re.search(r"(?m)^\s*migration_paths='([^']+)'", selector)
     assert paths, "Expected the migration_paths prefix list in the changes job"
-    prefixes = tuple(paths.group(1).split())
+    # The selector accepts additional prefixes after the shared path list.
+    call = re.search(r'(?m)^\s*decide\s+migrations\s+"\${migration_paths}"(.*)$', selector.replace("\\\n", " "))
+    assert call, "Expected the migrations selector to consume migration_paths"
+    prefixes = (*paths.group(1).split(), *call.group(1).split())
     suites = {
         (pathlib.Path(step.get("working-directory", ".")) / name).as_posix()
         for step in jobs["migrations"]["steps"]
