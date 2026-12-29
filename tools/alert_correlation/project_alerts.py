@@ -30,6 +30,8 @@ FOREACH (incident IN row.incidents |
   MERGE (a)-[:PART_OF]->(i)
 )
 SET a.observed_hostname = head([x IN row.hosts | x.name]),
+    a.observed_local_actors = row.local_actors,
+    a.observed_vendor_alerts = row.vendor_refs,
     a.observed_actor = head([x IN row.identities | x.name]),
     a.observed_source_ip = head([x IN row.ips | x.name]),
     a.observed_resource_keys = [x IN row.resources | x.key],
@@ -66,6 +68,24 @@ def field(value):
     if isinstance(value, str) and value.isprintable() and len(value) <= 512:
         return value.strip() or None
     return None
+
+
+def case_observations(indicators):
+    """Keep case-local evidence separate from canonical actors and incident joins."""
+    actors, refs = set(), set()
+    for indicator in indicators if isinstance(indicators, list) else []:
+        entries = obj(indicator).get("permutations")
+        for entry in entries if isinstance(entries, list) else []:
+            dims = obj(obj(entry).get("permutation"))
+            for name in ("actor", "userIdentity.userName", "userIdentity.principalId", "protoPayload.authenticationInfo.principalEmail"):
+                value = field(dims.get(name))
+                if value and value.casefold() not in {"unknown", "none", "null", "-", "n/a", "anonymous"}:
+                    actors.add(f"{name}={value}")
+            service = field(dims.get("properties.ServiceSource"))
+            alert = field(dims.get("properties.AlertId"))
+            if service and alert:
+                refs.add(json.dumps([service, alert], separators=(",", ":")))
+    return sorted(actors)[:64], sorted(refs)[:64]
 
 
 def project(tenant, record):
@@ -123,6 +143,14 @@ def project(tenant, record):
         row["hosts"].append({"key": key("host", source, account, host), "name": host})
     if provider in ("aws", "gcp", "azure", "oci") and account and (provider != "aws" or re.fullmatch("[0-9]{12}", account)):
         row["accounts"].append({"key": f"{tenant}:{provider}:{account}", "name": account, "provider": provider})
+    row["local_actors"], row["vendor_refs"] = case_observations(indicators) if source == "coralogix" else ([], [])
+    if source == "jumpcloud":
+        event = obj(obj(payload).get("raw_event"))
+        resource = obj(event.get("resource"))
+        org = field(event.get("organization"))
+        kind, rid = field(resource.get("type")), field(resource.get("id"))
+        if org and kind and rid:
+            row["resources"].append({"key": key(source, org, kind, rid), "name": rid, "kind": kind})
     if source == "orca" and account:
         kind, rid, region = (field(soc.get(k)) for k in ("resource_type", "resource_id", "region"))
         if kind and rid:
@@ -234,10 +262,14 @@ async def run(args):
                         break
                     counts["scanned"] += 1
                     row = project(tenant, record)
-                    if not any(row[k] for k in KINDS):
+                    if row["vendor_refs"]:
+                        counts["vendor_references"] += 1
+                    if row["local_actors"] and not any(row[k] for k in KINDS):
+                        counts["local_actor_only"] += 1
+                    elif not any(row[k] for k in KINDS):
                         counts["unlinked"] += 1
                         gaps[row["source"] or "unknown"] += 1
-                        if not row["incidents"]:
+                        if not row["incidents"] and not row["vendor_refs"]:
                             continue
                     if row["incidents"]:
                         counts["incident_links"] += 1

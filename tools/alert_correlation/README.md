@@ -53,3 +53,12 @@ The command does not merge incidents, assign ownership or trigger response actio
 access controls for identity and IP data before enabling writes.
 
 Run `python -m pytest -q tests/tools/test_alert_correlation.py` for projection and candidate tests.
+
+### Interpreting projection gaps
+
+`local_actor_only` counts alerts whose only entity evidence is one or more actor values in
+Coralogix permutations. These observations are stored on the alert and cannot join incidents.
+`vendor_references` counts alerts carrying a service and vendor alert ID. These references can
+overlap with `unlinked` because they identify a finding without identifying an affected resource.
+Each alert retains up to 64 distinct sorted values per list. JumpCloud resource observations
+require an organization, resource type and ID in the nested `raw_data.raw_event` payload.

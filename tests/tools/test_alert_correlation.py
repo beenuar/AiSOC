@@ -163,3 +163,31 @@ def test_session_issuer_provides_account_context_only():
     assert not mapped(role, role.replace(ACCOUNT, "234567890123"))["accounts"]
     assert not mapped(role.replace("role/", "user/"))["accounts"]
     assert not mapped(None, "invalid")["accounts"]
+
+
+def test_case_local_evidence_never_becomes_an_incident_key():
+    dims = [
+        {"actor": ARN},
+        {"userIdentity.userName": "ops"},
+        {"actor": "unknown"},
+        {"actor": "ops"},
+        {"properties.ServiceSource": "service", "properties.AlertId": "a"},
+        {"user": "target"},
+    ]
+    indicator = {"permutations": [None, *({"permutation": d} for d in dims)]}
+    vendor = {"caseIndicators": {"alertIndicators": [indicator]}}
+    row = project("t", record("coralogix", payload={"vendor": vendor}))
+    assert set(row["local_actors"]) == {"actor=" + ARN, "actor=ops", "userIdentity.userName=ops"}
+    assert row["vendor_refs"] == ['["service","a"]']
+    assert not row["identities"]
+
+
+def test_jumpcloud_resource_requires_organization_and_type():
+    event = {"resource": {"type": "system", "id": "42"}}
+
+    def resources(**extra):
+        return project("t", record("jumpcloud", payload={"raw_event": event | extra}))["resources"]
+
+    assert resources() == []
+    assert resources(organization="one")[0]["name"] == "42"
+    assert resources(organization="one") != resources(organization="two")
