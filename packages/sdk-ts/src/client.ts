@@ -390,6 +390,31 @@ class ConnectorsClient extends ResourceClient {
   }
 }
 
+/** Hosts that send telemetry, the collectors that relay them, and expected sources. */
+class HostsClient extends ResourceClient {
+  /** Hosts heard from in the window whether or not they alerted, their collectors, and expected sources' status. */
+  async inventory(params: { hours?: number; q?: string; limit?: number } = {}): Promise<{
+    totals: Record<string, number>;
+    hosts: Record<string, unknown>[];
+    collectors: Record<string, unknown>[];
+    expected: Record<string, unknown>[];
+  }> {
+    const query: Record<string, unknown> = { hours: params.hours ?? 24, limit: params.limit ?? 200 };
+    if (params.q) query.q = params.q;
+    return this.request("GET", "/api/v1/hosts/inventory", undefined, query);
+  }
+
+  /** Register a host or collector that should keep reporting. */
+  async addExpected(body: { kind: "host" | "collector"; name: string; stale_after_minutes?: number; note?: string }): Promise<{ id: string }> {
+    return this.request("POST", "/api/v1/hosts/expected", { stale_after_minutes: 60, note: "", ...body });
+  }
+
+  /** Stop expecting a host or collector. */
+  async removeExpected(id: string): Promise<void> {
+    return this.request("DELETE", `/api/v1/hosts/expected/${encodeURIComponent(id)}`);
+  }
+}
+
 class PlaybooksClient extends ResourceClient {
   async list(params?: PaginationParams): Promise<Page<Playbook>> {
     return this.request<Page<Playbook>>("GET", "/api/v1/playbooks", undefined, params as Record<string, unknown>);
@@ -543,6 +568,8 @@ export class AiSOCClient {
   /** Duties triage checks findings against. */
   readonly expectedActivity: ExpectedActivityClient;
   readonly agentic: AgenticClient;
+  /** Hosts that send telemetry, their collectors, and expected sources. */
+  readonly hosts: HostsClient;
 
   constructor(opts: AiSOCClientOptions) {
     const args: [string, string, Record<string, string>, (typeof globalThis.fetch) | undefined] = [
@@ -564,6 +591,7 @@ export class AiSOCClient {
     this.ruleExceptions = new RuleExceptionsClient(...args);
     this.expectedActivity = new ExpectedActivityClient(...args);
     this.agentic = new AgenticClient(...args);
+    this.hosts = new HostsClient(...args);
   }
 
   /**
