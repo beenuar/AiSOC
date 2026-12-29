@@ -188,6 +188,32 @@ def _ai_agent(fields: dict[str, Any]) -> str | None:
     return name.strip() if isinstance(name, str) and name.strip() else None
 
 
+def _activity(ocsf: dict[str, Any]) -> dict[str, Any]:
+    act = ocsf.get("activity")
+    return act if isinstance(act, dict) else {}
+
+
+def _activity_agent(ocsf: dict[str, Any]) -> str | None:
+    """The AI agent that acted, when ingest's normalized actor says one did.
+
+    SaaS and cloud audit logs record an agent acting for a person (a mail
+    assistant reading a mailbox, a coding agent pushing to a repository), and
+    their vendor payload usually names the person. Ingest reads the vendor's
+    own field for what kind of actor it was (``activity.actor.kind``, with
+    ``kind_source`` naming the field) and never guesses. Read from the OCSF
+    document itself, because ``flat_fields`` replaces it with the vendor
+    payload whenever that parses, and the payload is where the person is.
+    """
+    actor = _activity(ocsf).get("actor")
+    if not isinstance(actor, dict) or actor.get("kind") != "ai_agent":
+        return None
+    for key in ("id", "name"):
+        value = actor.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def _entity(fields: dict[str, Any]) -> tuple[str, str] | None:
     """Pick the entity this event is about, most specific identity first.
 
@@ -319,12 +345,20 @@ def extract(message: dict[str, Any]) -> ExtractedEvent | None:
     if not fields:
         return None
 
-    entity = _entity(fields)
+    # An agent that acted for a person is the entity, not the person: scoring
+    # it against her would teach her baseline a machine's habits and leave
+    # the agent, which is what a hijacking changes, with no baseline at all.
+    agent = _activity_agent(ocsf)
+    entity = ("ai_agent", agent) if agent else _entity(fields)
     if entity is None:
         return None
     entity_type, entity_id = entity
 
     features = _features(fields, message)
+    outcome = _activity(ocsf).get("outcome")
+    if "is_failure" not in features and isinstance(outcome, str) and outcome in ("success", "failure"):
+        # The normalized outcome, when the vendor payload had none of its own.
+        features["is_failure"] = 1.0 if outcome == "failure" else 0.0
     if not features:
         return None
 

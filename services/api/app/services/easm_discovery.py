@@ -112,6 +112,12 @@ async def _censys_search(query: str, api_id: str, api_secret: str) -> list[Disco
             "autonomous_system": hit.get("autonomous_system", {}),
             "ports": ports,
             "services_count": len(services),
+            # What answers on each port, as Censys identified it. The
+            # missing-login sweep asks a service by this name when it has
+            # moved off its default port.
+            "services": {
+                str(sv["port"]): str(sv.get("service_name") or "").lower() for sv in services if sv.get("port") and sv.get("service_name")
+            },
         }
         results.append(
             DiscoveredAsset(

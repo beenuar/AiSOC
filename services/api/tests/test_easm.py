@@ -68,8 +68,9 @@ def _fake_censys_response() -> dict[str, Any]:
                 {
                     "ip": "10.0.0.1",
                     "services": [
-                        {"port": 80},
-                        {"port": 443},
+                        {"port": 80, "service_name": "HTTP"},
+                        {"port": 443, "service_name": "HTTP"},
+                        {"port": 16379, "service_name": "REDIS"},
                     ],
                     "autonomous_system": {"asn": 99999, "name": "TestASN"},
                     "dns": {"names": ["mail.acme.com"]},
@@ -151,6 +152,8 @@ async def test_censys_search_parses_hits():
     assert ips[0].value == "10.0.0.1"
     assert 80 in ips[0].metadata["ports"]
     assert 443 in ips[0].metadata["ports"]
+    # What answers on each port, so the missing-login sweep finds Redis off its default port.
+    assert ips[0].metadata["services"] == {"80": "http", "443": "http", "16379": "redis"}
 
     assert len(subs) == 1
     assert subs[0].value == "mail.acme.com"
