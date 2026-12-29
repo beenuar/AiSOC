@@ -186,3 +186,33 @@ async def test_fixtures_are_tenant_scoped_rows(api) -> None:
         ).all()
     assert sorted(r.kind for r in rows) == ["negative", "positive"]
     assert {r.tenant_id for r in rows} == {tenant}
+
+
+async def test_tuning_a_builtin_does_not_make_its_compiled_body_editable(api) -> None:
+    from app.services.builtin_rules import builtin_rules, uuid_for
+
+    client, seed, tenant = api
+    builtin = builtin_rules()[0]
+    rule_id = uuid_for(builtin.source_id, tenant)
+    path = f"/api/v1/rules/{rule_id}"
+    assert (await client.patch(path, json={"rule_body": "replacement"})).status_code == 409
+
+    tuned = await client.patch(f"/api/v1/detection/rules/{rule_id}", json={"enabled": False})
+    assert tuned.status_code == 200, tuned.text
+    refused = await client.patch(path, json={"rule_body": "replacement", "status": "active"})
+    assert refused.status_code == 409, refused.text
+    assert "compiled corpus" in refused.json()["detail"]
+
+    async with seed.connect() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT rule_body, status, version FROM detection_rules WHERE tenant_id=:t AND id=:id"),
+                {"t": tenant, "id": rule_id},
+            )
+        ).one()
+    assert (row.rule_body, row.status, row.version) == (builtin.rule_body, "inactive", 2)
+    restored = await client.patch(path, json={"status": "active"})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["source_id"] == builtin.source_id
+    assert restored.json()["engine"] == "aisoc-engine"
+    assert restored.json()["confidence_measured"] is False
