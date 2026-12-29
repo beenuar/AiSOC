@@ -153,3 +153,57 @@ async def test_bad_policies_are_refused(api) -> None:
     ):
         assert (await client.put(f"{URL}/support-bot", json=bad)).status_code == 422, bad
     assert (await client.put(f"{URL}/bad agent", json={})).status_code == 422
+
+
+@pytest.mark.parametrize("service", [False, True])
+async def test_registry_audit_survives_removing_the_server(api, monkeypatch, service) -> None:
+    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.main import app
+
+    client, perms, seed, _who, tenant, _other = api
+    perms.add("settings:write")
+    actor = app.dependency_overrides[get_current_user]()
+    if service:
+        actor = CurrentUser(
+            user_id=tenant,
+            tenant_id=tenant,
+            role="api_service",
+            email="registry@example.test",
+            scopes=["settings:write"],
+            api_key_prefix="registry-test",
+        )
+        monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: actor)
+
+    client.headers["X-Request-ID"] = "registry-test"
+    url = "/api/v1/mcp-servers"
+    created = await client.post(url, json={"name": "sample", "transport": "stdio", "command": "unused", "label": "private"})
+    assert created.status_code == 201, created.text
+    server_id = created.json()["id"]
+    path = f"{url}/{server_id}"
+    updated = await client.patch(path, json={"enabled": True, "args": ["hidden"], "label": "private"})
+    assert updated.status_code == 200, updated.text
+    assert (await client.patch(path, json={"enabled": True})).status_code == 200
+    assert (await client.delete(path)).status_code == 204
+    assert (await client.delete(path)).status_code == 404
+    async with seed.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT action, actor_id, resource_id, changes, metadata FROM audit_log WHERE tenant_id = :t "
+                    "AND resource = 'mcp_server' ORDER BY chain_index"
+                ),
+                {"t": tenant},
+            )
+        ).all()
+    assert [(row.action, row.changes) for row in rows] == [
+        ("mcp_server:registered", {"transport": "stdio", "enabled": False}),
+        ("mcp_server:updated", {"transport": "stdio", "enabled": True, "fields": ["args", "enabled"]}),
+        ("mcp_server:updated", {"transport": "stdio", "enabled": True, "fields": []}),
+        ("mcp_server:removed", None),
+    ]
+    for row in rows:
+        assert row.resource_id == server_id
+        assert row.actor_id == (None if service else actor.user_id)
+        assert row.metadata["request_id"] == "registry-test"
+        if service:
+            assert row.metadata["api_key_prefix"] == actor.api_key_prefix

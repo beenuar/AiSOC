@@ -41,7 +41,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
@@ -304,9 +304,10 @@ async def update_server(
     tenant_id: uuid.UUID,
     server_id: uuid.UUID,
     changes: dict[str, Any],
+    changed_fields: list[str] | None = None,
 ) -> McpServer:
     """Apply a partial update. Absent keys are left alone; ``credential`` re-encrypts."""
-    result = await db.execute(select(McpServer).where(McpServer.id == server_id, McpServer.tenant_id == tenant_id))
+    result = await db.execute(select(McpServer).where(McpServer.id == server_id, McpServer.tenant_id == tenant_id).with_for_update())
     row = result.scalar_one_or_none()
     if row is None:
         raise McpRegistryError("no such MCP server for this tenant")
@@ -343,13 +344,19 @@ async def update_server(
     if changes.get("credential") is not None:
         row.auth_config = get_vault().encrypt_dict(changes["credential"])
 
+    if changed_fields is not None:
+        # Read the normalized ORM delta before flush clears it. Transport
+        # switches can also clear a field that was absent from the request.
+        changed_fields.extend(
+            sorted("credential" if attr.key == "auth_config" else attr.key for attr in inspect(row).attrs if attr.history.has_changes())
+        )
     await db.flush()
     logger.info("mcp_registry.updated", tenant_id=str(tenant_id), name=row.name, fields=sorted(changes))
     return row
 
 
 async def delete_server(db: AsyncSession, *, tenant_id: uuid.UUID, server_id: uuid.UUID) -> bool:
-    result = await db.execute(select(McpServer).where(McpServer.id == server_id, McpServer.tenant_id == tenant_id))
+    result = await db.execute(select(McpServer).where(McpServer.id == server_id, McpServer.tenant_id == tenant_id).with_for_update())
     row = result.scalar_one_or_none()
     if row is None:
         return False
