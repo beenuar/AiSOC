@@ -216,6 +216,26 @@ export const en = {
     noConnectors: 'No data source connected',
   },
 
+  msspAgents: {
+    title: 'AI attack agents across your customers',
+    loadFailed: 'Could not load agents across customers',
+    loadFailedHint: 'The portfolio agent view did not answer. Nothing is being shown in its place.',
+    empty: 'No AI attack agent has been seen in more than one of your {tenants} customers in the last {days} days. Agents are recognised from WAF, CDN, load balancer and API gateway logs, so customers without those connected cannot be compared; connect them to see an agent move between customers.',
+    modeAgentic: 'AI agent',
+    modeAutomated: 'Automated source',
+    reach: 'in {count} customers, reaching them over {spread}',
+    stats: '{alerts} alerts · {fingerprints} fingerprint(s) · {addresses} address(es)',
+    orderLabel: 'Customers in the order it reached them',
+    notReached: 'Not reached yet: {names}.',
+    andMore: ' and {count} more',
+    warnFingerprint: 'Warn them and block its fingerprint at their edge before it gets there.',
+    warnAddresses: 'Warn them and block its addresses at their edge before it gets there.',
+    reachedAll: 'It has reached every customer in your scope.',
+    spreadMinutes: '{n} min',
+    spreadHours: '{n} h',
+    spreadDays: '{n} days',
+  },
+
   msspHosts: {
     title: 'Hosts sending telemetry, per customer',
     loadFailed: 'Host counts could not be read from the event lake.',

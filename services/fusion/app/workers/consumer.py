@@ -99,6 +99,63 @@ _METRICS = {
 }
 
 
+def shadow_ai_alert(notice: dict[str, Any]) -> RawAlert:
+    """The triage alert for a newly seen, unreviewed AI asset.
+
+    High from 75 up, medium below: the recorder only reports from 50, where a
+    real risk factor is already present.
+    """
+    score = int(notice["risk_score"])
+    reasons = "\n".join(f"- {r}" for r in notice.get("risk_reasons") or [])
+    who = f", used by {notice['principal']}" if notice.get("principal") else ", with no person linked"
+    return RawAlert(
+        tenant_id=UUID(notice["tenant_id"]),
+        source="ai_inventory",
+        title=f"Unreviewed AI asset: {notice['display_name']} ({notice['kind'].replace('_', ' ')}, risk {score})",
+        description=(
+            f"A {notice['kind'].replace('_', ' ')} nobody has reviewed appeared in the AI inventory: "
+            f"{notice['display_name']!r} (vendor {notice['vendor'] or 'unknown'}, id {notice['external_id']}{who}), "
+            f"seen via {notice['discovery_source']}. Why it scores {score}:\n{reasons}\n\n"
+            "Approve or refuse it in the AI estate. A refused asset that keeps running raises its own alert."
+        ),
+        severity=AlertSeverity.HIGH if score >= 75 else AlertSeverity.MEDIUM,
+        raw_event={"ai_asset": dict(notice), "sanctioned": None},
+    )
+
+
+def describe_mcp_drift(findings: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """The severity and the lines of one MCP manifest drift alert.
+
+    High when the drift is the attack itself: instruction-shaped text or
+    hidden characters in a tool's description or input schema, or a tool
+    name another of the tenant's servers already provides (a poisoned server
+    taking calls meant for a trusted one). Medium for drift that is a
+    question: a changed description, schema or annotation, or a new
+    state-changing tool on a server somebody may have sanctioned.
+    """
+    kinds = {f.get("kind") for f in findings}
+    level = "high" if kinds & {"instruction_shaped_description", "tool_name_shadowing"} else "medium"
+    lines = []
+    for f in findings[:10]:
+        if f["kind"] == "instruction_shaped_description":
+            where = " and ".join(
+                "its input schema" if w == "input_schema" else "its description" for w in f.get("flagged_in") or ["description"]
+            )
+            lines.append(
+                f'- tool {f["tool"]!r}: instruction-shaped text in {where} ({", ".join(f.get("patterns") or [])}): "{f.get("snippet", "")}"'
+            )
+        elif f["kind"] == "new_state_changing_tool":
+            lines.append(f"- new state-changing tool appeared: {f['tool']!r}")
+        elif f["kind"] == "tool_name_shadowing":
+            lines.append(
+                f"- tool {f['tool']!r} is also provided by {', '.join(f.get('other_servers') or [])}: "
+                "calls meant for one can reach the other"
+            )
+        else:
+            lines.append(f"- {f['kind'].replace('_', ' ')}: {f['tool']!r}")
+    return level, lines
+
+
 class _UnparseableRecord:
     """A Kafka value that is not UTF-8 JSON.
 
@@ -647,6 +704,7 @@ class FusionWorker:
                 if self._ai_assets is not None:
                     await self._ai_assets.flush_if_stale()
                     await self._raise_refused_asset_alerts()
+                    await self._raise_shadow_ai_alerts()
                     await self._raise_mcp_drift_alerts()
                 if self._sessions is None:
                     continue
@@ -1460,6 +1518,33 @@ class FusionWorker:
             _METRICS["detected"] += 1
             await self._fuse_and_persist(alert, source_event_id=source_event_id, session=session)
 
+    async def _raise_shadow_ai_alerts(self) -> None:
+        """A newly seen, unreviewed AI asset risky enough to matter becomes an alert.
+
+        Shadow AI is news when it first appears: an assistant granted a whole
+        mailbox, an agent started with its permission prompts off, an MCP
+        server with tools that change the estate, none of them reviewed. The
+        recorder reports each on the flush that inserted it
+        (``drain_shadow``) and never again, so this is once per asset; below
+        the recorder's threshold an asset waits in the inventory.
+        """
+        if self._ai_assets is None:
+            return
+        for notice in self._ai_assets.drain_shadow():
+            try:
+                alert = shadow_ai_alert(notice)
+            except Exception as exc:  # noqa: BLE001 — a malformed notice must not stop the sweep
+                logger.warning("shadow_ai_alert.build_failed", error=str(exc)[:200])
+                continue
+            try:
+                await self._fuse_and_persist(
+                    alert,
+                    source_event_id=f"ai-shadow:{notice['tenant_id']}:{notice['kind']}:{notice['external_id']}",
+                )
+                _METRICS["shadow_ai_alerts"] = _METRICS.get("shadow_ai_alerts", 0) + 1
+            except Exception as exc:  # noqa: BLE001 — the asset stays in the inventory; the failure is logged
+                logger.warning("shadow_ai_alert.persist_failed", external_id=notice.get("external_id"), error=str(exc)[:200])
+
     async def _raise_refused_asset_alerts(self) -> None:
         """a refused AI asset observed again becomes a triage alert.
 
@@ -1520,18 +1605,8 @@ class FusionWorker:
             return
         for notice in self._ai_assets.drain_mcp_drift():
             findings = notice.get("findings") or []
-            kinds = {f.get("kind") for f in findings}
-            severity = AlertSeverity.HIGH if "instruction_shaped_description" in kinds else AlertSeverity.MEDIUM
-            lines = []
-            for f in findings[:10]:
-                if f["kind"] == "instruction_shaped_description":
-                    lines.append(
-                        f'- tool {f["tool"]!r}: instruction-shaped text ({", ".join(f.get("patterns") or [])}): "{f.get("snippet", "")}"'
-                    )
-                elif f["kind"] == "new_state_changing_tool":
-                    lines.append(f"- new state-changing tool appeared: {f['tool']!r}")
-                else:
-                    lines.append(f"- {f['kind'].replace('_', ' ')}: {f['tool']!r}")
+            level, lines = describe_mcp_drift(findings)
+            severity = AlertSeverity.HIGH if level == "high" else AlertSeverity.MEDIUM
             try:
                 alert = RawAlert(
                     tenant_id=UUID(notice["tenant_id"]),

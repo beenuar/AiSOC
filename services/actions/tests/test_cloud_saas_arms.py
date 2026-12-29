@@ -592,6 +592,30 @@ class TestVendorShapes:
         assert alerts[0]["secret_type"] == "aws_access_key_id"
         assert all("secret" not in key or key.startswith("secret_type") for key in alerts[0])
 
+    async def test_github_is_asked_not_to_send_the_literal_secret_at_all(self) -> None:
+        """The API returns the literal secret unless ``hide_secret`` is set; dropping
+        it after it arrived still means it crossed the wire."""
+        with respx.mock:
+            route = respx.get("https://api.github.com/orgs/acme/secret-scanning/alerts").respond(
+                200,
+                json=[
+                    {
+                        "number": 7,
+                        "state": "open",
+                        "secret_type": "anthropic_api_key",
+                        "repository": {"full_name": "acme/site"},
+                        "validity": "active",
+                        "publicly_leaked": True,
+                        "secret": "sk-ant-should-never-be-kept",
+                    }
+                ],
+            )
+            alerts = await GitHubClient(token="unit-test-placeholder").list_secret_scanning_alerts(org="acme")
+
+        assert route.calls.last.request.url.params["hide_secret"] == "true"
+        assert alerts[0]["validity"] == "active" and alerts[0]["publicly_leaked"] is True
+        assert "secret" not in alerts[0]
+
     async def test_slack_ok_false_is_a_failure_not_a_success(self) -> None:
         """HTTP 200 with ``ok: false`` is Slack's refusal.
 

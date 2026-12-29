@@ -22,7 +22,7 @@ export function HostsPerCustomerPanel() {
       <div className="px-5 py-4 border-b border-gray-800/60">
         <h2 className="text-lg font-semibold text-white">{t("msspHosts.title")}</h2>
       </div>
-      {error ? (
+      {error || (data && !Array.isArray(data.tenants)) ? (
         <p className="px-5 py-6 text-sm text-gray-400">
           {t("msspHosts.loadFailed")}
         </p>

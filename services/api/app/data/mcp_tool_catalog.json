@@ -12,7 +12,47 @@
       "default_enabled": true
     },
     {
+      "name": "aisoc_agentic_actor_timeline",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_briefing",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_containment",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_decoys",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_exposure",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
       "name": "aisoc_agentic_framework_coverage",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_maturity",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_portfolio_clusters",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_agentic_verdict",
       "read_only": true,
       "default_enabled": true
     },
@@ -53,6 +93,11 @@
     },
     {
       "name": "aisoc_explain_step",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_exposed_secrets",
       "read_only": true,
       "default_enabled": true
     },
@@ -238,6 +283,11 @@
     },
     {
       "name": "aisoc_security_lake_deliveries",
+      "read_only": true,
+      "default_enabled": true
+    },
+    {
+      "name": "aisoc_shadow_apis",
       "read_only": true,
       "default_enabled": true
     },
