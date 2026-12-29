@@ -236,6 +236,10 @@ var connectorOCSFClass = map[string]connectorClass{
 	// with a decision instead of raising the count of connectors on the
 	// generic mapping.
 	"sophos_central": {classUID: classSecurityFinding},
+	// acronis_cyber_protect reads the Alert Manager: every record is an alert
+	// Acronis raised for a customer's workload (an EDR incident, malware, a
+	// protection failure), so it is a finding.
+	"acronis_cyber_protect": {classUID: classSecurityFinding},
 	// cisco_secure_endpoint reads /v1/events but returns only the events
 	// Cisco rates with a severity — detections, quarantines, exploit and
 	// behavioural protection, indicators of compromise, threat hunting

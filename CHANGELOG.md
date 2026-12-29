@@ -103,6 +103,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A published benchmark of the tempo tracker.** The real tracker on a real
   Redis over 210 synthetic, labelled actors, rerun by CI on every fusion
   change and shown on the trust page with what it does and does not measure.
+- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
+  Security alerts through the Alert Manager API with a partner-level API
+  client configured once: each AiSOC tenant's connector reads only the Acronis
+  customer tenants mapped to it, and any alert from another tenant is dropped
+  and counted, never delivered. A partner client with no customer named is
+  refused with the list of customers it can see. Pages in ascending
+  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
+  without a vendor cursor; keeps severity, device, alert and incident IDs.
+  Read-only. 103 connectors.
 
 ### Fixed
 

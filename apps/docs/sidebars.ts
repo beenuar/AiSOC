@@ -112,6 +112,7 @@ const sidebars: SidebarsConfig = {
         "connectors/osquery-extensions",
         "connectors/agentmetry",
         "connectors/abnormal_security",
+        "connectors/acronis-cyber-protect",
         "connectors/ai-gateway",
         "connectors/auditd",
         "connectors/auth0",
