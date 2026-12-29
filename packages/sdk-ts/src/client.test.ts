@@ -38,6 +38,22 @@ describe("AiSOCClient construction", () => {
     expect(client.connectors).toBeDefined();
     expect(client.playbooks).toBeDefined();
     expect(client.apiKeys).toBeDefined();
+    expect(client.hosts).toBeDefined();
+  });
+});
+
+describe("hosts", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("reads the inventory and registers an expected source", async () => {
+    const client = makeClient();
+    let fetchMock = mockFetch({ hosts: [] });
+    await client.hosts.inventory({ hours: 168, q: "WS" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://aisoc.test/api/v1/hosts/inventory?hours=168&limit=200&q=WS");
+    fetchMock = mockFetch({ id: "e1" });
+    await client.hosts.addExpected({ kind: "host", name: "WS-01" });
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ stale_after_minutes: 60, note: "", kind: "host", name: "WS-01" });
   });
 });
 
