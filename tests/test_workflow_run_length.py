@@ -22,6 +22,7 @@ What is asserted
 * Every `run:` script in every workflow that GitHub would evaluate as an
   expression stays under the 21,000-character limit, with headroom.
 * `integration.yml` assigns `migration_paths` exactly once.
+* Editing an API live suite in the migrations job selects that job on a pull request.
 """
 
 from __future__ import annotations
@@ -72,3 +73,21 @@ def test_migration_paths_is_assigned_once() -> None:
         f"integration.yml assigns migration_paths {len(assignments)} times; in shell the last one wins and the "
         "others are inert. Extend the one assignment."
     )
+
+
+def test_each_api_live_suite_selects_the_migrations_job() -> None:
+    """A test-only PR must run its PostgreSQL suite even when no service file changes."""
+    jobs = yaml.safe_load(INTEGRATION.read_text(encoding="utf-8"))["jobs"]
+    selector = next(step["run"] for step in jobs["changes"]["steps"] if "migration_paths=" in step.get("run", ""))
+    paths = re.search(r"(?m)^\s*migration_paths='([^']+)'", selector)
+    assert paths, "Expected the migration_paths prefix list in the changes job"
+    prefixes = tuple(paths.group(1).split())
+    suites = {
+        (pathlib.Path(step.get("working-directory", ".")) / name).as_posix()
+        for step in jobs["migrations"]["steps"]
+        for name in re.findall(r"(?:services/api/)?tests/test_\w+_live\.py\b", step.get("run", ""))
+    }
+    api_suites = {path for path in suites if path.startswith("services/api/tests/")}
+    assert api_suites, "No API live suites found in the migrations job"
+    missing = sorted(path for path in api_suites if not path.startswith(prefixes))
+    assert not missing, f"Changes to these live suites alone skip the migrations job. Extend migration_paths for {missing}"
