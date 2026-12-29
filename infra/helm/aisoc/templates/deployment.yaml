@@ -82,7 +82,7 @@ spec:
           imagePullPolicy: {{ $svc.image.pullPolicy | default "IfNotPresent" }}
           command: ["/bin/sh", "-c"]
           args:
-            - cp -a /app/apps/web/.next/. /next-writable/
+            - cp -RP /app/apps/web/.next/. /next-writable/
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

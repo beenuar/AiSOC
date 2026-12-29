@@ -60,7 +60,10 @@ type: application
 # 7.33.3: the same appVersion-only move, carrying v25.0.0.
 # 7.33.4: the same appVersion-only move, carrying v25.1.0.
 # 7.33.5: raise the LiteLLM memory limit without changing scheduling requests.
-version: 7.33.5
+# 7.33.6: agents and ingest write playbooks and the ATT&CK bundle under the
+#   existing /tmp emptyDir instead of the read-only root, and the web build is
+#   seeded without trying to preserve ownership.
+version: 7.33.6
 # Used as the image tag wherever a `tag:` in values.yaml is left empty, so
 # it has to be a tag the registry actually holds — it read "5.2.0", which
 # exists for no image, so every pod of a default install would have gone to
