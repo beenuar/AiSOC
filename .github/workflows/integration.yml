@@ -1448,11 +1448,12 @@ jobs:
       # The rule preview samples the tenant's own alerts. Its query sits inside
       # a broad `except` that returns an empty sample, so a column that does
       # not exist reads as "no alerts" rather than as an error anywhere else.
-      - name: Business-context rule preview samples this tenant's alerts (live Postgres)
+      - name: Business-context preview and change history reflect saved tenant data (live Postgres)
         working-directory: services/api
         env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
           MSSP_ISOLATION_REQUIRED: '1'
-        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_business_context_preview_live.py -v --tb=short'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_business_context_preview_live.py tests/test_admin_history_business_context_live.py -v --tb=short'
 
       # Two tables that had a migration, a schema and no path that writes
       # them. `triage_questions` is read on the triage hot path of every alert
