@@ -4,11 +4,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.api.v1.detection_audit import audit_rule_change
 from app.api.v1.endpoints.rule_exceptions import router as exceptions_router
 from app.models.detection_rule import DetectionRule, DetectionRuleFixture
 from app.services import rule_fixtures
@@ -219,6 +220,7 @@ async def create_rule(
     request: CreateRuleRequest,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> DetectionRuleResponse:
     """Create a new detection rule."""
     rule = DetectionRule(
@@ -242,6 +244,7 @@ async def create_rule(
     except FixtureGateRefusal as exc:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
+    await audit_rule_change(db, http_request, current_user, rule, "create")
     await db.commit()
     await db.refresh(rule)
     return DetectionRuleResponse.model_validate(rule)
@@ -266,6 +269,7 @@ async def update_rule(
     request: UpdateRuleRequest,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> DetectionRuleResponse:
     """Update a tenant-owned rule, or record a tuning decision on a built-in.
 
@@ -277,7 +281,9 @@ async def update_rule(
     never run.
     """
     result = await db.execute(
-        select(DetectionRule).where(
+        select(DetectionRule)
+        .with_for_update()
+        .where(
             DetectionRule.id == rule_id,
             DetectionRule.tenant_id == current_user.tenant_id,
         )
@@ -319,16 +325,16 @@ async def update_rule(
         if val is not None:
             updates[field] = val
     if updates:
+        changed_fields = [key for key, value in updates.items() if getattr(rule, key) != value]
         updates["author"] = current_user.email or str(current_user.user_id)
-
-    if updates:
         updates["updated_at"] = datetime.now(UTC)
         updates["version"] = rule.version + 1
         await db.execute(
             update(DetectionRule).where(DetectionRule.id == rule_id, DetectionRule.tenant_id == current_user.tenant_id).values(**updates)
         )
-        await db.commit()
         await db.refresh(rule)
+        await audit_rule_change(db, http_request, current_user, rule, "update", fields=changed_fields)
+        await db.commit()
 
     return DetectionRuleResponse.model_validate(rule)
 
@@ -338,10 +344,13 @@ async def delete_rule(
     rule_id: uuid.UUID,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> None:
     """Delete a tenant-owned detection rule."""
     result = await db.execute(
-        select(DetectionRule).where(
+        select(DetectionRule)
+        .with_for_update()
+        .where(
             DetectionRule.id == rule_id,
             DetectionRule.tenant_id == current_user.tenant_id,
         )
@@ -353,6 +362,7 @@ async def delete_rule(
             detail="Rule not found or cannot be deleted",
         )
     await db.delete(rule)
+    await audit_rule_change(db, http_request, current_user, rule, "delete")
     await db.commit()
 
 
