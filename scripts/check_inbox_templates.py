@@ -69,10 +69,17 @@ MINTABLE_WITHOUT_TEMPLATE: dict[str, str] = {
     ),
 }
 
-#: Templates that ship but are deliberately not mintable, and why. Empty
-#: today; kept so that excluding one is a written decision rather than an
-#: omission nobody notices.
-TEMPLATE_WITHOUT_MINT_PATH: dict[str, str] = {}
+#: Templates that ship but are deliberately not mintable, and why, so that
+#: excluding one is a written decision rather than an omission nobody
+#: notices.
+TEMPLATE_WITHOUT_MINT_PATH: dict[str, str] = {
+    "zyxel-usg-flex": (
+        "Reached through the syslog listener, which picks it per message for "
+        "a Zyxel line arriving under a `syslog` token (services/ingest/"
+        "internal/syslog/route.go). No HTTP route reads Zyxel's syslog "
+        "formats, so a token minted with it would authenticate nothing."
+    ),
+}
 
 
 def declared_template_ids() -> set[str]:

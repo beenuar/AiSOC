@@ -1,0 +1,2 @@
+<149>Jan 26 16:54:41 2024 usgflex100 src="0.0.0.0:0" dst="0.0.0.0:0" msg="name=wan,status=1000M/Full,TxPkts=172906055,RxPkts=224208875,Collision=0,TxB/s=8751,RxB/s=27903"
+fw-site-a src="192.0.2.5:50251" dst="192.0.2.66:8530" msg="Match default rule, DROP" note="ACCESS BLOCK" user="user1" devID="000000000003" cat="Security Policy Control"

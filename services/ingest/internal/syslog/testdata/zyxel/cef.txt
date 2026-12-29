@@ -1,0 +1,3 @@
+<142>May 17 13:14:28 usgflex200 CEF:0|ZyXEL|USG FLEX 200|5.36(ABUI.1)|0|IKE|4|devID=000000000001 src=198.51.100.7 dst=203.0.113.9 spt=500 dpt=500 dvchost=usgflex200 msg=The cookie pair is : 0x0000000000000001 / 0x0000000000000002 cat=IKE
+<141>Jan 29 09:19:45 usgflex100 CEF:0|ZyXEL|USG FLEX 100|5.37(ABUH.1)|0|INTERFACE STATISTICS|5|devID=000000000002 dvchost=usgflex100 msg=name:lan1,status:Up,TxPkts:248499559,RxPkts:272512530,Collision:0,TxB/s:191375,RxB/s:41121 cat=INTERFACE
+<141>May 18 22:56:28 usgflex200 CEF:0|ZyXEL|USG FLEX 200|5.36(ABUI.1)|0|System Monitoring|5|devID=000000000001 dvchost=usgflex200 msg=cpu:2,memory:39,sessions:237,uptime:7 days, 12:08:53 cat=System Monitoring ZYlevel=notice ZYnote=SYSTEM STATUS
