@@ -3163,6 +3163,258 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors/{actor_key}/timeline:
+    get:
+      tags:
+      - agentic
+      summary: One agent's actions and our responses on one clock, and whether we
+        were ahead of it
+      operationId: get_agentic_actor_timeline_api_v1_agentic_actors__actor_key__timeline_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: actor_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Actor Key
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 72
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actor Timeline Api V1 Agentic Actors  Actor
+                  Key  Timeline Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/actors/{actor_key}/verdict:
+    get:
+      tags:
+      - agentic
+      summary: Is this an AI agent? The answer, its confidence, the evidence for and
+        against, and what would change it
+      operationId: get_agentic_actor_verdict_api_v1_agentic_actors__actor_key__verdict_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: actor_key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Actor Key
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 72
+          title: Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Actor Verdict Api V1 Agentic Actors  Actor
+                  Key  Verdict Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/alerts/{alert_id}/verdict:
+    get:
+      tags:
+      - agentic
+      summary: Is the source of this alert an AI agent? Inconclusive, with what to
+        send, when the alert carries no actor
+      operationId: get_agentic_alert_verdict_api_v1_agentic_alerts__alert_id__verdict_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Alert Verdict Api V1 Agentic Alerts  Alert
+                  Id  Verdict Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/briefing:
+    get:
+      tags:
+      - agentic
+      summary: 'Executive briefing on AI attack agents: attacked, stopped and how
+        fast, what is exposed, our own AI, decisions'
+      operationId: get_agentic_briefing_api_v1_agentic_briefing_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 90
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Briefing Api V1 Agentic Briefing Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/maturity:
+    get:
+      tags:
+      - agentic
+      summary: 'Readiness against AI attack agents: seven measured dimensions, each
+        with its evidence and next step'
+      operationId: get_agentic_maturity_api_v1_agentic_maturity_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Agentic Maturity Api V1 Agentic Maturity Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/lab:
+    get:
+      tags:
+      - agentic
+      summary: AI attack agent training drills (synthetic, labelled as such) and your
+        attempts
+      operationId: get_agentic_lab_api_v1_agentic_lab_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Agentic Lab Api V1 Agentic Lab Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/lab/{drill_id}:
+    get:
+      tags:
+      - agentic
+      summary: 'One drill: the briefing, the evidence and the questions, without the
+        answer'
+      operationId: get_agentic_lab_drill_api_v1_agentic_lab__drill_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Drill Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Lab Drill Api V1 Agentic Lab  Drill Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/lab/{drill_id}/attempts:
+    post:
+      tags:
+      - agentic
+      summary: Answer a drill and see the score, the answer key and why
+      operationId: post_agentic_lab_attempt_api_v1_agentic_lab__drill_id__attempts_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Drill Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabAnswers'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Post Agentic Lab Attempt Api V1 Agentic Lab  Drill
+                  Id  Attempts Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agentic/behaviours:
     get:
       tags:
@@ -3255,6 +3507,646 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/decoys:
+    get:
+      tags:
+      - agentic
+      summary: Important assets with and without a decoy beside them, and each decoy's
+        touches
+      operationId: get_decoy_coverage_api_v1_agentic_decoys_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 30
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Decoy Coverage Api V1 Agentic Decoys Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment:
+    get:
+      tags:
+      - agentic
+      summary: Each agentic intrusion scenario, whether this tenant contains it, and
+        with what
+      operationId: get_containment_policies_api_v1_agentic_containment_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Containment Policies Api V1 Agentic Containment
+                  Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/containment/{scenario}:
+    put:
+      tags:
+      - agentic
+      summary: Turn containment for one scenario off, to preview, or live
+      operationId: put_containment_policy_api_v1_agentic_containment__scenario__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: scenario
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Scenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentPolicyIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Put Containment Policy Api V1 Agentic Containment  Scenario  Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment/decide:
+    post:
+      tags:
+      - agentic
+      summary: What containment may do about one agentic alert, and why
+      operationId: post_containment_decision_api_v1_agentic_containment_decide_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentDecisionIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Containment Decision Api V1 Agentic Containment
+                  Decide Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/authorised-tests:
+    get:
+      tags:
+      - agentic
+      summary: Registered red-team and purple-team windows, and whether each still
+        verifies
+      operationId: get_authorised_tests_api_v1_agentic_authorised_tests_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Authorised Tests Api V1 Agentic Authorised Tests
+                  Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: 'Register a test window: containment stands down for alerts inside
+        its signed scope'
+      operationId: post_authorised_test_api_v1_agentic_authorised_tests_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorisedTestIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Authorised Test Api V1 Agentic Authorised Tests
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/authorised-tests/{test_id}:
+    delete:
+      tags:
+      - agentic
+      summary: End a test window early
+      operationId: delete_authorised_test_api_v1_agentic_authorised_tests__test_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: test_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Test Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/containment/tempo:
+    get:
+      tags:
+      - agentic
+      summary: 'Each live containment run beside the attacker''s pace: ahead, behind,
+        or not measured'
+      operationId: get_containment_tempo_api_v1_agentic_containment_tempo_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 30
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Containment Tempo Api V1 Agentic Containment Tempo
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/edge-rules:
+    get:
+      tags:
+      - agentic
+      summary: Fingerprint blocks and virtual patches placed at the edge, and where
+        each stands
+      operationId: get_edge_rules_api_v1_agentic_edge_rules_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Edge Rules Api V1 Agentic Edge Rules Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Block a client fingerprint or close a path at the edge, through governed
+        dispatch
+      operationId: post_edge_rule_api_v1_agentic_edge_rules_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdgeRuleIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Edge Rule Api V1 Agentic Edge Rules Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/edge-rules/{rule_id}:
+    delete:
+      tags:
+      - agentic
+      summary: Remove an edge rule by the handle the vendor returned for it
+      operationId: delete_edge_rule_api_v1_agentic_edge_rules__rule_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Rule Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Delete Edge Rule Api V1 Agentic Edge Rules  Rule Id  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposure:
+    get:
+      tags:
+      - agentic
+      summary: Internet-facing assets ranked by what an AI attack agent gets from
+        reaching them, with every point's reason
+      operationId: get_agentic_exposure_api_v1_agentic_exposure_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Agentic Exposure Api V1 Agentic Exposure Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/attacker-view:
+    get:
+      tags:
+      - agentic
+      summary: 'The latest attacker''s-eye snapshot: what an AI agent would find,
+        and what changed'
+      operationId: get_attacker_view_api_v1_agentic_attacker_view_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Attacker View Api V1 Agentic Attacker View Get
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/attacker-view/settings:
+    put:
+      tags:
+      - agentic
+      summary: Turn the scheduled attacker's-eye view on or off, and how often it
+        runs
+      operationId: put_attacker_view_settings_api_v1_agentic_attacker_view_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttackerViewSettingsIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Put Attacker View Settings Api V1 Agentic Attacker
+                  View Settings Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/attacker-view/run:
+    post:
+      tags:
+      - agentic
+      summary: Take an attacker's-eye snapshot now and raise an alert for each new
+        item
+      operationId: post_attacker_view_run_api_v1_agentic_attacker_view_run_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Attacker View Run Api V1 Agentic Attacker View
+                  Run Post
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/auth-sweep:
+    get:
+      tags:
+      - agentic
+      summary: What the missing-authentication sweep last saw on each exposed service
+      operationId: get_auth_sweep_api_v1_agentic_auth_sweep_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Auth Sweep Api V1 Agentic Auth Sweep Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Ask each exposed service that has no login by default one read-only
+        question without a credential
+      operationId: post_auth_sweep_api_v1_agentic_auth_sweep_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Auth Sweep Api V1 Agentic Auth Sweep Post
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/shadow-apis:
+    get:
+      tags:
+      - agentic
+      summary: API endpoints the lake saw traffic on, which of them nobody declared,
+        and which an AI agent asked for
+      operationId: get_shadow_apis_api_v1_agentic_shadow_apis_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 30
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Shadow Apis Api V1 Agentic Shadow Apis Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/api-inventory:
+    get:
+      tags:
+      - agentic
+      summary: The API endpoints this tenant says it serves
+      operationId: get_api_inventory_api_v1_agentic_api_inventory_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Api Inventory Api V1 Agentic Api Inventory Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - agentic
+      summary: Declare one endpoint this tenant serves
+      operationId: post_api_inventory_api_v1_agentic_api_inventory_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiInventoryIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Api Inventory Api V1 Agentic Api Inventory Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/api-inventory/openapi:
+    post:
+      tags:
+      - agentic
+      summary: Import every path of an OpenAPI document into the inventory
+      operationId: post_api_inventory_openapi_api_v1_agentic_api_inventory_openapi_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenApiImportIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Api Inventory Openapi Api V1 Agentic Api Inventory
+                  Openapi Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/agentic/api-inventory/{entry_id}:
+    delete:
+      tags:
+      - agentic
+      summary: Remove one endpoint from the inventory
+      operationId: delete_api_inventory_api_v1_agentic_api_inventory__entry_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Entry Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposed-secrets:
+    get:
+      tags:
+      - agentic
+      summary: Open secret-scanning alerts, which an AI agent can reach, and what
+        takes each one away
+      operationId: get_exposed_secrets_api_v1_agentic_exposed_secrets_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: org
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The GitHub organisation to read.
+          title: Org
+        description: The GitHub organisation to read.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Exposed Secrets Api V1 Agentic Exposed Secrets
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/agentic/exposed-secrets/contain:
+    post:
+      tags:
+      - agentic
+      summary: Take one exposed credential away through governed dispatch
+      operationId: post_contain_secret_api_v1_agentic_exposed_secrets_contain_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainSecretIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Contain Secret Api V1 Agentic Exposed Secrets
+                  Contain Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/v1/case-depth/alerts/merge:
     post:
       tags:
@@ -8086,6 +8978,58 @@ paths:
                 additionalProperties: true
                 title: Response Resolve Playbook References Api V1 Playbook Steps
                   References Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/playbook-steps/containment-records:
+    post:
+      tags:
+      - playbooks
+      summary: Record what a live agentic containment run did (the playbook engine
+        only)
+      description: 'Written by the playbook engine when a live containment run ends.
+
+
+        Only the engine''s service peer may write one; a session is refused
+
+        whatever it holds, because a record is a claim that containment ran, and
+
+        a person could otherwise post one for containment that never happened.
+
+        The row is written under the tenant''s RLS context and is read back by
+
+        `GET /api/v1/agentic/containment/tempo`.'
+      operationId: record_containment_run_api_v1_playbook_steps_containment_records_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-aisoc-service-token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Service-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContainmentRunReport'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Containment Run Api V1 Playbook Steps Containment
+                  Records Post
         '422':
           description: Validation Error
           content:
@@ -15365,6 +16309,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/approvals/{approval_id}/escalate:
+    post:
+      tags:
+      - responder
+      - approvals
+      summary: Escalate Approval
+      description: 'Put an approval nobody has answered in front of the tenant''s
+        admins.
+
+
+        Called by the agents service when a containment approval passes its
+
+        escalation time. Idempotent: an approval escalated once is not escalated
+
+        again, and one already decided is left alone (409), because a push that
+
+        says "please decide" about something decided is noise at the worst time.'
+      operationId: escalate_approval_api_v1_approvals__approval_id__escalate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: approval_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Approval Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/approvals/{approval_id}/decide:
     post:
       tags:
@@ -17745,6 +18730,64 @@ paths:
                 $ref: '#/components/schemas/PortfolioSummaryOut'
       security:
       - HTTPBearer: []
+  /api/v1/mssp/portfolio/agentic-clusters:
+    get:
+      tags:
+      - mssp
+      summary: List Portfolio Agentic Clusters
+      description: 'One AI attack agent across the portfolio: which customers, in
+        what order, and who it has not reached yet.'
+      operationId: list_portfolio_agentic_clusters_api_v1_mssp_portfolio_agentic_clusters_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 168
+          title: Hours
+      - name: min_tenants
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          description: Only agents seen in at least this many customers.
+          default: 2
+          title: Min Tenants
+        description: Only agents seen in at least this many customers.
+      - name: tenant_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              format: uuid
+          - type: 'null'
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Portfolio Agentic Clusters Api V1 Mssp Portfolio
+                  Agentic Clusters Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/mssp/portfolio/hosts:
     get:
       tags:
@@ -30131,6 +31174,30 @@ components:
       - verdict
       - severity
       title: AnswersIn
+    ApiInventoryIn:
+      properties:
+        host:
+          type: string
+          maxLength: 253
+          minLength: 1
+          title: Host
+        path_template:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Path Template
+          description: e.g. /api/v2/orders/{id}
+        note:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - host
+      - path_template
+      title: ApiInventoryIn
     ApiKeyOut:
       properties:
         id:
@@ -30408,6 +31475,12 @@ components:
             format: date-time
           - type: 'null'
           title: Expires At
+        escalated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Escalated At
         created_at:
           type: string
           format: date-time
@@ -31005,6 +32078,27 @@ components:
       - node_count
       - edge_count
       title: AttackPathResponse
+    AttackerViewSettingsIn:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        interval_hours:
+          type: integer
+          maximum: 168.0
+          minimum: 1.0
+          title: Interval Hours
+          default: 24
+        run_sweep:
+          type: boolean
+          title: Run Sweep
+          description: Re-run the missing-login sweep first, when the deployment allows
+            probing.
+          default: true
+      type: object
+      required:
+      - enabled
+      title: AttackerViewSettingsIn
     AttemptIn:
       properties:
         caseId:
@@ -31190,6 +32284,50 @@ components:
       - access_token
       - refresh_token
       title: AuthenticateFinishResponse
+    AuthorisedTestIn:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        tester:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Tester
+          description: Who runs the test, as the tenant knows them.
+        source_networks:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Source Networks
+        target_patterns:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Target Patterns
+        starts_at:
+          type: string
+          format: date-time
+          title: Starts At
+        ends_at:
+          type: string
+          format: date-time
+          title: Ends At
+      type: object
+      required:
+      - name
+      - tester
+      - source_networks
+      - target_patterns
+      - starts_at
+      - ends_at
+      title: AuthorisedTestIn
     AutoSuggestResponse:
       properties:
         window_days:
@@ -33322,6 +34460,216 @@ components:
       - uploads_enabled
       - consent_text
       title: ConsentResponse
+    ContainSecretIn:
+      properties:
+        secret_type:
+          type: string
+          maxLength: 100
+          title: Secret Type
+        target:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Target
+          description: The key's id, or for GitHub the token itself.
+        params:
+          additionalProperties:
+            type: string
+          type: object
+          maxProperties: 4
+          title: Params
+          description: e.g. user_name for AWS, project_id for OpenAI.
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - secret_type
+      - target
+      - reason
+      title: ContainSecretIn
+    ContainmentActionReport:
+      properties:
+        capability:
+          type: string
+          maxLength: 40
+          title: Capability
+        executed:
+          type: boolean
+          title: Executed
+          default: false
+        status:
+          type: string
+          maxLength: 40
+          title: Status
+          default: ''
+        vendor_id:
+          type: string
+          maxLength: 64
+          title: Vendor Id
+          default: ''
+        rollback_data:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: 'null'
+          type: object
+          maxProperties: 12
+          title: Rollback Data
+      type: object
+      required:
+      - capability
+      title: ContainmentActionReport
+    ContainmentDecisionIn:
+      properties:
+        rule_id:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Rule Id
+        src_ip:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Src Ip
+        hostname:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Hostname
+        host:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Host
+        dst_ip:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Dst Ip
+        domain:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Domain
+        username:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Username
+        user:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: User
+      type: object
+      title: ContainmentDecisionIn
+    ContainmentPolicyIn:
+      properties:
+        mode:
+          type: string
+          enum:
+          - 'off'
+          - preview
+          - live
+          title: Mode
+        actions:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 8
+          - type: 'null'
+          title: Actions
+          description: A subset of the scenario's allowed actions.
+        require_approval:
+          type: boolean
+          title: Require Approval
+          default: true
+        approval_minutes:
+          type: integer
+          maximum: 1440.0
+          minimum: 1.0
+          title: Approval Minutes
+          default: 15
+        escalate_after_minutes:
+          anyOf:
+          - type: integer
+            maximum: 1440.0
+            minimum: 1.0
+          - type: 'null'
+          title: Escalate After Minutes
+        block_expires_minutes:
+          anyOf:
+          - type: integer
+            maximum: 43200.0
+            minimum: 5.0
+          - type: 'null'
+          title: Block Expires Minutes
+          description: How long a containment block stands before it is released;
+            empty means until removed.
+      type: object
+      required:
+      - mode
+      title: ContainmentPolicyIn
+    ContainmentRunReport:
+      properties:
+        tenant_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Tenant Id
+        alert_id:
+          type: string
+          format: uuid
+          title: Alert Id
+        scenario:
+          type: string
+          maxLength: 64
+          title: Scenario
+        run_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Run Id
+        status:
+          type: string
+          enum:
+          - completed
+          - failed
+          - cancelled
+          title: Status
+        actions:
+          items:
+            $ref: '#/components/schemas/ContainmentActionReport'
+          type: array
+          maxItems: 16
+          title: Actions
+        finished_at:
+          type: string
+          format: date-time
+          title: Finished At
+      type: object
+      required:
+      - alert_id
+      - scenario
+      - run_id
+      - status
+      - finished_at
+      title: ContainmentRunReport
+      description: What one live agentic containment run did, sent when the run ends.
     ContentLabelListResponse:
       properties:
         items:
@@ -35684,6 +37032,62 @@ components:
       - valid_from
       - created_at
       title: EdgeOut
+    EdgeRuleIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - fingerprint
+          - virtual_patch
+          title: Kind
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        fingerprint:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Fingerprint
+          description: JA4 or JA3, for kind=fingerprint.
+        host:
+          anyOf:
+          - type: string
+            maxLength: 253
+          - type: 'null'
+          title: Host
+          description: The host to patch, for kind=virtual_patch.
+        path:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Path
+          description: The path prefix to close, for kind=virtual_patch.
+        methods:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 7
+          - type: 'null'
+          title: Methods
+          description: Only these methods; all when empty.
+        expires_minutes:
+          anyOf:
+          - type: integer
+            maximum: 43200.0
+            minimum: 5.0
+          - type: 'null'
+          title: Expires Minutes
+          description: Remove the rule after this long.
+      type: object
+      required:
+      - kind
+      - reason
+      title: EdgeRuleIn
     EffectiveAutonomy:
       properties:
         tier:
@@ -39583,6 +40987,32 @@ components:
       - azure-openai
       - none
       title: LLMProvider
+    LabAnswers:
+      properties:
+        verdict:
+          type: string
+          maxLength: 40
+          title: Verdict
+        scenario:
+          type: string
+          maxLength: 60
+          title: Scenario
+        action:
+          type: string
+          maxLength: 40
+          title: Action
+        evidence:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Evidence
+      type: object
+      required:
+      - verdict
+      - scenario
+      - action
+      title: LabAnswers
     LakeColumnInfo:
       properties:
         name:
@@ -42693,6 +44123,24 @@ components:
       - alerts
       - sample_data_loaded
       title: OnboardingStatus
+    OpenApiImportIn:
+      properties:
+        spec:
+          additionalProperties: true
+          type: object
+          title: Spec
+          description: An OpenAPI 3 or Swagger 2 document, as JSON.
+        host:
+          anyOf:
+          - type: string
+            maxLength: 253
+          - type: 'null'
+          title: Host
+          description: The host it is served on, when the document names none.
+      type: object
+      required:
+      - spec
+      title: OpenApiImportIn
     OpenWarRoomRequest:
       properties:
         provider:

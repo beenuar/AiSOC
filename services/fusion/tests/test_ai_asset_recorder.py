@@ -270,11 +270,11 @@ class _FakeConn:
     def __init__(self, sink: list[tuple]) -> None:
         self._sink = sink
 
-    async def fetchval(self, _sql: str, *args: Any) -> None:
-        """The flush reads RETURNING sanctioned; the fake answers
-        None — an unjudged row — and records the args like execute does."""
+    async def fetchrow(self, _sql: str, *args: Any) -> dict[str, Any]:
+        """The flush reads RETURNING sanctioned, inserted; the fake answers an
+        unjudged row it did not insert, and records the args like execute does."""
         self._sink.append(args)
-        return None
+        return {"sanctioned": None, "inserted": False}
 
     async def execute(self, _sql: str, *args: Any) -> None:
         self._sink.append(args)

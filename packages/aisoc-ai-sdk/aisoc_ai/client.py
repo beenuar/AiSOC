@@ -219,13 +219,15 @@ class AiSocAiClient:
     ) -> bool:
         """Record an MCP server's manifest — hashes and flags, never the text.
 
-        Call on connect and on any re-read of the tool list. The platform
-        versions manifests per (tenant, server) and alerts on drift: a
-        description hash that moved on a sanctioned server, a newly added
-        state-changing tool, or instruction-shaped text in a description
-        (WS5.4). Tool descriptions are hashed HERE, in this process; at most
-        one 80-character snippet travels, and only for a description that
-        already tripped an instruction pattern.
+        Call on connect and on any re-read of the tool list, passing the tools
+        as ``tools/list`` returns them (``inputSchema`` included). The
+        platform versions manifests per (tenant, server) and alerts on drift:
+        a description, input-schema or annotation change on a sanctioned
+        server, a newly added state-changing tool, a tool name another server
+        already provides, or instruction-shaped text or hidden characters in a
+        description or input schema (WS5.4). Descriptions and schemas are
+        hashed HERE, in this process; at most one 80-character snippet
+        travels, and only for a tool that already tripped a pattern.
         """
         return self._emit(self.endpoint, mcp_manifest_event(server_name=server_name, tools=tools, session_id=session_id))
 

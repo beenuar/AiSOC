@@ -11,8 +11,18 @@ import {
   type AgenticFrameworkCoverage,
   type AgenticMode,
   type AgenticPromotion,
+  type DecoyCoverage,
+  type EdgeRule,
 } from '@/lib/api';
 import { docs } from '@/lib/docs';
+import { AgentExposurePanel } from './AgentExposurePanel';
+import { AgentTimeline } from './AgentTimeline';
+import { AgentVerdict } from './AgentVerdict';
+import { AttackerViewPanel } from './AttackerViewPanel';
+import { ContainmentPanel } from './ContainmentPanel';
+import { ReadinessPanel } from './ReadinessPanel';
+import { ExposedSecretsPanel } from './ExposedSecretsPanel';
+import { ShadowApisPanel } from './ShadowApisPanel';
 
 const WHEN = new Intl.DateTimeFormat('en', {
   day: 'numeric',
@@ -185,6 +195,73 @@ function PromoteToIndicators({ actor, hours }: { actor: AgenticActor; hours: num
   );
 }
 
+function BlockFingerprint({ actor }: { actor: AgenticActor }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<EdgeRule | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Only a fingerprint-keyed agent: a fingerprint seen from people names a
+  // browser build, and blocking it blocks everyone on that build.
+  if (actor.mode !== 'agentic' || actor.key_kind !== 'fingerprint' || !actor.tls_fingerprint) return null;
+
+  async function block() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setResult(
+        await agenticApi.placeEdgeRule({
+          kind: 'fingerprint',
+          fingerprint: actor.tls_fingerprint,
+          reason: `AI attack agent ${actor.actor_key}`,
+          expires_minutes: 1440,
+        }),
+      );
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const outcome: Record<EdgeRule['state'], string> = {
+    active: 'Blocked at the edge for 24 hours.',
+    held: 'Waiting for an analyst to approve the block.',
+    previewed: 'Previewed only: this tenant does not let actions execute.',
+    failed: 'Not blocked.',
+    removing: 'Being removed.',
+    removed: 'Removed.',
+    removal_held: 'Removal waiting for an analyst.',
+    removal_failed: 'Removal failed.',
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={block}
+        disabled={busy || result !== null}
+        className="rounded border border-surface-border px-2.5 py-1 text-sm text-fg-primary disabled:opacity-60"
+      >
+        {busy ? 'Blocking…' : `Block this client's ${actor.tls_kind.toUpperCase()} at the edge`}
+      </button>
+      {result ? (
+        <span role="status" className="text-xs text-fg-muted">
+          {outcome[result.state]} {result.state === 'failed' ? result.detail : ''}
+        </span>
+      ) : (
+        <span className="text-xs text-fg-muted">
+          The agent rotates addresses and keeps its client. Blocks fingerprint{' '}
+          <span className="font-mono">{actor.tls_fingerprint}</span> on Cloudflare for 24 hours, after approval if the
+          contract asks for one.
+        </span>
+      )}
+      {failure ? (
+        <span role="alert" className="text-xs text-red-300">
+          Not blocked: {failure}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
   return (
     <div className="space-y-4">
@@ -256,6 +333,10 @@ function ActorDetail({ actor, hours }: { actor: AgenticActor; hours: number }) {
 
       <KnownInfrastructure actor={actor} />
       <PromoteToIndicators actor={actor} hours={hours} />
+      <BlockFingerprint actor={actor} />
+
+      <AgentVerdict actorKey={actor.actor_key} hours={hours} />
+      <AgentTimeline actorKey={actor.actor_key} hours={hours} />
 
       <ActorAlerts actorKey={actor.actor_key} hours={hours} />
     </div>
@@ -367,6 +448,92 @@ function FrameworkCoverage({ framework }: { framework: AgenticFrameworkCoverage 
         {showAll ? 'Show gaps only' : `Show all ${techniques} techniques`}
       </button>
     </div>
+  );
+}
+
+function DecoysPanel({ data }: { data: DecoyCoverage }) {
+  if (!data.deployed) {
+    return (
+      <p className="text-sm text-fg-muted">
+        Decoys are not deployed: {data.note} {data.totals.important} important asset
+        {data.totals.important === 1 ? '' : 's'} would have none beside them.
+      </p>
+    );
+  }
+  const uncovered = data.assets.filter((a) => !a.covered);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-fg-primary">
+        {data.totals.covered} of {data.totals.important} important assets have a decoy beside them ·{' '}
+        {data.totals.touched ?? 0} of {data.totals.decoys} decoys touched in {data.window_days} days ·{' '}
+        {data.totals.fake_wins ?? 0} fake win{data.totals.fake_wins === 1 ? '' : 's'}
+      </p>
+      {uncovered.length > 0 ? (
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">No decoy beside</h3>
+          <ul className="mt-1 flex flex-wrap gap-2 text-xs">
+            {uncovered.map((a) => (
+              <li key={a.host} className="rounded border border-surface-border px-2 py-0.5 font-mono text-fg-primary">
+                {a.host}
+                <span className="ml-1 text-fg-muted">
+                  {[a.criticality, a.internet_facing ? 'internet-facing' : null].filter(Boolean).join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-fg-muted">
+            Plant one from <Link className="underline" href="/honeytokens">Honeytokens</Link>.
+          </p>
+        </div>
+      ) : null}
+      {data.decoys.length > 0 ? (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-fg-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Decoy</th>
+              <th className="py-1 pr-3 font-normal">Touches</th>
+              <th className="py-1 pr-3 font-normal">Sources</th>
+              <th className="py-1 pr-3 font-normal">Fake wins</th>
+              <th className="py-1 font-normal">Rotated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.decoys.map((d) => (
+              <tr key={d.id} className="border-t border-surface-border">
+                <td className="py-1 pr-3 text-fg-primary">
+                  {d.kind.replace('_', ' ')} <span className="font-mono text-xs text-fg-muted">{d.host}</span>
+                  {d.on_important_asset ? null : <span className="ml-1 text-xs text-fg-muted">(not in inventory)</span>}
+                </td>
+                <td className="py-1 pr-3 text-fg-primary">{d.touches}</td>
+                <td className="py-1 pr-3 text-fg-primary">{d.sources}</td>
+                <td className="py-1 pr-3 text-fg-primary">{d.fake_wins}</td>
+                <td className="py-1 text-xs text-fg-muted">{d.rotated_at ? `${when(d.rotated_at)} (${d.rotations})` : 'never'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-fg-muted">No decoys yet.</p>
+      )}
+    </div>
+  );
+}
+
+function Decoys() {
+  const { data, error } = useSWR('agentic-decoys', () => agenticApi.decoys(30), { shouldRetryOnError: false });
+  return (
+    <section aria-label="Decoys" className="space-y-2">
+      <h2 className="text-sm font-medium text-fg-primary">Decoys</h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          Decoy coverage could not be loaded: {error instanceof Error ? error.message : String(error)}
+        </p>
+      ) : data ? (
+        <DecoysPanel data={data} />
+      ) : (
+        <p className="text-sm text-fg-muted">Loading decoys…</p>
+      )}
+    </section>
   );
 }
 
@@ -499,7 +666,14 @@ export function AgenticActorsView() {
         <div>
           <h1 className="text-xl font-semibold text-fg-primary">AI Attack Agents</h1>
           <p className="mt-0.5 text-sm text-fg-muted">
-            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.
+            Sources whose requests show an AI attack agent&apos;s tempo, and every alert they caused.{' '}
+            <Link href="/agentic/briefing" className="text-accent hover:underline">
+              Executive briefing
+            </Link>
+            {' · '}
+            <Link href="/agentic/lab" className="text-accent hover:underline">
+              Training lab
+            </Link>
           </p>
         </div>
         <div className="flex gap-2">
@@ -576,6 +750,20 @@ export function AgenticActorsView() {
           ))}
         </ul>
       ) : null}
+
+      <Decoys />
+
+      <ReadinessPanel />
+
+      <ContainmentPanel />
+
+      <AgentExposurePanel />
+
+      <AttackerViewPanel />
+
+      <ShadowApisPanel />
+
+      <ExposedSecretsPanel />
 
       <Coverage />
     </div>

@@ -50,8 +50,18 @@ import { runHuntTool } from "./hunt.js";
 import { getTriageVerdictTool } from "./triage.js";
 import {
   agenticActorAlertsTool,
+  agenticActorTimelineTool,
+  agenticVerdictTool,
+  agenticPortfolioClustersTool,
+  agenticBriefingTool,
+  agenticMaturityTool,
+  agenticContainmentTool,
+  agenticDecoysTool,
+  agenticExposureTool,
   agenticFrameworkCoverageTool,
+  exposedSecretsTool,
   listAgenticActorsTool,
+  shadowApisTool,
   listAgenticBehavioursTool,
 } from "./agentic.js";
 import { promoteAgenticActorIndicatorsTool } from "./agenticIndicators.js";
@@ -92,8 +102,18 @@ export const ALL_TOOLS: ToolDefinition[] = [
   // Read-only, apart from recording an actor's addresses as indicators.
   listAgenticActorsTool,
   agenticActorAlertsTool,
+  agenticActorTimelineTool,
+  agenticVerdictTool,
+  agenticPortfolioClustersTool,
+  agenticBriefingTool,
+  agenticMaturityTool,
   listAgenticBehavioursTool,
   agenticFrameworkCoverageTool,
+  agenticDecoysTool,
+  agenticContainmentTool,
+  agenticExposureTool,
+  shadowApisTool,
+  exposedSecretsTool,
   promoteAgenticActorIndicatorsTool,
   // Hosts that send telemetry, their collectors, and expected sources. Read-only.
   hostInventoryTool,

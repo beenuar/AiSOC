@@ -219,3 +219,29 @@ def test_a_route_drops_identifiers_and_parameter_values() -> None:
     assert route(req("/search", "q=boots&page=2")) == route(req("/search", "page=9&q=lamp")) == "/search?page&q"
     assert route(req("/admin")) != route(req("/admin/login"))
     assert is_static_asset("/static/app.css") and is_static_asset("/img/p/12.JPG") and not is_static_asset("/api/v1/export")
+
+
+def test_a_decoy_trip_is_not_read_as_a_second_copy_of_the_request() -> None:
+    """A decoy touch usually reaches fusion twice: in the WAF log, and as the
+    honeytokens service's trip. Counting both would invent bursts, so the
+    trip's fields (services/honeytokens/app/decoys/responder.py) must not be
+    readable as a web request."""
+    from app.services.agentic_tempo import extract_request
+
+    trip = {
+        "event": "honeytoken.triggered",
+        "honeytoken_id": "6c1d0f0e-0000-4000-8000-000000000001",
+        "tenant_id": "22222222-2222-2222-2222-222222222222",
+        "token_type": "decoy",
+        "token_name": "env_file on shop.example.com",
+        "trigger_id": "6c1d0f0e-0000-4000-8000-000000000002",
+        "source_ip": "203.0.113.9",
+        "triggered_at": "2026-12-28T10:00:00+00:00",
+        "decoy_kind": "env_file",
+        "decoy_host": "shop.example.com",
+        "request_method": "GET",
+        "request_path": "/.env",
+        "user_agent": "python-httpx/0.27",
+        "fake_win": False,
+    }
+    assert extract_request(trip) is None

@@ -97,6 +97,12 @@ class _ResourceClient:
         r = await self._http.delete(path)
         self._raise(r)
 
+    async def _delete_json(self, path: str) -> Any:
+        """A DELETE whose response says what happened, rather than a bare 204."""
+        r = await self._http.delete(path)
+        self._raise(r)
+        return r.json()
+
     @staticmethod
     def _clean(params: dict[str, Any] | None) -> dict[str, Any]:
         if params is None:
@@ -263,10 +269,290 @@ class AgenticClient(_ResourceClient):
             ),
         )
 
+    async def timeline(self, actor_key: str, *, hours: int = 72) -> dict[str, Any]:
+        """One actor's actions and our responses on one clock, with whether
+        and how fast it was contained."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/timeline", {"hours": hours}
+            ),
+        )
+
+    async def verdict(self, actor_key: str, *, hours: int = 72) -> dict[str, Any]:
+        """Is this actor an AI agent? The answer, its confidence, the evidence
+        for and against, and what would change it."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                f"/api/v1/agentic/actors/{quote(actor_key, safe='')}/verdict", {"hours": hours}
+            ),
+        )
+
+    async def alert_verdict(self, alert_id: str) -> dict[str, Any]:
+        """Is the source of this alert an AI agent? Inconclusive, with what to
+        send, when the alert carries no actor."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(f"/api/v1/agentic/alerts/{quote(alert_id, safe='')}/verdict"),
+        )
+
+    async def portfolio_clusters(self, *, hours: int = 168, min_tenants: int = 2) -> dict[str, Any]:
+        """For an MSSP operator: one AI attack agent across customers, in the
+        order it reached them, and the customers it has not reached yet."""
+        return cast(
+            "dict[str, Any]",
+            await self._get(
+                "/api/v1/mssp/portfolio/agentic-clusters",
+                {"hours": hours, "min_tenants": min_tenants},
+            ),
+        )
+
+    async def briefing(self, *, days: int = 7) -> dict[str, Any]:
+        """The executive briefing on AI attack agents: attacked, stopped and
+        how fast, what is exposed, our own AI, and the decisions. Includes a
+        ``markdown`` rendering."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/briefing", {"days": days}))
+
+    async def lab(self) -> dict[str, Any]:
+        """The AI attack agent training drills (synthetic, labelled as such) and your attempts."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/lab"))
+
+    async def lab_drill(self, drill_id: str) -> dict[str, Any]:
+        """One drill: briefing, evidence and questions, without the answer."""
+        return cast(
+            "dict[str, Any]", await self._get(f"/api/v1/agentic/lab/{quote(drill_id, safe='')}")
+        )
+
+    async def lab_attempt(self, drill_id: str, answers: dict[str, Any]) -> dict[str, Any]:
+        """Answer a drill (verdict, scenario, action, evidence); returns the score, the key and why."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(f"/api/v1/agentic/lab/{quote(drill_id, safe='')}/attempts", answers),
+        )
+
+    async def maturity(self) -> dict[str, Any]:
+        """Readiness against AI attack agents: seven measured dimensions,
+        each with its evidence and next step, and a score over those measured."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/maturity"))
+
     async def coverage(self) -> dict[str, Any]:
         """Each agentic framework's ATT&CK techniques with whether a loaded rule
         or a fusion detection names them: ``covered``, ``indirect`` or ``gap``."""
         return cast("dict[str, Any]", await self._get("/api/v1/agentic/coverage"))
+
+    async def decoys(self, *, days: int = 30) -> dict[str, Any]:
+        """Important assets with and without a decoy beside them, and each
+        decoy's touches, sources, fake wins and rotations in the window."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/decoys", {"days": days}))
+
+    async def containment(self) -> dict[str, Any]:
+        """Each agentic intrusion scenario with whether this tenant contains it
+        (``off``, ``preview`` or ``live``), its actions and approval timing."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/containment"))
+
+    async def set_containment(
+        self,
+        scenario: str,
+        *,
+        mode: str,
+        actions: list[str] | None = None,
+        require_approval: bool = True,
+        approval_minutes: int = 15,
+        escalate_after_minutes: int | None = None,
+        block_expires_minutes: int | None = None,
+    ) -> dict[str, Any]:
+        """Turns containment for one scenario off, to preview, or live, with a
+        subset of the actions it allows. ``block_expires_minutes`` releases the
+        scenario's blocks after that long (5 to 43200); ``None`` leaves them
+        standing. Needs ``settings:write``; audited."""
+        body: dict[str, Any] = {
+            "mode": mode,
+            "require_approval": require_approval,
+            "approval_minutes": approval_minutes,
+            "escalate_after_minutes": escalate_after_minutes,
+            "block_expires_minutes": block_expires_minutes,
+        }
+        if actions is not None:
+            body["actions"] = actions
+        return cast(
+            "dict[str, Any]",
+            await self._put(f"/api/v1/agentic/containment/{quote(scenario, safe='')}", body),
+        )
+
+    async def containment_tempo(self, *, days: int = 30) -> dict[str, Any]:
+        """Each live containment run beside the attacker's pace between stages:
+        ``ahead``, ``behind``, ``not_contained`` or ``not_measured``."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/containment/tempo", {"days": days})
+        )
+
+    async def edge_rules(self) -> dict[str, Any]:
+        """Fingerprint blocks and virtual patches placed at the edge, with where each stands."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/edge-rules"))
+
+    async def place_edge_rule(
+        self,
+        *,
+        kind: str,
+        reason: str,
+        fingerprint: str | None = None,
+        host: str | None = None,
+        path: str | None = None,
+        methods: list[str] | None = None,
+        expires_minutes: int | None = None,
+    ) -> dict[str, Any]:
+        """Block a JA4/JA3 client fingerprint (``kind="fingerprint"``) or close a
+        path on one host (``kind="virtual_patch"``) at the edge, through governed
+        dispatch. Needs ``actions:execute``; audited."""
+        body: dict[str, Any] = {"kind": kind, "reason": reason, "expires_minutes": expires_minutes}
+        for key, value in (
+            ("fingerprint", fingerprint),
+            ("host", host),
+            ("path", path),
+            ("methods", methods),
+        ):
+            if value is not None:
+                body[key] = value
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/edge-rules", body))
+
+    async def remove_edge_rule(self, rule_id: str) -> dict[str, Any]:
+        """Remove an edge rule by the handle the vendor returned for it."""
+        return cast(
+            "dict[str, Any]",
+            await self._delete_json(f"/api/v1/agentic/edge-rules/{quote(rule_id, safe='')}"),
+        )
+
+    async def exposure(self, *, limit: int = 50) -> dict[str, Any]:
+        """Internet-facing assets ranked by what an AI attack agent gets from
+        reaching them, each with the reasons that add up to its score."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/exposure", {"limit": str(limit)})
+        )
+
+    async def attacker_view(self) -> dict[str, Any]:
+        """The schedule and the latest attacker's-eye snapshot."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/attacker-view"))
+
+    async def set_attacker_view(
+        self, *, enabled: bool, interval_hours: int = 24, run_sweep: bool = True
+    ) -> dict[str, Any]:
+        """Turn the scheduled attacker's-eye view on or off. Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._put(
+                "/api/v1/agentic/attacker-view/settings",
+                {"enabled": enabled, "interval_hours": interval_hours, "run_sweep": run_sweep},
+            ),
+        )
+
+    async def run_attacker_view(self) -> dict[str, Any]:
+        """Take a snapshot now; each item not in the previous one raises an alert."""
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/attacker-view/run", {}))
+
+    async def auth_sweep(self) -> dict[str, Any]:
+        """What the missing-authentication sweep last saw on each exposed service."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/auth-sweep"))
+
+    async def run_auth_sweep(self) -> dict[str, Any]:
+        """Ask each exposed no-login-by-default service one read-only question
+        without a credential. Never tries a password. Needs ``settings:write``
+        and a deployment that allows active probing."""
+        return cast("dict[str, Any]", await self._post("/api/v1/agentic/auth-sweep", {}))
+
+    async def shadow_apis(self, *, days: int = 7) -> dict[str, Any]:
+        """API endpoints the lake saw traffic on, the undeclared ones first, with
+        how many requests came from an AI agent."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/shadow-apis", {"days": str(days)})
+        )
+
+    async def api_inventory(self) -> dict[str, Any]:
+        """The API endpoints this tenant says it serves."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/api-inventory"))
+
+    async def declare_api(
+        self, *, host: str, path_template: str, note: str | None = None
+    ) -> dict[str, Any]:
+        """Declare one endpoint (``{param}`` segments match any value). Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/api-inventory",
+                {"host": host, "path_template": path_template, "note": note},
+            ),
+        )
+
+    async def import_openapi(
+        self, spec: dict[str, Any], *, host: str | None = None
+    ) -> dict[str, Any]:
+        """Import every path of an OpenAPI 3 or Swagger 2 document. Needs ``settings:write``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post("/api/v1/agentic/api-inventory/openapi", {"spec": spec, "host": host}),
+        )
+
+    async def exposed_secrets(self, *, org: str) -> dict[str, Any]:
+        """The GitHub organisation's open secret-scanning alerts, the ones an agent can
+        reach first, and the verb that takes each kind away."""
+        return cast(
+            "dict[str, Any]", await self._get("/api/v1/agentic/exposed-secrets", {"org": org})
+        )
+
+    async def contain_secret(
+        self, *, secret_type: str, target: str, reason: str, params: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Take one exposed credential away through governed dispatch. ``target``
+        is the key's id (for GitHub, the token itself); ``params`` carries what
+        the vendor needs besides, e.g. ``user_name`` for AWS. Needs ``actions:execute``."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/exposed-secrets/contain",
+                {
+                    "secret_type": secret_type,
+                    "target": target,
+                    "params": params or {},
+                    "reason": reason,
+                },
+            ),
+        )
+
+    async def authorised_tests(self) -> dict[str, Any]:
+        """Registered test windows, each with its state and whether its signed
+        scope still verifies."""
+        return cast("dict[str, Any]", await self._get("/api/v1/agentic/authorised-tests"))
+
+    async def register_test(
+        self,
+        *,
+        name: str,
+        tester: str,
+        source_networks: list[str],
+        target_patterns: list[str],
+        starts_at: str,
+        ends_at: str,
+    ) -> dict[str, Any]:
+        """Registers a signed test window (at most 31 days). Containment stands
+        down for alerts from its networks against its targets inside it."""
+        return cast(
+            "dict[str, Any]",
+            await self._post(
+                "/api/v1/agentic/authorised-tests",
+                {
+                    "name": name,
+                    "tester": tester,
+                    "source_networks": source_networks,
+                    "target_patterns": target_patterns,
+                    "starts_at": starts_at,
+                    "ends_at": ends_at,
+                },
+            ),
+        )
+
+    async def end_test(self, test_id: str) -> None:
+        """Ends a test window early."""
+        await self._delete(f"/api/v1/agentic/authorised-tests/{quote(test_id, safe='')}")
 
     async def promote(self, actor_key: str, *, hours: int = 24) -> dict[str, Any]:
         """Records the actor's addresses as indicators in this tenant's store,

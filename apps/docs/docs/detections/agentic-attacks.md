@@ -79,6 +79,127 @@ the target host, so an operator rotating residential proxies or TOR exits
 stays one actor. Turning fingerprints on in your WAF or CDN logs is the
 single biggest improvement to this page.
 
+## Is this an AI agent?
+
+Every actor, and every alert, answers the question an analyst is asked
+first, with its working shown. The answer is one of:
+
+| Answer | When |
+| --- | --- |
+| **Yes, an AI agent** | It changed what it did because of what it saw: a blocked payload came back in a different form, or its requests came in bursts separated by model-length pauses. High confidence when machine-speed stories, rotating addresses or agentic-framework intelligence agree; medium otherwise. |
+| **Probably an AI agent** | No reasoning seen yet, but an indicator in your store tags one of its addresses as agentic attack framework infrastructure. |
+| **A machine, not shown to reason** | Machine rate, breadth, rotation or machine-speed stories, and nothing that shows it adapting. A scanner looks exactly like this. |
+| **Cannot tell** | Too little traffic, or an alert that did not come from the WAF, CDN or edge logs the agent scorer reads. The answer says what to send. |
+| **Your own authorised test** | A signed, active authorised test holds its source and what it touched. A test whose signature no longer verifies covers nothing. |
+
+Each answer lists the evidence for and against it, each line marked strong,
+supporting or weak, and what would change it. Tempo alone never makes an
+actor an AI agent; the same line the scorer holds.
+
+`GET /api/v1/agentic/actors/{actor_key}/verdict` and
+`GET /api/v1/agentic/alerts/{alert_id}/verdict` (`alerts:read`),
+`client.agentic.verdict()` and `alert_verdict()` / `alertVerdict()`, MCP
+`aisoc_agentic_verdict`. The console shows it on the actor and on every alert.
+
+## How ready are we?
+
+The agents page opens with readiness against AI attack agents, measured from
+what is configured and observed rather than from a questionnaire. Seven
+dimensions, each at a level from 0 to 3 with the evidence that put it there
+and the step that would raise it:
+
+| Dimension | Measured from |
+| --- | --- |
+| See AI agents | Edge connectors (Cloudflare, Imperva, Zeek HTTP) enabled, healthy and synced in the last hour, and sources scored in 30 days |
+| Detect their techniques | The share of AI attack frameworks' techniques with a detection, from the coverage artefact |
+| Deceive them | Decoys planted and the share of important assets they cover |
+| Contain at machine speed | Containment off, preview or live per scenario, and whether live runs contained within fifteen minutes |
+| Shrink what they reach | Exposed assets scored, the attacker's-eye view on, and no critical exposure left |
+| Govern our own AI | AI tools nobody reviewed, or refused and still running |
+| Practise | People working the training lab and authorised tests run |
+
+The score is out of 100 over the dimensions that could be measured, and says
+how many that was. An empty AI inventory cannot be told apart from no
+discovery source, so it reads "not measured" and is left out rather than
+scored as zero. The executive briefing carries the score and the next steps.
+
+`GET /api/v1/agentic/maturity` (`alerts:read`), `client.agentic.maturity()`,
+MCP `aisoc_agentic_maturity`.
+
+## Training lab
+
+`/agentic/lab` holds drills on AI attack agents: a scanner that never adapts,
+an agent that rewrites its payload after each block, your own red team inside
+a signed test window, a test window edited after it was signed, a web shell
+chain, an assistant acting beyond its person, a decoy key used, too little to
+tell, and infrastructure intelligence has seen before. Each asks for the
+verdict, the containment scenario, the first action and the deciding evidence,
+then shows the answer and why. The drills are synthetic and labelled so; see
+[training mode](../concepts/training-mode.md#ai-attack-agent-drills).
+
+## The executive briefing
+
+`/agentic/briefing` is one page for leadership, for the last 7, 30 or 90
+days, answering the four questions a board asks about AI-driven attacks:
+
+1. **Were we attacked by AI agents?** How many, how many were confirmed by
+   their behaviour and how many are likely from intelligence, how many were
+   only automated, and how many were your own authorised tests.
+2. **Did we stop them, and how fast?** Contained, contained but kept acting,
+   not contained, the furthest an uncontained agent got, the median time to
+   contain, and how often containment was faster than the attacker's own
+   pace.
+3. **What would an AI agent reach first?** The exposure score's critical and
+   high assets, by name.
+4. **Are our own AI tools a way in?** AI tools nobody reviewed, refused tools
+   still running, and alerts that tried to instruct the triage agent.
+
+Then the decisions the facts support, and only those: there is no "turn on
+containment" ask unless an AI agent went uncontained in a scenario whose
+containment is off, and an empty period with no scored sources asks you to
+check the edge logs are connected before reading it as quiet. Anything that
+could not be measured says "Not measured", never zero. The page prints, and
+copies or downloads as markdown.
+
+`GET /api/v1/agentic/briefing?days=` (`alerts:read`), `client.agentic.briefing()`,
+MCP `aisoc_agentic_briefing`.
+
+## One agent across an MSSP's customers
+
+An agent run against a provider's customers does not stop at the first one.
+On the managed-portfolio page, an operator sees each AI attack agent that has
+reached more than one of their customers: which customers, in the order it
+reached them, how long it took to spread, and the customers in their scope it
+has **not reached yet**, which are the ones to warn and harden now.
+
+Actors in different customers are one agent when they share a TLS
+fingerprint or a source address, and the link is transitive: an agent that
+changed fingerprint in one customer but reused an address from another is
+still one agent. Only the operator's own portfolio is read, under the same
+rules as every portfolio view: a customer of another provider is never named,
+counted or used to link, an operator granted some customers sees only those,
+and seeded demo rows never join a real cluster.
+
+`GET /api/v1/mssp/portfolio/agentic-clusters?hours=&min_tenants=`,
+`client.agentic.portfolio_clusters()` / `portfolioClusters()`, MCP
+`aisoc_agentic_portfolio_clusters`.
+
+## The agent and our response, on one clock
+
+Opening an actor shows its timeline: every alert it caused, at the time it
+acted (the vendor's clock, not when fusion promoted the alert), interleaved
+with what we did about it. That covers each live containment run, each block
+released when its time was up, each edge rule placed on its TLS fingerprint,
+and each decoy it touched from one of its addresses. The summary says when it
+first acted, how long until it was first contained, how far along the kill
+chain it had got by then, and whether it kept acting afterwards: **contained**,
+**contained, but it kept acting**, or **not contained**. A timeline with
+nothing on our side is reported as not contained, not left as an empty
+section.
+
+`GET /api/v1/agentic/actors/{actor_key}/timeline?hours=` (`alerts:read`),
+`client.agentic.timeline()`, MCP `aisoc_agentic_actor_timeline`.
+
 ## Every alert from the actor carries it
 
 Fusion stamps the actor onto every alert from one of its addresses, whatever
@@ -124,9 +245,19 @@ Attack Agents page lists each behaviour with its count and recent alerts
 | Tooling installed by a web server | `det-endpoint-297` (`win-web-server-installs-tooling`) | A web server's worker process runs a package manager or downloader. A corpus rule, proven through the real Windows event connector. | Sysmon |
 | Rotating webhook and callback endpoints | `agentic-callback-rotation` | One source reaches three or more different capture or out-of-band endpoints (request bins, webhook relays, tunnels, interaction hosts) within fifteen minutes. A chat workspace's incoming webhooks are not counted. | Web proxy and DNS |
 | First call to a model API | `agentic-llm-egress-first` | A source fusion has watched for at least a day reaches a model provider's API it has not called in the ninety days fusion keeps. A source fusion has only just met is not reported, and a chat web front end is not an API call. | Web proxy and DNS |
+| An agent doing for a person what the person never does | `agentic-delegated-action-unprecedented` | An AI agent (ingest's `activity.actor.kind`, read from the vendor's own field) takes an action the event catalogue rates high or critical, with a person's delegated access, and that person has not taken the action themselves in the history fusion keeps. Either something other than the person told the agent to, or its access is wider than what the person uses it for. High. | SaaS and cloud audit logs that say an agent acted |
+| An agent's sensitive action for nobody | `agentic-unattributed-sensitive-action` | An AI agent takes a high- or critical-sensitivity action and the record names no person it acted for, so nobody is accountable for it. Medium. | SaaS and cloud audit logs that say an agent acted |
 | Credentials and privileges in a burst | `weak-signal-credential-and-privilege` | One identity mints or resets credentials and grants privileges within the hour, across AWS, Google Cloud, Entra ID, Okta and Google Workspace audit events. | Cloud and identity audit |
 
-Each fires once per subject per window and uses the event's own time.
+Each fires once per subject per window and uses the event's own time. The
+delegation findings fire once per agent, person and action per day.
+
+What an agent, app, token or service account does for a person is judged
+against what the person does and is no longer counted as theirs. Before, an
+agent's twentieth policy change made policy changes "normal for the person"
+and silenced every rule that asks whether a person normally does something.
+Where the agent runs and with which client describe the agent, so those
+rarities are neither read nor counted for the person.
 
 ## ATT&CK techniques on every alert
 
@@ -198,6 +329,13 @@ plan, the web application attack playbook and the tests that prove it. The
 pack gate resolves the fusion detections against the modules the fusion
 worker actually imports, so a pack cannot name one that never runs.
 
+## Decoys
+
+Decoys planted on your own sites (an environment file, an admin login, an
+API description, an upload) turn an agent's first look into an alert, tell
+it that it has won, and slow it down. See
+[Decoys for AI attack agents](./agent-decoys.md).
+
 ## Hunts for what agents leave behind
 
 Three hunts in the corpus look back over the event lake for traces of an
@@ -234,10 +372,11 @@ on reads the last seven days only.
 | `AISOC_AGENTIC_MIN_NOVEL_ROUTES` | `2` | New routes a burst must ask for before the pause after it counts as thinking. |
 | `AISOC_AGENTIC_MACHINE_RATE_MAX_MEAN_GAP_SECONDS` | `2` | The mean gap at or under which a machine rate counts. |
 | `AISOC_MACHINE_SPEED_STORY_SECONDS` | `900` | The story velocity that counts as machine speed. |
-| `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the three post-entry watches off. |
+| `AISOC_AGENTIC_BEHAVIOURS_ENABLED` | `true` | Turns the post-entry watches off. |
 | `AISOC_WEB_SHELL_CHAIN_WINDOW_SECONDS` | `21600` | How far apart the stages of a web shell chain may be. |
 | `AISOC_CALLBACK_WINDOW_SECONDS`, `AISOC_MIN_CALLBACK_ENDPOINTS` | `900`, `3` | The callback rotation window and count. |
 | `AISOC_LLM_EGRESS_ESTABLISHED_SECONDS` | `86400` | How long fusion must have watched a source before its first model-API call is reported. |
+| `AISOC_DELEGATION_REALERT_SECONDS` | `86400` | How long before the same agent, person and action can raise a delegation finding again. |
 
 The tracker keeps its state in the Redis fusion already uses, and reads only
 events that are web requests.

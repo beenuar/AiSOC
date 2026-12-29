@@ -55,3 +55,33 @@ Training never writes to the case.
 
 The MCP tool `aisoc_training_scores` lists scenarios and attempts. It cannot
 take a drill.
+
+## AI attack agent drills
+
+Training mode can only replay what the tenant has closed. Most tenants have
+not yet closed a case on an agent that rewrote its payload after a block, a
+test window edited after it was signed, or an assistant acting beyond the
+person it acts for. The training lab at `/agentic/lab` ships drills for
+those. They are synthetic, written to teach, and every drill says so.
+
+Each drill gives a briefing and the evidence, and asks four things: is it an
+AI agent (the five answers the product gives), which containment scenario it
+falls under, the first action (including standing down for an authorised test,
+or watching), and which evidence decided it. Scoring is 40 for the verdict,
+20 each for the scenario and the action, and up to 20 for the evidence by
+overlap. The answer key and the reason come back with the score.
+
+Every key is held by a test to the product's own verdict rules and
+containment catalogue, so a drill cannot teach an answer the product would not
+give, or an action a scenario may not take. Attempts are personal and stay in
+the tenant.
+
+| Route | Permission |
+| --- | --- |
+| `GET /api/v1/agentic/lab` | `alerts:read` |
+| `GET /api/v1/agentic/lab/{drill_id}` | `alerts:read` |
+| `POST /api/v1/agentic/lab/{drill_id}/attempts` | `alerts:read` |
+
+Both SDKs expose `agentic.lab()`, `lab_drill()` / `labDrill()` and
+`lab_attempt()` / `labAttempt()`. As with training mode, no MCP tool takes a
+drill: the score is meant to say what a person knows.

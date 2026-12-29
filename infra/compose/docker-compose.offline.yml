@@ -180,7 +180,7 @@ services:
       HTTPS_PROXY: http://egress-gate:3128
       http_proxy: http://egress-gate:3128
       https_proxy: http://egress-gate:3128
-      NO_PROXY: "localhost,127.0.0.1,actions,agents,alertmanager,api,clickhouse,connectors,enrichment,escalations,fusion,grafana,honeytokens,ingest-worker,kafka,kafka-ui,litellm,mcp,neo4j,ollama,ollama-pull,opensearch,osquery-tls,otel-collector,postgres,prometheus,purple-team,qdrant,realtime,redis,slack-bot,teams-bot,tempo,threatintel,ueba,web,zookeeper"
+      NO_PROXY: "localhost,127.0.0.1,actions,agents,alertmanager,api,clickhouse,connectors,enrichment,escalations,fusion,grafana,honeytokens,honeytokens-decoys,ingest-worker,kafka,kafka-ui,litellm,mcp,neo4j,ollama,ollama-pull,opensearch,osquery-tls,otel-collector,postgres,prometheus,purple-team,qdrant,realtime,redis,slack-bot,teams-bot,tempo,threatintel,ueba,web,zookeeper"
       no_proxy: "localhost,127.0.0.1,actions,agents,alertmanager,api,clickhouse,connectors,enrichment,escalations,fusion,grafana,honeytokens,ingest-worker,kafka,kafka-ui,litellm,mcp,neo4j,ollama,ollama-pull,opensearch,osquery-tls,otel-collector,postgres,prometheus,purple-team,qdrant,realtime,redis,slack-bot,teams-bot,tempo,threatintel,ueba,web,zookeeper"
 
   threatintel:
@@ -194,6 +194,10 @@ services:
     pull_policy: never
 
   honeytokens:
+    dns: ["127.0.0.1"]
+    pull_policy: never
+
+  honeytokens-decoys:
     dns: ["127.0.0.1"]
     pull_policy: never
 
