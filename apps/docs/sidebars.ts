@@ -60,6 +60,7 @@ const sidebars: SidebarsConfig = {
       label: "Features",
       items: [
         "features/connector-health",
+        "features/host-inventory",
         "features/data-pipeline",
         "features/attack-path-agent",
         "features/forensic-collection",
