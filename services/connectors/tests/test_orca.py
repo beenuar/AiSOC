@@ -255,9 +255,8 @@ def _paged(pages: list[list[dict]]):
 async def test_fetch_alerts_html_response_logs_distinct_reason():
     respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text=_HTML_PAGE, headers={"content-type": "text/html"}))
     conn = OrcaConnector(api_token="t")
-    with structlog.testing.capture_logs() as logs:
-        alerts = await conn.fetch_alerts()
-    assert alerts == []
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError):
+        await conn.fetch_alerts()
     assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "html_response" for e in logs)
     assert not any(e["event"] == "orca.fetch_exception" for e in logs)
 
@@ -267,9 +266,8 @@ async def test_fetch_alerts_html_response_logs_distinct_reason():
 async def test_fetch_alerts_invalid_json_logs_distinct_reason():
     respx.post(_PROBE_URL).mock(return_value=httpx.Response(200, text="not json", headers={"content-type": "application/json"}))
     conn = OrcaConnector(api_token="t")
-    with structlog.testing.capture_logs() as logs:
-        alerts = await conn.fetch_alerts()
-    assert alerts == []
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError):
+        await conn.fetch_alerts()
     assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "invalid_json" for e in logs)
 
 
@@ -278,9 +276,8 @@ async def test_fetch_alerts_invalid_json_logs_distinct_reason():
 async def test_fetch_alerts_handles_error():
     respx.post(_PROBE_URL).mock(return_value=httpx.Response(500, text="boom"))
     conn = OrcaConnector(api_token="t")
-    with structlog.testing.capture_logs() as logs:
-        alerts = await conn.fetch_alerts()
-    assert alerts == []
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError):
+        await conn.fetch_alerts()
     assert any(e["event"] == "orca.fetch_failed" and e.get("status") == 500 for e in logs)
 
 
@@ -289,9 +286,8 @@ async def test_fetch_alerts_handles_error():
 async def test_fetch_alerts_rate_limit_is_logged_distinctly():
     respx.post(_PROBE_URL).mock(return_value=httpx.Response(429, text="slow down", headers={"retry-after": "30"}))
     conn = OrcaConnector(api_token="t")
-    with structlog.testing.capture_logs() as logs:
-        alerts = await conn.fetch_alerts()
-    assert alerts == []
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError):
+        await conn.fetch_alerts()
     assert any(e["event"] == "orca.fetch_failed" and e.get("reason") == "rate_limited" and e.get("retry_after") == "30" for e in logs)
 
 
@@ -441,7 +437,8 @@ async def test_failed_poll_does_not_advance_the_checkpoint():
     respx.post(_PROBE_URL).mock(return_value=httpx.Response(500, text="boom"))
     conn = OrcaConnector(api_token="t")
     conn.set_checkpoint({"time": "2026-01-01T00:00:02+00:00", "id": "a2"})
-    assert await conn.fetch_alerts() == []
+    with pytest.raises(RuntimeError, match="HTTP 500"):
+        await conn.fetch_alerts()
     assert conn.get_checkpoint() is None
 
 
@@ -481,3 +478,23 @@ def test_normalize_serving_layer_alert_prefers_title_and_tolerates_gaps():
 def test_custom_api_url_strips_trailing_slash():
     conn = OrcaConnector(api_token="t", api_url="https://api.eu.orcasecurity.io/")
     assert conn._api_url == "https://api.eu.orcasecurity.io"
+
+
+@respx.mock
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ReadTimeout])
+async def test_transport_error_fails_the_poll_and_names_its_type(error):
+    respx.post(_PROBE_URL).mock(side_effect=error("detail that stays out of the log"))
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError, match=error.__name__):
+        await OrcaConnector(api_token="t").fetch_alerts()
+    assert [(e["event"], e["error"]) for e in logs] == [("orca.fetch_exception", error.__name__)]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_console_forbidden_fails_poll_without_logging_body():
+    respx.post(_PROBE_URL).mock(return_value=httpx.Response(403, text=_HTML_PAGE, headers={"content-type": "text/html"}))
+    with structlog.testing.capture_logs() as logs, pytest.raises(RuntimeError, match="web console"):
+        await OrcaConnector(api_token="t").fetch_alerts()
+    assert any(e.get("reason") == "html_response" and e.get("status") == 403 for e in logs)
+    assert _HTML_PAGE not in str(logs)
