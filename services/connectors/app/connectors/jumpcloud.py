@@ -6,6 +6,7 @@ as an alert stream. Auth is a simple API key header (x-api-key).
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -15,6 +16,24 @@ import structlog
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
 
 logger = structlog.get_logger()
+
+_PAGE_LIMIT = 200
+#: Pages one poll may read. At the page limit above this is 5,000 events,
+#: far above a normal window; it exists so a misbehaving cursor cannot spin
+#: a poll forever. Reaching it is logged.
+_MAX_PAGES = 25
+
+
+def _search_after(header: str | None) -> list[Any] | None:
+    """The ``X-Search_after`` cursor as a JSON array, or None at the end."""
+    if not header:
+        return None
+    try:
+        cursor = json.loads(header)
+    except ValueError:
+        logger.warning("jumpcloud.search_after_unparseable")
+        return None
+    return cursor if isinstance(cursor, list) and cursor else None
 
 
 class JumpCloudConnector(BaseConnector):
@@ -54,18 +73,37 @@ class JumpCloudConnector(BaseConnector):
 
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
         start = (datetime.now(UTC) - timedelta(seconds=max(1, since_seconds))).strftime("%Y-%m-%dT%H:%M:%SZ")
-        body = {"service": ["all"], "start_time": start, "limit": 200, "sort": "DESC"}
+        body: dict[str, Any] = {"service": ["all"], "start_time": start, "limit": _PAGE_LIMIT, "sort": "DESC"}
+        events: list[dict[str, Any]] = []
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post("https://api.jumpcloud.com/insights/directory/v1/events", headers=self._headers(), json=body)
-                resp.raise_for_status()
-                events = resp.json()
+                for _page in range(_MAX_PAGES):
+                    resp = await client.post(
+                        "https://api.jumpcloud.com/insights/directory/v1/events",
+                        headers=self._headers(),
+                        json=body,
+                    )
+                    resp.raise_for_status()
+                    payload = resp.json()
+                    if not isinstance(payload, list):
+                        payload = payload.get("results", []) if isinstance(payload, dict) else []
+                    events.extend(e for e in payload if isinstance(e, dict))
+                    # Directory Insights paginates by cursor: the response
+                    # header carries the token for the next page, sent back
+                    # as ``search_after``. Reading only the first page drops
+                    # every event past the limit, and abutting poll windows
+                    # never request them again.
+                    cursor = _search_after(resp.headers.get("x-search_after"))
+                    if cursor is None:
+                        break
+                    body = {**body, "search_after": cursor}
+                else:
+                    logger.warning("jumpcloud.page_cap_reached", pages=_MAX_PAGES, events=len(events))
         except Exception as exc:
-            logger.warning("jumpcloud.fetch_failed", error=str(exc))
-            return []
-        if not isinstance(events, list):
-            events = events.get("results", []) if isinstance(events, dict) else []
-        return [self.normalize(e) for e in events if isinstance(e, dict)]
+            # Keep the pages already read: a transient failure on a later
+            # page is not a reason to discard the earlier ones.
+            logger.warning("jumpcloud.fetch_failed", error=str(exc), events=len(events))
+        return [self.normalize(e) for e in events]
 
     def normalize(self, raw: dict[str, Any]) -> dict[str, Any]:
         if isinstance(raw, dict) and "raw_event" in raw and raw.get("source") == self.connector_id:
