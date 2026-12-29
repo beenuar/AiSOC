@@ -33,6 +33,7 @@ def test_edits_go_to_the_store_directory_only(store_dir: Path) -> None:
     before = {p: p.read_bytes() for p in _SHIPPED_FIXTURE_DIR.iterdir()}
     store = PlaybookStore()
     template = store.get("phishing-triage-v1", tenant_id=TENANT)
+    assert template is not None
     created = store.create(template.model_copy(update={"id": "mine"}), tenant_id=TENANT)
 
     assert (store_dir / "index.json").is_file()
@@ -44,4 +45,6 @@ def test_a_fixture_in_the_store_directory_wins_over_the_shipped_one(store_dir: P
     store_dir.mkdir()
     fixture = json.loads((_SHIPPED_FIXTURE_DIR / "phishing-triage.playbook.json").read_text())
     (store_dir / "local.playbook.json").write_text(json.dumps(fixture | {"name": "Local override"}))
-    assert PlaybookStore().get("phishing-triage-v1", tenant_id=TENANT).name == "Local override"
+    playbook = PlaybookStore().get("phishing-triage-v1", tenant_id=TENANT)
+    assert playbook is not None
+    assert playbook.name == "Local override"
