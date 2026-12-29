@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.connectors.abnormal_security import AbnormalSecurityConnector
+from app.connectors.acronis_cyber_protect import AcronisCyberProtectConnector
 from app.connectors.ai_gateway import AIGatewayConnector
 from app.connectors.auditd import AuditdConnector
 from app.connectors.auth0 import Auth0Connector
@@ -210,6 +211,7 @@ _CONNECTOR_CLASSES: tuple[type[BaseConnector], ...] = (
     DataLakeConnector,
     SnykConnector,
     SophosCentralConnector,
+    AcronisCyberProtectConnector,
     SplunkConnector,
     SublimeSecurityConnector,
     SumoLogicConnector,
@@ -341,6 +343,7 @@ __all__ = [
     "DataLakeConnector",
     "SnykConnector",
     "SophosCentralConnector",
+    "AcronisCyberProtectConnector",
     "SplunkConnector",
     "SublimeSecurityConnector",
     "SumoLogicConnector",

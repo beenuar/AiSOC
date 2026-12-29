@@ -1,0 +1,35 @@
+id: acronis-cyber-protect
+name: Acronis Cyber Protect Cloud Connector
+version: "1.0.0"
+plugin_type: connector
+tier: stable
+description: >
+  Acronis Cyber Protect Cloud security alerts through the Alert Manager API:
+  EDR incidents, malware and ransomware detections and protection alerts. A
+  partner-level API client is configured once and each connector reads only
+  the customer tenants mapped to its AiSOC tenant; an alert from any other
+  tenant is dropped, never delivered. Acronis's ok, information, warning,
+  error and critical map to info, info, medium, high and critical. Read-only;
+  nothing here changes an alert.
+author: AiSOC Core Team
+tags: [edr, endpoint, backup, acronis, mssp, alerts]
+homepage: https://github.com/beenuar/AiSOC/tree/main/services/connectors/app/connectors/acronis_cyber_protect.py
+license: AGPL-3.0-only
+min_aisoc_version: "25.2.0"
+config_schema:
+  type: object
+  required: [datacenter_url, client_id, client_secret]
+  properties:
+    datacenter_url:
+      type: string
+      description: The Acronis data centre you sign in to, such as https://eu8-cloud.acronis.com.
+    client_id:
+      type: string
+      description: ID of an Acronis API client, created at partner or customer level.
+    client_secret:
+      type: string
+      description: Secret of the API client.
+      secret: true
+    customer_tenant_ids:
+      type: string
+      description: The Acronis customer tenant IDs whose alerts belong to this AiSOC tenant, comma-separated. Required for a partner-level client.

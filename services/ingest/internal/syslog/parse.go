@@ -190,9 +190,11 @@ func Parse(line string) (*Message, error) {
 	case looksLikeRFC3164(rest):
 		parseRFC3164Header(msg, rest)
 		msg.Format = FormatRFC3164
+		readZyxelSyslog(msg)
 	default:
 		msg.Format = FormatUnstructured
 		msg.Message = rest
+		readZyxelSyslog(msg)
 	}
 
 	return msg, nil
@@ -434,6 +436,17 @@ func parseRFC3164Header(msg *Message, rest string) {
 	msg.Timestamp = normaliseTimestamp(rest[:15])
 	remainder := strings.TrimLeft(rest[15:], " ")
 
+	// Some firmware writes the year after the timestamp ("Jan 26 16:54:41
+	// 2024 host ..."). RFC 3164 has no year there, so a four-digit token
+	// followed by more of the line is the device's year, not its hostname,
+	// and it is better than the receiver's guess.
+	if year, after, found := strings.Cut(remainder, " "); found && len(year) == 4 && isDigits(year) && year >= "1970" && year <= "2099" {
+		if t, err := time.Parse("Jan _2 15:04:05 2006", rest[:15]+" "+year); err == nil {
+			msg.Timestamp = t.UTC().Format(time.RFC3339Nano)
+			remainder = strings.TrimLeft(after, " ")
+		}
+	}
+
 	host, tail, found := strings.Cut(remainder, " ")
 	if !found {
 		// Everything after the timestamp and nothing else. RFC 3164 puts
@@ -451,7 +464,9 @@ func parseRFC3164Header(msg *Message, rest string) {
 	// 32 octets the RFC allows a tag, and only when what precedes it has no
 	// space in it. Without both conditions, "Error: connection refused"
 	// becomes an app name.
-	if idx := strings.Index(tail, ":"); idx > 0 && idx <= 32 && !strings.Contains(tail[:idx], " ") {
+	// A tag is also never a key=value pair or quoted: `src="192.0.2.5:443"`
+	// has a colon inside 32 octets and no space, and is not a tag.
+	if idx := strings.Index(tail, ":"); idx > 0 && idx <= 32 && !strings.ContainsAny(tail[:idx], ` ="`) {
 		tag := tail[:idx]
 		if open := strings.Index(tag, "["); open > 0 && strings.HasSuffix(tag, "]") {
 			msg.AppName = tag[:open]

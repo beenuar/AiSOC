@@ -186,6 +186,10 @@ class TestAdoptionIsCountedNotAssumed:
         # dropped against this cursor.
         "zscaler": (("event_time",), ("row_id",)),
         "sophos_central": (("created_at", "when"), ("id",)),
+        # Alert Manager, read in ascending updatedAt: an alert updated after
+        # it was read comes back and is kept, a re-read of the same version
+        # is dropped against this cursor.
+        "acronis_cyber_protect": (("updatedAt", "createdAt"), ("id",)),
         # Offset-paged serving-layer read, oldest first by creation time:
         # a poll the page cap cut short or a failed poll is re-requested
         # from the cursor, and the overlap re-reads are dropped against it.
