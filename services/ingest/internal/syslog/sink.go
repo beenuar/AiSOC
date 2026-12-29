@@ -34,18 +34,6 @@ type TemplateSource interface {
 // device would be a configuration no vendor's documentation describes.
 const RequiredTemplateID = "syslog"
 
-// : Which OCSF template each parsed format is projected through. CEF and
-// : LEEF carry vendor, product and severity of their own, so projecting them
-// : through the plain syslog template would throw that away and file an
-// : ArcSight finding as an anonymous log line.
-var templateForFormat = map[Format]string{
-	FormatRFC5424:      "syslog",
-	FormatRFC3164:      "syslog",
-	FormatUnstructured: "syslog",
-	FormatCEF:          "cef-syslog",
-	FormatLEEF:         "leef-syslog",
-}
-
 // PublishingSink turns parsed messages into OCSF events on Kafka.
 //
 // The tenant comes from the configured token and from nowhere else. That is
@@ -101,10 +89,7 @@ func (s *PublishingSink) Deliver(ctx context.Context, messages []*Message) error
 	events := make([]*normalizer.NormalizedEvent, 0, len(messages))
 
 	for _, msg := range messages {
-		templateID := templateForFormat[msg.Format]
-		if templateID == "" {
-			templateID = RequiredTemplateID
-		}
+		templateID := TemplateFor(msg)
 		tmpl, err := s.templates.Get(templateID)
 		if err != nil {
 			// Falling back to the plain template would file a CEF finding
