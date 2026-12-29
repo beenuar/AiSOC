@@ -362,6 +362,35 @@ class ConnectorsClient(_ResourceClient):
         return await self._get(f"/api/v1/connectors/{connector_id}", model=Connector)
 
 
+class HostsClient(_ResourceClient):
+    """Hosts that send telemetry, the collectors that relay them, and expected sources."""
+
+    async def inventory(self, *, hours: int = 24, q: str = "", limit: int = 200) -> dict[str, Any]:
+        """Hosts heard from in the window whether or not they alerted, the
+        collectors that relayed them, and each expected source's status
+        (reporting, quiet, stale or silent)."""
+        params: dict[str, Any] = {"hours": hours, "limit": limit}
+        if q:
+            params["q"] = q
+        return cast("dict[str, Any]", await self._get("/api/v1/hosts/inventory", params))
+
+    async def add_expected(
+        self, kind: str, name: str, *, stale_after_minutes: int = 60, note: str = ""
+    ) -> dict[str, Any]:
+        """Register a host or collector (``kind``) that should keep reporting."""
+        body = {
+            "kind": kind,
+            "name": name,
+            "stale_after_minutes": stale_after_minutes,
+            "note": note,
+        }
+        return cast("dict[str, Any]", await self._post("/api/v1/hosts/expected", body))
+
+    async def remove_expected(self, expected_id: str) -> None:
+        """Stop expecting a host or collector."""
+        await self._delete(f"/api/v1/hosts/expected/{quote(expected_id, safe='')}")
+
+
 class PlaybooksClient(_ResourceClient):
     async def list(self, page: int = 1, page_size: int = 20) -> Page[Playbook]:
         return await self._get(
@@ -457,6 +486,7 @@ class AiSOCClient:
         self.rule_exceptions: RuleExceptionsClient
         self.expected_activity: ExpectedActivityClient
         self.agentic: AgenticClient
+        self.hosts: HostsClient
 
     async def __aenter__(self) -> AiSOCClient:
         self._http = httpx.AsyncClient(
@@ -477,6 +507,7 @@ class AiSOCClient:
         self.rule_exceptions = RuleExceptionsClient(self._http)
         self.expected_activity = ExpectedActivityClient(self._http)
         self.agentic = AgenticClient(self._http)
+        self.hosts = HostsClient(self._http)
         return self
 
     async def __aexit__(self, *_: object) -> None:

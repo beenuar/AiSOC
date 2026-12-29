@@ -151,6 +151,7 @@ graph LR
 | `aisoc_list_rule_exceptions` | A rule's tenant exceptions: conditions, reason, author, expiry and how many alerts each has suppressed. See [detection exceptions](../console/detection-exceptions). |
 | `aisoc_list_expected_activity` | The duties triage checks findings against. See [expected activity](../console/expected-activity). |
 | `aisoc_preview_expected_activity` | What triage would record about one stored alert against the duties as they are now. |
+| `aisoc_host_inventory` | Hosts that sent telemetry whether or not they alerted, the collectors that relayed them, and registered hosts and collectors that are reporting, quiet, stale or silent. |
 | `aisoc_list_agentic_actors` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
