@@ -26,6 +26,8 @@ from .models import Playbook
 logger = logging.getLogger("aisoc.playbook.store")
 
 _DEFAULT_STORE_DIR = Path(__file__).parent.parent.parent / "data" / "playbooks"
+#: Fixtures shipped with the service, read-only wherever ``PLAYBOOK_STORE_DIR`` points.
+_SHIPPED_FIXTURE_DIR = _DEFAULT_STORE_DIR
 
 
 def _resolve_repo_root() -> Path:
@@ -114,9 +116,12 @@ class PlaybookStore:
             logger.warning("Skipping invalid fixture %s: %s", fixture.name, exc)
 
     def _load(self) -> None:
-        # 1) Load individual *.playbook.json fixture files shipped with the runtime dir
-        for fixture in sorted(self._dir.glob("*.playbook.json")):
-            self._load_one(fixture)
+        # 1) Load individual *.playbook.json fixture files: the runtime dir's own
+        #    first, so they win, then the shipped ones. Without the second pass a
+        #    PLAYBOOK_STORE_DIR override silently drops the shipped fixtures.
+        for fixture_dir in dict.fromkeys((self._dir, _SHIPPED_FIXTURE_DIR)):
+            for fixture in sorted(fixture_dir.glob("*.playbook.json")):
+                self._load_one(fixture)
 
         # 2) Load the canonical v1 production pack (playbooks/packs/v1/**/*.playbook.json)
         #    if present. These ship with the repo and are read-only here.
