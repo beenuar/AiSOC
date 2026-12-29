@@ -777,14 +777,20 @@ async def add_vip(
     db: DBSession,
     user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
 ) -> dict[str, str]:
-    vip_id = uuid.uuid4()
-    await db.execute(
+    key = {"t": str(user.tenant_id), "e": body.email.lower()}
+    vip_id = await db.scalar(
         sa_text(
-            "INSERT INTO tenant_vips (id, tenant_id, display_name, email, created_by) "
-            "VALUES (:id, :t, :n, :e, :u) ON CONFLICT (tenant_id, email) DO NOTHING"
+            "INSERT INTO tenant_vips (tenant_id, display_name, email, created_by) "
+            "VALUES (:t, :n, :e, :u) ON CONFLICT (tenant_id, email) DO NOTHING RETURNING id"
         ),
-        {"id": str(vip_id), "t": str(user.tenant_id), "n": body.display_name, "e": body.email.lower(), "u": str(user.user_id)},
+        {**key, "n": body.display_name, "u": str(user.user_id)},
     )
+    if vip_id is None:
+        # A concurrent insert may only be visible to the next statement.
+        # Preserve the original name and creator on a retry.
+        vip_id = await db.scalar(sa_text("SELECT id FROM tenant_vips WHERE tenant_id = :t AND email = :e"), key)
+        if vip_id is None:
+            raise HTTPException(status_code=409, detail="VIP removed during registration. Retry the request.")
     await db.commit()
     return {"id": str(vip_id)}
 

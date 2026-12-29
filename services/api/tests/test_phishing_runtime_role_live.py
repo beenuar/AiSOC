@@ -153,3 +153,35 @@ async def test_the_vendor_alert_sweep_records_every_alert(owner) -> None:
 
     assert not [e for e in report.errors if "vendor" in e], report.errors
     assert await _campaigns(engine, tenant) == [("sender0@phish.example.net", 1), ("sender1@phish.example.net", 1)]
+
+
+async def test_retrying_a_vip_registration_returns_the_persisted_id(owner, monkeypatch) -> None:
+    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.main import app
+
+    engine, tenant = owner
+    actor = uuid.uuid4()
+    email = f"{actor.hex}@example.test"
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:u, :t, :e, :e, 'x')"),
+            {"u": actor, "t": tenant, "e": email},
+        )
+    user = CurrentUser(actor, tenant, "admin", email)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    path = "/api/v1/phishing/vips"
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            first = await client.post(path, json={"display_name": "First", "email": "VIP@example.test"})
+            retry = await client.post(path, json={"display_name": "Retry", "email": "vip@example.test"})
+            assert first.status_code == retry.status_code == 201
+            saved = (await client.get(path)).json()
+            assert saved == [{"id": first.json()["id"], "display_name": "First", "email": "vip@example.test"}]
+            assert retry.json()["id"] == saved[0]["id"]
+            removed = await client.delete(f"{path}/{retry.json()['id']}")
+            assert removed.status_code == 204
+            assert (await client.get(path)).json() == []
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM tenant_vips WHERE tenant_id = :t"), {"t": tenant})
+            await conn.execute(text("DELETE FROM users WHERE tenant_id = :t AND id = :u"), {"t": tenant, "u": actor})
