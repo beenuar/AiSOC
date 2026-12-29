@@ -81,7 +81,7 @@ async def set_consent(
     enabled: bool,
     actor_id: uuid.UUID | None,
 ) -> UploadConsent:
-    """Record a consent decision, with who made it and which text they saw.
+    """Stage the decision for the caller to commit together with its audit event.
 
     Turning consent *off* clears the attribution, because the recorded agreement
     no longer describes the state of the row and leaving it there would suggest
@@ -117,14 +117,6 @@ async def set_consent(
             version=CONSENT_TEXT_VERSION,
             actor=actor_id,
         )
-    )
-    await db.commit()
-    log.info(
-        "sandbox.consent_changed",
-        tenant_id=str(tenant_id),
-        provider=provider,
-        uploads_enabled=enabled,
-        consent_text_version=CONSENT_TEXT_VERSION if enabled else None,
     )
     return UploadConsent(
         provider=provider,

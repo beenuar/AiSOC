@@ -20,18 +20,21 @@ from typing import Any
 import httpx
 import pytest
 import pytest_asyncio
-from app.api.v1.deps import CurrentUser, get_current_user
+from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
 from app.api.v1.endpoints.sandbox import router
 from app.db.database import get_db
+from app.middleware import audit_middleware
+from app.models.audit import AuditLog
 from app.services.sandbox.store import CONSENT_TEXT_VERSION
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from live_rls import bind_tenant
-from sqlalchemy import text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
 @dataclass
 class SandboxAPI:
+    app: FastAPI
     client: httpx.AsyncClient
     db: AsyncSession
     tenant: uuid.UUID
@@ -61,7 +64,7 @@ class SandboxAPI:
 
 
 @pytest_asyncio.fixture
-async def api():
+async def api(monkeypatch: pytest.MonkeyPatch):
     dsn = os.environ.get("DATABASE_URL", "")
     required = os.environ.get("MSSP_ISOLATION_REQUIRED", "").strip() not in ("", "0", "false")
     if "postgres" not in dsn:
@@ -106,9 +109,15 @@ async def api():
                 email=f"{user.hex}@example.test",
                 resolved_permissions=frozenset({"settings:read", "settings:write", "threat_intel:read"}),
             )
+
+            async def operator(request: Request) -> CurrentUser:
+                return _record_authenticated_principal(request, principal)
+
             app = FastAPI()
             app.include_router(router, prefix="/api/v1")
-            app.dependency_overrides[get_current_user] = lambda: principal
+            monkeypatch.setattr(audit_middleware, "AsyncSessionLocal", factory)
+            app.add_middleware(audit_middleware.AuditMiddleware)
+            app.dependency_overrides[get_current_user] = operator
 
             async def session():
                 async with factory() as request_db:
@@ -122,7 +131,7 @@ async def api():
             app.dependency_overrides[get_db] = session
             try:
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://api.test") as client:
-                    yield SandboxAPI(client, db, tenant, user)
+                    yield SandboxAPI(app, client, db, tenant, user)
             finally:
                 await db.rollback()
                 await bind_tenant(db, tenant)
@@ -168,3 +177,57 @@ async def test_the_provider_list_reflects_the_recorded_consent(api: SandboxAPI) 
     assert response.status_code == 200, response.text
     mock = next(p for p in response.json()["providers"] if p["name"] == "mock")
     assert mock["uploads_enabled_for_tenant"] is True
+
+
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_provider_consent_history_survives_withdrawal(api: SandboxAPI, service_key: bool) -> None:
+    path = "/api/v1/sandbox/consent"
+    body = {"provider": " MOCK ", "uploads_enabled": True, "consent_text_version": "obsolete"}
+    stale = await api.client.put(path, json=body)
+    assert stale.status_code == 409
+
+    granted = await api.consent(True)
+    assert granted.status_code == 200
+    if service_key:
+
+        async def service(request: Request) -> CurrentUser:
+            user = CurrentUser(
+                api.tenant, api.tenant, "api_service", "api-key:fixture", scopes=["settings:write"], api_key_prefix="fixture"
+            )
+            return _record_authenticated_principal(request, user)
+
+        api.app.dependency_overrides[get_current_user] = service
+
+    withdrawn = await api.client.put(path, json={**body, "uploads_enabled": False}, headers={"X-Request-ID": "withdraw"})
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["provider"] == "mock"
+    query = select(AuditLog).where(AuditLog.tenant_id == api.tenant).order_by(AuditLog.chain_index)
+    rows = (await api.db.scalars(query)).all()
+    assert len(rows) == 3
+    failed, grant, withdrawal = rows
+    assert failed.metadata_ and failed.metadata_["status_code"] == 409
+    for row in (grant, withdrawal):
+        assert row.action == "sandbox.consent.update"
+        assert (row.resource, row.resource_id) == ("sandbox_upload_policy", "mock")
+    assert grant.actor_id == api.user
+    assert grant.changes == {"uploads_enabled": True, "consent_text_version": CONSENT_TEXT_VERSION}
+    assert withdrawal.actor_id == (None if service_key else api.user)
+    assert withdrawal.actor_email == ("api-key:fixture" if service_key else grant.actor_email)
+    assert withdrawal.metadata_ and withdrawal.metadata_["request_id"] == "withdraw"
+    assert withdrawal.metadata_["auth_method"] == ("api_key" if service_key else "session")
+    assert withdrawal.changes == {"uploads_enabled": False, "consent_text_version": None}
+
+
+async def test_failed_audit_insert_rolls_back_consent(api: SandboxAPI) -> None:
+    def fail_insert(_mapper: Any, _connection: Any, row: AuditLog) -> None:
+        if row.tenant_id == api.tenant:
+            raise RuntimeError("audit insert failed")
+
+    event.listen(AuditLog, "before_insert", fail_insert)
+    try:
+        with pytest.raises(RuntimeError, match="audit insert failed"):
+            await api.consent(True)
+    finally:
+        event.remove(AuditLog, "before_insert", fail_insert)
+    policy = await api.row()
+    assert policy is None
