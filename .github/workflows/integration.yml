@@ -725,7 +725,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.migrations == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A hang guard, not a speed target. This job carries every live-Postgres
+    # suite; on main it already took 10 to 13 minutes, and the agentic suites
+    # add 13 steps, which ran it past 15 on a slow pull day.
+    timeout-minutes: 25
     env:
       # The two roles the default deployment ships, wired the same way here.
       # DATABASE_URL is what every service connects as: DML only, and the RLS
