@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
 from app.api.v1.deps import CurrentUser, require_permission
 from app.api.v1.endpoints.auth import get_current_user
@@ -36,6 +37,7 @@ from app.models.insider_threat import (
     UserRiskProfile,
 )
 from app.services import insider_watchlist
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/insider-threat", tags=["insider-threat"])
 
@@ -251,6 +253,7 @@ async def get_watchlist_policy(
 @router.put("/watchlist-policy", response_model=WatchlistPolicyOut)
 async def put_watchlist_policy(
     body: WatchlistPolicyBody,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[CurrentUser, Depends(require_permission("settings:write"))],
 ) -> WatchlistPolicyOut:
@@ -265,9 +268,28 @@ async def put_watchlist_policy(
     policy.default_expiry_days = body.default_expiry_days
     policy.hr_grace_days = body.hr_grace_days
     policy.lookback_days = body.lookback_days
-    policy.updated_by = current_user.user_id
-    await db.commit()
+    # Service keys without an owner have no matching users row.
+    policy.updated_by = None if current_user.role == "api_service" else current_user.user_id
+    await db.flush()
     await db.refresh(policy)
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=policy.updated_by,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="insider_watchlist_policy.update",
+        resource="insider_watchlist_policy",
+        resource_id=str(policy.tenant_id),
+        changes={
+            "hr_sync_enabled": policy.hr_sync_enabled,
+            "default_expiry_days": policy.default_expiry_days,
+            "hr_grace_days": policy.hr_grace_days,
+            "lookback_days": policy.lookback_days,
+        },
+    )
+    await db.commit()
     return WatchlistPolicyOut.model_validate(policy)
 
 
