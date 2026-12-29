@@ -26,12 +26,13 @@ from __future__ import annotations
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
+from app.services.audit import emit_audit
 
 logger = structlog.get_logger(__name__)
 
@@ -148,6 +149,7 @@ async def get_retro_hunt_settings(
 )
 async def put_retro_hunt_settings(
     body: RetroHuntSettingsIn,
+    request: Request,
     db: TenantDBSession,
     user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
 ) -> RetroHuntSettingsOut:
@@ -172,9 +174,21 @@ async def put_retro_hunt_settings(
         .mappings()
         .first()
     )
+    assert row is not None  # RETURNING on an upsert always yields a row
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="retro_hunts:settings_updated",
+        resource="retro_hunt_settings",
+        resource_id=str(user.tenant_id),
+        changes={key: row[key] for key in ("enabled", "lookback_days", "include_federated")},
+    )
     await db.commit()
 
-    assert row is not None  # RETURNING on an upsert always yields a row
     logger.info(
         "retro_hunts.settings_updated",
         tenant_id=str(user.tenant_id),

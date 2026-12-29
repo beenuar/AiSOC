@@ -34,7 +34,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy import text as sa_text
@@ -42,6 +42,7 @@ from sqlalchemy import text as sa_text
 from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
 from app.db.rls import TenantDBSession
+from app.services.audit import emit_audit
 from app.services.autonomy_effective import resolve_effective_tier
 from app.services.llm_safety import LLMContractViolation, safe_chat_completions_request
 from app.services.model_aliases import chat_completions_url, resolve_api_key, resolve_model_alias
@@ -824,9 +825,12 @@ async def get_phishing_policy(db: DBSession, user: AuthUser) -> dict[str, bool]:
 @router.put("/policy", summary="Set the tenant's phishing policy switches")
 async def put_phishing_policy(
     body: PhishingPolicyBody,
-    db: DBSession,
+    request: Request,
+    db: TenantDBSession,
     user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
 ) -> dict[str, bool]:
+    # Service principals have no users row for either foreign key.
+    actor_id = None if user.role == "api_service" else user.user_id
     await db.execute(
         sa_text(
             """
@@ -839,7 +843,19 @@ async def put_phishing_policy(
                   updated_at = NOW()
             """
         ),
-        {"t": str(user.tenant_id), "rf": body.reporter_feedback_enabled, "bs": body.block_sender_org_enabled, "u": str(user.user_id)},
+        {"t": str(user.tenant_id), "rf": body.reporter_feedback_enabled, "bs": body.block_sender_org_enabled, "u": actor_id},
+    )
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=actor_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="phishing:policy_updated",
+        resource="phishing_policy",
+        resource_id=str(user.tenant_id),
+        changes={"reporter_feedback_enabled": body.reporter_feedback_enabled, "block_sender_org_enabled": body.block_sender_org_enabled},
     )
     await db.commit()
     return {"reporter_feedback_enabled": body.reporter_feedback_enabled, "block_sender_org_enabled": body.block_sender_org_enabled}
