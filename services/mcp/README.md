@@ -66,6 +66,7 @@ The scope each tool needs, as the API enforces it:
 | `aisoc_mcp_gateway_policies` | `ai_estate:read` |
 | `aisoc_preview_action` | `actions:execute` (dry-run only) |
 | `aisoc_lake_query` | `lake:query` |
+| `aisoc_host_inventory` | `lake:query` |
 | `aisoc_lake_schema` | `lake:read_schema` |
 | `aisoc_run_investigation` | `cases:write` |
 | `aisoc_scale_report` | `settings:read` |
@@ -175,6 +176,7 @@ Every tool carries MCP behaviour annotations (`readOnlyHint`, `destructiveHint`,
 | `aisoc_list_rule_exceptions` | `rule_id` | The tenant's exceptions on one detection rule, with each one's conditions, reason, author, expiry and suppressed count. |
 | `aisoc_list_expected_activity` | none | The duties triage checks findings against: actor, actions, targets, source networks and expiry. |
 | `aisoc_preview_expected_activity` | `alert_id` | What triage would record about one stored alert against the duties as they are now. A match never closes or downgrades an alert. |
+| `aisoc_host_inventory` | `hours`, `q`, `limit` | Hosts that sent telemetry whether or not they alerted, the collectors that relayed them, and registered hosts and collectors that are reporting, quiet, stale or silent. |
 | `aisoc_list_agentic_actors` | `hours`, `mode` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | `actor_key`, `hours` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | `hours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
