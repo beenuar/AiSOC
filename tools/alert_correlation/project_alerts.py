@@ -29,31 +29,11 @@ FOREACH (incident IN row.incidents |
   MERGE (i:Incident {tenant_id:$tenant, id:incident})
   MERGE (a)-[:PART_OF]->(i)
 )
-FOREACH (x IN row.ips |
-  MERGE (ip:IPAddress {tenant_id:$tenant, id:x.key})
-  SET ip.address=x.name
-  MERGE (a)-[:OBSERVED_FROM]->(ip)
-)
-FOREACH (x IN row.identities |
-  MERGE (i:Identity {tenant_id:$tenant, natural_key:x.key})
-  SET i.external_id=x.name, i.provider=x.provider
-  MERGE (a)-[:INVOLVES]->(i)
-)
-FOREACH (x IN row.hosts |
-  MERGE (h:Host {tenant_id:$tenant, id:x.key})
-  SET h.hostname=x.name
-  MERGE (a)-[:OBSERVED_ON]->(h)
-)
-FOREACH (x IN row.resources |
-  MERGE (r:Resource {tenant_id:$tenant, natural_key:x.key})
-  SET r.id=x.key, r.name=x.name, r.resource_type=x.kind
-  MERGE (a)-[:OCCURRED_ON]->(r)
-  FOREACH (c IN row.accounts |
-    MERGE (ca:CloudAccount {tenant_id:$tenant, id:c.key})
-    SET ca.provider=c.provider, ca.account_id=c.name
-    MERGE (r)-[:IN_ACCOUNT]->(ca)
-  )
-)
+SET a.observed_hostname = head([x IN row.hosts | x.name]),
+    a.observed_actor = head([x IN row.identities | x.name]),
+    a.observed_source_ip = head([x IN row.ips | x.name]),
+    a.observed_resource_keys = [x IN row.resources | x.key],
+    a.observed_resource_names = [x IN row.resources | x.name]
 FOREACH (c IN row.accounts |
   MERGE (ca:CloudAccount {tenant_id:$tenant, id:c.key})
   SET ca.provider=c.provider, ca.account_id=c.name
@@ -216,6 +196,12 @@ def candidates(rows):
     return results
 
 
+async def alert_cursor(db, tenant, hours, limit):
+    # The caller holds the read-only transaction. Local settings expire at transaction end.
+    await db.execute("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant))
+    return await db.cursor(READ, tenant, hours, limit + 1)
+
+
 async def run(args):
     import asyncpg
     import neo4j
@@ -239,7 +225,7 @@ async def run(args):
             await db.execute("SET LOCAL statement_timeout='45s'")
             await graph.execute_query("EXPLAIN " + WRITE, tenant=tenant, rows=[])
             await graph.execute_query("EXPLAIN " + EVIDENCE, tenant=tenant, rows=[])
-            cursor = await db.cursor(READ, args.tenant, args.hours, args.limit + 1)
+            cursor = await alert_cursor(db, args.tenant, args.hours, args.limit)
             while records := await cursor.fetch(100):
                 batch = []
                 for record in records:

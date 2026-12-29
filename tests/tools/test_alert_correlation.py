@@ -122,3 +122,28 @@ def test_case_permutations_keep_account_when_actor_is_ambiguous():
     assert ambiguous["accounts"] == same["accounts"]
     assert not ambiguous["identities"]
     assert not mapped(ARN, ARN.replace(ACCOUNT, "234567890123"))["accounts"]
+
+
+def test_unresolved_observations_do_not_create_competing_entity_ids():
+    from tools.alert_correlation.project_alerts import WRITE
+
+    for label in ("Host", "User", "Identity", "Resource", "IPAddress"):
+        assert f":{label} " not in WRITE
+    assert "a.observed_hostname" in WRITE
+    assert "a.observed_actor" in WRITE
+    assert "a.observed_resource_keys" in WRITE
+
+
+def test_tenant_is_set_locally_before_opening_the_alert_cursor():
+    import asyncio
+    from unittest.mock import AsyncMock
+    from uuid import UUID
+
+    from tools.alert_correlation.project_alerts import READ, alert_cursor
+
+    db = AsyncMock()
+    tenant = UUID(int=1)
+    asyncio.run(alert_cursor(db, tenant, 2, 100))
+    db.execute.assert_awaited_once_with("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant))
+    db.cursor.assert_awaited_once_with(READ, tenant, 2, 101)
+    assert db.mock_calls[0][0] == "execute"

@@ -1,11 +1,20 @@
 # Project alerts into the investigation graph
 
-This optional command connects stored alert UUIDs to their incident, host, source address and identity. It can also
+This optional command links stored alerts to incidents and cloud accounts. It can also
 read Orca cloud resources from structured `raw_event.raw_data.soc` and Coralogix dimensions from
 `raw_event.raw_data.vendor.caseIndicators.alertIndicators[].permutations[].permutation`. Both JSON objects and
 JSON-encoded payloads work. The helper returns a single unambiguous actor, source IP and AWS account for feeder
 integrations. Use those values as `username`, `src_ip` and `soc.cloud_account_id` with `soc.cloud_provider=aws`
 when the account is present. No free-text description parsing is involved.
+
+AiSOC has no built-in `coralogix` connector. That branch only runs for a custom feeder setting
+`connector_type=coralogix` and supplying the vendor envelope above.
+
+The alert payload lacks authoritative host, user and resolved identity IDs. Hostnames, actor names, source IPs
+and resource references therefore stay on the Alert as `observed_*` properties. This leaves canonical Host,
+User and Identity nodes and their existing links untouched. CloudAccount uses the same tenant, provider and
+account ID key as the context importer. The read-only transaction sets `app.current_tenant_id` locally for
+row-level security and retains the explicit tenant filter.
 
 ## Run
 
@@ -43,4 +52,4 @@ gap. This is evidence for review. A shared account, IP, short name or hostname a
 The command does not merge incidents, assign ownership or trigger response actions. Review the retention and
 access controls for identity and IP data before enabling writes.
 
-Run `python -m pytest -q tools/alert_correlation` for projection and candidate tests.
+Run `python -m pytest -q tests/tools/test_alert_correlation.py` for projection and candidate tests.
