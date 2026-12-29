@@ -69,7 +69,7 @@ def _user(user_id: uuid.UUID) -> SimpleNamespace:
 async def _decide(monkeypatch: pytest.MonkeyPatch, proposal, caller, decision: str = "approve"):  # noqa: ANN001, ANN202
     monkeypatch.setattr(dp, "_ensure_dac_enabled", lambda: None)
 
-    async def _load(_db, _pid, _tenant):  # noqa: ANN001, ANN202
+    async def _load(_db, _pid, _tenant, *, for_update=False):  # noqa: ANN001, ANN202
         return proposal
 
     monkeypatch.setattr(dp, "_load_proposal", _load)

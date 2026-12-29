@@ -327,16 +327,19 @@ async def _load_proposal(
     db: Any,
     proposal_id: uuid.UUID,
     tenant_id: uuid.UUID,
+    *,
+    for_update: bool = False,
 ) -> DetectionRuleProposal:
-    result = await db.execute(
-        select(DetectionRuleProposal).where(
-            DetectionRuleProposal.id == proposal_id,
-            or_(
-                DetectionRuleProposal.tenant_id == tenant_id,
-                DetectionRuleProposal.tenant_id.is_(None),
-            ),
-        )
+    stmt = select(DetectionRuleProposal).where(
+        DetectionRuleProposal.id == proposal_id,
+        or_(
+            DetectionRuleProposal.tenant_id == tenant_id,
+            DetectionRuleProposal.tenant_id.is_(None),
+        ),
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    result = await db.execute(stmt)
     proposal = result.scalar_one_or_none()
     if proposal is None:
         raise HTTPException(
@@ -1005,7 +1008,8 @@ async def decide_proposal(
 ) -> ProposalResponse:
     """Approve or reject a proposal. Approving requires the eval gate to have passed."""
     _ensure_dac_enabled()
-    proposal = await _load_proposal(db, proposal_id, current_user.tenant_id)
+    # A decision waiting behind a promotion must observe the terminal state.
+    proposal = await _load_proposal(db, proposal_id, current_user.tenant_id, for_update=True)
     if proposal.status in {"promoted", "rejected"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1103,7 +1107,9 @@ async def promote_proposal(
 ) -> ProposalResponse:
     """Promote an approved proposal: create or update the linked detection rule."""
     _ensure_dac_enabled()
-    proposal = await _load_proposal(db, proposal_id, current_user.tenant_id)
+    # Serialize the approval check with its consumption. A second promotion
+    # must see the committed "promoted" status before it can create a rule.
+    proposal = await _load_proposal(db, proposal_id, current_user.tenant_id, for_update=True)
     if proposal.status != "approved":
         raise HTTPException(
             status_code=status.HTTP_412_PRECONDITION_FAILED,

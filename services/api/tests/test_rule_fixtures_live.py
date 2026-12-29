@@ -9,6 +9,7 @@ engine. Only the authenticated identity is substituted.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
@@ -141,6 +142,63 @@ async def test_a_body_edit_that_breaks_a_fixture_is_refused_and_nothing_changes(
     # A compatible edit goes through.
     ok = await client.patch(f"/api/v1/rules/{rule['id']}", json={"rule_body": ROOT_LOGIN.replace("AWS Root", "AWS root account")})
     assert ok.status_code == 200, ok.text
+
+
+@pytest.mark.parametrize("second", ["promote", "reject"])
+async def test_concurrent_writes_consume_an_approval_once(api, monkeypatch: pytest.MonkeyPatch, second: str) -> None:
+    from app.core.config import settings
+
+    client, seed, tenant = api
+    monkeypatch.setattr(settings, "AISOC_FEATURE_DAC", True)
+    monkeypatch.setattr(settings, "AISOC_GITHUB_TOKEN", "")
+    proposal_id = uuid.uuid4()
+    path = f"/api/v1/detection-proposals/{proposal_id}"
+    async with seed.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO detection_rule_proposals (id, tenant_id, name, rule_language, rule_body, category, status) "
+                "VALUES (:id, :t, 'Concurrent promotion', 'sigma', :body, 'cloud', 'approved')"
+            ),
+            {"id": proposal_id, "t": tenant, "body": ROOT_LOGIN},
+        )
+
+    # Keep both requests in flight on the same proposal. A fixed sleep
+    # can let the first finish before the second reads the approval.
+    async with asyncio.TaskGroup() as group:
+        async with seed.begin() as gate:
+            await gate.execute(
+                text("SELECT id FROM detection_rule_proposals WHERE id=:id AND tenant_id=:t FOR UPDATE"), {"id": proposal_id, "t": tenant}
+            )
+            waiting = text(
+                "SELECT COUNT(DISTINCT pid) FROM pg_locks WHERE relation = 'detection_rule_proposals'::regclass "
+                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) "
+                "AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0"
+            )
+            async with asyncio.timeout(10):
+                first = group.create_task(client.post(f"{path}/promote"))
+                while await gate.scalar(waiting) < 1:
+                    await asyncio.sleep(0.01)
+                if second == "promote":
+                    other = group.create_task(client.post(f"{path}/promote"))
+                else:
+                    other = group.create_task(client.post(f"{path}/decide", json={"decision": "reject"}))
+                while await gate.scalar(waiting) < 2:
+                    await asyncio.sleep(0.01)
+
+    async with seed.connect() as conn:
+        ids = await conn.scalars(text("SELECT id FROM detection_rules WHERE tenant_id=:t"), {"t": tenant})
+        rules = ids.all()
+        proposal = (
+            await conn.execute(
+                text("SELECT status, promoted_rule_id FROM detection_rule_proposals WHERE tenant_id=:t AND id=:id"),
+                {"t": tenant, "id": proposal_id},
+            )
+        ).one()
+    assert len(rules) == 1
+    assert proposal.status == "promoted"
+    assert first.result().status_code == 200, first.result().text
+    assert other.result().status_code == (412 if second == "promote" else 409), other.result().text
+    assert rules[0] == proposal.promoted_rule_id == uuid.UUID(first.result().json()["promoted_rule_id"])
 
 
 async def test_the_console_doors_hold_the_same_line(api) -> None:
