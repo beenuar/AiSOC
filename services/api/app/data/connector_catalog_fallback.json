@@ -29,6 +29,47 @@
   },
   {
     "capabilities": [
+      "pull_alerts"
+    ],
+    "category": "edr",
+    "connector_id": "acronis_cyber_protect",
+    "connector_name": "Acronis Cyber Protect Cloud",
+    "description": "Acronis Cyber Protect Cloud security alerts (EDR detections, malware, ransomware and protection alerts) through the Alert Manager API, with a partner-level API client reading only the customer tenants mapped to this AiSOC tenant. Read-only.",
+    "docs_url": "/docs/connectors/acronis-cyber-protect",
+    "fields": [
+      {
+        "help_text": "The address you sign in to the Acronis console at.",
+        "label": "Data centre URL",
+        "name": "datacenter_url",
+        "placeholder": "https://eu8-cloud.acronis.com",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "label": "API client ID",
+        "name": "client_id",
+        "required": true,
+        "type": "string"
+      },
+      {
+        "help_text": "Created in the Acronis console under Settings, API clients, at partner or customer level.",
+        "label": "API client secret",
+        "name": "client_secret",
+        "required": true,
+        "type": "secret"
+      },
+      {
+        "help_text": "The Acronis customer tenants whose alerts belong to this AiSOC tenant, separated by commas. Required for a partner-level client: leave it blank and test the connection to see the customers it can reach. Blank for a client created inside one customer.",
+        "label": "Customer tenant IDs",
+        "name": "customer_tenant_ids",
+        "placeholder": "0fcd4a69-8a40-4de8-b711-d9c83dc000f7",
+        "required": false,
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "capabilities": [
       "pull_alerts",
       "pull_audit"
     ],

@@ -162,6 +162,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory to discovery. Both SDKs (`agentic.exposure`) and a new read-only
   MCP tool, `aisoc_agentic_exposure`, expose it; the MCP server now advertises
   55 tools.
+- **Zyxel USG FLEX syslog** (#2689, from #2671). The syslog listener
+  recognises both Zyxel remote log formats, CEF/Syslog and Zyxel's own
+  key="value" Syslog format, from USG FLEX H (uOS, local or Nebula managed)
+  and earlier Zyxel firewalls, and normalises them with a new
+  `zyxel-usg-flex` template: device name and ID, model and firmware,
+  addresses with ports split out, user, Zyxel category and both severities,
+  with the original line in `raw_data`. Events are classed by Zyxel
+  category: security-service detections as findings, User as
+  authentication, Content Filter as HTTP activity, the rest as network
+  activity. Fixtures are published Zyxel lines with their sources; none is
+  yet a uOS capture.
 - **French console** (#2690, from #2671). French (`fr`) is a console
   language beside English and Arabic, chosen per user in Settings > Language
   and synced to the user's profile. It is complete against the catalogue.
@@ -375,6 +386,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its id is read back by that ref. Removal is
   `DELETE /zones/{zone}/rulesets/{ruleset}/rules/{rule}`.
 
+- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
+  Security alerts through the Alert Manager API with a partner-level API
+  client configured once: each AiSOC tenant's connector reads only the Acronis
+  customer tenants mapped to it, and any alert from another tenant is dropped
+  and counted, never delivered. A partner client with no customer named is
+  refused with the list of customers it can see. Pages in ascending
+  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
+  without a vendor cursor; keeps severity, device, alert and incident IDs.
+  Read-only. 103 connectors.
+
+### Fixed
+
+- **Syslog: a year after the timestamp, and quoted pairs, no longer misread.**
+  A line such as `Jan 26 16:54:41 2024 host ...` took the year for the
+  hostname, and a message opening `src="192.0.2.5:443"` was taken for a
+  syslog tag. The year is now the timestamp's, and a tag is never a
+  key=value pair.
 - **JumpCloud events past the first 200 in a poll window were dropped.** The
   connector read only the first page of Directory Insights results, and abutting
   poll windows never asked for the rest. It now follows the `X-Search_after`

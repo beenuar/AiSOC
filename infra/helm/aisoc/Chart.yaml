@@ -59,6 +59,7 @@ type: application
 #   corrected after publish-images.yml and release.yml gained the package.
 # 7.33.3: the same appVersion-only move, carrying v25.0.0.
 # 7.33.4: the same appVersion-only move, carrying v25.1.0.
+# 7.33.5: raise the LiteLLM memory limit without changing scheduling requests.
 # 7.34.0: the decoy responder for AI attack agents, its own Deployment and
 #   Service behind `honeytokens.decoys.enabled` (off by default).
 version: 7.34.0
