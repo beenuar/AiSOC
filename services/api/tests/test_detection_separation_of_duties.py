@@ -14,10 +14,11 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.api.v1.endpoints import detection_proposals as dp
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 AUTHOR = uuid.UUID("11111111-1111-1111-1111-111111111111")
 REVIEWER = uuid.UUID("22222222-2222-2222-2222-222222222222")
@@ -63,11 +64,12 @@ def _proposal(proposed_by: uuid.UUID | None) -> SimpleNamespace:
 
 
 def _user(user_id: uuid.UUID) -> SimpleNamespace:
-    return SimpleNamespace(user_id=user_id, tenant_id=TENANT, email="x@example.com", role="admin", scopes=["*"])
+    return SimpleNamespace(user_id=user_id, tenant_id=TENANT, email="x@example.com", role="admin", scopes=["*"], api_key_prefix=None)
 
 
 async def _decide(monkeypatch: pytest.MonkeyPatch, proposal, caller, decision: str = "approve"):  # noqa: ANN001, ANN202
     monkeypatch.setattr(dp, "_ensure_dac_enabled", lambda: None)
+    monkeypatch.setattr(dp, "emit_audit", AsyncMock())
 
     async def _load(_db, _pid, _tenant):  # noqa: ANN001, ANN202
         return proposal
@@ -96,6 +98,7 @@ async def _decide(monkeypatch: pytest.MonkeyPatch, proposal, caller, decision: s
         dp.DecisionRequest(decision=decision),
         caller,
         _DB(),
+        Request({"type": "http", "headers": []}),
     )
 
 
