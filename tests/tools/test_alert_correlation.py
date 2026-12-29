@@ -191,3 +191,25 @@ def test_jumpcloud_resource_requires_organization_and_type():
     assert resources() == []
     assert resources(organization="one")[0]["name"] == "42"
     assert resources(organization="one") != resources(organization="two")
+
+
+def test_coralogix_case_grouping_preserves_conflicts_and_gap_provenance():
+    from tools.alert_correlation.project_alerts import gap_reason
+
+    def mapped(*pairs):
+        vendor = {
+            "groupings": [{"key": key, "value": value} for key, value in pairs],
+            "caseIndicators": {"alertIndicators": [{"alertId": "rule-1", "renderedTitle": ARN}]},
+        }
+        return project("t", record("coralogix", payload={"vendor": vendor}))
+
+    rule = mapped()
+    assert gap_reason(rule) == "detection_rule_only"
+    assert rule["rule_ids"] == ["rule-1"]
+    assert not rule["identities"]
+    session = mapped(("properties.sessionId", "private-session"))
+    assert gap_reason(session) == "session_reference"
+    assert "private-session" not in str(session)
+    assert mapped(("cx_security.source_ip", "192.0.2.1"))["ips"]
+    assert not mapped(("cx_security.source_ip", "192.0.2.1"), ("cx_security.source_ip", "192.0.2.2"))["ips"]
+    assert mapped(("userIdentity.arn", ARN))["identities"][0]["name"] == ARN

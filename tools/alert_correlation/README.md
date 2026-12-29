@@ -62,3 +62,11 @@ Coralogix permutations. These observations are stored on the alert and cannot jo
 overlap with `unlinked` because they identify a finding without identifying an affected resource.
 Each alert retains up to 64 distinct sorted values per list. JumpCloud resource observations
 require an organization, resource type and ID in the nested `raw_data.raw_event` payload.
+
+The projection also checks Coralogix case groupings for explicit actor and address
+fields. Conflicting values stay ambiguous. For unlinked Coralogix alerts, the
+`unlinked_coralogix_*` counters distinguish vendor alert references, session
+references, detection rules and missing entity fields, in that order. Session IDs
+are never copied to the graph. The Alert property `observed_coralogix_rule_ids`
+can help identify which detections need richer grouping fields. A rule ID alone
+cannot identify a resource or join two incidents.

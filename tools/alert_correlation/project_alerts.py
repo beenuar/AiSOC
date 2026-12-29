@@ -30,6 +30,7 @@ FOREACH (incident IN row.incidents |
   MERGE (a)-[:PART_OF]->(i)
 )
 SET a.observed_hostname = head([x IN row.hosts | x.name]),
+    a.observed_coralogix_rule_ids = row.rule_ids,
     a.observed_local_actors = row.local_actors,
     a.observed_vendor_alerts = row.vendor_refs,
     a.observed_actor = head([x IN row.identities | x.name]),
@@ -70,6 +71,38 @@ def field(value):
     return None
 
 
+def case_context(vendor, indicators):
+    """Return evidence from typed Coralogix fields only, without interpreting rule text."""
+    rule_ids, groupings = set(), []
+    has_session = False
+    for indicator in indicators if isinstance(indicators, list) else []:
+        if rule_id := field(obj(indicator).get("alertId")):
+            rule_ids.add(rule_id)
+        entries = obj(indicator).get("permutations")
+        for entry in entries if isinstance(entries, list) else []:
+            if field(obj(obj(entry).get("permutation")).get("properties.sessionId")):
+                has_session = True
+    pairs = vendor.get("groupings")
+    for pair in pairs if isinstance(pairs, list) else []:
+        key, value = field(obj(pair).get("key")), field(obj(pair).get("value"))
+        if key and value:
+            # Keep repeated keys separate so conflicting values stay ambiguous.
+            groupings.append({"permutation": {key: value}})
+            if key == "properties.sessionId":
+                has_session = True
+    return sorted(rule_ids)[:64], groupings, has_session
+
+
+def gap_reason(row):
+    if row["vendor_refs"]:
+        return "vendor_alert_reference"
+    if row["has_session"]:
+        return "session_reference"
+    if row["rule_ids"]:
+        return "detection_rule_only"
+    return "missing_entity_fields"
+
+
 def case_observations(indicators):
     """Keep case-local evidence separate from canonical actors and incident joins."""
     actors, refs = set(), set()
@@ -101,11 +134,16 @@ def project(tenant, record):
     actor = field(record["actor"])
     src_ip = field(record.get("src_ip"))
     provider, account = None, None
+    rule_ids, has_session = [], False
     if source == "coralogix":
         vendor = obj(obj(payload).get("vendor"))
         indicators = obj(vendor.get("caseIndicators")).get("alertIndicators")
-        if isinstance(indicators, list):
-            principal, address, account = case_entities([x for x in indicators if isinstance(x, dict)])
+        rule_ids, groupings, has_session = case_context(vendor, indicators)
+        indicators = [x for x in indicators if isinstance(x, dict)] if isinstance(indicators, list) else []
+        if groupings:
+            indicators.append({"permutations": groupings})
+        if indicators:
+            principal, address, account = case_entities(indicators)
             actor = actor or principal
             src_ip = src_ip or address
             provider = "aws" if account else None
@@ -143,6 +181,7 @@ def project(tenant, record):
         row["hosts"].append({"key": key("host", source, account, host), "name": host})
     if provider in ("aws", "gcp", "azure", "oci") and account and (provider != "aws" or re.fullmatch("[0-9]{12}", account)):
         row["accounts"].append({"key": f"{tenant}:{provider}:{account}", "name": account, "provider": provider})
+    row["rule_ids"], row["has_session"] = rule_ids, has_session
     row["local_actors"], row["vendor_refs"] = case_observations(indicators) if source == "coralogix" else ([], [])
     if source == "jumpcloud":
         event = obj(obj(payload).get("raw_event"))
@@ -269,7 +308,9 @@ async def run(args):
                     elif not any(row[k] for k in KINDS):
                         counts["unlinked"] += 1
                         gaps[row["source"] or "unknown"] += 1
-                        if not row["incidents"] and not row["vendor_refs"]:
+                        if row["source"] == "coralogix":
+                            counts["unlinked_coralogix_" + gap_reason(row)] += 1
+                        if not row["incidents"] and not row["vendor_refs"] and not row["rule_ids"]:
                             continue
                     if row["incidents"]:
                         counts["incident_links"] += 1
