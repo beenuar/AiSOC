@@ -1866,7 +1866,7 @@ jobs:
         working-directory: services/api
         env:
           MSSP_ISOLATION_REQUIRED: '1'
-        run: python -m pytest tests/test_access_review_live.py -v --tb=short
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_access_review_live.py -v --tb=short'
 
       # A KEV entry for a CVE the tenant has raises the open alerts already on
       # those assets and links them to the case. Every property is a query
@@ -1899,7 +1899,7 @@ jobs:
         working-directory: services/api
         env:
           MSSP_ISOLATION_REQUIRED: '1'
-        run: python -m pytest tests/test_identity_resolution_live.py -v --tb=short
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_identity_resolution_live.py -v --tb=short'
 
       # 060_rls_coverage.sql takes RLS from 31 of 95 tenant-scoped tables to
       # every one of them bar a documented exclusion. A migration that adds 49

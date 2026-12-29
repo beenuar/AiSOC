@@ -23,6 +23,7 @@ from app.services.access_review_store import acknowledge, list_findings, run_rev
 from app.services.identity_privilege import IdentityPrivilege, PrivilegeTags
 from app.services.identity_privilege_store import record_usage, save_privilege
 from live_rls import bind_tenant
+from review_client import review_client
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -220,6 +221,26 @@ async def test_another_tenants_findings_are_invisible_and_unacknowledgeable(db) 
     # over another tenant's finding ids.
     await bind_tenant(db, TENANT)
     assert await acknowledge(db, tenant_id=TENANT, finding_id=uuid.UUID(theirs[0]["id"]), user_id=USER) is None
+
+
+@pytest.mark.asyncio
+async def test_reviewer_can_acknowledge_a_finding_over_http(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    await _seed_admin(db)
+    await bind_tenant(db, TENANT)
+    await run_review(db, tenant_id=TENANT, provider="aws", collect_usage=False)
+    await db.commit()
+    finding = (await list_findings(db, tenant_id=TENANT))[0]
+    assert finding["acknowledged_at"] is None
+
+    async with review_client(monkeypatch, db, TENANT, USER) as client:
+        response = await client.post(f"access-review/findings/{finding['id']}/acknowledge", json={"note": "Reviewed"})
+    assert response.status_code == 200
+    assert response.json()["id"] == finding["id"]
+    findings = await list_findings(db, tenant_id=TENANT, include_acknowledged=True)
+    saved = next(row for row in findings if row["id"] == finding["id"])
+    assert saved["acknowledged_at"] is not None
+    assert saved["acknowledged_by"] == str(USER)
+    assert saved["acknowledged_note"] == "Reviewed"
 
 
 @pytest.mark.asyncio
