@@ -11,7 +11,7 @@ Usage::
 from __future__ import annotations
 
 import builtins
-from typing import Any, Optional, Type, TypeVar, cast
+from typing import Any, TypeVar, cast
 from urllib.parse import quote
 
 import httpx
@@ -57,8 +57,8 @@ class _ResourceClient:
     async def _get(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
-        model: Optional[Type[T]] = None,
+        params: dict[str, Any] | None = None,
+        model: type[T] | None = None,
     ) -> Any:
         r = await self._http.get(path, params=self._clean(params))
         self._raise(r)
@@ -70,8 +70,8 @@ class _ResourceClient:
         self,
         path: str,
         body: Any,
-        model: Optional[Type[T]] = None,
-        params: Optional[dict[str, Any]] = None,
+        model: type[T] | None = None,
+        params: dict[str, Any] | None = None,
     ) -> Any:
         r = await self._http.post(path, json=body, params=self._clean(params))
         self._raise(r)
@@ -79,14 +79,14 @@ class _ResourceClient:
             return TypeAdapter(model).validate_python(r.json())
         return r.json()
 
-    async def _patch(self, path: str, body: Any, model: Optional[Type[T]] = None) -> Any:
+    async def _patch(self, path: str, body: Any, model: type[T] | None = None) -> Any:
         r = await self._http.patch(path, json=body)
         self._raise(r)
         if model is not None:
             return TypeAdapter(model).validate_python(r.json())
         return r.json()
 
-    async def _put(self, path: str, body: Any, model: Optional[Type[T]] = None) -> Any:
+    async def _put(self, path: str, body: Any, model: type[T] | None = None) -> Any:
         r = await self._http.put(path, json=body)
         self._raise(r)
         if model is not None:
@@ -98,7 +98,7 @@ class _ResourceClient:
         self._raise(r)
 
     @staticmethod
-    def _clean(params: Optional[dict[str, Any]]) -> dict[str, Any]:
+    def _clean(params: dict[str, Any] | None) -> dict[str, Any]:
         if params is None:
             return {}
         return {k: v for k, v in params.items() if v is not None}
@@ -117,7 +117,7 @@ class _ResourceClient:
 
 
 class AlertsClient(_ResourceClient):
-    async def list(self, filters: Optional[AlertFilters] = None, **kwargs: Any) -> Page[Alert]:
+    async def list(self, filters: AlertFilters | None = None, **kwargs: Any) -> Page[Alert]:
         params = filters.model_dump(exclude_none=True) if filters else self._clean(kwargs)
         return await self._get("/api/v1/alerts", params, Page[Alert])
 
@@ -129,7 +129,7 @@ class AlertsClient(_ResourceClient):
 
 
 class CasesClient(_ResourceClient):
-    async def list(self, filters: Optional[CaseFilters] = None, **kwargs: Any) -> Page[Case]:
+    async def list(self, filters: CaseFilters | None = None, **kwargs: Any) -> Page[Case]:
         params = filters.model_dump(exclude_none=True) if filters else self._clean(kwargs)
         return await self._get("/api/v1/cases", params, Page[Case])
 
@@ -296,6 +296,35 @@ class ConnectorsClient(_ResourceClient):
         return await self._get(f"/api/v1/connectors/{connector_id}", model=Connector)
 
 
+class HostsClient(_ResourceClient):
+    """Hosts that send telemetry, the collectors that relay them, and expected sources."""
+
+    async def inventory(self, *, hours: int = 24, q: str = "", limit: int = 200) -> dict[str, Any]:
+        """Hosts heard from in the window whether or not they alerted, the
+        collectors that relayed them, and each expected source's status
+        (reporting, quiet, stale or silent)."""
+        params: dict[str, Any] = {"hours": hours, "limit": limit}
+        if q:
+            params["q"] = q
+        return cast("dict[str, Any]", await self._get("/api/v1/hosts/inventory", params))
+
+    async def add_expected(
+        self, kind: str, name: str, *, stale_after_minutes: int = 60, note: str = ""
+    ) -> dict[str, Any]:
+        """Register a host or collector (``kind``) that should keep reporting."""
+        body = {
+            "kind": kind,
+            "name": name,
+            "stale_after_minutes": stale_after_minutes,
+            "note": note,
+        }
+        return cast("dict[str, Any]", await self._post("/api/v1/hosts/expected", body))
+
+    async def remove_expected(self, expected_id: str) -> None:
+        """Stop expecting a host or collector."""
+        await self._delete(f"/api/v1/hosts/expected/{quote(expected_id, safe='')}")
+
+
 class PlaybooksClient(_ResourceClient):
     async def list(self, page: int = 1, page_size: int = 20) -> Page[Playbook]:
         return await self._get(
@@ -319,7 +348,7 @@ class PlaybooksClient(_ResourceClient):
     async def run(
         self,
         playbook_id: str,
-        trigger_data: Optional[dict[str, Any]] = None,
+        trigger_data: dict[str, Any] | None = None,
     ) -> PlaybookRun:
         return await self._post(
             f"/api/v1/playbooks/{playbook_id}/run",
@@ -373,13 +402,13 @@ class AiSOCClient:
         token: str,
         *,
         timeout: float = 30.0,
-        headers: Optional[dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._token = token
         self._timeout = timeout
         self._extra_headers = headers or {}
-        self._http: Optional[httpx.AsyncClient] = None
+        self._http: httpx.AsyncClient | None = None
 
         # Placeholders — initialised in __aenter__
         self.alerts: AlertsClient
@@ -391,8 +420,9 @@ class AiSOCClient:
         self.rule_exceptions: RuleExceptionsClient
         self.expected_activity: ExpectedActivityClient
         self.agentic: AgenticClient
+        self.hosts: HostsClient
 
-    async def __aenter__(self) -> "AiSOCClient":
+    async def __aenter__(self) -> AiSOCClient:
         self._http = httpx.AsyncClient(
             base_url=self._base_url,
             headers={
@@ -411,9 +441,10 @@ class AiSOCClient:
         self.rule_exceptions = RuleExceptionsClient(self._http)
         self.expected_activity = ExpectedActivityClient(self._http)
         self.agentic = AgenticClient(self._http)
+        self.hosts = HostsClient(self._http)
         return self
 
-    async def __aexit__(self, *_: Any) -> None:
+    async def __aexit__(self, *_: object) -> None:
         if self._http is not None:
             await self._http.aclose()
             self._http = None
@@ -421,7 +452,7 @@ class AiSOCClient:
     async def graphql(
         self,
         query: str,
-        variables: Optional[dict[str, Any]] = None,
+        variables: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Execute a GraphQL query against the /graphql endpoint."""
         if self._http is None:

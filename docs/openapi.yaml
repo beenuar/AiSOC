@@ -13081,6 +13081,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/hosts/inventory:
+    get:
+      tags:
+      - hosts
+      summary: Hosts that sent telemetry, the collectors that relayed it, and expected
+        sources' status
+      operationId: get_host_inventory_api_v1_hosts_inventory_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Hours
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 255
+          default: ''
+          title: Q
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 200
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Host Inventory Api V1 Hosts Inventory Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/hosts/expected:
+    post:
+      tags:
+      - hosts
+      summary: Register a host or collector that should report
+      operationId: post_expected_source_api_v1_hosts_expected_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpectedSourceIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Expected Source Api V1 Hosts Expected Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/hosts/expected/{expected_id}:
+    delete:
+      tags:
+      - hosts
+      summary: Stop expecting a host or collector
+      operationId: delete_expected_source_api_v1_hosts_expected__expected_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: expected_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Expected Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/investigations:
     get:
       tags:
@@ -17675,6 +17779,52 @@ paths:
                 $ref: '#/components/schemas/PortfolioSummaryOut'
       security:
       - HTTPBearer: []
+  /api/v1/mssp/portfolio/hosts:
+    get:
+      tags:
+      - mssp
+      summary: List Portfolio Hosts
+      description: Hosts that sent telemetry, per customer. The same name in two customers
+        is two hosts.
+      operationId: list_portfolio_hosts_api_v1_mssp_portfolio_hosts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Hours
+      - name: tenant_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+              format: uuid
+          - type: 'null'
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Portfolio Hosts Api V1 Mssp Portfolio Hosts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/mssp/tenants:
     get:
       tags:
@@ -36628,6 +36778,35 @@ components:
       title: ExecutionSwitchesUpdate
       description: Only the fields present are changed. ``null`` clears the tenant
         setting.
+    ExpectedSourceIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - host
+          - collector
+          title: Kind
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Name
+        stale_after_minutes:
+          type: integer
+          maximum: 10080.0
+          minimum: 5.0
+          title: Stale After Minutes
+          default: 60
+        note:
+          type: string
+          maxLength: 500
+          title: Note
+          default: ''
+      type: object
+      required:
+      - kind
+      - name
+      title: ExpectedSourceIn
     ExplainResponse:
       properties:
         run:

@@ -1776,7 +1776,96 @@ export interface PortfolioAlert {
   is_synthetic: boolean;
 }
 
+export interface HostRow {
+  host: string;
+  events: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  sources: string[];
+  collectors: string[];
+  alerts: number;
+  explore: string;
+}
+
+export interface CollectorRow {
+  name: string;
+  kind: string | null;
+  hosts: number;
+  events: number;
+  last_seen: string | null;
+}
+
+export interface ExpectedSource {
+  id: string;
+  kind: "host" | "collector";
+  name: string;
+  stale_after_minutes: number;
+  note: string;
+  status: "reporting" | "quiet" | "stale" | "silent";
+  explanation: string;
+  last_seen: string | null;
+  minutes_since_last?: number;
+  usual_gap_minutes: number | null;
+}
+
+/** Hosts that sent telemetry in the window, whether or not they alerted. */
+export interface HostInventory {
+  window_hours: number;
+  totals: {
+    hosts: number;
+    events: number;
+    events_without_host: number;
+    collectors: number;
+    expected: number;
+    reporting: number;
+    quiet: number;
+    stale: number;
+    silent: number;
+  };
+  hosts: HostRow[];
+  collectors: CollectorRow[];
+  expected: ExpectedSource[];
+}
+
+export interface PortfolioHosts {
+  window_hours: number;
+  totals: { tenants: number; hosts: number; tenants_without_telemetry: number };
+  tenants: {
+    tenant_id: string;
+    tenant_name: string;
+    hosts: number;
+    events: number;
+    collectors: number;
+    last_seen: string | null;
+    expected: number;
+    stale: number;
+    silent: number;
+  }[];
+}
+
+export const hostsApi = {
+  /** Hosts, collectors and expected sources for the caller's tenant. */
+  inventory(params: { hours?: number; q?: string } = {}): Promise<HostInventory> {
+    return request<HostInventory>("/api/v1/hosts/inventory", {
+      params: { hours: String(params.hours ?? 24), ...(params.q ? { q: params.q } : {}) },
+    });
+  },
+  /** Register a host or collector that should report. */
+  addExpected(body: { kind: "host" | "collector"; name: string; stale_after_minutes: number; note?: string }): Promise<{ id: string }> {
+    return request<{ id: string }>("/api/v1/hosts/expected", { method: "POST", body: JSON.stringify(body) });
+  },
+  /** Stop expecting a host or collector. */
+  removeExpected(id: string): Promise<void> {
+    return request<void>(`/api/v1/hosts/expected/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+};
+
 export const msspApi = {
+  /** Hosts that sent telemetry, per customer; the same name in two customers is two hosts. */
+  async listPortfolioHosts(hours = 24): Promise<PortfolioHosts> {
+    return request<PortfolioHosts>("/api/v1/mssp/portfolio/hosts", { params: { hours: String(hours) } });
+  },
+
   async listChildren(): Promise<ChildTenant[]> {
     return request<ChildTenant[]>("/api/v1/mssp/children");
   },
