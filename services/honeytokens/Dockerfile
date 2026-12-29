@@ -64,8 +64,12 @@ COPY pyproject.toml poetry.lock ./
 COPY alembic.ini .
 COPY alembic/ alembic/
 COPY app/ app/
+COPY serve.py .
 
-EXPOSE 8005
+# 8005 is the token API. 8015 is the decoy responder, started by
+# `python serve.py decoys` in its own container (see docker-compose.yml,
+# honeytokens-decoys); it faces attackers, so it never shares a listener.
+EXPOSE 8005 8015
 
 # The chain runs on the way up, then this process is replaced by the server.
 #

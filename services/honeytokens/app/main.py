@@ -76,12 +76,20 @@ async def _startup() -> None:
 
     app.state.outbox_drain = asyncio.create_task(drain_forever(_session_factory))
 
+    from app.decoys.rotation import rotate_forever
+
+    app.state.decoy_rotation = asyncio.create_task(rotate_forever(_session_factory))
+
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:
     # Phase 2.6 — drain readiness so the orchestrator stops
     # routing traffic to a draining pod.
     app.state.mark_not_ready()
+
+    rotation = getattr(app.state, "decoy_rotation", None)
+    if rotation is not None:
+        rotation.cancel()
 
     task = getattr(app.state, "outbox_drain", None)
     if task is not None:

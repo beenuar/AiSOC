@@ -243,6 +243,50 @@ class TestHowItReadsTheResult:
         assert report.executed is True
         assert report.verification == "unverified"
 
+    async def test_an_executed_change_carries_the_vendors_handle_for_it(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Releasing a block later needs the rule the vendor made, not a guess."""
+        handle = {"ip": "203.0.113.9", "zone_id": "z1", "rule_id": "r1", "vendor": "cloudflare"}
+        _wire(
+            monkeypatch,
+            implementers=["crowdstrike"],
+            response={"result": {"status": "succeeded", "details": {"rollback_data": handle}}},
+        )
+        report = await _run()
+        assert report.rollback_data == handle
+        assert report.as_dict()["rollback_data"] == handle
+
+    async def test_a_preview_carries_no_handle_because_nothing_was_changed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _wire(
+            monkeypatch,
+            implementers=["crowdstrike"],
+            response={"result": {"status": "succeeded", "details": {"rollback_data": {"ip": "203.0.113.9"}}}},
+        )
+        report = await _run(dry_run=True)
+        assert report.rollback_data == {}
+        assert "rollback_data" not in report.as_dict()
+
+    async def test_a_read_carries_what_it_read_and_a_change_does_not(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        rows = [{"number": 1, "secret_type": "aws_access_key_id"}]
+        _wire(
+            monkeypatch,
+            implementers=["github", "crowdstrike"],
+            connectors=[_Connector("github"), _Connector("crowdstrike")],
+            response={"result": {"status": "succeeded", "details": {"vendor_response": rows}}},
+        )
+        read = await _run(capability="get_secret_scanning_alerts", target="acme", vendor_id="github")
+        assert read.output == rows and read.as_dict()["output"] == rows
+        change = await _run()
+        assert change.output is None and "output" not in change.as_dict()
+
 
 class TestWhatItSendsOn:
     async def test_confidence_and_provenance_reach_the_action_service(

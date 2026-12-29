@@ -7,6 +7,12 @@ const alerts = vi.fn();
 const behaviours = vi.fn();
 const coverage = vi.fn();
 const promote = vi.fn();
+const decoys = vi.fn();
+const containment = vi.fn();
+const authorisedTests = vi.fn();
+const containmentTempo = vi.fn();
+const edgeRules = vi.fn();
+const placeEdgeRule = vi.fn();
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -14,9 +20,60 @@ vi.mock('@/lib/api', async (importOriginal) => {
     agenticApi: {
       actors: (hours: number, mode?: string) => actors(hours, mode),
       alerts: (key: string, hours: number) => alerts(key, hours),
+      verdict: (key: string) =>
+        Promise.resolve({
+          question: 'Is this an AI agent?',
+          verdict: 'ai_agent',
+          confidence: 'medium',
+          headline: 'Yes.',
+          actor_key: key,
+          mode: 'agentic',
+          score: 2.4,
+          threshold: 2,
+          evidence_for: [],
+          evidence_against: [],
+          would_change: [],
+          authorised_test: null,
+        }),
+      timeline: (key: string) =>
+        Promise.resolve({
+          actor_key: key,
+          mode: 'agentic',
+          window_hours: 72,
+          summary: {
+            first_attacker_action_at: null,
+            first_contained_at: null,
+            time_to_contain_seconds: null,
+            stage_reached_before_containment: null,
+            furthest_stage: null,
+            acted_after_containment: false,
+            machine_speed: false,
+            decoys_read: false,
+            verdict: 'not_contained',
+          },
+          entries: [],
+        }),
       behaviours: (hours: number) => behaviours(hours),
       coverage: () => coverage(),
       promote: (key: string, hours: number) => promote(key, hours),
+      decoys: (days: number) => decoys(days),
+      containment: () => containment(),
+      authorisedTests: () => authorisedTests(),
+      containmentTempo: (days: number) => containmentTempo(days),
+      edgeRules: () => edgeRules(),
+      placeEdgeRule: (rule: unknown) => placeEdgeRule(rule),
+      attackerView: () =>
+        Promise.resolve({ settings: { enabled: false, interval_hours: 24, run_sweep: true, last_run_at: null }, snapshot: null }),
+      authSweep: () => Promise.resolve({ enabled: false, probed_services: [], findings: [] }),
+      shadowApis: () =>
+        Promise.resolve({ window_days: 7, inventory_size: 0, agentic_sources: 0, status: 'not_measured', reason: 'No lake.', endpoints: [], totals: null }),
+      exposure: () =>
+        Promise.resolve({
+          assets: [],
+          summary: { assets_scored: 0, by_band: { critical: 0, high: 0, medium: 0, low: 0 }, matched_to_inventory: 0, with_vulnerability_data: false },
+          next_step: 'Nothing to rank yet.',
+          note: '',
+        }),
     },
   };
 });
@@ -48,6 +105,7 @@ const agent = {
   distinct_paths: 9,
   user_agent_family: 'headlesschrome',
   tls_kind: 'ja4',
+  tls_fingerprint: 't13d1516h2_8daaf6152771_02713d6af862',
   host: 'shop.example.com',
   mutation_examples: [{ blocked: "/search?q=1' UNION SELECT 1--", retried_as: '/search?q=1%27%20UN/**/ION%20SELECT%201--' }],
   alerts: 2,
@@ -70,6 +128,15 @@ const overview = {
 
 describe('AgenticActorsView', () => {
   beforeEach(() => {
+    containment.mockReset();
+    containment.mockResolvedValue({ actions: {}, scenarios: [] });
+    authorisedTests.mockReset();
+    authorisedTests.mockResolvedValue({ tests: [] });
+    edgeRules.mockReset();
+    edgeRules.mockResolvedValue({ rules: [] });
+    placeEdgeRule.mockReset();
+    containmentTempo.mockReset();
+    containmentTempo.mockResolvedValue({ window_days: 30, totals: { runs: 0, contained: 0, median_time_to_contain_seconds: null, measured: 0, ahead: 0, ahead_rate: null }, scenarios: {}, runs: [] });
     actors.mockReset();
     alerts.mockReset();
     behaviours.mockReset();
@@ -77,6 +144,8 @@ describe('AgenticActorsView', () => {
     coverage.mockReset();
     coverage.mockResolvedValue({ rulesets: [], fusion_detections: {}, frameworks: [] });
     promote.mockReset();
+    decoys.mockReset();
+    decoys.mockResolvedValue({ window_days: 30, deployed: true, totals: { important: 0, covered: 0, decoys: 0, touched: 0, fake_wins: 0 }, assets: [], decoys: [] });
   });
 
   it('lists each actor and explains it on demand', async () => {
@@ -212,6 +281,33 @@ describe('AgenticActorsView', () => {
     expect(await screen.findByText('Not added: HTTP 403')).toBeInTheDocument();
   });
 
+  it("blocks the agent's client fingerprint at the edge for a day and says what happened", async () => {
+    actors.mockResolvedValueOnce(overview);
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    placeEdgeRule.mockResolvedValueOnce({ id: 'e1', state: 'held', detail: null });
+    renderView();
+    await screen.findByText('3 addresses behind one ja4 fingerprint');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: "Block this client's JA4 at the edge" }));
+    expect(await screen.findByText('Waiting for an analyst to approve the block.')).toBeInTheDocument();
+    expect(placeEdgeRule).toHaveBeenCalledWith({
+      kind: 'fingerprint',
+      fingerprint: 't13d1516h2_8daaf6152771_02713d6af862',
+      reason: `AI attack agent ${agent.actor_key}`,
+      expires_minutes: 1440,
+    });
+  });
+
+  it('offers no fingerprint block for an address-keyed or unclassified source', async () => {
+    actors.mockResolvedValueOnce({ ...overview, actors: [{ ...agent, key_kind: 'address', tls_fingerprint: '' }] });
+    alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
+    renderView();
+    await screen.findByText(/Score 3.60|addresses/);
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[0]);
+    await screen.findByText(/Score 3.60/);
+    expect(screen.queryByRole('button', { name: /at the edge/ })).not.toBeInTheDocument();
+  });
+
   it('offers no indicator action for a source it could not classify', async () => {
     actors.mockResolvedValueOnce({ ...overview, actors: [{ ...agent, mode: 'unknown' }] });
     alerts.mockResolvedValue({ actor_key: agent.actor_key, window_hours: 24, alerts: [] });
@@ -261,5 +357,46 @@ describe('AgenticActorsView', () => {
     coverage.mockRejectedValueOnce(new Error('HTTP 403'));
     renderView();
     expect(await screen.findByText(/Framework coverage could not be loaded: HTTP 403/)).toBeInTheDocument();
+  });
+
+  it('shows which important assets have no decoy and how each decoy is doing', async () => {
+    actors.mockResolvedValueOnce(overview);
+    decoys.mockReset();
+    decoys.mockResolvedValueOnce({
+      window_days: 30,
+      deployed: true,
+      totals: { important: 2, covered: 1, decoys: 2, touched: 1, fake_wins: 1 },
+      assets: [
+        { host: 'shop.example.com', criticality: 'critical', internet_facing: true, sources: ['inventory'], decoys: ['env_file'], covered: true },
+        { host: 'payroll.example.com', criticality: 'high', internet_facing: false, sources: ['inventory'], decoys: [], covered: false },
+      ],
+      decoys: [
+        { id: 'd1', kind: 'env_file', host: 'shop.example.com', path: '/.env', status: 'triggered', touches: 3, sources: 2, fake_wins: 1, last_touch: '2026-12-28T09:00:00Z', rotations: 2, rotated_at: '2026-12-20T00:00:00Z', planted_at: '2026-11-01T00:00:00Z', on_important_asset: true },
+        { id: 'd2', kind: 'admin_panel', host: 'unlisted.example.com', path: '/x/admin', status: 'active', touches: 0, sources: 0, fake_wins: 0, last_touch: null, rotations: 0, rotated_at: null, planted_at: '2026-12-01T00:00:00Z', on_important_asset: false },
+      ],
+    });
+    renderView();
+    expect(await screen.findByText(/1 of 2 important assets have a decoy beside them/)).toBeInTheDocument();
+    expect(screen.getByText('payroll.example.com')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Honeytokens' })).toHaveAttribute('href', '/honeytokens');
+    expect(screen.getByText('(not in inventory)')).toBeInTheDocument();
+    expect(screen.getByText('never')).toBeInTheDocument();
+    expect(decoys).toHaveBeenCalledWith(30);
+  });
+
+  it('says decoys are not deployed rather than calling every asset uncovered', async () => {
+    actors.mockResolvedValueOnce(overview);
+    decoys.mockReset();
+    decoys.mockResolvedValueOnce({
+      window_days: 30,
+      deployed: false,
+      note: 'The honeytokens service\'s tables are not in this database.',
+      totals: { important: 4, covered: null, decoys: null },
+      assets: [],
+      decoys: [],
+    });
+    renderView();
+    expect(await screen.findByText(/Decoys are not deployed/)).toBeInTheDocument();
+    expect(screen.queryByText(/important assets have a decoy beside them/)).not.toBeInTheDocument();
   });
 });

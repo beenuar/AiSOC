@@ -65,6 +65,7 @@ const sidebars: SidebarsConfig = {
         "features/attack-path-agent",
         "features/forensic-collection",
         "features/cloud-containment",
+        "features/agentic-containment",
       ],
     },
     {
@@ -225,7 +226,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Detections",
-      items: ["detections/coverage", "detections/threat-informed-gaps", "detections/ai-threat-coverage", "detections/agentic-attacks", "detections/custom-rule-fixtures", "detections/hello-hunt"],
+      items: ["detections/coverage", "detections/threat-informed-gaps", "detections/ai-threat-coverage", "detections/agentic-attacks", "detections/agent-decoys", "detections/custom-rule-fixtures", "detections/hello-hunt"],
     },
     {
       type: "category",

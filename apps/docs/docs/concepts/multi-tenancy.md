@@ -75,6 +75,7 @@ scopes", or every new analyst starts with the entire book of business.
 | --- | --- |
 | `GET /api/v1/mssp/portfolio` | Per-tenant posture plus derived totals |
 | `GET /api/v1/mssp/portfolio/alerts` | Open alerts across the portfolio |
+| `GET /api/v1/mssp/portfolio/agentic-clusters` | One AI attack agent across customers: which, in what order, and who it has not reached yet |
 | `GET /api/v1/mssp/overview` | Portfolio totals only |
 | `GET /api/v1/mssp/tenants` | Per-tenant posture only |
 | `GET /api/v1/mssp/incidents` | Open alerts across the portfolio |

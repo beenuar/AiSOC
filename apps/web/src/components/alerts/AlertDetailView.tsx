@@ -25,6 +25,7 @@ import { ExplainDrawer } from '@/components/alerts/ExplainDrawer';
 import { CreateCaseModal, alertSeverityToCaseSeverity } from '@/components/alerts/CreateCaseModal';
 import { demoFallback } from '@/lib/demoFallback';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { AgentVerdict } from '@/components/agentic/AgentVerdict';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1293,6 +1294,10 @@ function AlertDetailContent({ alertId }: { alertId: string }) {
 
             <Section title="Verdict & feedback">
               <AnalystOverridePanel alert={alert} onMutate={mutate} />
+            </Section>
+
+            <Section title="AI agent?">
+              <AgentVerdict alertId={alert.id} />
             </Section>
           </div>
         </div>

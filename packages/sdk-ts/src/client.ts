@@ -315,9 +315,193 @@ class AgenticClient extends ResourceClient {
     return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/alerts`, undefined, { hours });
   }
 
+  /** One actor's actions and our responses on one clock, with whether and how fast it was contained. */
+  async timeline(actorKey: string, hours = 72): Promise<{ actor_key: string; summary: Record<string, unknown>; entries: Record<string, unknown>[] }> {
+    return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/timeline`, undefined, { hours });
+  }
+
+  /** Is this actor an AI agent? The answer, its confidence, the evidence for and against, and what would change it. */
+  async verdict(actorKey: string, hours = 72): Promise<{ verdict: string; confidence: string; headline: string; [k: string]: unknown }> {
+    return this.request("GET", `/api/v1/agentic/actors/${encodeURIComponent(actorKey)}/verdict`, undefined, { hours });
+  }
+
+  /** Is the source of this alert an AI agent? Inconclusive, with what to send, when the alert carries no actor. */
+  async alertVerdict(alertId: string): Promise<{ verdict: string; confidence: string; headline: string; [k: string]: unknown }> {
+    return this.request("GET", `/api/v1/agentic/alerts/${encodeURIComponent(alertId)}/verdict`);
+  }
+
+  /** For an MSSP operator: one AI attack agent across customers, in the order it reached them, and who it has not reached yet. */
+  async portfolioClusters(hours = 168, minTenants = 2): Promise<{ totals: Record<string, number>; clusters: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/mssp/portfolio/agentic-clusters", undefined, { hours, min_tenants: minTenants });
+  }
+
+  /** The executive briefing on AI attack agents, with a `markdown` rendering. */
+  async briefing(days = 7): Promise<{ headline: string; decisions: Record<string, unknown>[]; markdown: string; [k: string]: unknown }> {
+    return this.request("GET", "/api/v1/agentic/briefing", undefined, { days });
+  }
+
+  /** The AI attack agent training drills (synthetic, labelled as such) and your attempts. */
+  async lab(): Promise<{ drills: Record<string, unknown>[]; attempts: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/lab");
+  }
+
+  /** One drill: briefing, evidence and questions, without the answer. */
+  async labDrill(drillId: string): Promise<Record<string, unknown>> {
+    return this.request("GET", `/api/v1/agentic/lab/${encodeURIComponent(drillId)}`);
+  }
+
+  /** Answer a drill; returns the score, the key and why. */
+  async labAttempt(
+    drillId: string,
+    answers: { verdict: string; scenario: string; action: string; evidence: string[] },
+  ): Promise<{ score: number; explanation: string; [k: string]: unknown }> {
+    return this.request("POST", `/api/v1/agentic/lab/${encodeURIComponent(drillId)}/attempts`, answers);
+  }
+
+  /** Readiness against AI attack agents: seven measured dimensions with evidence and next steps. */
+  async maturity(): Promise<{ score: number; stage: string; dimensions: Record<string, unknown>[]; [k: string]: unknown }> {
+    return this.request("GET", "/api/v1/agentic/maturity");
+  }
+
   /** Each agentic framework's ATT&CK techniques: covered, indirect (parent only) or gap. */
   async coverage(): Promise<{ frameworks: Record<string, unknown>[]; fusion_detections: Record<string, string[]>; rulesets: string[] }> {
     return this.request("GET", "/api/v1/agentic/coverage");
+  }
+
+  /** Important assets with and without a decoy beside them, and each decoy's touches and fake wins. */
+  async decoys(days = 30): Promise<{ deployed: boolean; totals: Record<string, number | null>; assets: Record<string, unknown>[]; decoys: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/decoys", undefined, { days });
+  }
+
+  /** Each agentic intrusion scenario: off, preview or live, with its actions and approval timing. */
+  async containment(): Promise<{ actions: Record<string, string>; scenarios: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/containment");
+  }
+
+  /** Turns containment for one scenario off, to preview, or live. Needs settings:write; audited. */
+  async setContainment(
+    scenario: string,
+    change: {
+      mode: "off" | "preview" | "live";
+      actions?: string[];
+      require_approval?: boolean;
+      approval_minutes?: number;
+      escalate_after_minutes?: number | null;
+      /** Release the scenario's blocks after this many minutes (5 to 43200); null leaves them standing. */
+      block_expires_minutes?: number | null;
+    },
+  ): Promise<Record<string, unknown>> {
+    return this.request("PUT", `/api/v1/agentic/containment/${encodeURIComponent(scenario)}`, change);
+  }
+
+  /** Each live containment run beside the attacker's pace: ahead, behind, not_contained or not_measured. */
+  async containmentTempo(days = 30): Promise<{ window_days: number; totals: Record<string, number | null>; scenarios: Record<string, Record<string, number | null>>; runs: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/containment/tempo", undefined, { days });
+  }
+
+  /** Fingerprint blocks and virtual patches placed at the edge, with where each stands. */
+  async edgeRules(): Promise<{ rules: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/edge-rules");
+  }
+
+  /** Blocks a JA4/JA3 client fingerprint or closes a path on one host at the edge, through governed dispatch. */
+  async placeEdgeRule(rule: {
+    kind: "fingerprint" | "virtual_patch";
+    reason: string;
+    fingerprint?: string;
+    host?: string;
+    path?: string;
+    methods?: string[];
+    expires_minutes?: number | null;
+  }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/edge-rules", rule);
+  }
+
+  /** Removes an edge rule by the handle the vendor returned for it. */
+  async removeEdgeRule(ruleId: string): Promise<{ id: string; state: string }> {
+    return this.request("DELETE", `/api/v1/agentic/edge-rules/${encodeURIComponent(ruleId)}`);
+  }
+
+  /** Internet-facing assets ranked by what an AI attack agent gets from reaching them, with each point's reason. */
+  async exposure(limit = 50): Promise<{ assets: Record<string, unknown>[]; summary: Record<string, unknown>; next_step: string; note: string }> {
+    return this.request("GET", "/api/v1/agentic/exposure", undefined, { limit: String(limit) });
+  }
+
+  /** The schedule and the latest attacker's-eye snapshot. */
+  async attackerView(): Promise<{ settings: Record<string, unknown>; snapshot: Record<string, unknown> | null }> {
+    return this.request("GET", "/api/v1/agentic/attacker-view");
+  }
+
+  /** Turns the scheduled attacker's-eye view on or off. Needs settings:write. */
+  async setAttackerView(body: { enabled: boolean; interval_hours?: number; run_sweep?: boolean }): Promise<Record<string, unknown>> {
+    return this.request("PUT", "/api/v1/agentic/attacker-view/settings", { interval_hours: 24, run_sweep: true, ...body });
+  }
+
+  /** Takes a snapshot now; each item not in the previous one raises an alert. */
+  async runAttackerView(): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/attacker-view/run", {});
+  }
+
+  /** What the missing-authentication sweep last saw on each exposed service. */
+  async authSweep(): Promise<{ enabled: boolean; probed_services: string[]; findings: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/auth-sweep");
+  }
+
+  /** Asks each exposed no-login-by-default service one read-only question without a credential. Needs settings:write. */
+  async runAuthSweep(): Promise<{ checked: number; by_state: Record<string, number>; findings: Record<string, unknown>[] }> {
+    return this.request("POST", "/api/v1/agentic/auth-sweep", {});
+  }
+
+  /** API endpoints the lake saw traffic on, undeclared ones first, with the requests an AI agent made to each. */
+  async shadowApis(days = 7): Promise<{ status: string; reason: string; endpoints: Record<string, unknown>[]; totals: Record<string, number> | null }> {
+    return this.request("GET", "/api/v1/agentic/shadow-apis", undefined, { days: String(days) });
+  }
+
+  /** The API endpoints this tenant says it serves. */
+  async apiInventory(): Promise<{ endpoints: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/api-inventory");
+  }
+
+  /** Declares one endpoint ({param} segments match any value). Needs settings:write. */
+  async declareApi(body: { host: string; path_template: string; note?: string | null }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/api-inventory", { note: null, ...body });
+  }
+
+  /** Imports every path of an OpenAPI 3 or Swagger 2 document. Needs settings:write. */
+  async importOpenApi(spec: Record<string, unknown>, host?: string): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/api-inventory/openapi", { spec, host: host ?? null });
+  }
+
+  /** The GitHub organisation's open secret-scanning alerts, reachable ones first, with what takes each away. */
+  async exposedSecrets(org: string): Promise<{ org: string; read: boolean; secrets: Record<string, unknown>[]; totals: Record<string, number> | null }> {
+    return this.request("GET", "/api/v1/agentic/exposed-secrets", undefined, { org });
+  }
+
+  /** Takes one exposed credential away through governed dispatch. Needs actions:execute. */
+  async containSecret(body: { secret_type: string; target: string; reason: string; params?: Record<string, string> }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/exposed-secrets/contain", { params: {}, ...body });
+  }
+
+  /** Registered test windows, each with its state and whether its signed scope still verifies. */
+  async authorisedTests(): Promise<{ tests: Record<string, unknown>[] }> {
+    return this.request("GET", "/api/v1/agentic/authorised-tests");
+  }
+
+  /** Registers a signed test window (at most 31 days); containment stands down inside its scope. */
+  async registerTest(test: {
+    name: string;
+    tester: string;
+    source_networks: string[];
+    target_patterns: string[];
+    starts_at: string;
+    ends_at: string;
+  }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/api/v1/agentic/authorised-tests", test);
+  }
+
+  /** Ends a test window early. */
+  async endTest(testId: string): Promise<void> {
+    await this.request("DELETE", `/api/v1/agentic/authorised-tests/${encodeURIComponent(testId)}`);
   }
 
   /** Records the actor's addresses as indicators, tagged agentic-offensive-framework. Needs threat_intel:write. */

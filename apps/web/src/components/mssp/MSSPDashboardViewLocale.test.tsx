@@ -119,6 +119,7 @@ describe('the MSSP dashboard in French', () => {
     expect(screen.getByText("En attente d'un premier verdict")).toBeTruthy();
     expect(screen.getByText('(inactif)')).toBeTruthy();
     expect(screen.getByText('Hôtes envoyant de la télémétrie, par client')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: "Agents d'attaque IA chez vos clients" })).toBeTruthy();
     expect(screen.getByText('Critique')).toBeTruthy();
     // The data is the tenant's own and stays as it is.
     expect(screen.getAllByText('Northwind Manufacturing').length).toBeGreaterThan(0);

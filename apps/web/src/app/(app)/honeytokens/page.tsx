@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useTenantId } from "@/components/layout/TenantProvider";
 import { apiFetch, apiHeaders } from '@/lib/api';
+import { AgentDecoys } from '@/components/honeytokens/AgentDecoys';
 
 // Same-origin by default — Next.js rewrites proxy `/api/v1/honeytokens/*`
 // to the honeytokens service. Override with `NEXT_PUBLIC_HONEYTOKENS_URL`
@@ -453,6 +454,8 @@ export default function HoneytokensPage() {
           </table>
         )}
       </div>
+
+      {tenantId ? <AgentDecoys tenantId={tenantId} onShowTouches={(id) => setSelectedId(id)} /> : null}
 
       {/* Modals */}
       {showCreate && tenantId && (

@@ -28,6 +28,7 @@ from app.prompt_serialization import summarize_structure_for_llm
 from .bundle_prompt import format_bundle_prompt_append
 from .evidence_context import LINKED_OBSERVATIONS_HEADING, render_alert_observations
 from .limits import max_completion_tokens
+from .output_guard import output_infection
 from .prompt_sanitizer import (
     sanitize_iterable_of_strings,
     sanitize_text,
@@ -229,6 +230,12 @@ async def run_report_writer(state_dict: dict[str, Any]) -> dict[str, Any]:
             rejection_reason = "no_markdown_text"
         elif _contains_reserved_observations_heading(content):
             rejection_reason = "reserved_evidence_heading"
+        elif output_infection(content, None, None):
+            # Prompt infection: the narrative repeats instructions it read.
+            # The case report is what the next reader (a person, the copilot)
+            # takes as the record, so it gets the deterministic fallback, and
+            # the rejected text stays identified by its hash in the ledger.
+            rejection_reason = "instruction_shaped_output"
         state.log_llm_response(
             agent="ReportWriterAgent",
             response=content,

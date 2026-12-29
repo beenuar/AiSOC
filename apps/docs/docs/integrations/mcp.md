@@ -89,7 +89,7 @@ If the assistant asks for permission to call `aisoc_*` tools, that's expected â€
 ## Tools exposed
 
 
-The server advertises **51 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
+The server advertises **61 tools** to your assistant. Discovery tools list things, deep-dive tools fetch one thing, the lake-query pair lets agents run governed SELECTs over the warm tier, and the replay tools expose the agent's own reasoning:
 
 ```mermaid
 graph LR
@@ -155,6 +155,16 @@ graph LR
 | `aisoc_list_agentic_actors` | Sources whose requests show an AI attack agent's tempo, agentic first, with the signals behind each classification. |
 | `aisoc_agentic_actor_alerts` | Every alert one AI attack agent caused in the window, with its story, stage and whether the story moved at machine speed. |
 | `aisoc_list_agentic_behaviours` | What agents did once in, by kind: web shell chains, tooling installs, callback rotation, first model-API calls and credential-and-privilege bursts. |
+| `aisoc_agentic_decoys` | Which important assets have a decoy beside them, and each decoy's touches, sources and fake wins. |
+| `aisoc_agentic_containment` | Whether each kind of agentic intrusion is contained off, in preview or live, with which actions, the authorised test windows that stand it down, and each live run's speed against the attacker's pace. Read-only: changing a policy or a test is an operator action. |
+| `aisoc_agentic_actor_timeline` | One AI attack agent's actions and our responses (containment, blocks, edge rules, decoy touches) on one clock, with how fast it was contained and how far it got first. |
+| `aisoc_agentic_verdict` | Is this an AI agent? For one actor or the source of one alert: the answer, its confidence, the evidence for and against, and what would change it. |
+| `aisoc_agentic_portfolio_clusters` | For an MSSP operator: one AI attack agent across the customers you manage, in the order it reached them, and the customers it has not reached yet. |
+| `aisoc_agentic_briefing` | Executive briefing on AI attack agents for a period: attacked, contained and how fast, what an agent would reach first, our own AI tools, and the decisions the facts support. |
+| `aisoc_agentic_maturity` | Readiness against AI attack agents, measured across seven dimensions, each with its evidence and next step. |
+| `aisoc_agentic_exposure` | Internet-facing assets ranked by what an AI attack agent gets from reaching them, every point with its reason, what the missing-login sweep last saw, and the latest attacker's-eye snapshot. |
+| `aisoc_shadow_apis` | API endpoints the event lake saw traffic on that the API inventory does not declare, with requests from AI agents, refusals and sensitive paths. Says not measured when it cannot read. |
+| `aisoc_exposed_secrets` | A GitHub organisation's open secret-scanning alerts, the ones an agent can reach first, and the verb that takes each away. Secrets are never sent. |
 | `aisoc_agentic_framework_coverage` | Each agent framework's documented ATT&CK techniques: covered, parent only, or gap. |
 | `aisoc_promote_agentic_actor_indicators` | Writes, so a human approves each call first. Records the addresses one actor attacked from as indicators tagged `agentic-offensive-framework`, needs `threat_intel:write`. Additive and audited; blocks nothing. |
 | `aisoc_mcp_gateway_policies` | The MCP gateway's per-agent tool allow-lists. |
