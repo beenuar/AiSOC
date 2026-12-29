@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +45,14 @@ router = APIRouter(prefix="/insider-threat", tags=["insider-threat"])
 # ---------------------------------------------------------------------------
 
 
+def _timestamp_string(value: object) -> object:
+    # PostgreSQL returns datetimes for these response fields declared as strings.
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+TimestampString = Annotated[str, BeforeValidator(_timestamp_string)]
+
+
 class RiskProfileOut(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
@@ -61,16 +69,10 @@ class RiskProfileOut(BaseModel):
     watchlist_reason: str | None
     watchlist_expires_at: datetime | None = None
     watchlist_source: str = "manual"
-    last_evaluated_at: str
-    updated_at: str
+    last_evaluated_at: TimestampString
+    updated_at: TimestampString
 
     model_config = ConfigDict(from_attributes=True)
-
-    @field_validator("last_evaluated_at", "updated_at", mode="before")
-    @classmethod
-    def _profile_timestamp(cls, value: object) -> object:
-        # PostgreSQL returns datetimes for these two string fields on both reads and saves.
-        return value.isoformat() if isinstance(value, datetime) else value
 
 
 class WatchlistUpdate(BaseModel):
@@ -119,8 +121,8 @@ class IndicatorOut(BaseModel):
     description: str
     source_alert_id: uuid.UUID | None
     evidence: dict[str, Any]
-    occurred_at: str
-    acknowledged_at: str | None
+    occurred_at: TimestampString
+    acknowledged_at: TimestampString | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -144,7 +146,7 @@ class PeerGroupCreate(BaseModel):
 class PeerGroupOut(PeerGroupCreate):
     id: uuid.UUID
     tenant_id: uuid.UUID
-    created_at: str
+    created_at: TimestampString
 
     model_config = ConfigDict(from_attributes=True)
 

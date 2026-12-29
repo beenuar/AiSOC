@@ -291,8 +291,9 @@ async def test_hr_door_lists_a_departing_member_end_to_end(pools, session_factor
     assert second.hr_watchlisted == 0
 
 
-async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps(session_factory, monkeypatch):
-    """The profile and the watchlist response share the same timestamp contract."""
+@pytest_asyncio.fixture(loop_scope="module")
+async def insider_api(session_factory, monkeypatch):
+    """Drive the real routes with a synthetic operator and an isolated database transaction."""
     import httpx
     from app.api.v1 import deps
     from app.db import database
@@ -301,7 +302,7 @@ async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps
     from app.middleware import audit_middleware
     from app.models.insider_threat import UserRiskProfile
     from app.models.tenant import Tenant, User
-    from sqlalchemy import insert, select
+    from sqlalchemy import insert
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     tenant, actor, profile = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -320,20 +321,69 @@ async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps
             monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
         app = create_application()
         app.dependency_overrides[deps.get_current_user] = lambda: deps.CurrentUser(actor, tenant, "admin", email)
-        path = "/api/v1/insider-threat/profiles"
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
-            for listed in (True, False):
-                response = await client.patch(f"{path}/{profile}/watchlist", json={"is_watchlisted": listed, "watchlist_reason": "Fixture"})
-                detail = await client.get(f"{path}/{profile}")
-                profiles = await client.get(path)
-                assert response.status_code == detail.status_code == profiles.status_code == 200
-                saved = await outer.scalar(
-                    select(UserRiskProfile)
-                    .where(UserRiskProfile.id == profile, UserRiskProfile.tenant_id == tenant)
-                    .execution_options(populate_existing=True)
-                )
-                assert saved.is_watchlisted is listed
-                for row in (response.json(), detail.json(), profiles.json()[0]):
-                    assert row["is_watchlisted"] is listed
-                    assert datetime.fromisoformat(row["last_evaluated_at"]) == saved.last_evaluated_at
-                    assert datetime.fromisoformat(row["updated_at"]) == saved.updated_at
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver/api/v1/insider-threat/") as client:
+            yield client, outer, tenant, profile
+
+
+async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps(insider_api):
+    from app.models.insider_threat import UserRiskProfile
+    from sqlalchemy import select
+
+    client, outer, tenant, profile = insider_api
+    path = "profiles"
+    for listed in (True, False):
+        response = await client.patch(f"{path}/{profile}/watchlist", json={"is_watchlisted": listed, "watchlist_reason": "Fixture"})
+        detail = await client.get(f"{path}/{profile}")
+        profiles = await client.get(path)
+        assert response.status_code == detail.status_code == profiles.status_code == 200
+        saved = await outer.scalar(
+            select(UserRiskProfile)
+            .where(UserRiskProfile.id == profile, UserRiskProfile.tenant_id == tenant)
+            .execution_options(populate_existing=True)
+        )
+        assert saved.is_watchlisted is listed
+        for row in (response.json(), detail.json(), profiles.json()[0]):
+            assert row["is_watchlisted"] is listed
+            assert datetime.fromisoformat(row["last_evaluated_at"]) == saved.last_evaluated_at
+            assert datetime.fromisoformat(row["updated_at"]) == saved.updated_at
+
+
+async def test_indicator_timestamps_on_create_list_and_acknowledge(insider_api):
+    from app.models.insider_threat import InsiderIndicator
+    from sqlalchemy import select
+
+    client, outer, tenant, profile = insider_api
+    body = {
+        "profile_id": str(profile),
+        "indicator_type": "fixture",
+        "description": "Fixture",
+        "occurred_at": "2026-02-01T12:13:14.123456-03:00",
+    }
+    created = await client.post("indicators", json=body)
+    assert created.status_code == 201
+    row = created.json()
+    assert datetime.fromisoformat(row["occurred_at"]) == datetime.fromisoformat(body["occurred_at"])
+    assert row["acknowledged_at"] is None
+
+    acknowledged = await client.post(f"indicators/{row['id']}/acknowledge")
+    listed = await client.get("indicators")
+    assert acknowledged.status_code == listed.status_code == 200
+    saved = await outer.scalar(select(InsiderIndicator).where(InsiderIndicator.tenant_id == tenant, InsiderIndicator.profile_id == profile))
+    for result in (acknowledged.json(), listed.json()[0]):
+        assert result["id"] == row["id"] == str(saved.id)
+        assert datetime.fromisoformat(result["occurred_at"]) == saved.occurred_at
+        assert datetime.fromisoformat(result["acknowledged_at"]) == saved.acknowledged_at
+
+
+async def test_peer_group_timestamps_on_create_and_list(insider_api):
+    from app.models.insider_threat import InsiderPeerGroup
+    from sqlalchemy import select
+
+    client, outer, tenant, _ = insider_api
+    created = await client.post("peer-groups", json={"name": "Fixture group"})
+    listed = await client.get("peer-groups")
+    assert created.status_code == 201 and listed.status_code == 200
+    saved = await outer.scalar(select(InsiderPeerGroup).where(InsiderPeerGroup.tenant_id == tenant))
+    for row in (created.json(), listed.json()[0]):
+        assert row["id"] == str(saved.id)
+        assert datetime.fromisoformat(row["created_at"]) == saved.created_at
