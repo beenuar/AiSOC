@@ -913,6 +913,18 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_retention_audit_live.py -v --tb=short'
 
+      - name: Tenant skill retirement and deletion history (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_tenant_skills_live.py -q -rs 2>&1 | tee /tmp/skill-history-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/skill-history-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/skill-history-live.log; then
+            echo '::error::tenant skill history tests must run against PostgreSQL'
+            exit 1
+          fi
+
       - name: Purple-team drill targets from a tenant's own evidence (live Postgres)
         working-directory: services/api
         env:
