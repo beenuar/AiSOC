@@ -5,7 +5,7 @@ read Orca cloud resources from structured `raw_event.raw_data.soc` and Coralogix
 `raw_event.raw_data.vendor.caseIndicators.alertIndicators[].permutations[].permutation`. Both JSON objects and
 JSON-encoded payloads work. The helper returns a single unambiguous actor, source IP and AWS account for feeder
 integrations. Use those values as `username`, `src_ip` and `soc.cloud_account_id` with `soc.cloud_provider=aws`
-when the account is present. No free-text description parsing is involved.
+when the account is present. A session issuer role ARN supplies account context only. It cannot identify the session actor or join incidents. No free-text description parsing is involved.
 
 AiSOC has no built-in `coralogix` connector. That branch only runs for a custom feeder setting
 `connector_type=coralogix` and supplying the vendor envelope above.

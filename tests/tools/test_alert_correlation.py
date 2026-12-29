@@ -147,3 +147,19 @@ def test_tenant_is_set_locally_before_opening_the_alert_cursor():
     db.execute.assert_awaited_once_with("SELECT set_config('app.current_tenant_id', $1, true)", str(tenant))
     db.cursor.assert_awaited_once_with(READ, tenant, 2, 101)
     assert db.mock_calls[0][0] == "execute"
+
+
+def test_session_issuer_provides_account_context_only():
+    def mapped(*issuers):
+        key = "userIdentity.sessionContext.sessionIssuer.arn"
+        indicator = {"permutations": [{"permutation": {key: issuer}} for issuer in issuers]}
+        vendor = {"caseIndicators": {"alertIndicators": [indicator]}}
+        return project("t", record("coralogix", payload={"vendor": vendor}))
+
+    role = f"arn:aws:iam::{ACCOUNT}:role/service-role/ops"
+    row = mapped(role)
+    assert row["accounts"][0]["name"] == ACCOUNT
+    assert not row["identities"]
+    assert not mapped(role, role.replace(ACCOUNT, "234567890123"))["accounts"]
+    assert not mapped(role.replace("role/", "user/"))["accounts"]
+    assert not mapped(None, "invalid")["accounts"]

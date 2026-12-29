@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 _PRINCIPAL = re.compile(r"arn:aws(?:-us-gov|-cn)?:(?:iam|sts)::([0-9]{12}):[^\s:]+")
+_ISSUER_ROLE = re.compile(r"arn:aws(?:-us-gov|-cn)?:iam::([0-9]{12}):role/(?:[^/\s:]+/)*[A-Za-z0-9_+=,.@-]+")
 _USERS = ("properties.userPrincipalName", "protoPayload.authenticationInfo.principalEmail", "cx_security.username")
 
 
@@ -28,6 +29,11 @@ def case_entities(indicators: list[dict[str, Any]]) -> tuple[str | None, str | N
             if match:
                 accounts.add(match[1])
                 actors.add(match[0])
+            # Many sessions can share an issuer. Only the account is evidence here.
+            issuer = dims.get("userIdentity.sessionContext.sessionIssuer.arn")
+            role = _ISSUER_ROLE.fullmatch(issuer) if isinstance(issuer, str) and len(issuer) <= 512 else None
+            if role:
+                accounts.add(role[1])
             # A short IAM username is account-local. Never join it to another account by name.
             for key in _USERS:
                 value = dims.get(key)
