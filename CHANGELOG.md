@@ -106,12 +106,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **node-forge 1.6.0 in the mobile app.** Seven advisories published against
-  node-forge before 1.5.0 (two high: forged certificate signatures through
-  base64 padding, and `forge.http` host-name checks ignoring
-  subjectAltName) reached the mobile app's lockfile through its existing
-  override. The override now requires 1.5.0 or later; the lockfile resolves
-  1.6.0 and nothing else changes.
 - **JumpCloud events past the first 200 in a poll window were dropped.** The
   connector read only the first page of Directory Insights results, and abutting
   poll windows never asked for the rest. It now follows the `X-Search_after`
@@ -135,6 +129,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Scheduled hunts naming `process_name` matched nothing.** Events read from
   the lake for a scheduled hunt carried the process only as `process`, while
   the API's lake compiler resolves the lake's own column name.
+- **node-forge 1.6.0 in the mobile app.** Seven advisories published against
+  node-forge before 1.5.0 (two high: forged certificate signatures through
+  base64 padding, and `forge.http` host-name checks ignoring
+  subjectAltName) reached the mobile app's lockfile through its existing
+  override. The override now requires 1.5.0 or later; the lockfile resolves
+  1.6.0 and nothing else changes.
 
 ## [25.1.0] - 2026-12-27
 
