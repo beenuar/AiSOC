@@ -33,13 +33,14 @@ import uuid
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, DBSession
 from app.api.v1.endpoints.alert_writeback import service_token_valid
 from app.db.rls import TenantDBSession, set_rls_context
 from app.models.mcp_server import McpServer
+from app.services.audit import emit_audit
 from app.services.mcp_registry import (
     DEFAULT_MAX_RESPONSE_BYTES,
     DEFAULT_TIMEOUT_SECONDS,
@@ -167,8 +168,30 @@ async def list_mcp_servers(user: AuthUser, db: TenantDBSession) -> McpServerList
     return McpServerListResponse(servers=[_to_model(r) for r in rows])
 
 
+async def _audit_server(
+    db: TenantDBSession,
+    request: Request,
+    user: AuthUser,
+    server_id: uuid.UUID,
+    action: str,
+    changes: dict[str, Any] | None = None,
+) -> None:
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="mcp_server",
+        resource_id=str(server_id),
+        changes=changes,
+    )
+
+
 @router.post("", response_model=McpServerModel, status_code=status.HTTP_201_CREATED)
-async def register_mcp_server(payload: McpServerCreate, user: AuthUser, db: TenantDBSession) -> McpServerModel:
+async def register_mcp_server(payload: McpServerCreate, request: Request, user: AuthUser, db: TenantDBSession) -> McpServerModel:
     """Register a server for this tenant.
 
     The tenant comes from the credential. A refusal is a 422 naming what was
@@ -179,7 +202,7 @@ async def register_mcp_server(payload: McpServerCreate, user: AuthUser, db: Tena
         row = await create_server(
             db,
             tenant_id=user.tenant_id,
-            created_by=user.user_id,
+            created_by=None if user.role == "api_service" else user.user_id,
             name=payload.name,
             label=payload.label,
             transport=payload.transport,
@@ -194,6 +217,7 @@ async def register_mcp_server(payload: McpServerCreate, user: AuthUser, db: Tena
         )
     except McpRegistryError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    await _audit_server(db, request, user, row.id, "mcp_server:registered", {"transport": row.transport, "enabled": row.enabled})
     await db.commit()
     return _to_model(row)
 
@@ -202,6 +226,7 @@ async def register_mcp_server(payload: McpServerCreate, user: AuthUser, db: Tena
 async def update_mcp_server(
     server_id: uuid.UUID,
     payload: McpServerUpdate,
+    request: Request,
     user: AuthUser,
     db: TenantDBSession,
 ) -> McpServerModel:
@@ -210,20 +235,30 @@ async def update_mcp_server(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="no fields to update")
+    changed_fields: list[str] = []
     try:
-        row = await update_server(db, tenant_id=user.tenant_id, server_id=server_id, changes=changes)
+        row = await update_server(db, tenant_id=user.tenant_id, server_id=server_id, changes=changes, changed_fields=changed_fields)
     except McpRegistryError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    await _audit_server(
+        db,
+        request,
+        user,
+        row.id,
+        "mcp_server:updated",
+        {"transport": row.transport, "enabled": row.enabled, "fields": changed_fields},
+    )
     await db.commit()
     return _to_model(row)
 
 
 @router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-async def remove_mcp_server(server_id: uuid.UUID, user: AuthUser, db: TenantDBSession) -> None:
+async def remove_mcp_server(server_id: uuid.UUID, request: Request, user: AuthUser, db: TenantDBSession) -> None:
     await user.require_permission_db("settings:write", db)
     removed = await delete_server(db, tenant_id=user.tenant_id, server_id=server_id)
     if not removed:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such MCP server for this tenant")
+    await _audit_server(db, request, user, server_id, "mcp_server:removed")
     await db.commit()
 
 
