@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.alert import Alert
@@ -179,6 +179,7 @@ class DigestInputs:
     gate_log: list[GateLogRow] = field(default_factory=list)
     open_alerts_at_period_end: int = 0
     open_cases_at_period_end: int = 0
+    older_alerts_resolved: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -331,13 +332,14 @@ def _alert_summary(
     open_at_end: int,
     period_start: datetime,
     period_end: datetime,
+    older_alerts_resolved: int = 0,
 ) -> AlertSummary:
     new = sum(1 for r in rows if period_start <= r.created_at < period_end)
     resolved = sum(1 for r in rows if r.resolved_at is not None and period_start <= r.resolved_at < period_end)
     return AlertSummary(
         total=len(rows),
         new=new,
-        resolved=resolved,
+        resolved=resolved + older_alerts_resolved,
         open_at_period_end=open_at_end,
         severity=_severity_split(rows),
     )
@@ -458,6 +460,7 @@ def build_digest_from_rows(inputs: DigestInputs) -> ExecutiveDigest:
         inputs.open_alerts_at_period_end,
         inputs.period_start,
         inputs.period_end,
+        inputs.older_alerts_resolved,
     )
     cases = _case_summary(
         inputs.cases,
@@ -558,14 +561,11 @@ async def _fetch_cases(
         ).where(
             and_(
                 Case.tenant_id == tenant_id,
-                # Pull any case touched in the window: created OR closed in [start, end)
-                # We keep this simple: created_at filter for opens, closed_at filter for closes.
-                # Because we want both we union them.
-                # (start window ≤ end window — guarded at the endpoint.)
-                # SQLAlchemy doesn't have a clean OR boundary expression here,
-                # so use a permissive lower-bound: created_at >= start - 30d, then
-                # the pure builder filters precisely by date.
-                Case.created_at >= start - timedelta(days=30),
+                # One row per case, even when it both opened and closed in the window.
+                or_(
+                    and_(Case.created_at >= start, Case.created_at < end),
+                    and_(Case.closed_at >= start, Case.closed_at < end),
+                ),
             )
         )
     )
@@ -599,20 +599,16 @@ async def _fetch_gate_log(
     return [GateLogRow(decision=r.decision or "unknown") for r in result.all()]
 
 
-async def _count_open_alerts(db: AsyncSession, tenant_id: uuid.UUID, at: datetime) -> int:
-    """Open == not resolved as of `at`."""
-    val = await db.scalar(
-        select(func.count()).where(
-            and_(
-                Alert.tenant_id == tenant_id,
-                Alert.created_at < at,
-                Alert.status != "resolved",
-                Alert.status != "fp",
-                Alert.status != "closed",
-            )
-        )
+async def _count_alert_outcomes(db: AsyncSession, tenant_id: uuid.UUID, start: datetime, end: datetime) -> tuple[int, int]:
+    """Include this period's resolutions of older alerts without loading them into the new-alert cohort."""
+    result = await db.execute(
+        select(
+            func.count().filter(Alert.status.not_in(("resolved", "fp", "closed"))),
+            func.count().filter(Alert.created_at < start, Alert.resolved_at >= start, Alert.resolved_at < end),
+        ).where(Alert.tenant_id == tenant_id, Alert.created_at < end)
     )
-    return int(val or 0)
+    open_alerts, older_resolved = result.one()
+    return int(open_alerts), int(older_resolved)
 
 
 async def _count_open_cases(db: AsyncSession, tenant_id: uuid.UUID, at: datetime) -> int:
@@ -652,7 +648,7 @@ async def build_weekly_digest(
     prior_alerts = await _fetch_alerts(db, tenant_id, prior_start, prior_end)
     cases = await _fetch_cases(db, tenant_id, start, end)
     gate_log = await _fetch_gate_log(db, tenant_id, start, end)
-    open_alerts = await _count_open_alerts(db, tenant_id, end)
+    open_alerts, older_resolved = await _count_alert_outcomes(db, tenant_id, start, end)
     open_cases = await _count_open_cases(db, tenant_id, end)
 
     inputs = DigestInputs(
@@ -665,6 +661,7 @@ async def build_weekly_digest(
         gate_log=gate_log,
         open_alerts_at_period_end=open_alerts,
         open_cases_at_period_end=open_cases,
+        older_alerts_resolved=older_resolved,
     )
     return build_digest_from_rows(inputs)
 
