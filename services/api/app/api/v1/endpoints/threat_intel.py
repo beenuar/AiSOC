@@ -28,7 +28,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -98,11 +98,19 @@ class ThreatActorCreate(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
 
 
+def _timestamp_string(value: object) -> object:
+    # These output fields publish strings, but PostgreSQL returns timezone-aware datetimes.
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+TimestampString = Annotated[str, BeforeValidator(_timestamp_string)]
+
+
 class ThreatActorOut(ThreatActorCreate):
     id: uuid.UUID
     tenant_id: uuid.UUID
     is_active: bool
-    created_at: str
+    created_at: TimestampString
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -120,8 +128,8 @@ class FeedOut(FeedCreate):
     id: uuid.UUID
     tenant_id: uuid.UUID
     is_enabled: bool
-    last_polled_at: str | None = None
-    created_at: str
+    last_polled_at: TimestampString | None = None
+    created_at: TimestampString
 
     model_config = ConfigDict(from_attributes=True)
 

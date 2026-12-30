@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -68,6 +68,11 @@ class FindingCreate(BaseModel):
     remediation_guide: str | None = None
 
 
+def _isoformat(value: Any) -> Any:
+    """Serialize ORM timestamps before Pydantic validates the published string fields."""
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
 class FindingOut(FindingCreate):
     id: uuid.UUID
     tenant_id: uuid.UUID
@@ -78,6 +83,7 @@ class FindingOut(FindingCreate):
     resolved_at: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+    _normalize_timestamps = field_validator("first_detected_at", "last_evaluated_at", "resolved_at", mode="before")(_isoformat)
 
 
 class ScanRunOut(BaseModel):
@@ -94,6 +100,7 @@ class ScanRunOut(BaseModel):
     error_message: str | None
 
     model_config = ConfigDict(from_attributes=True)
+    _normalize_timestamps = field_validator("started_at", "completed_at", mode="before")(_isoformat)
 
 
 class SuppressRequest(BaseModel):

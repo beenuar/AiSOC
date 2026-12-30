@@ -81,12 +81,16 @@ class PlaybookStore:
         self,
         store_dir: Path | None = None,
         pack_root: Path | None = None,
+        shipped_root: Path | None = None,
     ) -> None:
         self._dir = store_dir or Path(os.getenv("PLAYBOOK_STORE_DIR", str(_DEFAULT_STORE_DIR)))
         self._dir.mkdir(parents=True, exist_ok=True)
         # Optional canonical pack tree (playbooks/packs/v1/<category>/<slug>.playbook.json).
         # Loaded read-only — mutations always go to self._dir/index.json.
         self._pack_root = pack_root or Path(os.getenv("PLAYBOOK_PACK_ROOT", str(_DEFAULT_PACK_ROOT)))
+        # The fixtures shipped with the service, read wherever the store directory
+        # points. A caller that needs an isolated store names another directory.
+        self._shipped_root = shipped_root or _SHIPPED_FIXTURE_DIR
         self._manifest_path = self._dir / "index.json"
         self._playbooks: dict[str, Playbook] = {}
         self._load()
@@ -120,7 +124,7 @@ class PlaybookStore:
         # 1) Load individual *.playbook.json fixture files: the runtime dir's own
         #    first, so they win, then the shipped ones. Without the second pass a
         #    PLAYBOOK_STORE_DIR override silently drops the shipped fixtures.
-        for fixture_dir in dict.fromkeys((self._dir, _SHIPPED_FIXTURE_DIR)):
+        for fixture_dir in dict.fromkeys((self._dir, self._shipped_root)):
             for fixture in sorted(fixture_dir.glob("*.playbook.json")):
                 self._load_one(fixture)
 

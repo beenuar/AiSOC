@@ -26,12 +26,13 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from app.api.v1.deps import SERVICE_PRINCIPAL_PERMISSIONS, CurrentUser, get_current_user
 from app.api.v1.endpoints import community, feedback, marketplace, phishing, stix_taxii
 from app.db.database import get_db
+from app.db.rls import get_tenant_db
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -159,6 +160,7 @@ def _request(module: Any, role: str, method: str, path: str, payload: Any) -> tu
     db = _db()
     app.dependency_overrides[get_current_user] = lambda: _user(role)
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_tenant_db] = lambda: db
     client = TestClient(app, raise_server_exceptions=False)
     # Two routes take a text/plain body and one takes raw bytes; the rest JSON.
     kwargs: dict[str, Any] = {}
@@ -167,8 +169,14 @@ def _request(module: Any, role: str, method: str, path: str, payload: Any) -> tu
         kwargs["headers"] = {"Content-Type": "text/plain"}
     elif payload is not None:
         kwargs["json"] = payload
-    response = client.request(method, path, **kwargs)
-    return response.status_code, db.commit.await_count > 0
+    # The catalog opens its own sessions outside the FastAPI dependency graph.
+    # Route its transactions through the same double as the request session.
+    with patch.object(community.community_store, "AsyncSessionLocal") as sessions:
+        sessions.return_value.__aenter__.return_value = db
+        sessions.begin.return_value.__aenter__.return_value = db
+        response = client.request(method, path, **kwargs)
+        wrote = db.commit.await_count > 0 or (sessions.begin.called and db.execute.await_count > 0)
+    return response.status_code, wrote
 
 
 def _permissions_on(route: Any) -> list[str]:
@@ -244,6 +252,11 @@ class TestUnentitledCallersAreRefused:
 
 
 class TestEntitledCallersStillWork:
+    def test_playbook_submission_uses_the_test_transaction(self) -> None:
+        status, wrote = _request(community, HOLDER["playbooks:write"], "POST", "/api/v1/community/playbooks/submit", {"name": "fixture"})
+        assert status == 201
+        assert wrote, "the submission missed the isolated database double"
+
     @pytest.mark.parametrize(("module", "handler", "permission", "method", "path", "payload"), GATED, ids=IDS)
     def test_a_holder_of_the_permission_is_admitted(
         self, module: Any, handler: str, permission: str, method: str, path: str, payload: Any
@@ -286,6 +299,7 @@ class TestEntitledCallersStillWork:
         app = FastAPI()
         app.include_router(phishing.router, prefix="/api/v1")
         app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[get_tenant_db] = _db
         app.dependency_overrides[get_current_user] = lambda: CurrentUser(
             user_id=uuid.uuid4(),
             tenant_id=TENANT,

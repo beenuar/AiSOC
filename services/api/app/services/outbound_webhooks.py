@@ -194,6 +194,8 @@ async def attempt_delivery(
 ) -> OutboundDelivery:
     """One attempt. Mutates and returns the delivery; never raises."""
     delivery.attempts += 1
+    # A failed connection has no HTTP response, even if the previous attempt had one.
+    delivery.last_status_code = None
     try:
         secret = _secret_for(webhook)
     except ValueError as exc:

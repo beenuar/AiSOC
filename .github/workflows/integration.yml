@@ -778,6 +778,8 @@ jobs:
 
       # Same importable-subset recipe as ci.yml's API job — run_migrations
       # imports app.core.config, which needs the settings surface only.
+      # Live suites that build the app through app.main also reach the rule
+      # engine, which imports regex for its bounded matcher.
       - name: Install API dependencies
         run: >-
           pip install --quiet
@@ -789,6 +791,7 @@ jobs:
           "strawberry-graphql[fastapi]"
           neo4j redis celery httpx aiofiles email-validator "PyJWT>=2.8,<3"
           "sqlglot>=30,<31" aiosqlite "croniter>=2.0,<7.0"
+          "regex>=2024.5.15"
 
       - name: Apply full migration chain on fresh Postgres (strict)
         working-directory: services/api
@@ -937,6 +940,18 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_retention_audit_live.py -v --tb=short'
 
+      - name: Tenant skill retirement and deletion history (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_tenant_skills_live.py -q -rs 2>&1 | tee /tmp/skill-history-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/skill-history-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/skill-history-live.log; then
+            echo '::error::tenant skill history tests must run against PostgreSQL'
+            exit 1
+          fi
+
       - name: Purple-team drill targets from a tenant's own evidence (live Postgres)
         working-directory: services/api
         env:
@@ -965,6 +980,18 @@ jobs:
         env:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_community_precision_live.py -v --tb=short'
+
+      - name: Marketplace receipts match installed state (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_marketplace_live.py -q -rs 2>&1 | tee /tmp/marketplace-receipts.log
+          if grep -Eq '[0-9]+ skipped' /tmp/marketplace-receipts.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/marketplace-receipts.log; then
+            echo '::error::marketplace receipt tests must run against PostgreSQL'
+            exit 1
+          fi
 
       # Training mode: a blind replay of a closed case, scored against what the
       # case recorded, with the attempt private to the analyst.
@@ -1248,18 +1275,30 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_mssp_delegated_session_live.py -v --tb=short'
 
-      # Both read AISOC_TEST_POSTGRES_DSN and skip without it, and no workflow
-      # set it, so they had only ever skipped in CI. They run as the
-      # NOBYPASSRLS runtime role, the one production connects as.
-      - name: Alert stats are one grouped statement (live Postgres)
+      - name: Chat collection and retention decisions are audited (live Postgres)
         working-directory: services/api
         env:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_stats_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/alert-stats-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_chat_retention_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/chat-retention-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/chat-retention-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/chat-retention-live.log; then
+            echo '::error::the chat retention test must execute against PostgreSQL'
+            exit 1
+          fi
+
+      # Both read AISOC_TEST_POSTGRES_DSN and skip without it, and no workflow
+      # set it, so they had only ever skipped in CI. They run as the
+      # NOBYPASSRLS runtime role, the one production connects as.
+      - name: Alert stats and weekly digest totals (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_alert_stats_live.py tests/test_admin_history_weekly_digest_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/alert-stats-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/alert-stats-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/alert-stats-live.log; then
-            echo '::error::alert stats live test must execute against PostgreSQL; a skip is not passing evidence'
+            echo '::error::alert stats and digest tests must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
           fi
 
@@ -1267,13 +1306,13 @@ jobs:
       # rolls back, as the NOBYPASSRLS runtime role — the same role and the
       # same fixture shape as the alert-stats step above, and the only role
       # check_runtime_db_role.py permits behind AISOC_TEST_POSTGRES_DSN.
-      - name: Rule noise is measured per tenant (live Postgres)
+      - name: Rule noise and bulk changes are recorded per tenant (live Postgres)
         working-directory: services/api
         env:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_rule_noise_live.py tests/test_admin_history_detection_bulk_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/rule-noise-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/rule-noise-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/rule-noise-live.log; then
             echo '::error::the rule noise live test must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
@@ -1289,7 +1328,7 @@ jobs:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_approval_request_audit_live.py tests/test_compliance_export_audit_live.py tests/test_connector_lifecycle_audit_live.py tests/test_escalation_routing_audit_live.py tests/test_inbox_token_audit_live.py tests/test_investigation_close_audit_live.py tests/test_passkey_lifecycle_audit_live.py tests/test_responsibility_matrix_replace_live.py tests/test_sla_targets_audit_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/contributor-audit-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_approval_request_audit_live.py tests/test_compliance_export_audit_live.py tests/test_connector_lifecycle_audit_live.py tests/test_escalation_routing_audit_live.py tests/test_inbox_token_audit_live.py tests/test_admin_history_remediation_live.py tests/test_investigation_close_audit_live.py tests/test_passkey_lifecycle_audit_live.py tests/test_responsibility_matrix_replace_live.py tests/test_sla_targets_audit_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/contributor-audit-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/contributor-audit-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/contributor-audit-live.log; then
             echo '::error::the contributor audit live tests must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
@@ -1307,6 +1346,18 @@ jobs:
           "$RUNNER_TEMP/.venv-agents-live/bin/python" -m pytest tests/test_story_retriage_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/retriage-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/retriage-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/retriage-live.log; then
             echo '::error::story re-triage live test must execute against PostgreSQL; a skip is not passing evidence'
+            exit 1
+          fi
+
+      - name: Posture findings and scan history return their saved timestamps (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_posture_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/posture-responses-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/posture-responses-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/posture-responses-live.log; then
+            echo '::error::posture response tests must execute against PostgreSQL'
             exit 1
           fi
 
@@ -1369,6 +1420,12 @@ jobs:
             echo '::error::the agents residency live test must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
           fi
+
+      - name: Optional demo imports preserve tenant provisioning (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_provisioning_live.py -v --tb=short'
 
       # Five suites that read DATABASE_URL and skip without a database, and
       # that only ever ran under the unit job's placeholder DSN, where they
@@ -1591,11 +1648,12 @@ jobs:
       # The rule preview samples the tenant's own alerts. Its query sits inside
       # a broad `except` that returns an empty sample, so a column that does
       # not exist reads as "no alerts" rather than as an error anywhere else.
-      - name: Business-context rule preview samples this tenant's alerts (live Postgres)
+      - name: Business-context preview and change history reflect saved tenant data (live Postgres)
         working-directory: services/api
         env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
           MSSP_ISOLATION_REQUIRED: '1'
-        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_business_context_preview_live.py -v --tb=short'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_business_context_preview_live.py tests/test_admin_history_business_context_live.py -v --tb=short'
 
       # Two tables that had a migration, a schema and no path that writes
       # them. `triage_questions` is read on the triage hot path of every alert
@@ -2020,7 +2078,7 @@ jobs:
         working-directory: services/api
         env:
           MSSP_ISOLATION_REQUIRED: '1'
-        run: python -m pytest tests/test_access_review_live.py -v --tb=short
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_access_review_live.py -v --tb=short'
 
       # A KEV entry for a CVE the tenant has raises the open alerts already on
       # those assets and links them to the case. Every property is a query
@@ -2053,7 +2111,7 @@ jobs:
         working-directory: services/api
         env:
           MSSP_ISOLATION_REQUIRED: '1'
-        run: python -m pytest tests/test_identity_resolution_live.py -v --tb=short
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_identity_resolution_live.py -v --tb=short'
 
       # 060_rls_coverage.sql takes RLS from 31 of 95 tenant-scoped tables to
       # every one of them bar a documented exclusion. A migration that adds 49

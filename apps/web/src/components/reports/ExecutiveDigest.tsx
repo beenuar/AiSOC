@@ -102,6 +102,7 @@ export function ExecutiveDigest() {
   const [days, setDays] = useState<number>(7);
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const [printLink, setPrintLink] = useState<{ url: string; periodStart: string } | null>(null);
 
   const params = useMemo(() => periodWindow(days), [days]);
 
@@ -117,18 +118,21 @@ export function ExecutiveDigest() {
 
   const handlePrint = useCallback(async () => {
     setPrintError(null);
+    setPrintLink(null);
     setPrinting(true);
     try {
       const html = await reportsApi.weeklyDigestHtml(params);
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      // Open in a new tab so the user can hit Cmd/Ctrl+P or use the system print dialog.
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        setPrintError('Pop-up blocked — allow pop-ups for this site to open the printable digest.');
+      // Keep the URL available for a manual retry, even if the automatic attempt fails.
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        setPrintLink((current) => (current?.url === url ? null : current));
+      }, 60_000);
+      // With noopener the browser can return null even when the tab opened.
+      if (!window.open(url, '_blank', 'noopener,noreferrer')) {
+        setPrintLink({ url, periodStart: params.period_start });
       }
-      // Defer revoke so the new tab has time to load. 60 seconds is a generous safety net.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
       setPrintError(err instanceof Error ? err.message : 'Failed to load printable digest.');
     } finally {
@@ -185,6 +189,15 @@ export function ExecutiveDigest() {
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">
           {printError}
         </div>
+      )}
+      {printLink?.periodStart === params.period_start && (
+        <p role="status" className="text-sm text-gray-300">
+          If no tab opened,{' '}
+          <a href={printLink.url} target="_blank" rel="noopener noreferrer" className="text-violet-300 underline">
+            open the printable digest
+          </a>{' '}
+          in a new tab.
+        </p>
       )}
 
       {isLoading && !data && (

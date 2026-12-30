@@ -436,6 +436,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   override. The override now requires 1.5.0 or later; the lockfile resolves
   1.6.0 and nothing else changes.
 
+- **The playbook store's persistence tests are isolated again.** The store now
+  reads its shipped fixtures from a directory it is given (`shipped_root`,
+  defaulting to the shipped one), so a store built on a temporary directory
+  starts empty. The writable-paths fix made every store load the shipped
+  playbooks, and the atomic-save tests, which merged the same day, expected an
+  empty store.
+
+### Security
+
+- **pyarrow moves to 26.0.1** in the API (CVE-2026-111497, an out-of-bounds
+  write in the bundled Brotli decoder). Only pyarrow changed in the lock; the
+  lake and Parquet tests pass on it.
+- **Two html-minifier-terser advisories recorded with their reachability.**
+  GHSA-8hjf-fpv2-qp3w and GHSA-fqqw-8w82-9whr have no patched release. The
+  only copy minifies the docs site's own HTML during the Docusaurus build, so
+  nothing ships it. Both entries in `scripts/security_audit_ignores.txt`
+  expire on 2027-01-31.
+
+- **Open Dependabot alerts in the JavaScript lockfiles resolved.** The mobile
+  app's ua-parser-js moves from 0.7.41 to 0.7.42, and minimatch 11 resolves to
+  11.0.31 in the root, mobile and realtime lockfiles (GHSA-p9q2-3w37-w9wr,
+  fixed 11.0.25). Overrides in the root and mobile `package.json` keep them
+  there. The mobile app's tar stays on 7.5.24: its advisories are fixed only
+  in tar 8, and Expo SDK 54's CLI fails to unpack its native template with it.
+
 ## [25.1.0] - 2026-12-27
 
 ### Added

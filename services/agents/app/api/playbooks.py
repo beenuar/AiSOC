@@ -406,6 +406,7 @@ async def run_playbook(
 
     placeholder = _PR(pb, context)
     placeholder.status = _RS.PENDING
+    placeholder.dry_run = body.dry_run
     _remember(tenant_id, placeholder)
 
     background_tasks.add_task(_execute_and_update, pb, context, body.dry_run, placeholder.run_id, tenant_id)
@@ -427,9 +428,8 @@ async def _execute_and_update(
 ) -> None:
     """Background task: overwrite placeholder with real run."""
     engine = PlaybookEngine()
-    pr = await engine.run(playbook, context, dry_run=dry_run)
-    # Preserve the pre-allocated run_id
-    pr.run_id = run_id
+    # Realtime events and pause records need the accepted ID from the first step.
+    pr = await engine.run(playbook, context, dry_run=dry_run, resume_run_id=run_id)
     _remember(tenant_id, pr)
 
 

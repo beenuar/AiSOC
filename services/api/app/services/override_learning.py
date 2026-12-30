@@ -251,7 +251,7 @@ async def apply_redisposition(
     max_batch: int = DEFAULT_MAX_REDISPOSITION_BATCH,
 ) -> int:
     """Bulk-apply *new_disposition* to *alert_ids*. Returns the number
-    of rows updated. Each row already has its tenant verified.
+    of rows updated. The caller commits the batch with its audit event.
 
     Blast-radius controls (Phase 1.2): the batch is capped at *max_batch* and
     the caller must echo the *confirmation_token* computed over the exact alert
@@ -272,7 +272,6 @@ async def apply_redisposition(
         .where(Alert.tenant_id == tenant_id, Alert.id.in_(alert_ids))
         .values(disposition=new_disposition, disposition_source="analyst", updated_at=now)
     )
-    await db.commit()
     rowcount = result.rowcount or 0
     logger.info(
         "override.redispositioned",

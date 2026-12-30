@@ -665,9 +665,10 @@ class TestLifecycle:
             await store.save_skill(db, tenant_id=TENANT, author_id=USER, source_yaml=_yaml())
             await _attach_completed_backtest(db)
             await store.activate_skill(db, tenant_id=TENANT, skill_id="finance-batch-powershell", actor_id=USER)
-            row = await store.retire_skill(db, tenant_id=TENANT, skill_id="finance-batch-powershell")
+            row, previous = await store.retire_skill(db, tenant_id=TENANT, skill_id="finance-batch-powershell")
             await db.commit()
 
+            assert previous == ACTIVE
             assert row.status == RETIRED
             assert await store.resolve_active_skills(db, TENANT) == []
             history = await store.list_versions(db, TENANT, "finance-batch-powershell")

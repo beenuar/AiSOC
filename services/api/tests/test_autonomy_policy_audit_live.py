@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
-from app.api.v1.endpoints import autonomy_policy
+from app.api.v1.endpoints import autonomy_policy, phishing, retro_hunts
 from app.db import database, rls
 from app.middleware import audit_middleware
 from app.models.audit import AuditLog
@@ -50,6 +50,8 @@ async def policy_api(monkeypatch):
 
     app = FastAPI()
     app.include_router(autonomy_policy.router, prefix="/api/v1")
+    app.include_router(phishing.router, prefix="/api/v1")
+    app.include_router(retro_hunts.router, prefix="/api/v1")
     app.add_middleware(audit_middleware.AuditMiddleware)
     app.dependency_overrides[get_current_user] = operator
     try:
@@ -124,3 +126,38 @@ async def test_audit_failure_does_not_retry_the_legacy_upsert(policy_api, monkey
     assert response.status_code == 500
     emit.assert_awaited_once()
     assert await db.scalar(text("SELECT count(*) FROM aisoc_autonomy_thresholds WHERE tenant_id = :t"), {"t": str(user.tenant_id)}) == 0
+
+
+@pytest.mark.parametrize("service", [False, True])
+async def test_opt_in_changes_record_only_the_saved_switches(policy_api, service) -> None:
+    client, db, user = policy_api
+    if service:
+        # A scoped service key has no corresponding users row.
+        user.role, user.user_id, user.scopes = "api_service", user.tenant_id, ["settings:write"]
+    client.base_url = "http://testserver/api/v1/"
+    client.headers["X-Request-ID"] = "policy-opt-ins"
+    phishing_settings = {"reporter_feedback_enabled": True, "block_sender_org_enabled": False}
+    retro_settings = {"enabled": True, "lookback_days": 7, "include_federated": False}
+    response = await client.put("phishing/policy", json=phishing_settings)
+    assert response.status_code == 200, response.text
+    assert (await client.get("phishing/policy")).json() == phishing_settings
+    response = await client.put("retro-hunts/settings", json=retro_settings)
+    assert response.status_code == 200, response.text
+    assert (await client.put("retro-hunts/settings", json={"enabled": False})).status_code == 200
+
+    rows = (await db.scalars(select(AuditLog).where(AuditLog.tenant_id == user.tenant_id).order_by(AuditLog.chain_index))).all()
+    assert [(r.action, r.changes) for r in rows] == [
+        ("phishing:policy_updated", phishing_settings),
+        ("retro_hunts:settings_updated", retro_settings),
+        ("retro_hunts:settings_updated", {"enabled": False, "lookback_days": 30, "include_federated": True}),
+    ]
+    actor = None if service else user.user_id
+    for row in rows:
+        assert (row.actor_id, row.actor_email, row.resource_id) == (actor, user.email, str(user.tenant_id))
+        assert row.metadata_["api_key_prefix"] == user.api_key_prefix
+        assert row.metadata_["request_id"] == "policy-opt-ins"
+    updated_by = await db.scalar(text("SELECT updated_by FROM phishing_policies WHERE tenant_id = :t"), {"t": user.tenant_id})
+    assert updated_by == actor
+    assert (await client.put("retro-hunts/settings", json={"enabled": True, "lookback_days": 0})).status_code == 422
+    updates = select(AuditLog).where(AuditLog.tenant_id == user.tenant_id, AuditLog.action == "retro_hunts:settings_updated")
+    assert len((await db.scalars(updates)).all()) == 2

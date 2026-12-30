@@ -27,15 +27,18 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.api.v1.detection_audit import audit_rule_change
 from app.models.detection_rule import DetectionRule
 from app.services import rule_fixtures
+from app.services.audit import emit_audit
 from app.services.builtin_rules import builtin_by_uuid
 from app.services.detection_catalogue import (
     CatalogueFilters,
@@ -325,6 +328,7 @@ async def create_rule_compat(
     body: CreateBody,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> FrontendDetectionRule:
     """Create a tenant-owned detection rule using the frontend shape."""
     rule = DetectionRule(
@@ -355,6 +359,7 @@ async def create_rule_compat(
     except FixtureGateRefusal as exc:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
+    await audit_rule_change(db, http_request, current_user, rule, "create")
     await db.commit()
     await db.refresh(rule)
     return _to_frontend(rule)
@@ -385,6 +390,7 @@ async def update_rule_compat(
     body: UpdateBody,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> FrontendDetectionRule:
     """Update a tenant-owned rule, or record a tuning decision on a built-in.
 
@@ -399,9 +405,13 @@ async def update_rule_compat(
     stored, because the engine loads the artefact and would ignore the edit
     while the console displayed it as applied.
     """
-    stmt = select(DetectionRule).where(
-        DetectionRule.id == rule_id,
-        DetectionRule.tenant_id == current_user.tenant_id,
+    stmt = (
+        select(DetectionRule)
+        .with_for_update()
+        .where(
+            DetectionRule.id == rule_id,
+            DetectionRule.tenant_id == current_user.tenant_id,
+        )
     )
     rule = (await db.execute(stmt)).scalar_one_or_none()
 
@@ -447,16 +457,16 @@ async def update_rule_compat(
     except FixtureGateRefusal as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
     if updates:
+        changed_fields = [key for key, value in updates.items() if getattr(rule, key) != value]
         updates["author"] = current_user.email or str(current_user.user_id)
-
-    if updates:
         updates["updated_at"] = datetime.now(UTC)
         updates["version"] = (rule.version or 1) + 1
         await db.execute(
             update(DetectionRule).where(DetectionRule.id == rule_id, DetectionRule.tenant_id == current_user.tenant_id).values(**updates)
         )
-        await db.commit()
         await db.refresh(rule)
+        await audit_rule_change(db, http_request, current_user, rule, "update", fields=changed_fields)
+        await db.commit()
 
     return _to_frontend(rule)
 
@@ -470,11 +480,16 @@ async def delete_rule_compat(
     rule_id: uuid.UUID,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> None:
     """Delete a tenant-owned rule."""
-    stmt = select(DetectionRule).where(
-        DetectionRule.id == rule_id,
-        DetectionRule.tenant_id == current_user.tenant_id,
+    stmt = (
+        select(DetectionRule)
+        .with_for_update()
+        .where(
+            DetectionRule.id == rule_id,
+            DetectionRule.tenant_id == current_user.tenant_id,
+        )
     )
     rule = (await db.execute(stmt)).scalar_one_or_none()
     if rule is None:
@@ -483,6 +498,7 @@ async def delete_rule_compat(
             detail="Rule not found or cannot be deleted",
         )
     await db.delete(rule)
+    await audit_rule_change(db, http_request, current_user, rule, "delete")
     await db.commit()
 
 
@@ -1125,6 +1141,7 @@ async def get_detection_coverage(
 @router.post("/rules/bulk-toggle", response_model=BulkToggleResponse)
 async def bulk_toggle_rules(
     body: BulkToggleBody,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
 ) -> BulkToggleResponse:
@@ -1197,11 +1214,41 @@ async def bulk_toggle_rules(
         await db.commit()
         return BulkToggleResponse(updated=0, skipped=skipped, refused=refused)
 
-    now = datetime.now(UTC)
-    await db.execute(update(DetectionRule).where(DetectionRule.id.in_(owned)).values(status=target_status, updated_at=now, author=actor))
+    # A rule can disappear between selection and the write. Report and
+    # audit only rows that the database actually updated.
+    saved = set(
+        await db.scalars(
+            update(DetectionRule)
+            .where(DetectionRule.id.in_(owned), DetectionRule.tenant_id == current_user.tenant_id)
+            .values(status=target_status, updated_at=datetime.now(UTC), author=actor)
+            .returning(DetectionRule.id)
+        )
+    )
+    skipped.extend(raw for rid, raw in parsed.items() if rid in owned and rid not in saved)
+    if saved:
+        # Preserve request order and bound the list even for a whole catalogue.
+        rule_ids = list(islice((str(rid) for rid in parsed if rid in saved), 100))
+        await emit_audit(
+            db=db,
+            tenant_id=current_user.tenant_id,
+            actor_id=None if current_user.role == "api_service" else current_user.user_id,
+            actor_email=current_user.email,
+            api_key_prefix=current_user.api_key_prefix,
+            request=request,
+            action="detection.rule.bulk_toggle",
+            resource="detection_rule",
+            changes={
+                "enabled": body.enabled,
+                "updated": len(saved),
+                "skipped": len(skipped),
+                "refused": len(refused),
+                "rule_ids": rule_ids,
+                "omitted_ids": len(saved) - len(rule_ids),
+            },
+        )
     await db.commit()
 
-    return BulkToggleResponse(updated=len(owned), skipped=skipped, refused=refused)
+    return BulkToggleResponse(updated=len(saved), skipped=skipped, refused=refused)
 
 
 @router.get("/drift", response_model=DriftResponse)

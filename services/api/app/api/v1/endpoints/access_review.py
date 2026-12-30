@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.db.rls import TenantDBSession
 from app.services import access_review_store
 from app.services.access_review import FINDING_KINDS
 from app.services.effective_permissions.service import SUPPORTED_PROVIDERS
@@ -132,7 +133,7 @@ async def run_review(
 async def acknowledge(
     finding_id: uuid.UUID,
     body: AcknowledgeRequest,
-    db: DBSession,
+    db: TenantDBSession,
     user: Annotated[AuthUser, Depends(require_permission("compliance:read"))],
 ) -> dict[str, Any]:
     """Record that a person decided this one is fine.

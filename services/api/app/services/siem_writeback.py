@@ -113,6 +113,12 @@ class WritebackReport:
     outcomes: list[WritebackOutcome] = field(default_factory=list)
 
     @property
+    def audit_disposition(self) -> str | None:
+        """Only a canonical writeback verdict belongs in the audit log."""
+        verdict = self.disposition.strip().lower()
+        return verdict if verdict in _ACTIONABLE else None
+
+    @property
     def executed_count(self) -> int:
         return sum(1 for outcome in self.outcomes if outcome.executed)
 

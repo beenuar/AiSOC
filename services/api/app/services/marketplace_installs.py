@@ -27,6 +27,7 @@ that stopped holding the moment there were two processes.
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -54,32 +55,32 @@ async def record_install(
     version: str,
     content_sha256: str | None,
     installed_by: Any | None,
-) -> tuple[datetime, bool]:
-    """Record an install, returning ``(installed_at, already_installed)``.
+) -> tuple[uuid.UUID, datetime, bool]:
+    """Record an install, returning ``(id, installed_at, already_installed)``.
 
     The sha is stored in `image_digest`, which migration 056 describes as
     "the digest the image resolved to at install time" — for on-disk
     content the equivalent is the content hash, and without it a reinstall
     after the file changed is indistinguishable from the original.
     """
-    existing = await db.scalar(
-        text("SELECT installed_at FROM marketplace_installs  WHERE tenant_id = CAST(:t AS uuid) AND item_id = :i").bindparams(
-            t=str(tenant_id), i=item_id
-        )
-    )
-
+    # A conflicting insert keeps the existing ID. Derive the receipt from
+    # the upsert itself so concurrent requests cannot both report a first install.
+    candidate = uuid.uuid4()
     now = datetime.now(UTC)
-    await db.execute(
+    result = await db.execute(
         text("""
             INSERT INTO marketplace_installs
-                (tenant_id, item_id, item_type, version, image_digest, installed_by, installed_at)
-            VALUES (CAST(:t AS uuid), :i, :ty, :v, :d, CAST(:by AS uuid), :at)
+                (id, tenant_id, item_id, item_type, version, image_digest, installed_by, installed_at)
+            VALUES (:candidate, CAST(:t AS uuid), :i, :ty, :v, :d, CAST(:by AS uuid), :at)
             ON CONFLICT (tenant_id, item_id) DO UPDATE
                 SET item_type = EXCLUDED.item_type,
                     version = EXCLUDED.version,
                     image_digest = EXCLUDED.image_digest,
+                    installed_by = EXCLUDED.installed_by,
                     installed_at = EXCLUDED.installed_at
+            RETURNING id, id <> :candidate
         """).bindparams(
+            candidate=candidate,
             t=str(tenant_id),
             i=item_id,
             ty=item_type,
@@ -89,14 +90,17 @@ async def record_install(
             at=now,
         )
     )
-    await db.commit()
-    return now, existing is not None
+    install_id, already = result.one()
+    return install_id, now, already
 
 
-async def remove_install(db: Any, *, tenant_id: Any, item_id: str) -> bool:
-    """Remove an install. Returns whether a row was actually removed."""
-    result = await db.execute(
-        text("DELETE FROM marketplace_installs WHERE tenant_id = CAST(:t AS uuid) AND item_id = :i").bindparams(t=str(tenant_id), i=item_id)
+async def remove_install(db: Any, *, tenant_id: Any, item_id: str, item_type: str) -> uuid.UUID | None:
+    """Return the removed installation ID only when both type and item ID match."""
+    removed: uuid.UUID | None = await db.scalar(
+        text("""
+            DELETE FROM marketplace_installs
+             WHERE tenant_id = CAST(:t AS uuid) AND item_id = :i AND item_type = :ty
+            RETURNING id
+        """).bindparams(t=str(tenant_id), i=item_id, ty=item_type)
     )
-    await db.commit()
-    return bool(result.rowcount)
+    return removed
