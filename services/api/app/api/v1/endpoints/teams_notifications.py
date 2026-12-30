@@ -222,7 +222,6 @@ async def send_teams_test(
         raised_at=datetime.now(UTC),
         test=True,
     )
-    result = TeamsTestResult(delivered=False)
     try:
         url = get_vault().decrypt(row.webhook_url_enc)
         async with httpx.AsyncHTTPTransport() as transport:
