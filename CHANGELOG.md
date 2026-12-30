@@ -454,6 +454,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing ships it. Both entries in `scripts/security_audit_ignores.txt`
   expire on 2027-01-31.
 
+- **Open Dependabot alerts in the JavaScript lockfiles resolved.** The mobile
+  app's tar moves from 7.5.24 to 8.2.3 (nine advisories, fixed only in the 8.x
+  line; Expo's CLI calls only `extract`, which 8.x keeps) and ua-parser-js from
+  0.7.41 to 0.7.42. minimatch 11 resolves to 11.0.31 in the root, mobile and
+  realtime lockfiles (GHSA-p9q2-3w37-w9wr, fixed 11.0.25). Overrides in the
+  root and mobile `package.json` keep them there.
+
 ## [25.1.0] - 2026-12-27
 
 ### Added
