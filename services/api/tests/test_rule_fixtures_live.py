@@ -331,6 +331,77 @@ async def test_the_console_doors_hold_the_same_line(api) -> None:
     assert [r["id"] for r in toggled["refused"]] == [bare.json()["id"]]
 
 
+@pytest.mark.parametrize("outcome", ["reject", "create", "update"])
+async def test_proposal_decision_and_promotion_have_separate_actors(api, monkeypatch: pytest.MonkeyPatch, outcome: str) -> None:
+    from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
+    from app.core.config import settings
+    from app.main import app
+
+    client, seed, tenant = api
+    monkeypatch.setattr(settings, "AISOC_FEATURE_DAC", True)
+    monkeypatch.setattr(settings, "AISOC_GITHUB_TOKEN", "")
+    base_id = (await _create(client))["id"] if outcome == "update" else None
+    created = await client.post(
+        "/api/v1/detection-proposals",
+        json={
+            "base_rule_id": base_id,
+            "name": "Candidate",
+            "category": "cloud",
+            "rule_language": "sigma",
+            "rule_body": ROOT_LOGIN,
+            "positive_fixtures": [POSITIVE["event"]],
+            "negative_fixtures": [NEGATIVE["event"]],
+        },
+    )
+    assert created.status_code == 201, created.text
+    proposal_id = created.json()["id"]
+    path = f"/api/v1/detection-proposals/{proposal_id}"
+    evaluated = await client.post(f"{path}/evaluate-rule", json={})
+    assert evaluated.status_code == 200, evaluated.text
+    assert evaluated.json()["status"] == "eval_passed"
+
+    reviewer = uuid.uuid4()
+    email = f"{reviewer}@example.test"
+    async with seed.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
+            {"id": reviewer, "t": tenant, "e": email},
+        )
+    principal = CurrentUser(reviewer, tenant, "admin", email)
+
+    async def operator(request: Request) -> CurrentUser:
+        return _record_authenticated_principal(request, principal)
+
+    app.dependency_overrides[get_current_user] = operator
+    decision = "reject" if outcome == "reject" else "approve"
+    reviewed = await client.post(f"{path}/decide", json={"decision": decision, "comment": "private review"})
+    assert reviewed.status_code == 200, reviewed.text
+    expected: list[tuple[str, uuid.UUID, dict[str, object]]] = [("detection_proposal.decide", reviewer, {"decision": decision})]
+    author = uuid.UUID(created.json()["proposed_by_id"])
+    principal = CurrentUser(author, tenant, "admin", f"de-{tenant.hex}@example.test")
+    promoted = await client.post(f"{path}/promote")
+    if outcome == "reject":
+        assert promoted.status_code == 412, promoted.text
+    else:
+        assert promoted.status_code == 200, promoted.text
+        assert promoted.json()["decided_by_id"] == str(reviewer)
+        rule_id = promoted.json()["promoted_rule_id"]
+        assert rule_id and (base_id is None or base_id == rule_id)
+        expected.append(("detection_proposal.promote", author, {"rule_id": rule_id, "operation": outcome, "version": 2 if base_id else 1}))
+        assert (await client.post(f"{path}/promote")).status_code == 412
+
+    async with seed.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT * FROM audit_log WHERE tenant_id=:t AND resource_id=:id ORDER BY chain_index"),
+                {"t": tenant, "id": proposal_id},
+            )
+        ).all()
+    changes = [row for row in rows if row.metadata.get("status_code", 200) < 400 and "evaluate-rule" not in row.action]
+    assert [(row.action, row.actor_id, row.changes) for row in changes] == expected
+    assert all(row.resource == "detection_proposal" for row in changes)
+
+
 async def test_the_last_fixture_of_a_kind_cannot_be_removed_from_an_active_rule(api) -> None:
     client, _seed, _tenant = api
     rule = await _create(client, fixtures=[POSITIVE, NEGATIVE])

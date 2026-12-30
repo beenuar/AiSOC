@@ -42,7 +42,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select, text, update
 
@@ -54,6 +54,7 @@ from app.models.detection_proposal import (
 )
 from app.models.detection_rule import DetectionRule
 from app.services import rule_fixtures
+from app.services.audit import emit_audit
 from app.services.backtest import backtest_rule, fetch_lake_events
 from app.services.detection_coverage_gaps import rank_gaps
 from app.services.detection_eval import evaluate_candidate_rule
@@ -1005,6 +1006,7 @@ async def decide_proposal(
     request: DecisionRequest,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> ProposalResponse:
     """Approve or reject a proposal. Approving requires the eval gate to have passed."""
     _ensure_dac_enabled()
@@ -1090,6 +1092,18 @@ async def decide_proposal(
     proposal.decided_by_id = current_user.user_id
     proposal.decided_at = datetime.now(UTC)
     proposal.decision_comment = request.comment
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=http_request,
+        action="detection_proposal.decide",
+        resource="detection_proposal",
+        resource_id=str(proposal.id),
+        changes={"decision": request.decision},
+    )
     await db.commit()
     await db.refresh(proposal)
     return ProposalResponse.model_validate(proposal)
@@ -1104,6 +1118,7 @@ async def promote_proposal(
     proposal_id: uuid.UUID,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> ProposalResponse:
     """Promote an approved proposal: create or update the linked detection rule."""
     _ensure_dac_enabled()
@@ -1182,6 +1197,7 @@ async def promote_proposal(
             )
         )
         promoted_id = existing.id
+        promoted_version = existing.version
     else:
         new_rule = DetectionRule(
             tenant_id=current_user.tenant_id,
@@ -1203,6 +1219,7 @@ async def promote_proposal(
         # it can be made active and every later edit is held to them.
         rule_fixtures.add(db, new_rule, rule_fixtures.new_from_proposal(proposal, rule_fixtures.FixtureSet()), current_user.user_id)
         promoted_id = new_rule.id
+        promoted_version = new_rule.version
 
     proposal.promoted_rule_id = promoted_id
     proposal.status = "promoted"
@@ -1238,6 +1255,22 @@ async def promote_proposal(
             type(exc).__name__,
         )
 
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=http_request,
+        action="detection_proposal.promote",
+        resource="detection_proposal",
+        resource_id=str(proposal.id),
+        changes={
+            "rule_id": str(promoted_id),
+            "operation": "update" if proposal.base_rule_id is not None else "create",
+            "version": promoted_version,
+        },
+    )
     await db.commit()
     await db.refresh(proposal)
     return ProposalResponse.model_validate(proposal)
