@@ -13,7 +13,7 @@ from app.playbook.store import PlaybookStore
 @pytest.mark.parametrize("operation", ["create", "update", "delete"])
 def test_failed_write_does_not_reappear_on_the_next_save(tmp_path: Path, operation: str) -> None:
     tenant = "fixture"
-    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty")
+    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty", shipped_root=tmp_path / "empty")
     first = store.create(Playbook(name="First"), tenant_id=tenant)
     index = tmp_path / "index.json"
     # A directory at the destination makes publication fail even as root.
@@ -31,12 +31,12 @@ def test_failed_write_does_not_reappear_on_the_next_save(tmp_path: Path, operati
 
     assert store.list(tenant_id=tenant) == [first]
     second = store.create(Playbook(name="Second"), tenant_id=tenant)
-    reopened = PlaybookStore(tmp_path, pack_root=tmp_path / "empty")
+    reopened = PlaybookStore(tmp_path, pack_root=tmp_path / "empty", shipped_root=tmp_path / "empty")
     assert {p.id: p.name for p in reopened.list(tenant_id=tenant)} == {first.id: "First", second.id: "Second"}
 
 
 def test_failed_replacement_preserves_the_manifest_and_cleans_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty")
+    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty", shipped_root=tmp_path / "empty")
     first = store.create(Playbook(name="Original"), tenant_id="fixture")
     index = tmp_path / "index.json"
     before = index.read_bytes()
@@ -55,7 +55,7 @@ def test_failed_replacement_preserves_the_manifest_and_cleans_up(tmp_path: Path,
 
 
 def test_failed_seed_can_be_retried(tmp_path: Path) -> None:
-    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty")
+    store = PlaybookStore(tmp_path, pack_root=tmp_path / "empty", shipped_root=tmp_path / "empty")
     index = tmp_path / "index.json"
     index.mkdir()
     with pytest.raises(OSError):

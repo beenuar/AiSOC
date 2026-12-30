@@ -436,6 +436,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   override. The override now requires 1.5.0 or later; the lockfile resolves
   1.6.0 and nothing else changes.
 
+- **The playbook store's persistence tests are isolated again.** The store now
+  reads its shipped fixtures from a directory it is given (`shipped_root`,
+  defaulting to the shipped one), so a store built on a temporary directory
+  starts empty. The writable-paths fix made every store load the shipped
+  playbooks, and the atomic-save tests, which merged the same day, expected an
+  empty store.
+
 ### Security
 
 - **pyarrow moves to 26.0.1** in the API (CVE-2026-111497, an out-of-bounds
