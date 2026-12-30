@@ -778,6 +778,8 @@ jobs:
 
       # Same importable-subset recipe as ci.yml's API job — run_migrations
       # imports app.core.config, which needs the settings surface only.
+      # Live suites that build the app through app.main also reach the rule
+      # engine, which imports regex for its bounded matcher.
       - name: Install API dependencies
         run: >-
           pip install --quiet
@@ -789,6 +791,7 @@ jobs:
           "strawberry-graphql[fastapi]"
           neo4j redis celery httpx aiofiles email-validator "PyJWT>=2.8,<3"
           "sqlglot>=30,<31" aiosqlite "croniter>=2.0,<7.0"
+          "regex>=2024.5.15"
 
       - name: Apply full migration chain on fresh Postgres (strict)
         working-directory: services/api
