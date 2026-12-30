@@ -1292,7 +1292,7 @@ jobs:
           AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_approval_request_audit_live.py tests/test_compliance_export_audit_live.py tests/test_connector_lifecycle_audit_live.py tests/test_escalation_routing_audit_live.py tests/test_inbox_token_audit_live.py tests/test_investigation_close_audit_live.py tests/test_passkey_lifecycle_audit_live.py tests/test_responsibility_matrix_replace_live.py tests/test_sla_targets_audit_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/contributor-audit-live.log
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_approval_request_audit_live.py tests/test_compliance_export_audit_live.py tests/test_connector_lifecycle_audit_live.py tests/test_escalation_routing_audit_live.py tests/test_inbox_token_audit_live.py tests/test_admin_history_remediation_live.py tests/test_investigation_close_audit_live.py tests/test_passkey_lifecycle_audit_live.py tests/test_responsibility_matrix_replace_live.py tests/test_sla_targets_audit_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/contributor-audit-live.log
           if grep -Eq '[0-9]+ skipped' /tmp/contributor-audit-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/contributor-audit-live.log; then
             echo '::error::the contributor audit live tests must execute against PostgreSQL; a skip is not passing evidence'
             exit 1
