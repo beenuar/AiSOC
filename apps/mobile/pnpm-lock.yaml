@@ -12,12 +12,14 @@ overrides:
   image-size: '>=2.0.4 <3'
   shell-quote: '>=1.11.0'
   source-map-js: '>=1.2.2'
-  glob@>=9.0.0: '>=14.0.6'
+  glob@>=9.0.0: '>=15.0.5'
+  js-yaml@3: '>=3.15.3 <4'
+  js-yaml@4: '>=4.3.3 <5'
   minimatch@>=9.0.0: '>=11.0.25'
   cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8'
   ws@>=6.0.0 <6.2.7: '>=6.2.7 <7'
-  ws@>=7.0.0 <7.5.14: '>=7.5.14 <8'
-  ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
+  ws@>=7.0.0 <7.5.15: '>=7.5.15 <8'
+  ws@>=8.0.0 <8.23.2: '>=8.23.2 <9'
   terser@>=5.0.0 <5.51.3: '>=5.51.3 <6'
   semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
   semver@>=6.0.0 <6.3.2: '>=6.3.2 <7'
@@ -1176,7 +1178,7 @@ packages:
       expo-server: 55.0.12
       fetch-nodeshim: 0.4.12
       getenv: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.20
       lan-network: 0.2.1
       multitars: 1.0.6
       node-forge: 1.6.0
@@ -1197,7 +1199,7 @@ packages:
       terminal-link: 2.1.1
       toqr: 0.1.1
       wrap-ansi: 7.0.0
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
     transitivePeerDependencies:
       - '@expo/dom-webview'
@@ -1229,7 +1231,7 @@ packages:
       chalk: 4.1.2
       debug: 4.4.3
       getenv: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.20
       resolve-from: 5.0.0
       semver: 7.8.6
       slugify: 1.6.9
@@ -1252,7 +1254,7 @@ packages:
       '@expo/require-utils': 55.0.8(typescript@6.0.3)
       deepmerge: 4.3.1
       getenv: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.20
       resolve-workspace-root: 2.0.1
       semver: 7.8.6
       slugify: 1.6.9
@@ -1329,7 +1331,7 @@ packages:
       chalk: 4.1.2
       debug: 4.4.3
       getenv: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.20
       ignore: 5.3.2
       minimatch: 11.0.31
       resolve-from: 5.0.0
@@ -1421,7 +1423,7 @@ packages:
       debug: 4.4.3
       expo: 55.0.32(@babel/core@7.29.7)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(expo-router@55.0.18)(react-dom@19.3.1)(react-native@0.83.10)(react@19.2.0)(typescript@6.0.3)
       getenv: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.20
       hermes-parser: 0.32.0
       jsc-safe-url: 0.2.4
       lightningcss: 1.33.0
@@ -1621,7 +1623,7 @@ packages:
     dependencies:
       '@babel/code-frame': 7.29.7
       chalk: 4.1.2
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
     dev: false
 
   /@isaacs/nonrecursive-glob-match@1.1.14:
@@ -1640,7 +1642,7 @@ packages:
       camelcase: 5.3.1
       find-up: 4.1.0
       get-package-type: 0.1.0
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       resolve-from: 5.0.0
     dev: false
 
@@ -2278,7 +2280,7 @@ packages:
       nullthrows: 1.1.1
       open: 7.4.2
       serve-static: 1.16.3
-      ws: 7.5.14
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -4039,12 +4041,12 @@ packages:
     engines: {node: '>=6'}
     dev: false
 
-  /glob@15.0.0:
-    resolution: {integrity: sha512-tiRK5MxAsWTadBLU7T3r2hanLM785BdqH9cfQ9wSTQNU+yULR5gTNiHjB1jpp88qIbX1U+rdrCUXhNv9A2G91g==}
+  /glob@15.0.20:
+    resolution: {integrity: sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==}
     engines: {node: 20 || >=22}
     dependencies:
       minimatch: 11.0.31
-      path-scurry: 4.1.0
+      path-scurry: 4.1.8
     dev: false
 
   /glob@7.2.3:
@@ -4333,16 +4335,16 @@ packages:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
     dev: false
 
-  /js-yaml@3.15.2:
-    resolution: {integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==}
+  /js-yaml@3.15.3:
+    resolution: {integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==}
     hasBin: true
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
     dev: false
 
-  /js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  /js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
     dependencies:
       argparse: 2.0.1
@@ -4766,7 +4768,7 @@ packages:
       serialize-error: 2.1.0
       source-map: 0.5.7
       throat: 5.0.0
-      ws: 7.5.14
+      ws: 7.5.16
       yargs: 17.7.3
     transitivePeerDependencies:
       - bufferutil
@@ -5037,8 +5039,8 @@ packages:
     resolution: {integrity: sha512-LDJzPVEEEPR+y48z93A0Ed0yXb8pAByGWo/k5YYdYgpY2/2EsOsksJrq7lOHxryrVOn1ejG6oAp8ahvOIQD8sw==}
     dev: false
 
-  /path-scurry@4.1.0:
-    resolution: {integrity: sha512-V/lmmLwmIUkQzwMR7vAvmTfFH6Pq3QLJryRRO7QSEH5ZpjxpWXA5hGVH1fVnUaT8q8qb1J08NGaaTu501JLRnA==}
+  /path-scurry@4.1.8:
+    resolution: {integrity: sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==}
     engines: {node: 20 || >=22}
     dev: false
 
@@ -5137,7 +5139,7 @@ packages:
     resolution: {integrity: sha512-ePrwPfxAnB+7hgnEr8vpKxL9cmnp7F322t8oqcPshbIQQhDKgFDW4tjhF2wjVbdXF9O/nyuy3sQWd9JGpiLPvA==}
     dependencies:
       shell-quote: 1.12.0
-      ws: 7.5.14
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -5251,7 +5253,7 @@ packages:
       semver: 7.8.6
       stacktrace-parser: 0.1.11
       whatwg-fetch: 3.6.20
-      ws: 7.5.14
+      ws: 7.5.16
       yargs: 17.7.3
     transitivePeerDependencies:
       - '@babel/core'
@@ -6113,8 +6115,8 @@ packages:
       signal-exit: 3.0.7
     dev: false
 
-  /ws@7.5.14:
-    resolution: {integrity: sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==}
+  /ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6126,8 +6128,8 @@ packages:
         optional: true
     dev: false
 
-  /ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  /ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
