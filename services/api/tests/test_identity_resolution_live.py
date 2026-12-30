@@ -23,6 +23,7 @@ import pytest_asyncio
 from app.services.identity_resolution import IdentityLink, ResolutionResult, resolve_links
 from app.services.identity_resolution_store import cluster_for, decide_link, links_for, save_links
 from live_rls import bind_tenant
+from review_client import review_client
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -156,6 +157,24 @@ async def test_the_walk_is_bounded(db) -> None:
     deep = await cluster_for(db, tenant_id=TENANT, key="n:0", max_depth=6)
     assert len(shallow) < len(deep)
     assert "n:1" in shallow
+
+
+@pytest.mark.asyncio
+async def test_reviewer_can_confirm_a_link_over_http(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    await bind_tenant(db, TENANT)
+    await save_links(db, tenant_id=TENANT, result=_result(_weak("a:1", "b:2")), mirror_to_graph=False)
+    await db.commit()
+    (link,) = await links_for(db, tenant_id=TENANT, key="a:1")
+    assert link["merged"] is False
+
+    async with review_client(monkeypatch, db, TENANT, USER) as client:
+        response = await client.post(f"identity-resolution/links/{link['id']}/decide", json={"decision": "confirmed"})
+    assert response.status_code == 200
+    assert response.json()["merged"] is True
+    (saved,) = await links_for(db, tenant_id=TENANT, key="a:1")
+    assert saved["decided_by"] == str(USER)
+    assert saved["decided"] == "confirmed"
+    assert await cluster_for(db, tenant_id=TENANT, key="a:1") == ["b:2"]
 
 
 @pytest.mark.asyncio
