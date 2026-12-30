@@ -41,17 +41,25 @@ def test_failed_replacement_preserves_the_manifest_and_cleans_up(tmp_path: Path,
     index = tmp_path / "index.json"
     before = index.read_bytes()
 
+    real_replace = os.replace
+
     def interrupt(source: str, destination: Path) -> None:
-        assert Path(source).parent == index.parent and Path(destination) == index
+        # The change journal beside the index is written with the same atomic
+        # replacement; only the index's own publication is interrupted here.
+        if Path(destination) != index:
+            real_replace(source, destination)
+            return
+        assert Path(source).parent == index.parent
         assert index.read_bytes() == before
         raise OSError("interrupted publication")
 
     monkeypatch.setattr(os, "replace", interrupt)
     with pytest.raises(OSError, match="interrupted publication"):
         store.update(first.id, {"name": "Pending"}, tenant_id="fixture")
-    assert list(tmp_path.iterdir()) == [index]
+    assert sorted(tmp_path.iterdir()) == sorted([index, tmp_path / "changes.json"])
     assert index.read_bytes() == before
     assert store.get(first.id, tenant_id="fixture") == first
+    assert [change["operation"] for change in store.pending_changes()] == ["create"]
 
 
 def test_failed_seed_can_be_retried(tmp_path: Path) -> None:

@@ -41,6 +41,7 @@ from app.investigator import run_reaper as investigation_run_reaper
 from app.llm.factory import preflight_llm
 from app.playbook import PlaybookStore
 from app.playbook import sweeper as playbook_sweeper
+from app.playbook.change_relay import schedule_delivery as schedule_playbook_change_delivery
 from app.security import session_revocation, vaid_plugin
 from app.security.tenant_scope import set_revocation_check
 from app.tools.mitre_full import embed_techniques_into_qdrant, load_attck_corpus
@@ -93,6 +94,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         n = store.seed_defaults()
         if n:
             logger.info("playbook_store.seeded", count=n)
+        # Changes confirmed before the last stop and not yet in tenant history
+        # (#2705). Started, not awaited: the API may not be up yet, and an
+        # undelivered entry simply waits for the next attempt.
+        schedule_playbook_change_delivery(store)
     except Exception as exc:
         logger.warning("Playbook store seed failed", error=str(exc))
 
