@@ -257,7 +257,8 @@ def _carries_credential(call: ast.Call, module: ast.Module) -> bool:
         return False
 
     if any(
-        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() in _CREDENTIAL_HEADERS for sub in ast.walk(headers)
+        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() in _CREDENTIAL_HEADERS
+        for sub in ast.walk(headers)
     ):
         return True
 

@@ -106,8 +106,10 @@ def test_a_console_author_is_recorded_with_the_request(client: TestClient) -> No
     created = client.post("/api/v1/playbooks", json=_body(), headers=headers)
     assert created.status_code == 201, created.text
     playbook_id = created.json()["id"]
-    assert client.put(f"/api/v1/playbooks/{playbook_id}", json={"name": "v2"}, headers=headers).status_code == 200
-    assert client.delete(f"/api/v1/playbooks/{playbook_id}", headers=headers).status_code == 204
+    response = client.put(f"/api/v1/playbooks/{playbook_id}", json={"name": "v2"}, headers=headers)
+    assert response.status_code == 200
+    deleted = client.delete(f"/api/v1/playbooks/{playbook_id}", headers=headers)
+    assert deleted.status_code == 204
 
     entries = _store().pending_changes()
     assert [(e["operation"], e["playbook_id"]) for e in entries] == [
@@ -122,7 +124,8 @@ def test_a_console_author_is_recorded_with_the_request(client: TestClient) -> No
 
 def test_a_service_caller_is_recorded_without_a_user(client: TestClient) -> None:
     headers = {"Authorization": f"Bearer {INBOUND_SERVICE_TOKEN}", "X-AiSOC-Tenant-ID": str(TENANT)}
-    assert client.post("/api/v1/playbooks", json=_body(), headers=headers).status_code == 201
+    response = client.post("/api/v1/playbooks", json=_body(), headers=headers)
+    assert response.status_code == 201
     (entry,) = _store().pending_changes()
     assert entry["actor_id"] is None
     assert entry["tenant_id"] == str(TENANT)
@@ -130,15 +133,18 @@ def test_a_service_caller_is_recorded_without_a_user(client: TestClient) -> None
 
 def test_a_request_id_that_is_not_an_identifier_is_not_kept(client: TestClient) -> None:
     headers = {"Authorization": f"Bearer {_console_token()}", "X-Request-ID": "drop table; <script>"}
-    assert client.post("/api/v1/playbooks", json=_body(), headers=headers).status_code == 201
+    response = client.post("/api/v1/playbooks", json=_body(), headers=headers)
+    assert response.status_code == 201
     (entry,) = _store().pending_changes()
     assert entry["request_id"] is None
 
 
 def test_a_refused_change_records_nothing(client: TestClient) -> None:
     headers = {"Authorization": f"Bearer {_console_token()}"}
-    assert client.put("/api/v1/playbooks/no-such-playbook", json={"name": "x"}, headers=headers).status_code == 404
-    assert client.delete("/api/v1/playbooks/no-such-playbook", headers=headers).status_code == 404
+    response = client.put("/api/v1/playbooks/no-such-playbook", json={"name": "x"}, headers=headers)
+    assert response.status_code == 404
+    missing = client.delete("/api/v1/playbooks/no-such-playbook", headers=headers)
+    assert missing.status_code == 404
     assert _store().pending_changes() == []
 
 

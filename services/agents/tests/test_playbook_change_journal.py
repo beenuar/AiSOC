@@ -52,7 +52,8 @@ def test_create_edit_and_delete_each_leave_one_entry(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create(_playbook(), tenant_id=TENANT, actor=OPERATOR, request_id="req-1")
     store.update("pb-history", {"name": "Contain phishing v2"}, tenant_id=TENANT, actor=OPERATOR, request_id="req-2")
-    assert store.delete("pb-history", tenant_id=TENANT, actor=OPERATOR, request_id="req-3")
+    deleted = store.delete("pb-history", tenant_id=TENANT, actor=OPERATOR, request_id="req-3")
+    assert deleted
 
     entries = store.pending_changes()
     assert [e["operation"] for e in entries] == ["create", "update", "delete"]
@@ -172,6 +173,8 @@ def test_a_refused_change_leaves_no_entry(tmp_path: Path) -> None:
     store = _store(tmp_path)
     other = "33333333-3333-4333-8333-333333333333"
     store.create(_playbook(), tenant_id=TENANT, actor=OPERATOR, request_id=None)
-    assert store.update("pb-history", {"name": "x"}, tenant_id=other, actor=None, request_id=None) is None
-    assert store.delete("pb-history", tenant_id=other, actor=None, request_id=None) is False
+    response = store.update("pb-history", {"name": "x"}, tenant_id=other, actor=None, request_id=None)
+    assert response is None
+    refused = store.delete("pb-history", tenant_id=other, actor=None, request_id=None)
+    assert refused is False
     assert [e["operation"] for e in store.pending_changes()] == ["create"]
