@@ -22,6 +22,7 @@ nothing to shadow.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
@@ -40,6 +41,7 @@ from app.models.operating_model import (
     SocShift,
 )
 from app.models.outbound_webhook import OutboundWebhook
+from app.models.tenant import Tenant
 from app.services import responsibility as responsibility_svc
 from app.services import shift_handoff as shift_svc
 from app.services.audit import emit_audit
@@ -224,9 +226,19 @@ async def list_rules(
     return list(rows.scalars().all())
 
 
+def _matrix_assignments(rules: Sequence[ResponsibilityRule]) -> dict[str, dict[str, list[str]]]:
+    # Group IDs by activity and owner to fit two 200-rule snapshots within
+    # the default audit limit. Alert classes and verbs are free-form text.
+    assignments: dict[str, dict[str, list[str]]] = {}
+    for rule in sorted(rules, key=lambda r: r.id):
+        assignments.setdefault(rule.activity, {}).setdefault(rule.owner, []).append(str(rule.id))
+    return assignments
+
+
 @router.put("/responsibility", response_model=list[RuleOut])
 async def replace_rules(
     body: list[RuleBody],
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[CurrentUser, Depends(require_permission("settings:write"))],
 ) -> list[ResponsibilityRule]:
@@ -236,24 +248,41 @@ async def replace_rules(
     worst a bad PUT can do is refuse acts until it is corrected."""
     if len(body) > 200:
         raise HTTPException(status_code=422, detail="at most 200 matrix rows")
-    existing = await db.execute(select(ResponsibilityRule).where(ResponsibilityRule.tenant_id == current_user.tenant_id))
-    for row in existing.scalars().all():
+    # Serialize whole-document replacements even when no rule exists to lock.
+    # FOR NO KEY UPDATE leaves unrelated foreign key references free to proceed.
+    await db.execute(select(Tenant.id).where(Tenant.id == current_user.tenant_id).with_for_update(key_share=True))
+    existing = (await db.scalars(select(ResponsibilityRule).where(ResponsibilityRule.tenant_id == current_user.tenant_id))).all()
+    before = _matrix_assignments(existing)
+    for row in existing:
         await db.delete(row)
     # A replacement can reuse a rule's unique key. Flush the deletes first
     # so SQLAlchemy cannot insert the replacement ahead of the old row's removal.
     await db.flush()
     out: list[ResponsibilityRule] = []
+    actor_id = None if current_user.role == "api_service" else current_user.user_id
     for rule in body:
         record = ResponsibilityRule(
             tenant_id=current_user.tenant_id,
-            created_by=current_user.user_id,
+            created_by=actor_id,
             **rule.model_dump(),
         )
         db.add(record)
         out.append(record)
+    await db.flush()
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=actor_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="responsibility_matrix.replace",
+        resource="responsibility_matrix",
+        resource_id=str(current_user.tenant_id),
+        changes={"before": before, "after": _matrix_assignments(out)},
+    )
+    # A later replacement can remove these rows as soon as the commit releases the lock.
     await db.commit()
-    for record in out:
-        await db.refresh(record)
     return out
 
 
