@@ -91,6 +91,27 @@ def _sdk_policy(data: dict):
         sys.modules.pop("sdk_gateway", None)
 
 
+@pytest.mark.parametrize("field", ["timeout_seconds", "max_response_bytes"])
+async def test_explicit_null_limit_rejects_the_whole_server_patch(api, field) -> None:
+    client, perms, _seed, _who, _tenant, _other = api
+    perms.update({"settings:read", "settings:write"})
+    path = "/api/v1/mcp-servers"
+    created = await client.post(path, json={"name": "sample", "transport": "stdio", "command": "unused"})
+    assert created.status_code == 201, created.text
+    server = created.json()
+    endpoint = f"{path}/{server['id']}"
+    rejected = await client.patch(endpoint, json={field: None, "enabled": True})
+    assert rejected.status_code == 422
+    assert field in rejected.json()["detail"]
+    assert (await client.get(path)).json()["servers"] == [server]
+
+    # Omitting either limit leaves both unchanged.
+    updated = await client.patch(endpoint, json={"enabled": True})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["enabled"] is True
+    assert updated.json()[field] == server[field]
+
+
 async def test_no_policy_is_a_404_the_gateway_reads_as_no_tools(api) -> None:
     client, _perms, _seed, _who, _tenant, _other = api
     resp = await client.get(f"{URL}/support-bot")
