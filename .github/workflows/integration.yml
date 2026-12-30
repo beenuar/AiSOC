@@ -1325,6 +1325,18 @@ jobs:
             exit 1
           fi
 
+      - name: Posture findings and scan history return their saved timestamps (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_posture_live.py -q -p no:cacheprovider -rs 2>&1 | tee /tmp/posture-responses-live.log
+          if grep -Eq '[0-9]+ skipped' /tmp/posture-responses-live.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/posture-responses-live.log; then
+            echo '::error::posture response tests must execute against PostgreSQL'
+            exit 1
+          fi
+
       # Expected activity (#2558): the worker reads the tenant's duties through
       # the real store, assesses before the model runs, and the ledger records
       # the assessment with the verdict and on the alert. Includes the
