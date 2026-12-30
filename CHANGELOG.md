@@ -436,6 +436,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   override. The override now requires 1.5.0 or later; the lockfile resolves
   1.6.0 and nothing else changes.
 
+### Security
+
+- **pyarrow moves to 26.0.1** in the API (CVE-2026-111497, an out-of-bounds
+  write in the bundled Brotli decoder). Only pyarrow changed in the lock; the
+  lake and Parquet tests pass on it.
+- **Two html-minifier-terser advisories recorded with their reachability.**
+  GHSA-8hjf-fpv2-qp3w and GHSA-fqqw-8w82-9whr have no patched release. The
+  only copy minifies the docs site's own HTML during the Docusaurus build, so
+  nothing ships it. Both entries in `scripts/security_audit_ignores.txt`
+  expire on 2027-01-31.
+
 ## [25.1.0] - 2026-12-27
 
 ### Added
