@@ -1385,6 +1385,12 @@ jobs:
             exit 1
           fi
 
+      - name: Optional demo imports preserve tenant provisioning (live Postgres)
+        working-directory: services/api
+        env:
+          MSSP_ISOLATION_REQUIRED: '1'
+        run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_provisioning_live.py -v --tb=short'
+
       # Five suites that read DATABASE_URL and skip without a database, and
       # that only ever ran under the unit job's placeholder DSN, where they
       # skip. Run here as the NOBYPASSRLS runtime role: the purge suite had
