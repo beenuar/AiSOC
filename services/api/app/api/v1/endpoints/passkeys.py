@@ -131,7 +131,22 @@ async def _consume_challenge(db: Any, *, encoded: str, purpose: str) -> PasskeyC
 
 def _import_webauthn() -> Any:
     """Import the ``webauthn`` library lazily so the rest of the API can boot
-    even when the optional dependency is missing (e.g. minimal test images)."""
+    even when the optional dependency is missing (e.g. minimal test images).
+
+    Every ceremony starts here, so this is also where an install with no
+    relying party is refused: WebAuthn binds a credential to a domain, and an
+    install reached only by IP address (an ``AISOC_PUBLIC_URL`` with no host
+    name in it) has none. Without this the library raises and the route 500s.
+    """
+    if not (settings.PASSKEY_RP_ID or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Passkeys need the console to be opened by a domain name, and this install is reached by IP "
+                "address only. Add a host name to AISOC_PUBLIC_URL (or set PASSKEY_RP_ID) to use them; "
+                "password sign-in with an authenticator app works without one."
+            ),
+        )
     try:
         import webauthn  # noqa: PLC0415
         from webauthn.helpers import structs as webauthn_structs  # noqa: PLC0415
