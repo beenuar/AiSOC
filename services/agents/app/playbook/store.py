@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .change_journal import ChangeJournal, digest
 from .models import Playbook
 
 logger = logging.getLogger("aisoc.playbook.store")
@@ -92,6 +93,8 @@ class PlaybookStore:
         # points. A caller that needs an isolated store names another directory.
         self._shipped_root = shipped_root or _SHIPPED_FIXTURE_DIR
         self._manifest_path = self._dir / "index.json"
+        #: Confirmed changes waiting to reach the tenant's audit history (#2705).
+        self._journal = ChangeJournal(self._dir / "changes.json")
         self._playbooks: dict[str, Playbook] = {}
         self._load()
 
@@ -159,21 +162,66 @@ class PlaybookStore:
         except Exception as exc:
             logger.error("Failed to load playbooks: %s", exc)
 
-    def _save(self, pending: dict[str, Playbook]) -> None:
-        # Write beside the manifest so replacement is atomic on the same filesystem.
-        # A failed edit must never be visible in memory or included in a later save.
-        data = [pb.model_dump() for pb in pending.values()]
-        tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self._dir, prefix=".index-", delete=False)
+    def _manifest_digest(self) -> str | None:
+        try:
+            return digest(self._manifest_path.read_bytes())
+        except FileNotFoundError:
+            return None
+
+    def _save(self, pending: dict[str, Playbook], change: dict[str, Any] | None = None) -> None:
+        """Replace the index with *pending*, recording *change* if one is given.
+
+        Write beside the manifest so replacement is atomic on the same
+        filesystem. A failed edit must never be visible in memory, included in
+        a later save, or reported to tenant history.
+        """
+        payload = json.dumps([pb.model_dump() for pb in pending.values()], indent=2).encode("utf-8")
+        current = self._manifest_digest()
+        new = digest(payload)
+        if change is not None:
+            entry = {
+                **change,
+                "entry_id": str(uuid.uuid4()),
+                "revision": self._journal.next_revision(current),
+                "occurred_at": datetime.now(UTC).isoformat(),
+            }
+            self._journal.prepare(entry, manifest_digest=new, current_digest=current)
+        tmp = tempfile.NamedTemporaryFile(mode="wb", dir=self._dir, prefix=".index-", delete=False)
         try:
             with tmp:
-                json.dump(data, tmp, indent=2)
+                tmp.write(payload)
                 tmp.flush()
                 os.fsync(tmp.fileno())
             os.replace(tmp.name, self._manifest_path)
         except BaseException:
             Path(tmp.name).unlink(missing_ok=True)
+            if change is not None:
+                self._journal.discard(entry["entry_id"], current_digest=current)
             raise
+        if change is None:
+            self._journal.advance(previous_digest=current, new_digest=new)
         self._playbooks = pending
+
+    # ------------------------------------------------------------------
+    # Change history (#2705)
+    # ------------------------------------------------------------------
+
+    def pending_changes(self) -> list[dict[str, Any]]:
+        """Confirmed changes not yet delivered to tenant history, oldest first."""
+        return self._journal.committed(self._manifest_digest())
+
+    def mark_delivered(self, entry_ids: list[str]) -> None:
+        self._journal.mark_delivered(entry_ids)
+
+    @staticmethod
+    def _change(operation: str, playbook_id: str, tenant_id: str, actor: str | None, request_id: str | None) -> dict[str, Any]:
+        return {
+            "tenant_id": tenant_id,
+            "actor_id": actor,
+            "playbook_id": playbook_id,
+            "operation": operation,
+            "request_id": request_id,
+        }
 
     # ------------------------------------------------------------------
     # CRUD
@@ -217,7 +265,14 @@ class PlaybookStore:
             return None
         return pb
 
-    def create(self, playbook: Playbook, *, tenant_id: str) -> Playbook:
+    def create(
+        self,
+        playbook: Playbook,
+        *,
+        tenant_id: str,
+        actor: str | None = None,
+        request_id: str | None = None,
+    ) -> Playbook:
         now = datetime.now(UTC).isoformat()
         if not playbook.id:
             playbook = playbook.model_copy(update={"id": str(uuid.uuid4())})
@@ -225,10 +280,21 @@ class PlaybookStore:
         # whatever the request body said. Validating a body-supplied owner
         # would leave a value to get wrong; there is no such value.
         playbook = playbook.model_copy(update={"created_at": now, "updated_at": now, "tenant_id": tenant_id})
-        self._save({**self._playbooks, playbook.id: playbook})
+        self._save(
+            {**self._playbooks, playbook.id: playbook},
+            self._change("create", playbook.id, tenant_id, actor, request_id),
+        )
         return playbook
 
-    def update(self, playbook_id: str, data: dict[str, Any], *, tenant_id: str) -> Playbook | None:
+    def update(
+        self,
+        playbook_id: str,
+        data: dict[str, Any],
+        *,
+        tenant_id: str,
+        actor: str | None = None,
+        request_id: str | None = None,
+    ) -> Playbook | None:
         pb = self._playbooks.get(playbook_id)
         if pb is None or not self._owned(pb, tenant_id):
             return None
@@ -236,16 +302,26 @@ class PlaybookStore:
         data = {k: v for k, v in data.items() if k != "tenant_id"}
         data["updated_at"] = now
         updated = pb.model_copy(update=data)
-        self._save({**self._playbooks, playbook_id: updated})
+        self._save(
+            {**self._playbooks, playbook_id: updated},
+            self._change("update", playbook_id, tenant_id, actor, request_id),
+        )
         return updated
 
-    def delete(self, playbook_id: str, *, tenant_id: str) -> bool:
+    def delete(
+        self,
+        playbook_id: str,
+        *,
+        tenant_id: str,
+        actor: str | None = None,
+        request_id: str | None = None,
+    ) -> bool:
         pb = self._playbooks.get(playbook_id)
         if pb is None or not self._owned(pb, tenant_id):
             return False
         pending = self._playbooks.copy()
         del pending[playbook_id]
-        self._save(pending)
+        self._save(pending, self._change("delete", playbook_id, tenant_id, actor, request_id))
         return True
 
     # ------------------------------------------------------------------

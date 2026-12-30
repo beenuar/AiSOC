@@ -49,6 +49,9 @@ SCAN_GLOB = "*.json"
 # playbooks under ``playbooks/packs/v1/`` were never looked at — 32 of them
 # did not match the schema at all.
 RECURSIVE_GLOB = "*.playbook.json"
+# Runtime state the store keeps beside its index, never a playbook: the
+# journal of confirmed changes waiting to reach tenant history.
+SKIP_NAMES = {"changes.json"}
 SKIP_DIR_PARTS = {"node_modules", ".git", ".venv", "venv", "dist", "build"}
 
 
@@ -63,7 +66,7 @@ def collect_files(extra: list[str]) -> list[Path]:
     files: list[Path] = []
     for d in SCAN_DIRS:
         if d.is_dir():
-            files.extend(sorted(d.glob(SCAN_GLOB)))
+            files.extend(p for p in sorted(d.glob(SCAN_GLOB)) if p.name not in SKIP_NAMES)
     for p in REPO_ROOT.rglob(RECURSIVE_GLOB):
         if SKIP_DIR_PARTS.isdisjoint(p.parts):
             files.append(p)

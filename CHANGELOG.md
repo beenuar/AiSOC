@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Microsoft Teams alert notifications** (#2747). An administrator can have
+  alerts at or above a minimum severity, optionally only from chosen detection
+  rules or connector types, posted to a Teams channel through a Workflows
+  webhook as soon as they are raised, whether or not a case is opened. Each
+  alert notifies once, and once more if its severity rises across the
+  threshold. Delivery is queued with the alert write and retried on timeouts,
+  429s and 5xx responses; the settings show the last outcome and how many are
+  waiting. The webhook URL is encrypted, never returned and never logged, only
+  Workflows hosts are accepted, and each tenant's alerts go only to its own
+  webhook. Settings, Notifications has the panel and a test button.
+
+## [25.2.0] - 2026-12-31
+
+### Added
+
 - **Readiness against AI attack agents, measured.** Seven dimensions (see,
   detect, deceive, contain, reduce exposure, govern our own AI, practise), each
   levelled 0 to 3 from what is configured and observed, with its evidence and
@@ -344,6 +359,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   escalation times can come from the run, which is how the containment
   playbook uses the tenant's timing.
 
+- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
+  Security alerts through the Alert Manager API with a partner-level API
+  client configured once: each AiSOC tenant's connector reads only the Acronis
+  customer tenants mapped to it, and any alert from another tenant is dropped
+  and counted, never delivered. A partner client with no customer named is
+  refused with the list of customers it can see. Pages in ascending
+  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
+  without a vendor cursor; keeps severity, device, alert and incident IDs.
+  Read-only. 103 connectors.
+
+- **Playbook changes reach the tenant's audit history** (#2705, asked for by
+  [@samirhvbr](https://github.com/samirhvbr)). Both routes that change a
+  playbook end in the agents service's store, so the store records each
+  confirmed create, edit and delete in a journal beside its index, as part of
+  the same save: a save that fails leaves no entry. The agents service then
+  delivers entries to `POST /api/v1/playbook-steps/change-history`, which only
+  it may call, and the API writes one `playbook.created`, `playbook.updated`
+  or `playbook.deleted` event per entry with the playbook ID, revision and
+  request ID, never the definition. A repeated delivery records one event, an
+  outage keeps entries until the next change or restart, and the operator is
+  named only when that user belongs to the tenant.
+- **Alert correlation for installations without graph relationships** (#2695,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)).
+  `tools/alert_correlation/` links stored alerts to their incidents and cloud
+  accounts in the graph, tenant by tenant, previewing by default and writing
+  with `--apply`. Two incidents are linked only when different connectors
+  report the same full AWS principal ARN within an hour; a shared address,
+  account or short username never links them.
+
 ### Fixed
 
 - **Containment had no scenario for an AI agent's delegated actions.** The two
@@ -385,18 +429,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (or creating it when the zone has none). Each rule carries its own `ref`, so
   its id is read back by that ref. Removal is
   `DELETE /zones/{zone}/rulesets/{ruleset}/rules/{rule}`.
-
-- **Acronis Cyber Protect Cloud connector, for MSPs** (#2688, from #2671).
-  Security alerts through the Alert Manager API with a partner-level API
-  client configured once: each AiSOC tenant's connector reads only the Acronis
-  customer tenants mapped to it, and any alert from another tenant is dropped
-  and counted, never delivered. A partner client with no customer named is
-  refused with the list of customers it can see. Pages in ascending
-  `updated_at` with the boundary's IDs skipped, so nothing is lost or repeated
-  without a vendor cursor; keeps severity, device, alert and incident IDs.
-  Read-only. 103 connectors.
-
-### Fixed
 
 - **Syslog: a year after the timestamp, and quoted pairs, no longer misread.**
   A line such as `Jan 26 16:54:41 2024 host ...` took the year for the
@@ -442,6 +474,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts empty. The writable-paths fix made every store load the shipped
   playbooks, and the atomic-save tests, which merged the same day, expected an
   empty store.
+
+- **Thirty-six audit-trail and concurrency fixes from
+  [@samirhvbr](https://github.com/samirhvbr)** (#2701 to #2738). Remediation
+  and watchlist policy, sandbox consent, chat retention, TAXII publication,
+  source writeback, AI asset sanctions, skill retirement, community publisher
+  keys, marketplace installs, MCP server registrations and detection proposal
+  decisions now each write an audit event against the record's own ID, with
+  identifiers rather than content. Responsibility matrix replacements,
+  detection proposal promotions, rule edits from both detection APIs, webhook
+  replays and AI asset decisions lock their row, so two people saving at once
+  cannot blend their changes. Access review and identity decisions moved onto
+  the tenant session so row-level security applies. Also: playbook saves are
+  written to a temporary file and swapped in, a failed demo import no longer
+  discards a new tenant, a plugin hot reload that fails keeps the loaded one,
+  the weekly digest counts closures and resolutions in its own period and
+  refuses timestamps without a timezone, and a publisher key registered by
+  another publisher is no longer returned to the caller.
+- **ServiceNow incidents past the first 100 in a poll window were dropped**
+  (#2746, [@Toufiqtoufiqbo](https://github.com/Toufiqtoufiqbo)). The poll now
+  follows `sysparm_offset` to the end of the window, bounded and logged at its
+  limit, keeps pages already read when a later one fails, and sorts every page
+  by creation time and `sys_id` so a record updated mid-poll cannot slide
+  between pages.
+- **A failed Orca poll was reported healthy** (#2699,
+  [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). It now raises, so
+  the scheduler records the failure.
+- **Agents and ingest could not write on a read-only root filesystem** (#2698,
+  carried as #2739, [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)).
+  The Helm chart puts playbooks and the ATT&CK bundle under the existing
+  `/tmp` volume, and the store still loads its shipped playbooks when its
+  directory moves. Chart 7.34.1.
+- **The LLM gateway was killed at its 512 MiB memory limit under inference**
+  (#2696, [@DudiPeretz-Orca](https://github.com/DudiPeretz-Orca)). The default
+  limit is 1 GiB.
 
 ### Security
 
