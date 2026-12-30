@@ -15791,6 +15791,64 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/settings/notifications/teams:
+    get:
+      tags:
+      - notifications
+      summary: Get Teams Settings
+      operationId: get_teams_settings_api_v1_settings_notifications_teams_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Teams Settings
+      operationId: put_teams_settings_api_v1_settings_notifications_teams_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamsSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsSettings'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/settings/notifications/teams/test:
+    post:
+      tags:
+      - notifications
+      summary: Send Teams Test
+      description: Send a synthetic card to the saved webhook and report what came
+        back.
+      operationId: send_teams_test_api_v1_settings_notifications_teams_test_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsTestResult'
+      security:
+      - HTTPBearer: []
   /api/v1/operating-model/shifts:
     get:
       tags:
@@ -51045,6 +51103,129 @@ components:
       - status
       - createdAt
       title: TaskResponse
+    TeamsSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: critical
+        rule_ids:
+          items:
+            type: string
+          type: array
+          title: Rule Ids
+        connector_types:
+          items:
+            type: string
+          type: array
+          title: Connector Types
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+        webhook_host:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Webhook Host
+        last_attempt_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Attempt At
+        last_outcome:
+          anyOf:
+          - type: string
+            enum:
+            - delivered
+            - retrying
+            - failed
+          - type: 'null'
+          title: Last Outcome
+        last_status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Last Status Code
+        last_error:
+          type: string
+          title: Last Error
+          default: ''
+        pending:
+          type: integer
+          title: Pending
+          default: 0
+      type: object
+      title: TeamsSettings
+    TeamsSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        rule_ids:
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._:\-]{1,128}$
+          type: array
+          maxItems: 200
+          title: Rule Ids
+        connector_types:
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._:\-]{1,128}$
+          type: array
+          maxItems: 100
+          title: Connector Types
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: TeamsSettingsUpdate
+    TeamsTestResult:
+      properties:
+        delivered:
+          type: boolean
+          title: Delivered
+        status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Status Code
+        error:
+          type: string
+          title: Error
+          default: ''
+      type: object
+      required:
+      - delivered
+      title: TeamsTestResult
     TemplateCreate:
       properties:
         name:
