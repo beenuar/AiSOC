@@ -191,7 +191,16 @@ jobs:
             echo "${area}=${hit}" >> "$GITHUB_OUTPUT"
           }
           decide spine       "${spine_paths}"
-          decide migrations  "${migration_paths}"
+          # Pass the API live suites alongside the shared integration paths.
+          decide migrations  "${migration_paths}" \
+            services/api/tests/test_admin_history_ \
+            services/api/tests/test_business_context_preview_live.py \
+            services/api/tests/test_compliance_collect_live.py \
+            services/api/tests/test_detection_coverage_gaps_live.py \
+            services/api/tests/test_inbox_itsm_live.py \
+            services/api/tests/test_llm_byok_live.py \
+            services/api/tests/test_mssp_delegated_session_live.py \
+            services/api/tests/test_sandbox_consent_live.py
           decide backup      "${backup_paths}"
           decide upgrade     "${upgrade_paths}"
           decide replay      "${replay_paths}"
