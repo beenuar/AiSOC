@@ -44,6 +44,7 @@ from app.core.cors import (
 _CORS_ENV_VARS = (
     "AISOC_CORS_ORIGINS",
     "CORS_ORIGINS",
+    "AISOC_PUBLIC_URL",
     "AISOC_ENV",
     "ENVIRONMENT",
     "APP_ENV",
@@ -96,6 +97,23 @@ class TestResolveCorsOrigins:
             "https://a.example.com",
             "https://b.example.com",
         ]
+
+    def test_the_install_address_is_the_allow_list_when_none_is_configured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # One setting names where users open the console; a cloud or
+        # Kubernetes install must not have to repeat it per service.
+        monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5/, https://aisoc.corp.internal")
+
+        assert resolve_cors_origins() == ["https://10.20.0.5", "https://aisoc.corp.internal"]
+        assert resolve_cors_origins(default=["https://service.local"]) == [
+            "https://10.20.0.5",
+            "https://aisoc.corp.internal",
+        ]
+
+    def test_an_explicit_allow_list_wins_over_the_install_address(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5")
+        monkeypatch.setenv("AISOC_CORS_ORIGINS", "https://tools.corp.internal")
+
+        assert resolve_cors_origins() == ["https://tools.corp.internal"]
 
     def test_default_fallback_when_unset(self) -> None:
         assert resolve_cors_origins() == list(DEFAULT_CORS_ORIGINS)

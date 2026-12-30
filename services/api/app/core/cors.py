@@ -19,7 +19,9 @@ The allow-list is resolved from environment variables, in priority order:
   1. ``AISOC_CORS_ORIGINS`` — canonical, comma-separated.
   2. ``CORS_ORIGINS``       — legacy alias kept for backwards compatibility
                               (some Helm charts and dev scripts still set it).
-  3. ``default`` argument   — service-supplied fallback, or
+  3. ``AISOC_PUBLIC_URL``   — the addresses people open the console at, the
+                              one setting an install names its address in.
+  4. ``default`` argument   — service-supplied fallback, or
                               :data:`DEFAULT_CORS_ORIGINS` if not provided.
 
 The defaults cover local development only (``localhost:3000`` / ``:3001`` and
@@ -109,13 +111,18 @@ def resolve_cors_origins(
 ) -> list[str]:
     """Resolve the CORS allow-list from environment.
 
-    Priority: ``AISOC_CORS_ORIGINS`` > ``CORS_ORIGINS`` > ``default``
-    (or :data:`DEFAULT_CORS_ORIGINS`).
+    Priority: ``AISOC_CORS_ORIGINS`` > ``CORS_ORIGINS`` >
+    ``AISOC_PUBLIC_URL`` > ``default`` (or :data:`DEFAULT_CORS_ORIGINS`).
     """
     for env_name in ("AISOC_CORS_ORIGINS", "CORS_ORIGINS"):
         origins = _split_origins(os.getenv(env_name))
         if origins:
             return origins
+    # A browser sends an origin with no trailing slash, so one written with
+    # it would never match.
+    public = [origin.rstrip("/") for origin in _split_origins(os.getenv("AISOC_PUBLIC_URL"))]
+    if public:
+        return public
     if default is not None:
         return list(default)
     return list(DEFAULT_CORS_ORIGINS)
