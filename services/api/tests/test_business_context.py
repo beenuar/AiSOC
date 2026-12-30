@@ -78,7 +78,7 @@ from app.services.business_context.models import (
     RuleAction,
     RuleCondition,
 )
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -96,8 +96,7 @@ def _isolate_state() -> None:
 
 
 def _user(tenant_id: uuid.UUID | None = None) -> SimpleNamespace:
-    """Auth stand-in; the endpoint only reads ``tenant_id`` and the
-    permission helper."""
+    """Auth stand-in for permission and attribution checks."""
 
     async def _allow(_perm: str, _db: Any) -> None:
         return None
@@ -106,6 +105,8 @@ def _user(tenant_id: uuid.UUID | None = None) -> SimpleNamespace:
         tenant_id=tenant_id or uuid.uuid4(),
         user_id=uuid.uuid4(),
         role="admin",
+        email="operator@example.test",
+        api_key_prefix=None,
         require_permission_db=_allow,
     )
 
@@ -517,9 +518,15 @@ def _db() -> MagicMock:
     db = MagicMock()
     result = MagicMock()
     result.first.return_value = None
+    result.mappings.return_value.one.return_value = {"head_hash": None, "next_index": 1}
+    db.begin_nested = AsyncMock()
     db.execute = AsyncMock(return_value=result)
     db.commit = AsyncMock()
     return db
+
+
+def _request() -> Request:
+    return Request({"type": "http", "headers": []})
 
 
 def _run(coro):  # type: ignore[no-untyped-def]
@@ -558,6 +565,7 @@ class TestEndpoints:
                 endpoint.ReplaceRulesRequest(yaml=yaml_text),
                 user,
                 _db(),
+                _request(),
             )
         )
         assert env.yaml == yaml_text
@@ -577,6 +585,7 @@ class TestEndpoints:
                     endpoint.ReplaceRulesRequest(yaml="id: BAD\nthen: { tag: t }"),
                     user,
                     _db(),
+                    _request(),
                 )
             )
         assert exc_info.value.status_code == 422
@@ -599,6 +608,7 @@ class TestEndpoints:
                 endpoint.ReplaceRulesRequest(yaml=seed),
                 user,
                 _db(),
+                _request(),
             )
         )
         # Patch rule-a only.
@@ -610,6 +620,7 @@ class TestEndpoints:
                 ),
                 user,
                 _db(),
+                _request(),
             )
         )
         rules_by_id = {r.id: r for r in env.rules}
@@ -627,6 +638,7 @@ class TestEndpoints:
                     endpoint.UpdateRuleRequest(yaml=("id: rule-other\nwhen: { field: x, op: eq, value: 1 }\nthen: { tag: t }\n")),
                     user,
                     _db(),
+                    _request(),
                 )
             )
         assert exc_info.value.status_code == 422
@@ -648,9 +660,10 @@ class TestEndpoints:
                 endpoint.ReplaceRulesRequest(yaml=seed),
                 user,
                 _db(),
+                _request(),
             )
         )
-        result = _run(endpoint.delete_rule("drop", user, _db()))
+        result = _run(endpoint.delete_rule("drop", user, _db(), _request()))
         assert result is None
         env = _run(endpoint.get_rules(user, _db()))
         assert [r.id for r in env.rules] == ["keep"]
@@ -658,7 +671,7 @@ class TestEndpoints:
     def test_delete_404_when_rule_missing(self) -> None:
         user = _user()
         with pytest.raises(HTTPException) as exc_info:
-            _run(endpoint.delete_rule("never-existed", user, _db()))
+            _run(endpoint.delete_rule("never-existed", user, _db(), _request()))
         assert exc_info.value.status_code == 404
 
     def test_preview_against_supplied_alerts(self) -> None:
@@ -737,6 +750,7 @@ class TestEndpoints:
                 endpoint.ReplaceRulesRequest(yaml=yaml_text),
                 user,
                 _db(),
+                _request(),
             )
         )
         engine = get_engine()
