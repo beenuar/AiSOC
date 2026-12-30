@@ -89,3 +89,28 @@ async def test_first_page_failure_still_raises(monkeypatch: pytest.MonkeyPatch) 
     _patch_client(monkeypatch, handler)
     with pytest.raises(httpx.HTTPStatusError):
         await _connector().fetch_alerts()
+
+
+@pytest.mark.asyncio
+async def test_every_page_is_read_in_one_stable_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Offset paging needs a fixed order, or a row can move between pages.
+
+    Without an ORDERBY the instance may return rows in any order, so an
+    incident updated while the poll pages through the window can slide from
+    page two to page one and be skipped. Sorting on the immutable creation time,
+    with the unique sys_id breaking ties, keeps every page aligned.
+    """
+    queries: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        queries.append(request.url.params["sysparm_query"])
+        offset = int(request.url.params["sysparm_offset"])
+        batch = [_incident(i) for i in range(offset, min(offset + 100, 150))]
+        return httpx.Response(200, json={"result": batch})
+
+    _patch_client(monkeypatch, handler)
+    await _connector().fetch_alerts(since_seconds=300)
+
+    assert len(queries) == 2
+    assert len(set(queries)) == 1
+    assert queries[0].endswith("^ORDERBYsys_created_on^ORDERBYsys_id")

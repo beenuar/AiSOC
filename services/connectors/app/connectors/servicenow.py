@@ -161,7 +161,10 @@ class ServiceNowConnector(BaseConnector):
                     f"{self._base_url}/api/now/table/incident",
                     headers=self._auth_header(),
                     params={
-                        "sysparm_query": f"sys_created_on>={since}^ORsys_updated_on>={since}",
+                        # Offset paging needs a fixed order, or a row updated mid-poll can
+                        # slide between pages. Creation time never changes and sys_id
+                        # is unique, so together they keep every page aligned.
+                        "sysparm_query": (f"sys_created_on>={since}^ORsys_updated_on>={since}^ORDERBYsys_created_on^ORDERBYsys_id"),
                         "sysparm_limit": page_size,
                         "sysparm_offset": page * page_size,
                         "sysparm_display_value": "true",
