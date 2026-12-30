@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.alert import Alert
 from app.models.case import Case
 from app.models.remediation import RemediationGateLog
+from app.services.alert_status import unresolved_filter
 
 # ---------------------------------------------------------------------------
 # Output schemas (Pydantic) — what the endpoint actually returns.
@@ -603,7 +604,7 @@ async def _count_alert_outcomes(db: AsyncSession, tenant_id: uuid.UUID, start: d
     """Include this period's resolutions of older alerts without loading them into the new-alert cohort."""
     result = await db.execute(
         select(
-            func.count().filter(Alert.status.not_in(("resolved", "fp", "closed"))),
+            func.count().filter(unresolved_filter(Alert.status)),
             func.count().filter(Alert.created_at < start, Alert.resolved_at >= start, Alert.resolved_at < end),
         ).where(Alert.tenant_id == tenant_id, Alert.created_at < end)
     )

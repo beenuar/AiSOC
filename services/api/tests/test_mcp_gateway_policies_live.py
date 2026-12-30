@@ -158,7 +158,8 @@ async def test_write_read_back_audit_and_isolation(api) -> None:
 
     deleted = await client.delete(f"{URL}/support-bot")
     assert deleted.status_code == 204
-    assert (await client.get(f"{URL}/support-bot")).status_code == 404
+    deleted = await client.get(f"{URL}/support-bot")
+    assert deleted.status_code == 404
     deleted_again = await client.delete(f"{URL}/support-bot")
     assert deleted_again.status_code == 404
 
@@ -173,7 +174,8 @@ async def test_bad_policies_are_refused(api) -> None:
         {"allowedTools": {"github": ["rm -rf"]}},
     ):
         assert (await client.put(f"{URL}/support-bot", json=bad)).status_code == 422, bad
-    assert (await client.put(f"{URL}/bad agent", json={})).status_code == 422
+    deleted = await client.put(f"{URL}/bad agent", json={})
+    assert deleted.status_code == 422
 
 
 @pytest.mark.parametrize("service", [False, True])
@@ -203,9 +205,12 @@ async def test_registry_audit_survives_removing_the_server(api, monkeypatch, ser
     path = f"{url}/{server_id}"
     updated = await client.patch(path, json={"enabled": True, "args": ["hidden"], "label": "private"})
     assert updated.status_code == 200, updated.text
-    assert (await client.patch(path, json={"enabled": True})).status_code == 200
-    assert (await client.delete(path)).status_code == 204
-    assert (await client.delete(path)).status_code == 404
+    deleted = await client.patch(path, json={"enabled": True})
+    assert deleted.status_code == 200
+    deleted = await client.delete(path)
+    assert deleted.status_code == 204
+    deleted = await client.delete(path)
+    assert deleted.status_code == 404
     async with seed.connect() as conn:
         rows = (
             await conn.execute(

@@ -22,8 +22,12 @@ def client() -> TestClient:
     app.include_router(reports.router, prefix="/api/v1")
     user = CurrentUser(uuid.uuid4(), uuid.uuid4(), "admin", "reader@example.test")
     app.dependency_overrides[get_current_user] = lambda: user
+
     # An unbound session is enough. Invalid windows must never execute a query.
-    app.dependency_overrides[get_db] = lambda: AsyncSession()
+    def _session() -> AsyncSession:
+        return AsyncSession()
+
+    app.dependency_overrides[get_db] = _session
     return TestClient(app)
 
 

@@ -139,14 +139,16 @@ async def test_rule_history_survives_removal(api, console: bool, service_key: bo
         assert refused.status_code == 409, refused.text
     updated = await client.patch(f"{path}/{rule_id}", json=edit)
     assert updated.status_code == 200, updated.text
-    assert (await client.delete(f"{path}/{rule_id}")).status_code == 204
+    deleted = await client.delete(f"{path}/{rule_id}")
+    assert deleted.status_code == 204
 
     async with seed.connect() as conn:
         rows = (await conn.execute(text("SELECT * FROM audit_log WHERE tenant_id=:t ORDER BY chain_index"), {"t": tenant})).all()
         actor = await conn.scalar(text("SELECT id FROM users WHERE tenant_id=:t"), {"t": tenant})
     if not service_key:
         # The refused activation has only the middleware failure record.
-        assert rows.pop(1).metadata["status_code"] == 409
+        rejected = rows.pop(1)
+        assert rejected.metadata["status_code"] == 409
     assert [(r.action, r.changes) for r in rows] == [
         ("detections:create", {"version": 1, "is_builtin": False, "is_active": False}),
         ("detections:update", {"version": 2, "is_builtin": False, "is_active": False, "fields": ["rule_body", "severity"]}),
@@ -222,7 +224,8 @@ async def test_a_custom_rule_cannot_be_activated_without_a_positive_and_a_benign
 
     added = await client.post(f"/api/v1/rules/{rule['id']}/fixtures", json=[POSITIVE])
     assert added.status_code == 201, added.text
-    assert (await client.patch(f"/api/v1/rules/{rule['id']}", json={"status": "active"})).status_code == 409
+    deleted = await client.patch(f"/api/v1/rules/{rule['id']}", json={"status": "active"})
+    assert deleted.status_code == 409
 
     added = await client.post(f"/api/v1/rules/{rule['id']}/fixtures", json=[NEGATIVE])
     view = added.json()
@@ -322,7 +325,8 @@ async def test_the_console_doors_hold_the_same_line(api) -> None:
     )
     assert created.status_code == 201, created.text
     rid = created.json()["id"]
-    assert (await client.patch(f"/api/v1/detection/rules/{rid}", json={"body": BROKEN})).status_code == 409
+    deleted = await client.patch(f"/api/v1/detection/rules/{rid}", json={"body": BROKEN})
+    assert deleted.status_code == 409
 
     bare = await client.post("/api/v1/detection/rules", json={"name": "Draft", "language": "sigma", "body": ROOT_LOGIN, "enabled": False})
     assert bare.status_code == 201
@@ -388,7 +392,8 @@ async def test_proposal_decision_and_promotion_have_separate_actors(api, monkeyp
         rule_id = promoted.json()["promoted_rule_id"]
         assert rule_id and (base_id is None or base_id == rule_id)
         expected.append(("detection_proposal.promote", author, {"rule_id": rule_id, "operation": outcome, "version": 2 if base_id else 1}))
-        assert (await client.post(f"{path}/promote")).status_code == 412
+        deleted = await client.post(f"{path}/promote")
+        assert deleted.status_code == 412
 
     async with seed.connect() as conn:
         rows = (
@@ -405,14 +410,16 @@ async def test_proposal_decision_and_promotion_have_separate_actors(api, monkeyp
 async def test_the_last_fixture_of_a_kind_cannot_be_removed_from_an_active_rule(api) -> None:
     client, _seed, _tenant = api
     rule = await _create(client, fixtures=[POSITIVE, NEGATIVE])
-    assert (await client.patch(f"/api/v1/rules/{rule['id']}", json={"status": "active"})).status_code == 200
+    deleted = await client.patch(f"/api/v1/rules/{rule['id']}", json={"status": "active"})
+    assert deleted.status_code == 200
     listed = (await client.get(f"/api/v1/rules/{rule['id']}/fixtures")).json()
     negative = next(f for f in listed["fixtures"] if f["kind"] == "negative")
     resp = await client.delete(f"/api/v1/rules/{rule['id']}/fixtures/{negative['id']}")
     assert resp.status_code == 409
     # And a fixture the active body fails is not added to it.
     failing = {"kind": "positive", "event": {"event_name": "AssumeRole", "user_type": "Root"}}
-    assert (await client.post(f"/api/v1/rules/{rule['id']}/fixtures", json=[failing])).status_code == 409
+    deleted = await client.post(f"/api/v1/rules/{rule['id']}/fixtures", json=[failing])
+    assert deleted.status_code == 409
 
 
 async def test_fixtures_are_tenant_scoped_rows(api) -> None:
@@ -433,7 +440,8 @@ async def test_tuning_a_builtin_does_not_make_its_compiled_body_editable(api) ->
     builtin = builtin_rules()[0]
     rule_id = uuid_for(builtin.source_id, tenant)
     path = f"/api/v1/rules/{rule_id}"
-    assert (await client.patch(path, json={"rule_body": "replacement"})).status_code == 409
+    deleted = await client.patch(path, json={"rule_body": "replacement"})
+    assert deleted.status_code == 409
 
     tuned = await client.patch(f"/api/v1/detection/rules/{rule_id}", json={"enabled": False})
     assert tuned.status_code == 200, tuned.text

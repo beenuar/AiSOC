@@ -298,7 +298,8 @@ async def test_failed_reload_keeps_the_last_working_plugin(tmp_path, monkeypatch
     async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://testserver") as client:
         failed = await client.post(path + "/reload")
         assert failed.status_code == 400
-        assert (await client.get(path)).status_code == 200
+        deleted = await client.get(path)
+        assert deleted.status_code == 200
         assert manager.list_plugins() == [original]
         assert (await manager.run_any("test.staged", {}))["enriched"]
         assert sys.modules["aisoc_plugin_test_staged"] is module
@@ -311,8 +312,10 @@ async def test_failed_reload_keeps_the_last_working_plugin(tmp_path, monkeypatch
         assert retried.json()["manifest"]["version"] == "1.1.0"
         assert retried.json()["enabled"] is False
         assert (await client.post(path + "/enable")).json()["enabled"] is True
-        assert (await client.delete(path)).status_code == 204
-        assert (await client.get(path)).status_code == 404
+        deleted = await client.delete(path)
+        assert deleted.status_code == 204
+        deleted = await client.get(path)
+        assert deleted.status_code == 404
 
 
 @pytest.mark.asyncio

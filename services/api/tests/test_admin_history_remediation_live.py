@@ -79,7 +79,8 @@ async def test_policy_history_survives_edits_and_exception_removal(monkeypatch: 
                     assert row["actor_id"] == actor and row["actor_email"] == email
                     assert row["metadata"]["request_id"] == request_id
                     assert row["metadata"]["auth_method"] == "session"
-                assert (await client.delete(f"{path}/whitelist/{entry_id}")).status_code == 404
+                deleted = await client.delete(f"{path}/whitelist/{entry_id}")
+                assert deleted.status_code == 404
                 removals = await conn.execute(query.where(AuditLog.action == "remediation.whitelist.remove"))
                 assert removals.mappings().one() == rows[-1]
     finally:

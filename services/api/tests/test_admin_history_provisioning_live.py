@@ -14,7 +14,7 @@ from app.models.connector import Connector
 from app.models.tenant import Tenant, User
 from app.models.waitlist import WaitlistEntry
 from app.services.tenant_provision import provisioner
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -27,6 +27,16 @@ async def test_failed_demo_import_is_rolled_back_without_losing_the_tenant(monke
             pytest.fail("PostgreSQL is required")
         pytest.skip("requires migrated PostgreSQL")
     engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
+    # The unit job sets a placeholder Postgres DSN with nothing behind it, so a
+    # postgres scheme alone does not mean a database is there.
+    try:
+        async with engine.connect() as probe:
+            await probe.execute(text("SELECT 1"))
+    except OSError as exc:
+        await engine.dispose()
+        if os.getenv("MSSP_ISOLATION_REQUIRED") == "1":
+            pytest.fail(f"PostgreSQL is required but unavailable: {exc}")
+        pytest.skip(f"PostgreSQL unavailable ({type(exc).__name__})")
     entry = uuid.uuid4()
     email = f"owner-{entry.hex}@example.test"
     principal = deps.CurrentUser(uuid.uuid4(), uuid.uuid4(), "admin", "operator@example.test")

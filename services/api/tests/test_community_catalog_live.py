@@ -189,11 +189,13 @@ async def test_publisher_registration_receipts(fresh_processes, monkeypatch, ret
                 assert key["label"] == label
                 assert (await client.get(route)).json() == [key]
             path = f"{route}/{key['fingerprint']}"
-            assert (await client.delete(path)).status_code == 204
+            deleted = await client.delete(path)
+            assert deleted.status_code == 204
             if retry_revoked:
                 retry = await client.post(route, json={"public_key_pem": pem, "label": "retry"})
                 assert retry.status_code == 409
-                assert (await client.delete(path)).status_code == 404
+                deleted = await client.delete(path)
+                assert deleted.status_code == 404
             assert (await client.get(route)).json() == []
         saved = (
             await conn.execute(

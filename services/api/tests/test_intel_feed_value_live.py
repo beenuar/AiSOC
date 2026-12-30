@@ -193,5 +193,6 @@ async def test_registered_rows_return_timestamps_on_create_and_list(api, resourc
         assert created["last_polled_at"] is None
         polled = next(r for r in listed.json() if r["name"] == "feed-empty")
         assert datetime.fromisoformat(polled["last_polled_at"]).tzinfo is not None
-        assert (await api.delete(f"{path}/{created['id']}")).status_code == 204
+        deleted = await api.delete(f"{path}/{created['id']}")
+        assert deleted.status_code == 204
         assert all(r["id"] != created["id"] for r in (await api.get(path)).json())
