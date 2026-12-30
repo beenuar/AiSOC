@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.api.v1.detection_audit import audit_rule_change
 from app.models.detection_rule import DetectionRule
 from app.services import rule_fixtures
 from app.services.audit import emit_audit
@@ -327,6 +328,7 @@ async def create_rule_compat(
     body: CreateBody,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> FrontendDetectionRule:
     """Create a tenant-owned detection rule using the frontend shape."""
     rule = DetectionRule(
@@ -357,6 +359,7 @@ async def create_rule_compat(
     except FixtureGateRefusal as exc:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.detail()) from exc
+    await audit_rule_change(db, http_request, current_user, rule, "create")
     await db.commit()
     await db.refresh(rule)
     return _to_frontend(rule)
@@ -387,6 +390,7 @@ async def update_rule_compat(
     body: UpdateBody,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> FrontendDetectionRule:
     """Update a tenant-owned rule, or record a tuning decision on a built-in.
 
@@ -401,9 +405,13 @@ async def update_rule_compat(
     stored, because the engine loads the artefact and would ignore the edit
     while the console displayed it as applied.
     """
-    stmt = select(DetectionRule).where(
-        DetectionRule.id == rule_id,
-        DetectionRule.tenant_id == current_user.tenant_id,
+    stmt = (
+        select(DetectionRule)
+        .with_for_update()
+        .where(
+            DetectionRule.id == rule_id,
+            DetectionRule.tenant_id == current_user.tenant_id,
+        )
     )
     rule = (await db.execute(stmt)).scalar_one_or_none()
 
@@ -449,16 +457,16 @@ async def update_rule_compat(
     except FixtureGateRefusal as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail()) from exc
     if updates:
+        changed_fields = [key for key, value in updates.items() if getattr(rule, key) != value]
         updates["author"] = current_user.email or str(current_user.user_id)
-
-    if updates:
         updates["updated_at"] = datetime.now(UTC)
         updates["version"] = (rule.version or 1) + 1
         await db.execute(
             update(DetectionRule).where(DetectionRule.id == rule_id, DetectionRule.tenant_id == current_user.tenant_id).values(**updates)
         )
-        await db.commit()
         await db.refresh(rule)
+        await audit_rule_change(db, http_request, current_user, rule, "update", fields=changed_fields)
+        await db.commit()
 
     return _to_frontend(rule)
 
@@ -472,11 +480,16 @@ async def delete_rule_compat(
     rule_id: uuid.UUID,
     current_user: Annotated[AuthUser, Depends(require_permission("rules:write"))],
     db: DBSession,
+    http_request: Request,
 ) -> None:
     """Delete a tenant-owned rule."""
-    stmt = select(DetectionRule).where(
-        DetectionRule.id == rule_id,
-        DetectionRule.tenant_id == current_user.tenant_id,
+    stmt = (
+        select(DetectionRule)
+        .with_for_update()
+        .where(
+            DetectionRule.id == rule_id,
+            DetectionRule.tenant_id == current_user.tenant_id,
+        )
     )
     rule = (await db.execute(stmt)).scalar_one_or_none()
     if rule is None:
@@ -485,6 +498,7 @@ async def delete_rule_compat(
             detail="Rule not found or cannot be deleted",
         )
     await db.delete(rule)
+    await audit_rule_change(db, http_request, current_user, rule, "delete")
     await db.commit()
 
 

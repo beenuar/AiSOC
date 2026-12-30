@@ -16,6 +16,7 @@ import uuid
 import httpx
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -60,7 +61,7 @@ async def api():
             pytest.fail(f"database did not answer: {type(exc).__name__}: {exc}")
         pytest.skip(f"no database: {type(exc).__name__}")
 
-    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
     from app.db.database import engine as app_engine
     from app.main import app
 
@@ -81,7 +82,11 @@ async def api():
             {"id": user_id, "t": tenant, "e": user.email},
         )
     previous = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: user
+
+    async def operator(request: Request) -> CurrentUser:
+        return _record_authenticated_principal(request, user)
+
+    app.dependency_overrides[get_current_user] = operator
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
             yield client, seed, tenant
@@ -101,6 +106,110 @@ async def _create(client: httpx.AsyncClient, **extra) -> dict:
     resp = await client.post("/api/v1/rules", json=body)
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+@pytest.mark.parametrize("console", [False, True])
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_rule_history_survives_removal(api, console: bool, service_key: bool) -> None:
+    from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
+    from app.main import app
+
+    client, seed, tenant = api
+    path = "/api/v1/rules"
+    definition: dict = {"name": "Draft", "category": "cloud", "rule_language": "sigma", "rule_body": ROOT_LOGIN}
+    edit = {"rule_body": BROKEN, "severity": "low", "name": "Draft"}
+    if console:
+        path = "/api/v1/detection/rules"
+        definition = {"name": "Draft", "language": "sigma", "body": ROOT_LOGIN, "enabled": False}
+        edit = {"body": BROKEN, "severity": "low", "name": "Draft"}
+    if service_key:
+        # A service key has no user row to reference from the audit log.
+        async def service(request: Request) -> CurrentUser:
+            user = CurrentUser(tenant, tenant, "api_service", "api-key:fixture", scopes=["rules:write"], api_key_prefix="fixture")
+            return _record_authenticated_principal(request, user)
+
+        app.dependency_overrides[get_current_user] = service
+
+    created = await client.post(path, json=definition)
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+    if not service_key:
+        activation = {"enabled": True} if console else {"status": "active"}
+        refused = await client.patch(f"{path}/{rule_id}", json=activation)
+        assert refused.status_code == 409, refused.text
+    updated = await client.patch(f"{path}/{rule_id}", json=edit)
+    assert updated.status_code == 200, updated.text
+    assert (await client.delete(f"{path}/{rule_id}")).status_code == 204
+
+    async with seed.connect() as conn:
+        rows = (await conn.execute(text("SELECT * FROM audit_log WHERE tenant_id=:t ORDER BY chain_index"), {"t": tenant})).all()
+        actor = await conn.scalar(text("SELECT id FROM users WHERE tenant_id=:t"), {"t": tenant})
+    if not service_key:
+        # The refused activation has only the middleware failure record.
+        assert rows.pop(1).metadata["status_code"] == 409
+    assert [(r.action, r.changes) for r in rows] == [
+        ("detections:create", {"version": 1, "is_builtin": False, "is_active": False}),
+        ("detections:update", {"version": 2, "is_builtin": False, "is_active": False, "fields": ["rule_body", "severity"]}),
+        ("detections:delete", {"version": 2, "is_builtin": False, "is_active": False}),
+    ]
+    for row in rows:
+        assert (row.resource, row.resource_id) == ("detection_rule", rule_id)
+        assert row.actor_id == (None if service_key else actor)
+        if service_key:
+            assert row.metadata["api_key_prefix"] == "fixture"
+
+
+@pytest.mark.parametrize("operation", ["patch", "delete"])
+async def test_concurrent_console_and_api_writes_record_only_committed_versions(api, operation: str) -> None:
+    client, seed, tenant = api
+    rule_id = (await _create(client))["id"]
+    paths = [f"/api/v1/rules/{rule_id}", f"/api/v1/detection/rules/{rule_id}"]
+
+    # Hold the row until both requests have reached the database. Waiting
+    # for two blocked connections avoids relying on scheduler timing.
+    async with asyncio.TaskGroup() as group:
+        async with seed.begin() as gate:
+            await gate.execute(
+                text("SELECT id FROM detection_rules WHERE tenant_id=:t AND id=:id FOR UPDATE"),
+                {"t": tenant, "id": uuid.UUID(rule_id)},
+            )
+            if operation == "patch":
+                requests = [group.create_task(client.patch(path, json={"name": f"Edit {i}"})) for i, path in enumerate(paths)]
+            else:
+                requests = [group.create_task(client.delete(path)) for path in paths]
+            waiting = text(
+                "SELECT COUNT(DISTINCT pid) FROM pg_locks WHERE relation = 'detection_rules'::regclass "
+                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) "
+                "AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0"
+            )
+            async with asyncio.timeout(10):
+                while await gate.scalar(waiting) < 2:
+                    await asyncio.sleep(0.01)
+
+    async with seed.connect() as conn:
+        version = await conn.scalar(
+            text("SELECT version FROM detection_rules WHERE tenant_id=:t AND id=:id"),
+            {"t": tenant, "id": uuid.UUID(rule_id)},
+        )
+        events = (
+            await conn.execute(
+                text(
+                    "SELECT action, changes FROM audit_log WHERE tenant_id=:t "
+                    "AND resource='detection_rule' AND resource_id=:id ORDER BY chain_index"
+                ),
+                {"t": tenant, "id": rule_id},
+            )
+        ).all()
+    codes = sorted(task.result().status_code for task in requests)
+    history = [(row.action, row.changes["version"]) for row in events]
+    if operation == "patch":
+        assert codes == [200, 200]
+        assert version == 3
+        assert history == [("detections:create", 1), ("detections:update", 2), ("detections:update", 3)]
+    else:
+        assert codes == [204, 404]
+        assert version is None
+        assert history == [("detections:create", 1), ("detections:delete", 1)]
 
 
 async def test_a_custom_rule_cannot_be_activated_without_a_positive_and_a_benign_fixture(api) -> None:
