@@ -511,8 +511,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   app's ua-parser-js moves from 0.7.41 to 0.7.42, and minimatch 11 resolves to
   11.0.31 in the root, mobile and realtime lockfiles (GHSA-p9q2-3w37-w9wr,
   fixed 11.0.25). Overrides in the root and mobile `package.json` keep them
-  there. The mobile app's tar stays on 7.5.24: its advisories are fixed only
-  in tar 8, and Expo SDK 54's CLI fails to unpack its native template with it.
+  there.
+- **The mobile app moves to Expo SDK 55**, React Native 0.83 and React 19.2,
+  which removes tar from its dependency tree: Expo's CLI stopped depending on
+  it in SDK 55, so the eleven node-tar advisories (fixed only in tar 8, which
+  SDK 54's CLI could not use) no longer apply. SDK 55's CLI brings zod 3.25,
+  which GHSA-mrhx-c7xc-m3w5 covers with a fix only in 4.6.6; an override
+  resolves it to 4.6.7, and the CLI's schemas use only APIs zod 4 keeps.
+- **Six more html-minifier-terser advisories** (GHSA-w94h-pxwq-2r67,
+  GHSA-64vc-xmc6-68xc, GHSA-rhj3-8v7v-9x9v, GHSA-8qm5-hj8f-2jcg,
+  GHSA-xwg2-h89f-j6f4, GHSA-xj2w-hgmw-33h3) cover every release through
+  8.0.0, and the maintained fork is affected too. Each needs attacker-supplied
+  HTML or options the docs build does not set; the only copies run in the
+  Docusaurus build over the site's own pages.
 
 ## [25.1.0] - 2026-12-27
 

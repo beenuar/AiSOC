@@ -13,22 +13,23 @@
   },
   "dependencies": {
     "@aisoc/sdk": "file:../../packages/sdk-ts",
-    "expo": "^54.0.0",
-    "expo-constants": "^18.0.0",
-    "expo-device": "^8.0.0",
-    "expo-linking": "^8.0.0",
-    "expo-local-authentication": "^17.0.0",
-    "expo-notifications": "^0.32.0",
-    "expo-router": "^6.0.0",
-    "expo-secure-store": "^15.0.0",
-    "expo-status-bar": "^3.0.0",
-    "react": "19.1.0",
-    "react-native": "0.81.4",
-    "react-native-safe-area-context": "~5.6.0",
-    "react-native-screens": "~4.16.0"
+    "expo": "~55.0.32",
+    "expo-constants": "~55.0.17",
+    "expo-device": "~55.0.21",
+    "expo-font": "~55.0.8",
+    "expo-linking": "~55.0.17",
+    "expo-local-authentication": "~55.0.18",
+    "expo-notifications": "~55.0.27",
+    "expo-router": "~55.0.18",
+    "expo-secure-store": "~55.0.18",
+    "expo-status-bar": "~55.0.6",
+    "react": "19.2.0",
+    "react-native": "0.83.10",
+    "react-native-safe-area-context": "~5.6.2",
+    "react-native-screens": "~4.23.0"
   },
   "devDependencies": {
-    "@types/react": "~19.1.0",
+    "@types/react": "~19.2.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   },
@@ -51,7 +52,8 @@
       "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8",
       "semver@>=6.0.0 <6.3.2": ">=6.3.2 <7",
       "vite@>=8.3.0 <8.3.7": ">=8.3.7 <8.4.0",
-      "ua-parser-js@<1": ">=0.7.42 <1"
+      "ua-parser-js@<1": ">=0.7.42 <1",
+      "zod@<4.6.6": ">=4.6.6 <5"
     }
   }
 }
