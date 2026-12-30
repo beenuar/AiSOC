@@ -9,7 +9,7 @@ Two halves:
   the API's idempotency makes harmless.
 
 The API side of the contract (one audit event per entry ID, service token
-only) is held by ``services/api/tests/test_playbook_change_history.py``.
+only) is held by ``services/api/tests/test_playbook_change_history_live.py``.
 """
 
 from __future__ import annotations
