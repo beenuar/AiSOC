@@ -24,14 +24,14 @@ from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import CurrentUser
 from app.api.v1.endpoints.alert_writeback import optional_user, service_token_valid
 from app.db.database import get_db
 from app.db.rls import set_rls_context
-from app.services import agentic_containment, execution_switches, playbook_references
+from app.services import agentic_containment, execution_switches, playbook_change_history, playbook_references
 from app.services import responsibility as responsibility_svc
 from app.services.playbook_step_dispatch import dispatch_step
 
@@ -302,3 +302,58 @@ async def record_containment_run(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     await db.commit()
     return {"id": record_id}
+
+
+class PlaybookChangeEntry(BaseModel):
+    """One confirmed playbook change, as the agents service journalled it (#2705)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entry_id: uuid.UUID
+    tenant_id: uuid.UUID
+    #: The verified console user who made the change, or ``None`` for a
+    #: service-key caller.
+    actor_id: uuid.UUID | None = None
+    playbook_id: str = Field(..., min_length=1, max_length=200)
+    operation: Literal["create", "update", "delete"]
+    revision: int = Field(..., ge=1)
+    request_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    occurred_at: datetime
+
+
+@router.post(
+    "/change-history",
+    summary="Record a confirmed playbook change in the tenant's audit history (the agents service only)",
+)
+async def record_playbook_change(
+    body: PlaybookChangeEntry,
+    user: Annotated[CurrentUser | None, Depends(optional_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_aisoc_service_token: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Written by the agents service after it saves a playbook.
+
+    Both routes that change a playbook end in the agents service's store, so
+    that is where a confirmed change is known. This records it as one audit
+    event in the tenant's history, naming the playbook, the operation, a
+    revision number and the request, never the definition.
+
+    Only the agents service peer may write one; a session is refused whatever
+    it holds, because an entry is a claim that a change was saved. Delivering
+    the same entry again is acknowledged without a second event.
+    """
+    tenant_id = _resolve_reference_caller(body.tenant_id, user, x_aisoc_service_token)
+    await set_rls_context(db, tenant_id)
+    recorded = await playbook_change_history.record_change(
+        db,
+        tenant_id,
+        entry_id=body.entry_id,
+        actor_id=body.actor_id,
+        playbook_id=body.playbook_id,
+        operation=body.operation,
+        revision=body.revision,
+        request_id=body.request_id,
+        occurred_at=body.occurred_at,
+    )
+    await db.commit()
+    return {"entry_id": str(body.entry_id), "recorded": recorded}
