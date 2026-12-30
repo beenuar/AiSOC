@@ -91,7 +91,22 @@ The install takes about 15 minutes; progress is in
    bring your own certificate; see [Install address](public-url.md)).
 3. Sign in with your email and the password from the secret store.
 
-Upgrade on the VM with `cd /opt/aisoc && make upgrade`. Remove everything by
-deleting the stack, resource group, Terraform state (`terraform destroy`) or
-OCI stack. What each template creates is listed in
+## Running it
+
+Everything below runs on the VM, in `/opt/aisoc`, where the install recorded
+its compose files and profile in `.env` so each command uses the same stack:
+
+- **Upgrade:** `make upgrade` backs up, applies migrations and restarts on the
+  release `AISOC_VERSION` names in `.env`.
+- **Health:** `make doctor`.
+- **Backups:** `scripts/backup.sh` writes an encrypted backup of every store
+  to an S3-compatible bucket (Amazon S3, or Google Cloud Storage through its
+  S3-compatible endpoint); `scripts/restore.sh` reads it back. See
+  [Backup and restore](../operations/backup-and-restore.md) for the settings.
+- **A support bundle for an issue:** `python3 scripts/support_bundle.py`
+  collects versions, health and recent errors with every value redacted unless
+  it is known to be safe.
+
+Remove everything by deleting the stack, resource group, Terraform state
+(`terraform destroy`) or OCI stack. What each template creates is listed in
 [`infra/cloud/README.md`](https://github.com/beenuar/AiSOC/blob/main/infra/cloud/README.md).
