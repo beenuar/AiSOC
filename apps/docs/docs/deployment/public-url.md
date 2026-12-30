@@ -61,3 +61,34 @@ one for an IP address. On an install whose `AISOC_PUBLIC_URL` holds only IP
 addresses, passkey sign-in is unavailable and the API says so; sign in with a
 password and an authenticator app instead. Adding an internal host name to
 `AISOC_PUBLIC_URL` makes passkeys available.
+
+## HTTPS without a domain
+
+For an install other machines reach, put the console behind the HTTPS front
+door:
+
+```bash
+# .env
+AISOC_PUBLIC_URL=https://10.20.0.5
+
+make up-https
+```
+
+It adds one container publishing port 443 (and 80, which only redirects) in
+front of the console. Its certificate is issued by an internal certificate
+authority the front door creates on first start, for exactly the names and IP
+addresses in `AISOC_PUBLIC_URL`, so it needs neither a domain nor internet
+access. Browsers warn until that authority is trusted: download its root from
+`https://<address>/aisoc-root-ca.crt` and add it to the trusted roots of the
+machines that open the console, or push it with your device management.
+
+To use a certificate you already have, put `cert.pem` and `key.pem` in a
+directory, then set:
+
+```bash
+AISOC_TLS_CERT_DIR=/etc/aisoc/certs
+AISOC_TLS="/certs/cert.pem /certs/key.pem"
+```
+
+Keep the default HTTPS port in `AISOC_PUBLIC_URL`: the front door listens on
+443.
