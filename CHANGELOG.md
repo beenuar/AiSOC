@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **One setting names where an install lives: `AISOC_PUBLIC_URL`.** It takes
+  the addresses people open the console at, as comma-separated origins
+  (`https://10.20.0.5`, `https://aisoc.corp.internal`), and the console links
+  AiSOC sends (sign-in, invites, Slack, Teams and escalation cards, playbook
+  verification), the CORS allow-list of every service, the passkey relying
+  party and origins, and the OAuth callback base all derive from it unless set
+  on their own. Before this each was a separate setting defaulting to
+  `localhost`, and an install reached by any other address that missed one
+  sent links nobody could open. Compose passes it to every service that reads
+  it (defaulting to `http://localhost:3000` for a laptop), the Helm chart takes
+  it as `global.publicUrl` (chart 7.35.0), and
+  `scripts/check_public_url_wiring.py` fails CI when a service reads it without
+  being given it or a new fallback to `localhost:3000` skips it. See
+  [Install address](apps/docs/docs/deployment/public-url.md).
+- **Installs reached only by IP address say why passkeys are unavailable.**
+  Browsers bind a passkey to a domain name, so such an install has no relying
+  party; passkey ceremonies now answer 503 naming the fix instead of failing
+  with a 500 from the WebAuthn library. Password sign-in with an authenticator
+  app is unaffected.
+
+### Changed
+
+- **Upgrading a Helm install:** set `global.publicUrl`. In production the API
+  now refuses to start when neither `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL`
+  is set, because every link it sent pointed at `localhost`. Compose installs
+  need no change.
+
 ## [25.2.0] - 2026-12-31
 
 ### Added

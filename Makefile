@@ -55,7 +55,10 @@ PROFILE_ARG := $(if $(PROFILE),--profile $(PROFILE),)
 # accurate as written — the API publishes on 127.0.0.1:8000 of this host — and
 # a console URL behind a reverse proxy says nothing about where the API port
 # is, so deriving one from the other would trade a wrong address for a guess.
-CONSOLE_URL = $(shell sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r')
+#
+# AISOC_CONSOLE_URL when set, else the first address in AISOC_PUBLIC_URL (the
+# one setting an install names its address in).
+CONSOLE_URL = $(shell v=$$(sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r'); [ -n "$$v" ] || v=$$(sed -n 's/^AISOC_PUBLIC_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r' | cut -d, -f1 | tr -d ' ' | sed 's:/*$$::'); printf '%s' "$$v")
 #
 # The port the console was actually published on, which is not always
 # 3000. `scripts/resolve_port_conflicts.py` moves a published port when

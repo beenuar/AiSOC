@@ -209,6 +209,11 @@ jobs:
           fi
           echo "Resolved AISOC_VERSION=${AISOC_VERSION}"
 
+          # Serve the stack under a name that is not localhost, the way a
+          # cloud or internal install is reached. The next-to-last step proves
+          # the API takes its browser-facing origins from this one setting.
+          printf '\nAISOC_PUBLIC_URL=http://aisoc.smoke.test:3000\n' >> .env
+
           # `make up` runs this, and the stack now needs it to boot: with
           # ENVIRONMENT defaulting to production, ingest refuses to start
           # without a JWT_SECRET and the API refuses without METRICS_TOKEN.
@@ -609,6 +614,30 @@ jobs:
             | sed 's/^\([[:space:]]*Password[[:space:]]\).*/\1<redacted>/'
           make doctor
           make smoke
+
+      # The install was told it lives at http://aisoc.smoke.test:3000. The
+      # console must answer there, and the API must trust that origin and no
+      # longer the loopback defaults: a service still assuming localhost would
+      # admit http://localhost:3000 and refuse the real address. Only when the
+      # images were built from this tree; pulled images predate the commit.
+      - name: The stack lives at the address it was given, not localhost
+        if: (steps.relevant.outputs.run == 'true' || github.event_name == 'push') && steps.dockerfile_changes.outputs.rebuild == 'true'
+        run: |
+          set -euo pipefail
+          echo "127.0.0.1 aisoc.smoke.test" | sudo tee -a /etc/hosts >/dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' --location --max-time 20 http://aisoc.smoke.test:3000/login)
+          test "$code" = "200" || { echo "::error::the console did not answer at http://aisoc.smoke.test:3000 (HTTP $code)"; exit 1; }
+          allowed() {
+            curl -s -o /dev/null -D - --max-time 10 -X OPTIONS http://localhost:8000/api/v1/auth/login \
+              -H "Origin: $1" -H 'Access-Control-Request-Method: POST' \
+              | tr -d '\r' | grep -i '^access-control-allow-origin:' | awk '{print $2}'
+          }
+          got=$(allowed http://aisoc.smoke.test:3000)
+          test "$got" = "http://aisoc.smoke.test:3000" \
+            || { echo "::error::the API did not admit the install address (got '$got')"; exit 1; }
+          got=$(allowed http://localhost:3000)
+          test -z "$got" || { echo "::error::the API still admits the loopback default ($got)"; exit 1; }
+          echo "OK: console answers at the install address, and the API's CORS follows AISOC_PUBLIC_URL."
 
       - name: Record success summary
         if: success() && (steps.relevant.outputs.run == 'true' || github.event_name == 'push')
