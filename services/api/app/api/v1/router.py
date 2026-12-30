@@ -126,6 +126,7 @@ from app.api.v1.endpoints import (
     stix_taxii,
     system,
     taxii,
+    teams_notifications,
     tenant_provision,
     tenant_skills,
     tenants,
@@ -314,6 +315,7 @@ api_router.include_router(oncall.router)
 api_router.include_router(siem_content.router)
 api_router.include_router(execution_switches.router)
 api_router.include_router(slack_notifications.router)
+api_router.include_router(teams_notifications.router)
 api_router.include_router(operating_model.router)
 api_router.include_router(approvals.router)
 # Forensic collection on a case: the plan, the request (an approval), and the

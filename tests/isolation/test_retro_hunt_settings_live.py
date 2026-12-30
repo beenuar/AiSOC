@@ -22,8 +22,8 @@ What this file asserts
 Real Postgres with every migration applied, driving the handlers rather than
 the SQL: a first opt-in creates the row, a second edits it rather than
 duplicating, one tenant's settings are invisible to another, the budget
-columns are not writable through this surface, and the lookback bound is
-enforced.
+columns are not writable through this surface, the lookback bound is
+enforced, and each write lands in the tenant's audit history.
 """
 
 from __future__ import annotations
@@ -99,9 +99,39 @@ async def _put(engine, tenant_id: uuid.UUID, **fields):
     async with AsyncSession(engine) as session:
         return await put_retro_hunt_settings(
             body=RetroHuntSettingsIn(**fields),
+            request=_request(),
             db=session,
-            user=SimpleNamespace(tenant_id=tenant_id),
+            user=_admin(tenant_id),
         )
+
+
+def _request():
+    """A real Starlette request, which is what the route receives: the audit
+    row reads the client address and request ID from it."""
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "method": "PUT",
+            "path": "/api/v1/retro-hunts/settings",
+            "headers": [(b"x-request-id", b"retro-hunt-settings-live")],
+            "client": ("203.0.113.7", 50000),
+        }
+    )
+
+
+def _admin(tenant_id: uuid.UUID) -> SimpleNamespace:
+    """The fields the handler reads from the authenticated principal. No user
+    row exists for this principal, so it is an API key's, which audits with no
+    actor ID and with its key prefix."""
+    return SimpleNamespace(
+        tenant_id=tenant_id,
+        user_id=None,
+        role="api_service",
+        email="retro-hunt-admin@example.test",
+        api_key_prefix="aisoc_rh",
+    )
 
 
 class TestOptingIn:
@@ -128,6 +158,33 @@ class TestOptingIn:
 
         # And it is durable, read back through a fresh session.
         assert (await _get(engine, a)).enabled is True
+
+    async def test_an_opt_in_is_recorded_in_the_tenants_audit_history(self, engine, two_tenants) -> None:
+        """Turning retro-hunts on spends the operator's budget, so who did it
+        and to what must be answerable later, from the tenant's own history."""
+        from sqlalchemy import text
+
+        a, b = two_tenants
+        await _put(engine, a, enabled=True, lookback_days=21, include_federated=True)
+
+        async with engine.connect() as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT tenant_id, actor_email, actor_ip::text AS actor_ip, resource_id, changes "
+                            "FROM audit_log WHERE action = 'retro_hunts:settings_updated' "
+                            "AND tenant_id = ANY(:ids)"
+                        ),
+                        {"ids": [a, b]},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        assert [(r["tenant_id"], r["resource_id"], r["actor_email"]) for r in rows] == [(a, str(a), "retro-hunt-admin@example.test")]
+        assert rows[0]["actor_ip"].split("/")[0] == "203.0.113.7"
+        assert rows[0]["changes"] == {"enabled": True, "lookback_days": 21, "include_federated": True}
 
     async def test_a_second_write_edits_rather_than_duplicating(self, engine, two_tenants) -> None:
         from sqlalchemy import text

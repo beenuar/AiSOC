@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Microsoft Teams alert notifications** (#2747). An administrator can have
+  alerts at or above a minimum severity, optionally only from chosen detection
+  rules or connector types, posted to a Teams channel through a Workflows
+  webhook as soon as they are raised, whether or not a case is opened. Each
+  alert notifies once, and once more if its severity rises across the
+  threshold. Delivery is queued with the alert write and retried on timeouts,
+  429s and 5xx responses; the settings show the last outcome and how many are
+  waiting. The webhook URL is encrypted, never returned and never logged, only
+  Workflows hosts are accepted, and each tenant's alerts go only to its own
+  webhook. Settings, Notifications has the panel and a test button.
+
 - **Readiness against AI attack agents, measured.** Seven dimensions (see,
   detect, deceive, contain, reduce exposure, govern our own AI, practise), each
   levelled 0 to 3 from what is configured and observed, with its evidence and

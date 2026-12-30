@@ -62,6 +62,7 @@ from app.workers.security_lake import run_forever as run_security_lake
 from app.workers.shadow_reconcile import run_forever as run_shadow_reconcile
 from app.workers.siem_content_sweep import run_forever as run_siem_content_sweep
 from app.workers.slack_alert_delivery import run_forever as run_slack_alert_delivery
+from app.workers.teams_alert_delivery import run_forever as run_teams_alert_delivery
 from app.workers.war_room_sync import run_forever as run_war_room_sync
 from app.workers.weekly_digest_task import run_forever as run_weekly_digest
 
@@ -926,6 +927,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("slack_alert_delivery worker failed to start", error=str(exc))
 
+    teams_alert_task: asyncio.Task | None = None
+    if background_workers:
+        try:
+            teams_alert_task = asyncio.create_task(run_teams_alert_delivery(), name="teams_alert_delivery_worker")
+            logger.info("teams_alert_delivery worker started")
+        except Exception as exc:
+            logger.warning("teams_alert_delivery worker failed to start", error=str(exc))
+
     # Phase 2.6 — flip /readyz to 200. All lifespan-managed
     # dependencies have been touched at this point (DB, Redis,
     # Neo4j, schedulers); the load balancer can route traffic
@@ -1101,6 +1110,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         (report_scheduler_task, "report_scheduler"),
         (outbound_webhook_task, "outbound_webhook"),
         (slack_alert_task, "slack_alert_delivery"),
+        (teams_alert_task, "teams_alert_delivery"),
         (war_room_sync_task, "war_room_sync"),
     ):
         if task is not None and not task.done():
