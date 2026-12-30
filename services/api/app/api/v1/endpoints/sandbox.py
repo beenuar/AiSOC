@@ -18,14 +18,15 @@ from __future__ import annotations
 
 import base64
 import binascii
-import logging
 import re
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, status
+import structlog
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, DBSession
+from app.services.audit import emit_audit
 from app.services.sandbox import (
     CONSENT_TEXT_VERSION,
     SandboxResult,
@@ -38,7 +39,7 @@ from app.services.sandbox import (
 )
 from app.services.sandbox.store import list_consent, read_consent, record_decision, set_consent
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/sandbox", tags=["sandbox"])
 
@@ -261,7 +262,7 @@ async def get_analysis(provider_name: str, handle: str, user: AuthUser) -> Sandb
 
 
 @router.put("/consent", response_model=ConsentResponse, summary="Allow or refuse file uploads to a provider")
-async def put_consent(body: ConsentRequest, db: DBSession, user: AuthUser) -> ConsentResponse:
+async def put_consent(body: ConsentRequest, request: Request, db: DBSession, user: AuthUser) -> ConsentResponse:
     # settings:write, not threat_intel:write. This is a standing agreement to
     # disclose customer files, which is an administrator's decision rather than
     # an analyst's.
@@ -282,6 +283,23 @@ async def put_consent(body: ConsentRequest, db: DBSession, user: AuthUser) -> Co
         enabled=body.uploads_enabled,
         actor_id=user.user_id,
     )
+    # Withdrawal clears attribution from the live policy. Keep both decisions
+    # in the tenant's history without copying the disclosure text.
+    changes = {"uploads_enabled": record.uploads_enabled, "consent_text_version": record.consent_text_version}
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="sandbox.consent.update",
+        resource="sandbox_upload_policy",
+        resource_id=record.provider,
+        changes=changes,
+    )
+    await db.commit()
+    logger.info("sandbox.consent_changed", tenant_id=str(user.tenant_id), provider=record.provider, **changes)
     return ConsentResponse(
         provider=record.provider,
         uploads_enabled=record.uploads_enabled,
