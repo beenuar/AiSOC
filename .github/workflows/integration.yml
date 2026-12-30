@@ -969,6 +969,18 @@ jobs:
           MSSP_ISOLATION_REQUIRED: '1'
         run: '"$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_community_precision_live.py -v --tb=short'
 
+      - name: Marketplace receipts match installed state (live Postgres)
+        working-directory: services/api
+        env:
+          AISOC_TEST_POSTGRES_DSN: postgresql://aisoc_app:aisoc_app_ci_secret@localhost:5432/aisoc
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/.venv-api-byok/bin/python" -m pytest tests/test_admin_history_marketplace_live.py -q -rs 2>&1 | tee /tmp/marketplace-receipts.log
+          if grep -Eq '[0-9]+ skipped' /tmp/marketplace-receipts.log || ! grep -Eq '[1-9][0-9]* passed' /tmp/marketplace-receipts.log; then
+            echo '::error::marketplace receipt tests must run against PostgreSQL'
+            exit 1
+          fi
+
       # Training mode: a blind replay of a closed case, scored against what the
       # case recorded, with the attempt private to the analyst.
       - name: Training mode through the production app (live Postgres)
