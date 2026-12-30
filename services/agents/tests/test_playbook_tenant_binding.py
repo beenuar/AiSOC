@@ -427,3 +427,31 @@ def test_an_unauthenticated_caller_is_refused_before_any_lookup(client: TestClie
     assert client.get("/api/v1/playbooks").status_code == 401
     assert client.get("/api/v1/playbooks/runs").status_code == 401
     assert client.post(f"/api/v1/playbooks/{playbook_id}/run", json={"context": {}}).status_code == 401
+
+
+def test_the_accepted_run_id_is_used_for_realtime_and_polling(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    events: list[dict[str, Any]] = []
+
+    async def capture(self: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        events.append(kwargs["json"])
+        return httpx.Response(200)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", capture)
+    playbook_id = create_playbook(client, TENANT_A, "run tracking")
+    accepted = client.post(
+        f"/api/v1/playbooks/{playbook_id}/run",
+        json={"dry_run": True},
+        headers=auth(TENANT_A),
+    )
+    assert accepted.status_code == 202
+    run_id = accepted.json()["run_id"]
+    result = client.get(f"/api/v1/playbooks/runs/{run_id}", headers=auth(TENANT_A))
+    assert result.status_code == 200
+    assert result.json()["status"] == "completed"
+    assert result.json()["dry_run"] is True
+    assert result.json()["context"]["_run_id"] == run_id
+    assert [event["type"] for event in events] == ["run.started", "run.done"]
+    assert {event["channel"] for event in events} == {f"playbook:{run_id}"}
+    assert events[-1]["data"]["run_id"] == result.json()["run_id"] == run_id
