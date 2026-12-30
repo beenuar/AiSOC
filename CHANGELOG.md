@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.2.0] - 2026-12-31
+
 ### Added
 
 - **Microsoft Teams alert notifications** (#2747). An administrator can have
@@ -19,10 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waiting. The webhook URL is encrypted, never returned and never logged, only
   Workflows hosts are accepted, and each tenant's alerts go only to its own
   webhook. Settings, Notifications has the panel and a test button.
-
-## [25.2.0] - 2026-12-31
-
-### Added
 
 - **Readiness against AI attack agents, measured.** Seven dimensions (see,
   detect, deceive, contain, reduce exposure, govern our own AI, practise), each
