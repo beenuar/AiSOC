@@ -339,9 +339,9 @@ Source: [`services/agents/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `API_SERVICE_URL` / `API_URL` | `http://api:8000` | URL of the FastAPI service |
 | `REALTIME_URL` | `http://realtime:8086` | Realtime service URL for streaming agent traces |
 | `REALTIME_INTERNAL_TOKEN` / `INTERNAL_TOKEN` | — | Shared secret matching the API/realtime services |
-| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files |
+| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files. The Helm chart sets `/tmp/playbooks`, which is local to one pod and lost with it; mount a shared volume and point this at it to keep edits. |
 | `PLAYBOOK_PACK_ROOT` | `/data/playbook-packs` | Root directory for community playbook packs |
-| `ATTCK_DATA_PATH` | — | Path to a local MITRE ATT&CK STIX bundle (falls back to the bundled snapshot) |
+| `ATTCK_DATA_PATH` | — | Path to a local MITRE ATT&CK STIX bundle (falls back to the bundled snapshot). The Helm chart sets `/tmp/enterprise-attack.json`. |
 | `AISOC_ATTCK_CDN_FETCH` | _off_ | Allow the startup corpus load to fetch the full ATT&CK bundle from `raw.githubusercontent.com` when no file is present at `ATTCK_DATA_PATH`. Off by default: the lifespan runs on every start, so leaving it on would make an unconfigured deployment — including an air-gapped one — reach the internet before serving a request. With it off the service loads the bundled snapshot. |
 | `OTEL_SERVICE_NAME` | `aisoc-agents` | Service name in OTel traces |
 | `AISOC_VERSION` | _resolved; see [How the version resolves](#how-the-version-resolves)_ | Stamped into the image from the build arg of the same name. Reported as `service.version` in OTel resource attributes, and it is the first source the running-version resolver consults, so a trace and `/health` name the same release. It previously defaulted to the literal `4.0.0` here while the health endpoint defaulted to `0.1.0` — two stale literals, so one process reported two different versions of itself depending on which surface you asked. |
@@ -503,7 +503,7 @@ Source: [`services/ingest/internal/config/config.go`](https://github.com/beenuar
 | `KAFKA_TOPIC` | `aisoc.raw_events` | Topic for normalized events |
 | `REDIS_ADDR` | `localhost:6379` | Redis address (for dedup and rate limiting) |
 | `DATABASE_DSN` | `postgres://aisoc:aisoc@localhost:5432/aisoc?sslmode=disable` | Postgres DSN |
-| `ATTCK_DATA_PATH` | — | Path to MITRE ATT&CK STIX bundle for technique tagging |
+| `ATTCK_DATA_PATH` | — | Path to MITRE ATT&CK STIX bundle for technique tagging. The Helm chart sets `/tmp/enterprise-attack.json`. |
 | `NORMALIZER_MODE` | `auto` | `auto`, `strict`, or `passthrough` |
 | `MAX_BATCH_SIZE` | `1000` | Max events flushed per batch |
 | `KAFKA_BATCH_TIMEOUT_MS` | `10` | How long a partial batch waits before it is flushed. Publishes are synchronous, and kafka-go's own default is one second, which capped a one-record write (the customer Kafka input) near one record per second. |

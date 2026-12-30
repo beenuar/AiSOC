@@ -107,7 +107,9 @@ services:
     pdb:
       enabled: true
       minAvailable: 2
-    env: {}
+    env:
+      # A re-downloadable cache on the pod's /tmp emptyDir; the root is read-only.
+      ATTCK_DATA_PATH: /tmp/enterprise-attack.json
     extraVolumes: []
     extraVolumeMounts: []
 
@@ -204,7 +206,14 @@ services:
     pdb:
       enabled: true
       minAvailable: 1
-    env: {}
+    env:
+      # The root filesystem is read-only, so both paths sit on the pod's /tmp
+      # emptyDir. Playbook edits are therefore local to one replica and lost
+      # with the pod. To keep them, mount a volume every replica can write
+      # through extraVolumes/extraVolumeMounts and set PLAYBOOK_STORE_DIR to it.
+      PLAYBOOK_STORE_DIR: /tmp/playbooks
+      # Written only when AISOC_ATTCK_CDN_FETCH is on.
+      ATTCK_DATA_PATH: /tmp/enterprise-attack.json
     extraVolumes: []
     extraVolumeMounts: []
 
