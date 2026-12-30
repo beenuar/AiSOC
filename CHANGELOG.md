@@ -523,6 +523,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   11.0.31 in the root, mobile and realtime lockfiles (GHSA-p9q2-3w37-w9wr,
   fixed 11.0.25). Overrides in the root and mobile `package.json` keep them
   there.
+- **ws, js-yaml and glob advisories published on 2026-12-30.** ws
+  GHSA-w7p6-25gg-jppr and GHSA-rx28-c24h-x234 (fixed in 7.5.15 and 8.23.2),
+  js-yaml GHSA-2xrw-5p2q-h55j (3.15.3 and 4.3.3) and glob GHSA-ph72-6qx5-m2gq,
+  GHSA-c2rc-mfgr-7g6v and GHSA-hp5p-9wvv-f553 (15.0.5, the only fixed line for
+  the first). The override floors move in both install roots, which now
+  resolve ws 8.23.4 (and 7.5.16 in the mobile app's Metro dev server),
+  js-yaml 3.15.3 and 4.3.3, and glob 15.0.20. None of these reach a shipped
+  image's runtime path except through build and test tooling.
 - **The mobile app moves to Expo SDK 55**, React Native 0.83 and React 19.2,
   which removes tar from its dependency tree: Expo's CLI stopped depending on
   it in SDK 55, so the eleven node-tar advisories (fixed only in tar 8, which

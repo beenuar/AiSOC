@@ -229,17 +229,19 @@ CROSS_ROOT_OVERRIDE_EXEMPT: dict[tuple[str, str], tuple[tuple[str, ...], str]] =
     # the 6.x line. SDK 55's CLI no longer depends on undici, so apps/mobile
     # resolves none and the exemption is gone.
     ("ws", "apps/mobile"): (
-        ("7.5.14", "8.23.1"),
+        ("7.5.16", "8.23.4"),
         "React Native's development server pins its own websocket majors: 7.x "
         "through metro and react-devtools-core. Expo SDK 55 (React Native "
-        "0.83) dropped the 6.x consumers, so apps/mobile resolves 7.5.14 and "
-        "8.23.1, each the patched release of its line under its own per-major "
-        "overrides after GHSA-37g9-w4hg-h9qr (2026-12-01); OSV version queries "
-        "for both on 2026-12-01 return no advisories. Forcing 8.x onto the 7.x "
-        "consumers would "
+        "0.83) dropped the 6.x consumers, so apps/mobile resolves 7.5.16 and "
+        "8.23.4, each past the patched release of its line under its own "
+        "per-major overrides after GHSA-w7p6-25gg-jppr and GHSA-rx28-c24h-x234 "
+        "(fixed in 7.5.15 and 8.23.2, 2026-12-30). `pnpm audit` against the npm "
+        "advisory database on 2026-12-30 reports no advisories for either; OSV "
+        "could not be queried from where this was checked. Forcing 8.x onto "
+        "the 7.x consumers would "
         "override the transport the Metro dev server speaks, which is a bundler "
         "change made to satisfy a range written for the web workspace — and "
-        "none of these three reach the shipped app bundle",
+        "none of these reach the shipped app bundle",
     ),
 }
 
