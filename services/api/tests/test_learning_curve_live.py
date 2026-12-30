@@ -28,7 +28,7 @@ PLAN = ((2, 30, 12), (1, 25, 3), (0, 4, 1))
 
 
 @pytest_asyncio.fixture
-async def api():
+async def feedback_api():
     dsn = os.environ.get("DATABASE_MIGRATION_URL") or os.environ.get("DATABASE_URL", "")
     if "postgres" not in dsn:
         if REQUIRED:
@@ -111,7 +111,7 @@ async def api():
     app.dependency_overrides[get_current_user] = lambda: principal
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
-            yield client
+            yield client, owner, principal
     finally:
         if previous is None:
             app.dependency_overrides.pop(get_current_user, None)
@@ -124,6 +124,11 @@ async def api():
                 await conn.execute(text("DELETE FROM aisoc_context_statements WHERE tenant_id = :t"), {"t": t})
                 await conn.execute(text("DELETE FROM aisoc_institutional_memory WHERE tenant_id = :t"), {"t": str(t)})
         await owner.dispose()
+
+
+@pytest_asyncio.fixture
+async def api(feedback_api):
+    return feedback_api[0]
 
 
 async def _months(client) -> list[dict]:
@@ -152,3 +157,41 @@ async def test_memory_written_from_feedback_is_counted_in_its_month(api) -> None
     two_ago, last, _ = await _months(api)
     assert two_ago["overrides_remembered"] == 1
     assert last["context_statements_written"] == 1
+
+
+async def test_bulk_redisposition_audits_only_the_applied_count(feedback_api) -> None:
+    from app.services.memory_poisoning import compute_confirmation_token
+
+    client, owner, principal = feedback_api
+    principal.resolved_permissions = frozenset({"alerts:write"})
+    tenant = principal.tenant_id
+    async with owner.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO users (id, tenant_id, email, username, hashed_password) VALUES (:id, :t, :e, :e, 'x')"),
+            {"id": principal.user_id, "t": tenant, "e": f"{tenant.hex}@example.test"},
+        )
+        alert_id = await conn.scalar(
+            text("SELECT id FROM alerts WHERE tenant_id = :t AND disposition_source = 'ai' LIMIT 1"), {"t": tenant}
+        )
+    ids = [str(alert_id), str(uuid.uuid4())]
+    target = "false_positive"
+    body = {"alert_ids": ids, "new_disposition": target, "confirmation_token": compute_confirmation_token(ids, target)}
+    client.headers["X-Request-ID"] = "bulk-feedback"
+    path = "/api/v1/feedback/redisposition/apply"
+    assert (await client.post(path, json={**body, "alert_ids": ids[:1]})).status_code == 409
+    response = await client.post(path, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated": 1, "new_disposition": target}
+    async with owner.connect() as conn:
+        saved = await conn.scalar(text("SELECT disposition FROM alerts WHERE tenant_id = :t AND id = :id"), {"t": tenant, "id": alert_id})
+        assert saved == target
+        rows = (
+            await conn.execute(
+                text("SELECT actor_id, changes, metadata FROM audit_log WHERE tenant_id = :t AND action = 'alerts:redisposition_applied'"),
+                {"t": tenant},
+            )
+        ).all()
+    assert len(rows) == 1
+    assert rows[0].actor_id == principal.user_id
+    assert rows[0].changes == {"updated": 1, "new_disposition": target}
+    assert rows[0].metadata["request_id"] == "bulk-feedback"
