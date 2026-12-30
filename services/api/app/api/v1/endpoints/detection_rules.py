@@ -263,6 +263,17 @@ async def get_rule(
     return DetectionRuleResponse.model_validate(view)
 
 
+def _refuse_builtin_body_edit(request: UpdateRuleRequest) -> None:
+    if request.rule_body is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "rule_body cannot be changed on a built-in rule: the detection engine loads it from the compiled "
+                "corpus, so the edit would be stored and never applied."
+            ),
+        )
+
+
 @router.patch("/{rule_id}", response_model=DetectionRuleResponse)
 async def update_rule(
     rule_id: uuid.UUID,
@@ -296,14 +307,7 @@ async def update_rule(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Rule not found or cannot be modified",
             )
-        if request.rule_body is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "rule_body cannot be changed on a built-in rule: the detection engine loads it from the compiled "
-                    "corpus, so the edit would be stored and never applied."
-                ),
-            )
+        _refuse_builtin_body_edit(request)
         rule = await materialise_builtin(
             db,
             builtin,
@@ -311,6 +315,8 @@ async def update_rule(
             actor_id=current_user.user_id,
             actor_email=current_user.email,
         )
+    elif rule.is_builtin and (rule.provenance or {}).get("source_id"):
+        _refuse_builtin_body_edit(request)
 
     # A custom rule may not become active without passing fixtures, and its
     # body may not change in a way that breaks the fixtures it has.
@@ -336,7 +342,7 @@ async def update_rule(
         await audit_rule_change(db, http_request, current_user, rule, "update", fields=changed_fields)
         await db.commit()
 
-    return DetectionRuleResponse.model_validate(rule)
+    return DetectionRuleResponse.model_validate(row_view(rule))
 
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
