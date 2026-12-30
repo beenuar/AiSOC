@@ -145,18 +145,50 @@ class ServiceNowConnector(BaseConnector):
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
         since = (datetime.now(UTC) - timedelta(seconds=since_seconds)).strftime("%Y-%m-%d %H:%M:%S")
 
+        # The Table API pages with sysparm_limit / sysparm_offset. Reading
+        # only the first capped page drops every incident past the limit,
+        # and because poll windows abut, those incidents fall below the
+        # next window's lower bound and are never requested again. Follow
+        # the offset to the end of the window, bounded so a misbehaving
+        # instance cannot spin a poll forever; reaching the bound is
+        # logged rather than silent.
+        page_size = 100
+        max_pages = 25
+        incidents: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
-                f"{self._base_url}/api/now/table/incident",
-                headers=self._auth_header(),
-                params={
-                    "sysparm_query": f"sys_created_on>={since}^ORsys_updated_on>={since}",
-                    "sysparm_limit": 100,
-                    "sysparm_display_value": "true",
-                },
-            )
-            resp.raise_for_status()
-            incidents = resp.json().get("result", [])
+            for page in range(max_pages):
+                resp = await client.get(
+                    f"{self._base_url}/api/now/table/incident",
+                    headers=self._auth_header(),
+                    params={
+                        "sysparm_query": f"sys_created_on>={since}^ORsys_updated_on>={since}",
+                        "sysparm_limit": page_size,
+                        "sysparm_offset": page * page_size,
+                        "sysparm_display_value": "true",
+                    },
+                )
+                if resp.status_code != 200 and incidents:
+                    # A partial read is kept, never discarded: a transient
+                    # failure on a later page must not throw away the pages
+                    # already in hand.
+                    logger.warning(
+                        "servicenow.fetch_partial",
+                        status=resp.status_code,
+                        page=page,
+                        kept=len(incidents),
+                    )
+                    break
+                resp.raise_for_status()
+                batch = resp.json().get("result", [])
+                incidents.extend(batch)
+                if len(batch) < page_size:
+                    break
+            else:
+                logger.warning(
+                    "servicenow.fetch_page_cap_reached",
+                    max_pages=max_pages,
+                    kept=len(incidents),
+                )
 
         return [self.normalize(i) for i in incidents]
 
