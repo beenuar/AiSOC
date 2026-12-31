@@ -7,7 +7,7 @@ description: For every connector, its tests, paging test, sample event, setup pa
 
 # Connector scorecard
 
-103 connectors. 93 have tests, 59 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
+103 connectors. 93 have tests, 60 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
 
 Every column is read from the repository, not typed in. **Tests** counts test functions in files that import the connector. **Paging test** means one of them is named for paging; a name is evidence of intent, so read the test before relying on it. **Owner** is the `.github/CODEOWNERS` entry covering the connector; where it is the repository default, the connector has no maintainer of its own yet.
 
@@ -33,7 +33,7 @@ A **no** is an invitation: a sample event, a paging test or a setup page is a se
 | Cisco Meraki | `cisco_meraki` | 53 | yes | **no** | yes | @beenuar |
 | Cisco Secure Endpoint | `cisco_secure_endpoint` | 38 | yes | **no** | yes | @beenuar |
 | Cisco Umbrella | `cisco_umbrella` | 5 | yes | **no** | yes | @beenuar |
-| Cloudflare | `cloudflare` | 11 | **no** | **no** | yes | @beenuar |
+| Cloudflare | `cloudflare` | 13 | yes | **no** | yes | @beenuar |
 | Cloudflare WAF + Zero Trust | `cloudflare_zt` | 19 | yes | yes | yes | @beenuar |
 | Confluence Audit | `confluence_audit` | 10 | yes | yes | yes | @beenuar |
 | Cortex XDR | `cortex_xdr` | 10 | yes | **no** | yes | @beenuar |
