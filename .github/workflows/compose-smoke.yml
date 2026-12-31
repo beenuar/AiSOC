@@ -653,10 +653,14 @@ jobs:
         if: (steps.relevant.outputs.run == 'true' || github.event_name == 'push') && steps.dockerfile_changes.outputs.rebuild == 'true'
         run: |
           set -euo pipefail
+          # Prints the admitted origin, or nothing. `|| true` because a
+          # refused origin is an answer, not an error: under pipefail grep's
+          # no-match would otherwise end the step silently before the
+          # assertion that names what went wrong.
           allowed() {
             curl -s -o /dev/null -D - --max-time 10 -X OPTIONS http://localhost:8000/api/v1/auth/login \
               -H "Origin: $1" -H 'Access-Control-Request-Method: POST' \
-              | tr -d '\r' | grep -i '^access-control-allow-origin:' | awk '{print $2}'
+              | tr -d '\r' | grep -i '^access-control-allow-origin:' | awk '{print $2}' || true
           }
           got=$(allowed https://aisoc.smoke.test)
           test "$got" = "https://aisoc.smoke.test" \
