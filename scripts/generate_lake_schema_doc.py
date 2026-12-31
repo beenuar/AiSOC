@@ -26,7 +26,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gate_toolkit import repo_root  # noqa: E402
+from gate_toolkit import repo_root, self_test_if_requested  # noqa: E402
+
+self_test_if_requested(__file__)
 
 ROOT = repo_root()
 INIT_SQL = ROOT / "services" / "api" / "clickhouse" / "001_init.sql"

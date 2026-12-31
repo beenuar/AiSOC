@@ -35,7 +35,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gate_toolkit import repo_root  # noqa: E402
+from gate_toolkit import repo_root, self_test_if_requested  # noqa: E402
+
+self_test_if_requested(__file__)
 
 ROOT = repo_root()
 CONNECTORS = ROOT / "services" / "connectors" / "app" / "connectors"
