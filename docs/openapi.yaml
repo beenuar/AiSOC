@@ -26122,6 +26122,23 @@ paths:
                 $ref: '#/components/schemas/SystemVersion'
       security:
       - HTTPBearer: []
+  /api/v1/system/update:
+    get:
+      tags:
+      - System
+      summary: Get Update Status
+      description: Whether a newer release is out, asked at most daily and only when
+        allowed.
+      operationId: get_update_status_api_v1_system_update_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateStatusResponse'
+      security:
+      - HTTPBearer: []
   /api/v1/fusion/health:
     get:
       tags:
@@ -53111,6 +53128,55 @@ components:
         the caller passes ``columns: null`` explicitly — the optional /
 
         null distinction is preserved in the JSON.'
+    UpdateStatusResponse:
+      properties:
+        state:
+          type: string
+          enum:
+          - disabled
+          - current
+          - available
+          - unknown
+          title: State
+          description: '''disabled'' — AISOC_UPDATE_CHECK_URL is empty, so nothing
+            was asked. ''current'' — the feed''s latest release is this one or older.
+            ''available'' — a newer release is out. ''unknown'' — the question could
+            not be answered (air-gapped, unreachable, unparseable); never a pass.'
+        running:
+          type: string
+          title: Running
+          description: The release this build reports.
+        latest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Latest
+          description: The feed's latest release, when it named one.
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+          description: Where to read about the latest release.
+        detail:
+          type: string
+          title: Detail
+          description: Why this verdict, in one sentence.
+        checked_at:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Checked At
+          description: When the feed was last asked (Unix seconds), or null if never.
+      type: object
+      required:
+      - state
+      - running
+      - latest
+      - url
+      - detail
+      - checked_at
+      title: UpdateStatusResponse
     UpdateTaskRequest:
       properties:
         title:

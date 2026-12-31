@@ -40,12 +40,12 @@ class UpdateStatus:
     checked_at: float | None
 
 
-_cache: tuple[str, UpdateStatus] | None = None
+#: The last answer per feed URL. Mutated in place, so no ``global`` is needed.
+_CACHE: dict[str, UpdateStatus] = {}
 
 
 def reset_cache() -> None:
-    global _cache
-    _cache = None
+    _CACHE.clear()
 
 
 def _parse(version: str) -> tuple[int, int, int] | None:
@@ -92,7 +92,6 @@ async def _ask(url: str, running: str) -> UpdateStatus:
 
 async def check_for_update() -> UpdateStatus:
     """The cached answer if it is under a day old, otherwise ask the feed."""
-    global _cache
     running = str(settings.VERSION)
     url = settings.AISOC_UPDATE_CHECK_URL.strip()
     if not url:
@@ -104,10 +103,10 @@ async def check_for_update() -> UpdateStatus:
             "Update checks are off. Set AISOC_UPDATE_CHECK_URL to the release feed to let the API ask once a day.",
             None,
         )
-    if _cache is not None:
-        cached_url, status = _cache
-        if cached_url == url and status.checked_at is not None and time.time() - status.checked_at < CACHE_SECONDS:
-            return status
+    cached = _CACHE.get(url)
+    if cached is not None and cached.checked_at is not None and time.time() - cached.checked_at < CACHE_SECONDS:
+        return cached
     status = await _ask(url, running)
-    _cache = (url, status)
+    _CACHE.clear()
+    _CACHE[url] = status
     return status
