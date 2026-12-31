@@ -29,6 +29,10 @@ data:
   */}}
   KAFKA_BOOTSTRAP_SERVERS: {{ include "aisoc.kafkaBootstrap" . | quote }}
   KAFKA_BROKERS: {{ include "aisoc.kafkaBootstrap" . | quote }}
+  {{- /* The addresses people open the console at; see global.publicUrl. */}}
+  {{- with .Values.global.publicUrl }}
+  AISOC_PUBLIC_URL: {{ . | quote }}
+  {{- end }}
   {{- range $k, $v := .Values.global.extraConfig }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}

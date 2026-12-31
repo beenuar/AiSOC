@@ -177,6 +177,19 @@ jobs:
             -o "dist/aisoc-${VERSION}-source.tar.gz" \
             "$GITHUB_REF_NAME"
 
+      # The cloud install templates, as the files each cloud's deploy flow
+      # takes: CloudFormation reads a template file, and OCI Resource Manager
+      # a zip with the Terraform and its wizard schema at the root. The names
+      # carry no version so a deploy link can use releases/latest/download/;
+      # each file installs the release it is attached to, because the
+      # templates default to it (scripts/check_cloud_templates.py).
+      - name: Build cloud install assets
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          cp infra/cloud/aws/aisoc-single.yaml dist/aisoc-aws.yaml
+          (cd infra/cloud/oci && zip -q -X -r ../../../dist/aisoc-oci-stack.zip main.tf variables.tf outputs.tf schema.yaml)
+
       # SBOM (SPDX 2.3 JSON) so downstream users can vet what's in the
       # release without re-running their own scanners.
       - name: Generate SBOM (SPDX JSON)
@@ -218,6 +231,8 @@ jobs:
           for asset in \
             "dist/aisoc-${VERSION}-source.tar.gz" \
             "dist/aisoc-sbom-${VERSION}.spdx.json" \
+            "dist/aisoc-aws.yaml" \
+            "dist/aisoc-oci-stack.zip" \
             "dist/checksums.txt"; do
             if [ ! -s "$asset" ]; then
               echo "::error::${asset} is missing or empty, and the release advertises it." >&2
@@ -239,6 +254,8 @@ jobs:
           files: |
             dist/aisoc-${{ steps.version.outputs.VERSION }}-source.tar.gz
             dist/aisoc-sbom-${{ steps.version.outputs.VERSION }}.spdx.json
+            dist/aisoc-aws.yaml
+            dist/aisoc-oci-stack.zip
             dist/checksums.txt
 
   # ── Which uploads are armed, decided once and named in the job titles ──

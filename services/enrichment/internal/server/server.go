@@ -21,12 +21,16 @@ import (
 // shipping a new image. /enrich is back-end-to-back-end (services/api calls us),
 // not browser-facing, so the default is conservative but not strict.
 func resolveCORSOrigins() []string {
-	for _, env := range []string{"AISOC_CORS_ORIGINS", "CORS_ORIGINS"} {
+	// AISOC_PUBLIC_URL is the addresses people open the console at: the one
+	// setting an install names its address in, used when no allow-list is
+	// configured. A browser's Origin never ends in a slash, so one written
+	// with it is trimmed or it would never match.
+	for _, env := range []string{"AISOC_CORS_ORIGINS", "CORS_ORIGINS", "AISOC_PUBLIC_URL"} {
 		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
 			parts := strings.Split(v, ",")
 			out := make([]string, 0, len(parts))
 			for _, p := range parts {
-				if s := strings.TrimSpace(p); s != "" {
+				if s := strings.TrimRight(strings.TrimSpace(p), "/"); s != "" {
 					out = append(out, s)
 				}
 			}

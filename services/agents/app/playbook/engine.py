@@ -1882,12 +1882,17 @@ def _verification_public_url() -> str:
     The console origin is the default because it is the address an operator
     publishes and sets (``AISOC_CONSOLE_URL``), and the console forwards this
     route's prefix to agents. ``AISOC_AGENTS_PUBLIC_URL`` overrides it for a
-    deployment that publishes agents on its own.
+    deployment that publishes agents on its own. ``AISOC_PUBLIC_URL``, the
+    one setting an install names its address in, is next; its first entry is
+    the canonical address.
     """
     for name in ("AISOC_AGENTS_PUBLIC_URL", "AISOC_CONSOLE_URL", "CONSOLE_PUBLIC_BASE_URL"):
         value = os.getenv(name, "").strip()
         if value:
             return value.rstrip("/")
+    for item in os.getenv("AISOC_PUBLIC_URL", "").split(","):
+        if item.strip():
+            return item.strip().rstrip("/")
     return "http://localhost:8001"
 
 

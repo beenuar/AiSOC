@@ -71,7 +71,8 @@ either.
 | `AISOC_CREDENTIAL_KEY_ROTATION_FROM` | _empty_ | Comma-separated previous keys, accepted for decryption only, for zero-downtime rotation. |
 | `AISOC_SERVICE_TOKEN` | _empty_ | Shared bearer for service-to-service calls. The API **sends** it when proxying the connector catalog and "Test connection" to `services/connectors`, which **verifies** it — so a value set on one side only is a 401 the wizard reports as a failed connection test. `make env` generates one and compose passes it to both. |
 | `AISOC_CONNECTORS_SERVICE_TOKEN` | _empty_ | Per-service override for the above, if you would rather not share one secret. |
-| `AISOC_CONSOLE_URL` | `http://localhost:3000` | Base URL `make bootstrap` prints as the sign-in address. Set it to the address operators actually browse to — any non-localhost deployment otherwise prints the wrong one beside a credential shown exactly once. |
+| `AISOC_PUBLIC_URL` | Compose: `http://localhost:3000` (and `:3001`, `127.0.0.1`) | The addresses people open the console at, comma-separated, first one canonical. Console links, CORS, passkeys and the OAuth callback derive from it. Required in production; see [Install address](public-url.md). |
+| `AISOC_CONSOLE_URL` | first `AISOC_PUBLIC_URL` entry | Only when links should use a different address than the first `AISOC_PUBLIC_URL` entry. `make bootstrap` prints it as the sign-in address. |
 | `POSTGRES_PASSWORD` | _empty_ | Postgres **owner** role. Owns every table and applies the migration chain; no service connects as it. `make env` generates one. |
 | `AISOC_APP_DB_PASSWORD` | _empty_ | Postgres **runtime** role (`aisoc_app`), DML only so the row-level-security policies apply to it. `make env` generates one. |
 | `REDIS_PASSWORD` | _empty_ | Redis AUTH password. `REDIS_URL` references it rather than repeating it, so rotating one rotates both. `make env` generates one. |
@@ -154,9 +155,9 @@ Source: [`services/api/app/services/siem_writeback.py`](https://github.com/beenu
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PASSKEY_RP_ID` | `localhost` | Relying-party ID — must match the eTLD+1 of the PWA origin (no scheme, no port) |
+| `PASSKEY_RP_ID` | host of the first `AISOC_PUBLIC_URL` entry with a name | Relying-party ID: must match the eTLD+1 of the PWA origin (no scheme, no port). Empty on an install reached only by IP, where passkeys are unavailable |
 | `PASSKEY_RP_NAME` | `AiSOC` | Display name shown in the OS passkey prompt |
-| `PASSKEY_RP_ORIGINS` | `http://localhost:3000,http://localhost:3001` | Comma-separated list of allowed origins |
+| `PASSKEY_RP_ORIGINS` | the `AISOC_PUBLIC_URL` entries with a host name | Comma-separated list of allowed origins |
 | `PASSKEY_CHALLENGE_TTL_SECONDS` | `300` | Lifetime of a single ceremony challenge |
 
 ### SSO — OIDC
