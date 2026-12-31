@@ -73,6 +73,8 @@ either.
 | `AISOC_CONNECTORS_SERVICE_TOKEN` | _empty_ | Per-service override for the above, if you would rather not share one secret. |
 | `AISOC_PUBLIC_URL` | Compose: `http://localhost:3000` (and `:3001`, `127.0.0.1`) | The addresses people open the console at, comma-separated, first one canonical. Console links, CORS, passkeys and the OAuth callback derive from it. Set it for every install (the API warns at startup without it); see [Install address](public-url.md). |
 | `AISOC_CONSOLE_URL` | first `AISOC_PUBLIC_URL` entry | Only when links should use a different address than the first `AISOC_PUBLIC_URL` entry. `make bootstrap` prints it as the sign-in address. |
+| `AISOC_UPDATE_CHECK` | `false` | When true, the API asks the release feed at most once a day whether a newer AiSOC is out, and Settings > About says what it found. Off by default: an install contacts nobody unless you say so. |
+| `AISOC_UPDATE_CHECK_URL` | GitHub's latest-release API for this repository | The release feed to ask, or a mirror of it. Subject to `AISOC_AIRGAPPED` and its allowlist. |
 | `POSTGRES_PASSWORD` | _empty_ | Postgres **owner** role. Owns every table and applies the migration chain; no service connects as it. `make env` generates one. |
 | `AISOC_APP_DB_PASSWORD` | _empty_ | Postgres **runtime** role (`aisoc_app`), DML only so the row-level-security policies apply to it. `make env` generates one. |
 | `REDIS_PASSWORD` | _empty_ | Redis AUTH password. `REDIS_URL` references it rather than repeating it, so rotating one rotates both. `make env` generates one. |

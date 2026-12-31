@@ -53,6 +53,7 @@ import { BrandingPanel } from './BrandingPanel';
 import { RetentionPanel } from './RetentionPanel';
 import { RulePacksPanel } from './RulePacksPanel';
 import { DelegationsPanel } from './DelegationsPanel';
+import { UpdateNotice } from './UpdateNotice';
 import { LanguagePanel } from './LanguagePanel';
 import { SlackNotificationsPanel } from './SlackNotificationsPanel';
 import { TeamsNotificationsPanel } from './TeamsNotificationsPanel';
@@ -2043,6 +2044,9 @@ function AboutPanel() {
         <InfoTile label="Build" value="Self-hosted • Docker Compose" />
         <InfoTile label="License" value="AGPL-3.0" />
         <InfoTile label="Source" value="github.com/beenuar/AiSOC" mono />
+      </div>
+      <div className="border-t border-gray-800 px-6 py-4">
+        <UpdateNotice />
       </div>
       <div className="border-t border-gray-800 px-6 py-5 text-sm text-gray-400">
         <p>
