@@ -1,9 +1,10 @@
 # AiSOC's HTTPS front door: infra/compose/docker-compose.https.yml.
 #
-# The site addresses are AISOC_PUBLIC_URL itself, the addresses people open
-# the console at (e.g. "https://10.20.0.5,https://aisoc.corp.internal"), so
-# the certificate always covers exactly the names and IPs the install was
-# told it lives at. Use the default HTTPS port in AISOC_PUBLIC_URL; this
+# The site addresses are AISOC_PUBLIC_URL, the addresses people open the
+# console at (e.g. "https://10.20.0.5,https://aisoc.corp.internal"), so the
+# certificate always covers exactly the names and IPs the install was told
+# it lives at. entrypoint.sh hands them over as AISOC_SITE_ADDRESSES, with
+# the space after each comma that Caddy needs between site addresses. Use the default HTTPS port in AISOC_PUBLIC_URL; this
 # container publishes 443.
 #
 # AISOC_TLS chooses the certificate:
@@ -21,7 +22,7 @@
 	auto_https disable_redirects
 }
 
-{$AISOC_PUBLIC_URL} {
+{$AISOC_SITE_ADDRESSES} {
 	tls {$AISOC_TLS:internal}
 
 	# The root of the internal authority, so users can trust this install's

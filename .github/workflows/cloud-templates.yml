@@ -59,11 +59,19 @@ jobs:
       - name: The shared first-boot installer passes ShellCheck
         run: shellcheck infra/cloud/bootstrap/aisoc-cloud-init.sh
       - name: The HTTPS front door's Caddyfile is valid
+        # Through the same entrypoint the front door runs, for a list of
+        # addresses (the comma form every service reads) and for one.
         run: |
-          docker run --rm \
-            -e AISOC_PUBLIC_URL=https://10.20.0.5,https://aisoc.corp.internal \
-            -v "$PWD/infra/https/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          set -euo pipefail
+          for urls in "https://10.20.0.5,https://aisoc.corp.internal" "https://10.20.0.5"; do
+            echo "AISOC_PUBLIC_URL=$urls"
+            docker run --rm \
+              -e AISOC_PUBLIC_URL="$urls" \
+              -v "$PWD/infra/https/Caddyfile:/etc/caddy/Caddyfile:ro" \
+              -v "$PWD/infra/https/entrypoint.sh:/etc/caddy/entrypoint.sh:ro" \
+              --entrypoint /bin/sh \
+              caddy:2-alpine /etc/caddy/entrypoint.sh validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
 
   terraform:
     name: Terraform validates — ${{ matrix.dir }}

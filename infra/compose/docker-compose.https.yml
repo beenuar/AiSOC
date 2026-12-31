@@ -24,6 +24,9 @@
 services:
   https:
     image: caddy:2-alpine
+    # Rewrites AISOC_PUBLIC_URL into the address list Caddy reads, then runs
+    # Caddy; see infra/https/entrypoint.sh.
+    entrypoint: ["/bin/sh", "/etc/caddy/entrypoint.sh"]
     restart: unless-stopped
     depends_on:
       - web
@@ -37,6 +40,7 @@ services:
       AISOC_TLS: "${AISOC_TLS:-internal}"
     volumes:
       - ./infra/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/https/entrypoint.sh:/etc/caddy/entrypoint.sh:ro
       - ${AISOC_TLS_CERT_DIR:-./infra/https/certs}:/certs:ro
       - https-data:/data
     networks:

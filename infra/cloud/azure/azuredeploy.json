@@ -106,7 +106,7 @@
     "vaultName": "[concat('aisoc', uniqueString(resourceGroup().id))]",
     "secretUrl": "[concat('https://', variables('vaultName'), environment().suffixes.keyvaultDns, '/secrets/aisoc-admin-password')]",
     "subnetId": "[resourceId(parameters('virtualNetworkResourceGroup'), 'Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('subnetName'))]",
-    "keyVaultSecretsOfficer": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7"
+    "vaultOfficerRoleDefinition": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7"
   },
   "resources": [
     {
@@ -291,13 +291,13 @@
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[concat('Microsoft.KeyVault/vaults/', variables('vaultName'))]",
-      "name": "[guid(resourceGroup().id, variables('vaultName'), variables('name'), variables('keyVaultSecretsOfficer'))]",
+      "name": "[guid(resourceGroup().id, variables('vaultName'), variables('name'), variables('vaultOfficerRoleDefinition'))]",
       "dependsOn": [
         "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]",
         "[resourceId('Microsoft.Compute/virtualMachines', variables('name'))]"
       ],
       "properties": {
-        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsOfficer'))]",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('vaultOfficerRoleDefinition'))]",
         "principalId": "[reference(resourceId('Microsoft.Compute/virtualMachines', variables('name')), '2023-09-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal"
       }
