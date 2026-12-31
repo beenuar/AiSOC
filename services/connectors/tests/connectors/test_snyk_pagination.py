@@ -58,9 +58,7 @@ async def test_fetch_alerts_follows_starting_after_cursor(monkeypatch: pytest.Mo
         page = [_issue(i) for i in range(start, min(start + limit, total))]
         body: dict = {"data": page, "links": {}}
         if start + limit < total:
-            body["links"]["next"] = (
-                f"/orgs/{_ORG}/issues?version=2024-10-15&limit={limit}&starting_after={start + limit}"
-            )
+            body["links"]["next"] = f"/orgs/{_ORG}/issues?version=2024-10-15&limit={limit}&starting_after={start + limit}"
         return httpx.Response(200, json=body)
 
     _patch_client(monkeypatch, handler)
