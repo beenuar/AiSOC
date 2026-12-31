@@ -11,6 +11,13 @@
 ^https://securityscorecards\.dev/
 ^https://codespaces\.new/
 ^https://render\.com/deploy
+# The cloud deploy buttons open a sign-in page, not the template; what they
+# load is checked instead: the templates they point at are raw files and
+# release assets in this repository, and check_cloud_templates.py holds each
+# button to this release's tag.
+^https://portal\.azure\.com/#create/
+^https://shell\.cloud\.google\.com/cloudshell/
+^https://cloud\.oracle\.com/resourcemanager/
 
 # Placeholder and example hosts used in configuration snippets.
 ^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal)
