@@ -27,12 +27,23 @@ with no observed return. A feed whose matches analysts decided is scored on
 precision once at least `MIN_DECIDED` of them were decided; below that the
 precision is `None` with the reason, never a number from three alerts.
 Nothing is retired automatically.
+
+Freshness
+---------
+A feed that stopped delivering looks the same as one with nothing to say
+until someone checks the dates. Each feed reports when its newest indicator
+was added or last refreshed (the latest of `created_at`, `updated_at` and
+`last_seen` across its indicators), how many whole days ago that was, and
+`stale` once that passes the caller's threshold. A feed with no indicators
+reads `no_indicators`, never a date. The feed row's own `last_polled_at` is
+passed through as recorded, including when nothing has recorded it.
 """
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -40,7 +51,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.alert_disposition import DECIDED_DISPOSITIONS
 
-__all__ = ["CONFIRMED", "MIN_DECIDED", "NOISE", "FeedValue", "feed_value_report"]
+__all__ = ["CONFIRMED", "MIN_DECIDED", "NOISE", "STALE_AFTER_DAYS", "FeedValue", "feed_value_report"]
+
+#: A feed whose newest indicator is older than this many days reads stale.
+STALE_AFTER_DAYS = 7
 
 #: Fewer decided alerts than this and precision is not reported.
 MIN_DECIDED = 5
@@ -73,6 +87,10 @@ class FeedValue:
     precision_note: str
     suggestion: str
     reason: str
+    last_indicator_at: datetime | None
+    days_since_last_indicator: int | None
+    freshness: str
+    last_polled_at: datetime | None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -81,13 +99,15 @@ class FeedValue:
 _INDICATORS_SQL = text("""
     SELECT source,
            count(*) FILTER (WHERE is_active AND NOT false_positive) AS indicators,
-           count(*) FILTER (WHERE false_positive) AS marked_fp
+           count(*) FILTER (WHERE false_positive) AS marked_fp,
+           max(GREATEST(created_at, updated_at, last_seen)) AS last_at,
+           floor(extract(epoch FROM now() - max(GREATEST(created_at, updated_at, last_seen))) / 86400)::int AS age_days
       FROM threat_intel_iocs
      WHERE tenant_id = :t
      GROUP BY source
 """)
 
-_FEEDS_SQL = text("SELECT name FROM threat_intel_feeds WHERE tenant_id = :t")
+_FEEDS_SQL = text("SELECT name, max(last_polled_at) AS last_polled_at FROM threat_intel_feeds WHERE tenant_id = :t GROUP BY name")
 
 # One row per (feed, alert): an alert matching three indicators from one feed
 # is one match for that feed, not three.
@@ -147,11 +167,20 @@ def _judge(*, indicators: int, matched: int, decided: int, confirmed: int, noise
     return precision, note, "watch", f"precision {precision:.0%} over {graded} decided matches"
 
 
-async def feed_value_report(db: AsyncSession, tenant_id: uuid.UUID, *, days: int = 30) -> list[FeedValue]:
+def _freshness(age_days: int | None, stale_after_days: int) -> str:
+    if age_days is None:
+        return "no_indicators"
+    return "stale" if age_days > stale_after_days else "fresh"
+
+
+async def feed_value_report(
+    db: AsyncSession, tenant_id: uuid.UUID, *, days: int = 30, stale_after_days: int = STALE_AFTER_DAYS
+) -> list[FeedValue]:
     """Every feed the tenant subscribes to or holds indicators from, scored."""
     params = {"t": tenant_id}
     indicator_rows = {r.source: r for r in (await db.execute(_INDICATORS_SQL, params)).all()}
-    subscribed = {r.name for r in (await db.execute(_FEEDS_SQL, params)).all()}
+    polled = {r.name: r.last_polled_at for r in (await db.execute(_FEEDS_SQL, params)).all()}
+    subscribed = set(polled)
     match_rows = {
         r.source: r
         for r in (
@@ -194,6 +223,10 @@ async def feed_value_report(db: AsyncSession, tenant_id: uuid.UUID, *, days: int
                 precision_note=note,
                 suggestion=suggestion,
                 reason=reason,
+                last_indicator_at=ind.last_at if ind else None,
+                days_since_last_indicator=int(ind.age_days) if ind and ind.age_days is not None else None,
+                freshness=_freshness(int(ind.age_days) if ind and ind.age_days is not None else None, stale_after_days),
+                last_polled_at=polled.get(source),
             )
         )
     return out

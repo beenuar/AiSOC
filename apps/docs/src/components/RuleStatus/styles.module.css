@@ -1,0 +1,16 @@
+.counts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+.count, .active {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 6px;
+  padding: 0.4rem 0.8rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.active { border-color: var(--ifm-color-primary); background: var(--ifm-color-emphasis-100); }
+.filters { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 0.5rem; }
+.search { flex: 1; min-width: 14rem; padding: 0.3rem 0.5rem; }
+.note { color: var(--ifm-color-emphasis-700); font-size: 0.9rem; }
+.table { width: 100%; font-size: 0.85rem; }
+.name { color: var(--ifm-color-emphasis-700); }
+.more { margin-top: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; }

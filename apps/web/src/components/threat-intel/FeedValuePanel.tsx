@@ -18,6 +18,23 @@ const SUGGESTION_STYLE: Record<FeedSuggestion, string> = {
   check_ingest: 'bg-blue-500/10 text-blue-300 border-blue-500/30',
 };
 
+function Freshness({ feed }: { feed: FeedValue }) {
+  if (feed.freshness === 'no_indicators' || feed.days_since_last_indicator === null) {
+    return <span className="text-gray-500">No indicators</span>;
+  }
+  const days = feed.days_since_last_indicator;
+  const ago = days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`;
+  const title = feed.last_indicator_at ? `Newest indicator ${new Date(feed.last_indicator_at).toLocaleString()}` : undefined;
+  if (feed.freshness === 'stale') {
+    return (
+      <span className="text-amber-300" title={title}>
+        Stale, {ago}
+      </span>
+    );
+  }
+  return <span title={title}>{ago}</span>;
+}
+
 function Precision({ feed }: { feed: FeedValue }) {
   if (feed.precision === null) {
     return (
@@ -43,7 +60,11 @@ export function FeedValuePanel({ days = 30 }: { days?: number }) {
         <h2 id="feed-value-heading" className="text-sm font-semibold text-gray-200">
           Feed value, last {days} days
         </h2>
-        {data ? <p className="text-xs text-gray-500">{data.attribution_note}</p> : null}
+        {data ? (
+          <p className="text-xs text-gray-500">
+            {data.attribution_note} A feed whose newest indicator is older than {data.stale_after_days} days reads stale.
+          </p>
+        ) : null}
       </div>
 
       {isLoading ? <p className="text-sm text-gray-500">Loading feed scores…</p> : null}
@@ -63,6 +84,7 @@ export function FeedValuePanel({ days = 30 }: { days?: number }) {
               <tr className="text-left text-xs text-gray-500">
                 <th className="py-1.5 pr-3 font-medium">Feed</th>
                 <th className="py-1.5 pr-3 font-medium text-right">Indicators</th>
+                <th className="py-1.5 pr-3 font-medium">Newest indicator</th>
                 <th className="py-1.5 pr-3 font-medium text-right">Alerts matched</th>
                 <th className="py-1.5 pr-3 font-medium text-right">Confirmed / noise</th>
                 <th className="py-1.5 pr-3 font-medium text-right">Precision</th>
@@ -78,6 +100,9 @@ export function FeedValuePanel({ days = 30 }: { days?: number }) {
                     {feed.indicators_marked_false_positive > 0 ? (
                       <span className="text-gray-500"> ({feed.indicators_marked_false_positive} marked FP)</span>
                     ) : null}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <Freshness feed={feed} />
                   </td>
                   <td className="py-2 pr-3 text-right">{feed.alerts_matched}</td>
                   <td className="py-2 pr-3 text-right">

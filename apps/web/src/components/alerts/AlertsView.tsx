@@ -14,7 +14,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { motion } from 'framer-motion';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { BulkTriageBar, type BulkPendingState } from './BulkTriageBar';
-import { alertsApi, type Alert, type AlertFacets, type AlertFilters, type ConfidenceLabel } from '@/lib/api';
+import { alertsApi, apiErrorDetail, ApiError, queueApi, type Alert, type AlertFacets, type AlertFilters, type ConfidenceLabel } from '@/lib/api';
 import { clsx } from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
 import { rowEnter, severityPulse, useConsoleVariants } from '@/lib/motion';
@@ -927,6 +927,9 @@ function AlertsTableGrid({
 }) {
   const { t } = useLocale();
   const appRouter = useContext(AppRouterContext);
+  const { mutate } = useSWRConfig();
+  const [triageResult, setTriageResult] = useState('');
+  const triageBusy = useRef(false);
   const pageIds = alerts.map((a) => a.id);
   const allOnPageChecked = pageIds.length > 0 && pageIds.every((id) => checkedIds.has(id));
 
@@ -961,6 +964,38 @@ function AlertsTableGrid({
     initialRect: { width: 1200, height: 640 },
   });
 
+  // ── Keyboard triage ──────────────────────────────────────────────────────
+  // A claims the selected alert for me, E escalates it one severity level,
+  // C resolves it and moves to the next. Each is a real write; the result
+  // line reports what the server said, and a refusal (someone else claimed
+  // it first) is shown as the refusal, not a success.
+  const triage = useCallback(
+    async (action: 'claim' | 'escalate' | 'resolve', alert: Alert, next: Alert | undefined) => {
+      if (triageBusy.current) return;
+      triageBusy.current = true;
+      try {
+        if (action === 'claim') {
+          await queueApi.claim(alert.id);
+          setTriageResult(`Assigned ${alert.title} to you`);
+        } else if (action === 'escalate') {
+          const updated = await alertsApi.escalate(alert.id);
+          setTriageResult(`Escalated ${alert.title}${updated.severity ? ` to ${updated.severity}` : ''}`);
+        } else {
+          await alertsApi.update(alert.id, { status: 'resolved' });
+          setTriageResult(`Resolved ${alert.title}`);
+          onSelect(next ? next.id : null);
+        }
+        void mutate((key) => Array.isArray(key) && key[0] === 'alerts');
+      } catch (err) {
+        const detail = err instanceof ApiError ? apiErrorDetail(err.body) : null;
+        setTriageResult(detail ?? (err instanceof Error ? err.message : 'The change was not saved'));
+      } finally {
+        triageBusy.current = false;
+      }
+    },
+    [mutate, onSelect],
+  );
+
   // ── Keyboard navigation (UI program Phase 1) ─────────────────────────────
   // J/K (or arrows) walk the queue and the Investigation Rail follows the
   // selection; Enter opens the selected alert's full detail; Escape clears
@@ -971,6 +1006,16 @@ function AlertsTableGrid({
       const target = event.target as Element | null;
       const inInteractive = Boolean(target?.closest('input, button'));
       if (inInteractive) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const selectedIndex = selectedAlertId ? alerts.findIndex((alert) => alert.id === selectedAlertId) : -1;
+      const triageKey = { a: 'claim', e: 'escalate', c: 'resolve' } as const;
+      const action = triageKey[event.key.toLowerCase() as keyof typeof triageKey];
+      if (action) {
+        if (selectedIndex === -1) return;
+        event.preventDefault();
+        void triage(action, alerts[selectedIndex], alerts[selectedIndex + 1]);
+        return;
+      }
       const move = (delta: number) => {
         if (alerts.length === 0) return;
         const currentIndex = selectedAlertId
@@ -1018,17 +1063,20 @@ function AlertsTableGrid({
           break;
       }
     },
-    [alerts, appRouter, onSelect, selectedAlertId, virtualize, virtualizer],
+    [alerts, appRouter, onSelect, selectedAlertId, triage, virtualize, virtualizer],
   );
 
   return (
     <div
       className="bg-gray-900/60 border border-gray-800/60 rounded-xl overflow-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 outline-none"
       role="group"
-      aria-label="Alert queue. Press J or K to move the selection, Enter to open the selected alert, Escape to close the rail."
+      aria-label="Alert queue. Press J or K to move the selection, Enter to open the selected alert, A to assign it to you, E to escalate it, C to resolve it, Escape to close the rail."
       tabIndex={0}
       onKeyDown={onQueueKeyDown}
     >
+      <p role="status" aria-label="Triage result" aria-live="polite" className={triageResult ? 'px-4 py-1.5 text-xs text-gray-300 border-b border-gray-800/60' : 'sr-only'}>
+        {triageResult}
+      </p>
       <div className="flex items-center gap-4 px-4 py-2 border-b border-gray-800/60 bg-gray-900/80">
         {/*
           Selects this page only, never "everything matching the filter".

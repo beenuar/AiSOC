@@ -15,10 +15,19 @@ jobs:
   validate:
     name: Validate & summarise detection rules
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Only for the rule report comment below, and only on branches in this
+      # repository: a fork's token is read-only whatever this says.
+      pull-requests: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # A pull request checks out its merge commit; its first parent is the
+          # base branch, which is all the rule report needs to diff against.
+          fetch-depth: 2
 
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -69,6 +78,39 @@ jobs:
         # on-disk reality, so the "executable rules" headline can never quietly
         # diverge from what the engine actually runs.
         run: python3 scripts/detection_truth_table.py --check
+
+      - name: Every rule's status is published and current
+        # The truth table gives totals; contributors need the list. This
+        # writes one row per rule from the same code the truth table and the
+        # field gate use, for the "Make a rule fire" docs page.
+        run: python3 scripts/detection_rule_status.py --check
+
+      - name: The sample event index is current
+        run: python3 scripts/generate_sample_index.py --check
+
+      - name: Report the rules this pull request touches
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          python3 scripts/detection_rule_status.py --pr-report HEAD^1 > rule-report.md
+          cat rule-report.md >> "$GITHUB_STEP_SUMMARY"
+          # Comment only when a rule changed, and only where the token can.
+          if [ "$SAME_REPO" != "true" ] || grep -q "No rule files changed." rule-report.md; then
+            exit 0
+          fi
+          marker='<!-- aisoc-rule-report -->'
+          printf '%s\n%s' "$marker" "$(cat rule-report.md)" > comment.md
+          existing=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@comment.md >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@comment.md >/dev/null
+          fi
 
       - name: Verify exported detection ruleset is current (Phase A2)
         # The fusion live-detection engine loads

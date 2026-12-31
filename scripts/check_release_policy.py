@@ -56,6 +56,14 @@ from gate_toolkit import repo_root, self_test_main  # noqa: E402
 CHANGELOG = Path("CHANGELOG.md")
 VERSION_FILE = Path("VERSION")
 WEB_PACKAGE = Path("apps/web/package.json")
+#: The client SDKs release from the same workflow as the product and carry its
+#: version, so a reader can tell which API a given SDK release speaks.
+SDK_PY = Path("packages/sdk-py/pyproject.toml")
+SDK_TS = Path("packages/sdk-ts/package.json")
+#: The first release the SDKs share the product's version. Before it they had
+#: their own line (4.0.0, already on PyPI), and moving them mid-cycle would
+#: leave the registry check on `main` asking for an SDK no release uploaded.
+SDK_VERSION_FLOOR = (25, 4, 0)
 POLICY = Path("apps/docs/docs/operations/release-policy.md")
 
 #: The release from which "a major bump carries a BREAKING section" is
@@ -145,6 +153,41 @@ def version_surface_findings(version_text: str, package_json_text: str) -> list[
             "Bump both in the same commit"
         ]
     return []
+
+
+def sdk_version_findings(version_text: str, sdk_py_text: str, sdk_ts_text: str) -> list[str]:
+    """The Python and TypeScript SDKs carry the product's version.
+
+    They used to have a version line of their own (4.0.0 while the product was
+    at 25), so nobody could tell which API an SDK release spoke without
+    reading its changelog. They release from the same workflow as the product,
+    so they take its number and move with it.
+    """
+    declared = version_text.strip()
+    try:
+        parsed = tuple(int(part) for part in declared.split(".")[:3])
+    except ValueError:
+        # Not a version this gate can order, so it cannot be below the floor:
+        # hold the SDKs to it as written rather than skip the comparison.
+        parsed = SDK_VERSION_FLOOR
+    if parsed < SDK_VERSION_FLOOR:
+        return []
+    found: list[str] = []
+    match = re.search(r'^version\s*=\s*"([^"]+)"', sdk_py_text, flags=re.MULTILINE)
+    py_version = match.group(1) if match else ""
+    try:
+        ts_version = json.loads(sdk_ts_text).get("version") or ""
+    except (json.JSONDecodeError, AttributeError):
+        ts_version = ""
+    for path, version in ((SDK_PY, py_version), (SDK_TS, ts_version)):
+        if not version:
+            found.append(f"{path} declares no version, so it cannot be held to {VERSION_FILE}")
+        elif version != declared:
+            found.append(
+                f"{VERSION_FILE} reads {declared} and {path} reads {version}. The SDKs release with the product "
+                "and carry its version; bump them in the same commit"
+            )
+    return found
 
 
 def unreleased_body(text: str) -> str:
@@ -315,6 +358,14 @@ def main(argv: list[str] | None = None) -> int:
         # VERSION and CHANGELOG do.
         if web_package.is_file():
             problems.extend(version_surface_findings(declared, web_package.read_text(encoding="utf-8")))
+        if (root / SDK_PY).is_file() and (root / SDK_TS).is_file():
+            problems.extend(
+                sdk_version_findings(
+                    declared,
+                    (root / SDK_PY).read_text(encoding="utf-8"),
+                    (root / SDK_TS).read_text(encoding="utf-8"),
+                )
+            )
 
         newest = parse_sections(text)[0].version if released else ""
         if declared and newest and declared != newest:
@@ -442,6 +493,30 @@ def _self_test() -> int:
         (
             "trailing whitespace in VERSION is not a mismatch",
             not version_surface_findings("18.0.0\n\n", '{"version": "18.0.0"}'),
+        ),
+        # ── VERSION ↔ the published SDKs ───────────────────────────────────
+        (
+            "SDKs at the product version pass",
+            not sdk_version_findings("26.0.0\n", '[project]\nname = "aisoc-sdk"\nversion = "26.0.0"\n', '{"version": "26.0.0"}'),
+        ),
+        (
+            "ARM FOUR: a Python SDK left on its own version line fails, naming both numbers",
+            any(
+                "4.0.0" in f and "26.0.0" in f
+                for f in sdk_version_findings("26.0.0\n", '[project]\nversion = "4.0.0"\n', '{"version": "26.0.0"}')
+            ),
+        ),
+        (
+            "and the TypeScript SDK is held to it too",
+            bool(sdk_version_findings("26.0.0\n", '[project]\nversion = "26.0.0"\n', '{"version": "4.0.0"}')),
+        ),
+        (
+            "an SDK that declares no version is refused rather than treated as agreeing",
+            bool(sdk_version_findings("26.0.0\n", "[project]\n", "{}")),
+        ),
+        (
+            "before the floor release the SDKs keep their own line",
+            not sdk_version_findings("25.3.0\n", '[project]\nversion = "4.0.0"\n', '{"version": "4.0.0"}'),
         ),
     ]
 

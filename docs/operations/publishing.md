@@ -90,9 +90,15 @@ PyPI:
 | `aisoc-plugin-sdk` | `packages/plugin-sdk-py` |
 | `aisoc-detections` | `packages/aisoc-detections` |
 
-Package versions move independently of the monorepo `VERSION`. A release that
-does not change a package's version simply skips it — npm rejects a duplicate
-version outright, and the PyPI step passes `skip-existing`.
+From 25.4.0 the two client SDKs, `aisoc-sdk` on PyPI and `@aisoc/sdk` on npm,
+carry the product's version: bump `packages/sdk-py/pyproject.toml` and
+`packages/sdk-ts/package.json` with `VERSION` when preparing a release, and
+`scripts/check_release_policy.py` fails a tree where they differ. That way an
+SDK release names the API it speaks. Until then they keep their own 4.x line.
+
+Every other package moves independently of the monorepo `VERSION`. A release
+that does not change a package's version simply skips it: npm rejects a
+duplicate version outright, and the PyPI step passes `skip-existing`.
 
 ## Name availability
 

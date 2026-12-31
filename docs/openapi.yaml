@@ -23582,7 +23582,7 @@ paths:
     get:
       tags:
       - threat-intel
-      summary: Hits, false positives and a suggestion per intel feed
+      summary: Hits, false positives, freshness and a suggestion per intel feed
       operationId: get_feed_value_api_v1_threat_intel_feed_value_get
       security:
       - HTTPBearer: []
@@ -23598,6 +23598,17 @@ paths:
           default: 30
           title: Days
         description: Window of alerts to score, in days.
+      - name: stale_after_days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: A feed whose newest indicator is older than this reads stale.
+          default: 7
+          title: Stale After Days
+        description: A feed whose newest indicator is older than this reads stale.
       responses:
         '200':
           description: Successful Response
@@ -26137,6 +26148,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UpdateStatusResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/system/components:
+    get:
+      tags:
+      - System
+      summary: Get Components
+      description: Every part of the deployment the API can see, and what each reported.
+      operationId: get_components_api_v1_system_components_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentsResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/system/support-bundle:
+    get:
+      tags:
+      - System
+      summary: Get Support Bundle
+      description: 'A JSON file to attach to an issue: versions, components, update
+        state, connector health.
+
+
+        Built from what this API already reports to the console, so it carries no
+
+        configuration values, credentials, event contents or alert bodies. The
+
+        host-level bundle (container logs and Compose state) is
+
+        `scripts/support_bundle.py`, which needs a shell on the host.'
+      operationId: get_support_bundle_api_v1_system_support_bundle_get
+      responses:
+        '200':
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+  /api/v1/system/usage-report:
+    get:
+      tags:
+      - System
+      summary: Get Usage Report
+      description: Anonymous usage counts for this tenant, as a file to read and share
+        if you choose.
+      operationId: get_usage_report_api_v1_system_usage_report_get
+      responses:
+        '200':
+          description: Successful Response
       security:
       - HTTPBearer: []
   /api/v1/fusion/health:
@@ -34035,6 +34097,49 @@ components:
       - controls_missing
       - generated_at
       title: CompliancePosture
+    ComponentStatus:
+      properties:
+        name:
+          type: string
+          title: Name
+        state:
+          type: string
+          enum:
+          - running
+          - reachable
+          - unreachable
+          - not_configured
+          - current
+          - skewed
+          - unknown
+          title: State
+        version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version
+          description: The version the component reported; null when it named none.
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+      - name
+      - state
+      - version
+      - detail
+      title: ComponentStatus
+    ComponentsResponse:
+      properties:
+        components:
+          items:
+            $ref: '#/components/schemas/ComponentStatus'
+          type: array
+          title: Components
+      type: object
+      required:
+      - components
+      title: ComponentsResponse
     ConditionIn:
       properties:
         permission:
@@ -38703,6 +38808,30 @@ components:
         reason:
           type: string
           title: Reason
+        last_indicator_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Indicator At
+        days_since_last_indicator:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Days Since Last Indicator
+        freshness:
+          type: string
+          enum:
+          - fresh
+          - stale
+          - no_indicators
+          title: Freshness
+        last_polled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Polled At
       type: object
       required:
       - source
@@ -38717,12 +38846,19 @@ components:
       - precision_note
       - suggestion
       - reason
+      - last_indicator_at
+      - days_since_last_indicator
+      - freshness
+      - last_polled_at
       title: FeedValueOut
     FeedValueReport:
       properties:
         window_days:
           type: integer
           title: Window Days
+        stale_after_days:
+          type: integer
+          title: Stale After Days
         min_decided_for_precision:
           type: integer
           title: Min Decided For Precision
@@ -38737,6 +38873,7 @@ components:
       type: object
       required:
       - window_days
+      - stale_after_days
       - min_decided_for_precision
       - attribution_note
       - feeds

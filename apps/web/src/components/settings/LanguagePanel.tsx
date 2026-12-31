@@ -126,6 +126,8 @@ export function LanguagePanel() {
         */}
         <ul className="mt-3 divide-y divide-gray-800/60">
           <ScopeRow label={t('language.navigation')} surface="nav" />
+          <ScopeRow label={t('nav.dashboard')} surface="dashboard" />
+          <ScopeRow label={t('nav.investigationQueue')} surface="queue" />
           <ScopeRow label={t('nav.alerts')} surface="alerts" />
           <ScopeRow label={t('nav.cases')} surface="cases" />
           <ScopeRow label={t('nav.hunt')} surface="hunt" />

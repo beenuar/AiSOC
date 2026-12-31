@@ -2769,6 +2769,10 @@ export const alertsApi = {
   runbooks: (id: string) =>
     request<AlertRunbooks>(`/api/v1/kb/runbooks/for-alert/${id}`),
 
+  /** Raise severity by one level (`POST /alerts/{id}/escalate`). */
+  escalate: async (id: string) =>
+    normalizeAlert(await request<unknown>(`/api/v1/alerts/${id}/escalate`, { method: "POST" })),
+
   update: async (id: string, data: AlertUpdate) => {
     const raw = await request<unknown>(`/api/v1/alerts/${id}`, {
       method: "PATCH",
@@ -5136,10 +5140,19 @@ export interface FeedValue {
   precision_note: string;
   suggestion: FeedSuggestion;
   reason: string;
+  /** Newest of created, updated and last seen across the feed's indicators. */
+  last_indicator_at: string | null;
+  days_since_last_indicator: number | null;
+  freshness: FeedFreshness;
+  /** As the feed row records it; `null` when nothing has recorded a poll. */
+  last_polled_at: string | null;
 }
+
+export type FeedFreshness = "fresh" | "stale" | "no_indicators";
 
 export interface FeedValueReport {
   window_days: number;
+  stale_after_days: number;
   min_decided_for_precision: number;
   attribution_note: string;
   feeds: FeedValue[];
@@ -8110,7 +8123,48 @@ export interface UpdateStatus {
   checked_at: number | null;
 }
 
+/** Fetch a file the API serves as an attachment and save it under the name it gives. */
+async function downloadSystemFile(path: string, fallback: string): Promise<string> {
+  const resp = await apiFetch(path);
+  if (!resp.ok) {
+    const err = await resp.text().catch(() => "");
+    throw new ApiError(apiErrorDetail(err) ?? `Download failed (${resp.status})`, resp.status, err);
+  }
+  const match = /filename="([^"]+)"/.exec(resp.headers.get("content-disposition") ?? "");
+  const filename = match?.[1] ?? fallback;
+  const url = URL.createObjectURL(await resp.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return filename;
+}
+
+/** `GET /api/v1/system/components`: what each part of the deployment reported. */
+export interface ComponentStatus {
+  name: string;
+  state: 'running' | 'reachable' | 'unreachable' | 'not_configured' | 'current' | 'skewed' | 'unknown';
+  /** `null` when the component named no version; never filled in from another. */
+  version: string | null;
+  detail: string;
+}
+
 export const deploymentApi = {
+  /** Every part of the deployment the API can see. */
+  getComponents: () => request<{ components: ComponentStatus[] }>("/api/v1/system/components"),
+
+  /**
+   * Save the support bundle (versions, components, update state, connector
+   * health) as a JSON file. It carries no configuration values or telemetry.
+   */
+  downloadSupportBundle: () => downloadSystemFile("/api/v1/system/support-bundle", "aisoc-support-bundle.json"),
+
+  /** Save the anonymous usage report as a file. Nothing is sent anywhere. */
+  downloadUsageReport: () => downloadSystemFile("/api/v1/system/usage-report", "aisoc-usage-report.json"),
+
   /**
    * Whether a newer release is out. The API asks the release feed at most
    * once a day, and only when AISOC_UPDATE_CHECK_URL names one.
