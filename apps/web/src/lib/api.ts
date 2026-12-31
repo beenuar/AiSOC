@@ -8113,7 +8113,7 @@ export interface UpdateStatus {
 export const deploymentApi = {
   /**
    * Whether a newer release is out. The API asks the release feed at most
-   * once a day, and only when AISOC_UPDATE_CHECK is on.
+   * once a day, and only when AISOC_UPDATE_CHECK_URL names one.
    */
   getUpdateStatus: () => request<UpdateStatus>("/api/v1/system/update"),
 

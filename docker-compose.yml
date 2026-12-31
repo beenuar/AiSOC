@@ -617,10 +617,9 @@ services:
       # nothing and now says so rather than returning an empty result a
       # reader takes for a clean verdict.
       AISOC_AIRGAPPED: "${AISOC_AIRGAPPED:-false}"
-      # Off unless the operator says so: the API then asks the release feed
+      # Empty unless the operator names a release feed; the API then asks it
       # once a day whether a newer AiSOC is out (Settings > About).
-      AISOC_UPDATE_CHECK: "${AISOC_UPDATE_CHECK:-false}"
-      AISOC_UPDATE_CHECK_URL: "${AISOC_UPDATE_CHECK_URL:-https://api.github.com/repos/beenuar/AiSOC/releases/latest}"
+      AISOC_UPDATE_CHECK_URL: "${AISOC_UPDATE_CHECK_URL:-}"
       AISOC_CAPEV2_BASE_URL: "${AISOC_CAPEV2_BASE_URL:-}"
       AISOC_CAPEV2_API_TOKEN: "${AISOC_CAPEV2_API_TOKEN:-}"
       MALWAREANALYZER_BASE_URL: "${MALWAREANALYZER_BASE_URL:-}"

@@ -31,9 +31,9 @@ describe('UpdateNotice', () => {
   });
 
   it('says the check is off and how to turn it on, rather than claiming up to date', async () => {
-    answer({ state: 'disabled', detail: 'Update checks are off. Set AISOC_UPDATE_CHECK=1 to let the API ask.' });
+    answer({ state: 'disabled', detail: 'Update checks are off. Set AISOC_UPDATE_CHECK_URL to the release feed to let the API ask.' });
     render(<UpdateNotice />);
-    expect(await screen.findByText(/AISOC_UPDATE_CHECK=1/)).toBeInTheDocument();
+    expect(await screen.findByText(/AISOC_UPDATE_CHECK_URL/)).toBeInTheDocument();
     expect(screen.queryByText(/latest release/i)).not.toBeInTheDocument();
   });
 

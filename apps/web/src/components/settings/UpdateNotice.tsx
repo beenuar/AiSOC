@@ -4,7 +4,7 @@
  * Settings > About: whether a newer AiSOC release is out.
  *
  * The API only asks the release feed when the operator has turned the check
- * on (AISOC_UPDATE_CHECK), so "off" is the normal answer and is shown as
+ * on (AISOC_UPDATE_CHECK_URL), so "off" is the normal answer and is shown as
  * that, with how to change it. A check that could not be answered, whether
  * the API said so or the request failed, reads "could not check", never
  * "up to date".

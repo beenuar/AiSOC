@@ -55,12 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chart in CI; not yet applied in a real account.
 
 - **The console can say when a newer release is out, if you allow it.**
-  `AISOC_UPDATE_CHECK=true` lets the API ask the release feed (GitHub by
-  default, or a mirror via `AISOC_UPDATE_CHECK_URL`) at most once a day,
-  under the air-gap policy; Settings > About shows a newer release with a
-  link, "latest release", or why it could not check. Off by default, and
-  `GET /api/v1/system/update` reports "off" rather than "up to date" until
-  it is turned on.
+  Naming a release feed in `AISOC_UPDATE_CHECK_URL` (GitHub's latest-release
+  API for this repository, or a mirror) lets the API ask it at most once a
+  day, under the air-gap policy; Settings > About shows a newer release with
+  a link, "latest release", or why it could not check. Empty by default, and
+  `GET /api/v1/system/update` reports "off" rather than "up to date" until a
+  feed is named.
 
 - **Nine more console languages** (#2690, from #2671). Spanish, German,
   Portuguese, Italian, Russian, Hindi, Chinese (Simplified), Japanese and

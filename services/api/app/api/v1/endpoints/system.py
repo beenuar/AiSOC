@@ -108,7 +108,7 @@ async def get_system_version(
 class UpdateStatusResponse(BaseModel):
     state: Literal["disabled", "current", "available", "unknown"] = Field(
         description=(
-            "'disabled' — AISOC_UPDATE_CHECK is off, so nothing was asked. 'current' — the feed's "
+            "'disabled' — AISOC_UPDATE_CHECK_URL is empty, so nothing was asked. 'current' — the feed's "
             "latest release is this one or older. 'available' — a newer release is out. 'unknown' — "
             "the question could not be answered (air-gapped, unreachable, unparseable); never a pass."
         )

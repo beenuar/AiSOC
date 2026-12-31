@@ -1,7 +1,7 @@
 """``GET /api/v1/system/update``: is a newer release out, asked only when allowed.
 
 An install never contacts anyone by default, so the check is off until an
-operator turns it on with ``AISOC_UPDATE_CHECK``. When it is on, the API asks
+operator names a release feed in ``AISOC_UPDATE_CHECK_URL``. When it is on, the API asks
 the release feed at most once a day, under the air-gap policy, and the
 console shows what it found. Every way the question can go unanswered
 (off, air-gapped, unreachable, a feed that does not parse) is reported as
@@ -54,7 +54,6 @@ def feed(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Feed]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK", True)
     monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK_URL", f"http://127.0.0.1:{server.server_port}/latest")
     monkeypatch.setattr(settings, "APP_VERSION", "25.2.0")
     update_check.reset_cache()
@@ -90,11 +89,17 @@ def _release(tag: str) -> bytes:
     return json.dumps({"tag_name": tag, "html_url": f"https://github.com/beenuar/AiSOC/releases/tag/{tag}"}).encode()
 
 
-def test_off_by_default_and_contacts_nobody(client: TestClient, feed: _Feed, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK", False)
+def test_the_shipped_default_is_off() -> None:
+    from app.core.config import Settings
+
+    assert Settings.model_fields["AISOC_UPDATE_CHECK_URL"].default == ""
+
+
+def test_off_and_contacts_nobody(client: TestClient, feed: _Feed, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK_URL", "")
     body = client.get(ROUTE).json()
     assert body["state"] == "disabled"
-    assert "AISOC_UPDATE_CHECK" in body["detail"]
+    assert "AISOC_UPDATE_CHECK_URL" in body["detail"]
     assert feed.hits == 0
 
 
@@ -137,7 +142,6 @@ def test_an_unanswered_question_is_unknown_never_current(client: TestClient, fee
 
 
 def test_air_gapped_installs_do_not_ask_a_public_feed(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK", True)
     monkeypatch.setattr(settings, "AISOC_UPDATE_CHECK_URL", "https://api.github.com/repos/beenuar/AiSOC/releases/latest")
     monkeypatch.setattr(settings, "AISOC_AIRGAPPED", True)
     monkeypatch.setattr(settings, "AISOC_AIRGAP_ALLOWLIST", [])

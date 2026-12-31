@@ -18,10 +18,11 @@ This page is what you read before running `git pull` against a new release.
 | **Minor** (`x.Y.0`) | ~Every 1–3 weeks | New connectors, new agents, new endpoints. Backwards compatible — your existing config keeps working. |
 | **Major** (`X.0.0`) | When breaking changes accumulate | Schema migrations that require downtime, removed endpoints, renamed env vars. |
 
-To be told in the console when a release is out, set `AISOC_UPDATE_CHECK=true`
-on the API. It asks the release feed at most once a day, and Settings > About
-shows the answer. It is off by default because an install contacts nobody
-unless its operator allows it.
+To be told in the console when a release is out, set
+`AISOC_UPDATE_CHECK_URL=https://api.github.com/repos/beenuar/AiSOC/releases/latest`
+on the API (or a mirror of that feed). It is asked at most once a day, and
+Settings > About shows the answer. It is empty by default because an install
+contacts nobody unless its operator names where.
 
 Every release ships with a [CHANGELOG.md](https://github.com/beenuar/AiSOC/blob/main/CHANGELOG.md) entry that lists added features, behaviour changes, and any breaking notes. **Read it before upgrading across a major version.**
 
