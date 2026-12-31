@@ -58,13 +58,13 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select, text, update
 
 from app.api.v1.deps import AuthUser, CurrentUser, DBSession, require_permission
 from app.api.v1.endpoints.alert_writeback import optional_user, service_token_valid
-from app.db.rls import set_rls_context
+from app.db.rls import TenantDBSession, set_rls_context
 from app.models.alert import Alert
 from app.security.tenant_scope import scoped_tenant_or_403
 from app.services import fusion_ranker_feedback, sla_events
@@ -73,6 +73,7 @@ from app.services.analyst_feedback import (
     active_statements,
     record_disagreement,
 )
+from app.services.audit import emit_audit
 from app.services.human_priors import record_human_prior
 from app.services.memory_poisoning import plan_redisposition
 from app.services.override_learning import (
@@ -383,8 +384,9 @@ class RedispositionApplyResponse(BaseModel):
 @router.post("/redisposition/apply", response_model=RedispositionApplyResponse)
 async def apply_redisposition_endpoint(
     payload: RedispositionApplyRequest,
+    request: Request,
     user: Annotated[AuthUser, Depends(require_permission("alerts:write"))],
-    db: DBSession,
+    db: TenantDBSession,
 ) -> RedispositionApplyResponse:
     """Bulk-update the disposition on past alerts the analyst confirmed.
 
@@ -411,6 +413,18 @@ async def apply_redisposition_endpoint(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action="alerts:redisposition_applied",
+        resource="alert",
+        changes={"updated": rowcount, "new_disposition": payload.new_disposition},
+    )
+    await db.commit()
     return RedispositionApplyResponse(updated=rowcount, new_disposition=payload.new_disposition)
 
 

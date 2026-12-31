@@ -211,6 +211,62 @@ async def test_watchlist_source_vocabulary_is_a_check_constraint(pools):
         )
 
 
+@pytest.mark.parametrize("service_key", [False, True])
+async def test_policy_history_tracks_the_settings_returned_after_each_save(session_factory, monkeypatch, service_key):
+    import httpx
+    from app.api.v1 import deps
+    from app.db import database
+    from app.db.rls import set_rls_context
+    from app.main import create_application
+    from app.middleware import audit_middleware
+    from app.models.audit import AuditLog
+    from app.models.tenant import Tenant, User
+    from sqlalchemy import insert, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    tenant, actor = uuid.uuid4(), uuid.uuid4()
+    email = "api-key:fixture" if service_key else f"operator-{actor.hex}@example.test"
+    async with session_factory() as outer:
+        await outer.execute(insert(Tenant).values(id=tenant, name="Policy test", slug=f"policy-{tenant.hex}"))
+        await set_rls_context(outer, tenant)
+        if service_key:
+            user = deps.CurrentUser(tenant, tenant, "api_service", email, scopes=["settings:write"], api_key_prefix="fixture")
+        else:
+            user = deps.CurrentUser(actor, tenant, "admin", email)
+            await outer.execute(
+                insert(User).values(id=actor, tenant_id=tenant, email=email, username=actor.hex, hashed_password="x", role="admin")
+            )
+
+        # Roll back the saves and their audit records together when the outer session closes.
+        sessions = async_sessionmaker(await outer.connection(), expire_on_commit=False, join_transaction_mode="create_savepoint")
+        for module in (database, audit_middleware):
+            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        app = create_application()
+        app.dependency_overrides[deps.get_current_user] = lambda: user
+        path = "/api/v1/insider-threat/watchlist-policy"
+        settings = {"hr_sync_enabled": True, "default_expiry_days": 21, "hr_grace_days": 5, "lookback_days": 7}
+        defaults = {"hr_sync_enabled": False, "default_expiry_days": 30, "hr_grace_days": 14, "lookback_days": 30}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            for request_id, body, expected in (("enable", settings, settings), ("reset", {}, defaults)):
+                response = await client.put(path, json=body, headers={"X-Request-ID": request_id})
+                assert response.status_code == 200
+                saved = await client.get(path)
+                assert saved.status_code == 200
+                assert {key: saved.json()[key] for key in expected} == expected
+
+        events = (await outer.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index))).all()
+        assert len(events) == 2
+        for event, request_id, expected in zip(events, ("enable", "reset"), (settings, defaults), strict=True):
+            assert event.action == "insider_watchlist_policy.update"
+            assert event.resource == "insider_watchlist_policy"
+            assert event.resource_id == str(tenant)
+            assert event.actor_id == (None if service_key else actor)
+            assert event.actor_email == email
+            assert event.metadata_["request_id"] == request_id
+            assert event.metadata_["auth_method"] == ("api_key" if service_key else "session")
+            assert event.changes == expected
+
+
 async def test_policy_rls_under_the_app_role(pools):
     """A bound session sees its own tenant only; the unbound arm (the sweep
     worker's shape) sees every row — both judged under aisoc_app."""
@@ -289,3 +345,101 @@ async def test_hr_door_lists_a_departing_member_end_to_end(pools, session_factor
         second = await sweep_hr(db)
         await db.commit()
     assert second.hr_watchlisted == 0
+
+
+@pytest_asyncio.fixture(loop_scope="module")
+async def insider_api(session_factory, monkeypatch):
+    """Drive the real routes with a synthetic operator and an isolated database transaction."""
+    import httpx
+    from app.api.v1 import deps
+    from app.db import database
+    from app.db.rls import set_rls_context
+    from app.main import create_application
+    from app.middleware import audit_middleware
+    from app.models.insider_threat import UserRiskProfile
+    from app.models.tenant import Tenant, User
+    from sqlalchemy import insert
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    tenant, actor, profile = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    email = f"operator-{actor.hex}@example.test"
+
+    # Keep the handler, its lookback case and the middleware under one outer rollback.
+    async with session_factory() as outer:
+        await outer.execute(insert(Tenant).values(id=tenant, name="Profile test", slug=f"profile-{tenant.hex}"))
+        await set_rls_context(outer, tenant)
+        await outer.execute(
+            insert(User).values(id=actor, tenant_id=tenant, email=email, username=actor.hex, hashed_password="x", role="admin")
+        )
+        await outer.execute(insert(UserRiskProfile).values(id=profile, tenant_id=tenant))
+        sessions = async_sessionmaker(await outer.connection(), expire_on_commit=False, join_transaction_mode="create_savepoint")
+        for module in (database, audit_middleware):
+            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        app = create_application()
+        app.dependency_overrides[deps.get_current_user] = lambda: deps.CurrentUser(actor, tenant, "admin", email)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver/api/v1/insider-threat/") as client:
+            yield client, outer, tenant, profile
+
+
+async def test_profile_reads_and_watchlist_saves_return_the_persisted_timestamps(insider_api):
+    from app.models.insider_threat import UserRiskProfile
+    from sqlalchemy import select
+
+    client, outer, tenant, profile = insider_api
+    path = "profiles"
+    for listed in (True, False):
+        response = await client.patch(f"{path}/{profile}/watchlist", json={"is_watchlisted": listed, "watchlist_reason": "Fixture"})
+        detail = await client.get(f"{path}/{profile}")
+        profiles = await client.get(path)
+        assert response.status_code == detail.status_code == profiles.status_code == 200
+        saved = await outer.scalar(
+            select(UserRiskProfile)
+            .where(UserRiskProfile.id == profile, UserRiskProfile.tenant_id == tenant)
+            .execution_options(populate_existing=True)
+        )
+        assert saved.is_watchlisted is listed
+        for row in (response.json(), detail.json(), profiles.json()[0]):
+            assert row["is_watchlisted"] is listed
+            assert datetime.fromisoformat(row["last_evaluated_at"]) == saved.last_evaluated_at
+            assert datetime.fromisoformat(row["updated_at"]) == saved.updated_at
+
+
+async def test_indicator_timestamps_on_create_list_and_acknowledge(insider_api):
+    from app.models.insider_threat import InsiderIndicator
+    from sqlalchemy import select
+
+    client, outer, tenant, profile = insider_api
+    body = {
+        "profile_id": str(profile),
+        "indicator_type": "fixture",
+        "description": "Fixture",
+        "occurred_at": "2026-02-01T12:13:14.123456-03:00",
+    }
+    created = await client.post("indicators", json=body)
+    assert created.status_code == 201
+    row = created.json()
+    assert datetime.fromisoformat(row["occurred_at"]) == datetime.fromisoformat(body["occurred_at"])
+    assert row["acknowledged_at"] is None
+
+    acknowledged = await client.post(f"indicators/{row['id']}/acknowledge")
+    listed = await client.get("indicators")
+    assert acknowledged.status_code == listed.status_code == 200
+    saved = await outer.scalar(select(InsiderIndicator).where(InsiderIndicator.tenant_id == tenant, InsiderIndicator.profile_id == profile))
+    for result in (acknowledged.json(), listed.json()[0]):
+        assert result["id"] == row["id"] == str(saved.id)
+        assert datetime.fromisoformat(result["occurred_at"]) == saved.occurred_at
+        assert datetime.fromisoformat(result["acknowledged_at"]) == saved.acknowledged_at
+
+
+async def test_peer_group_timestamps_on_create_and_list(insider_api):
+    from app.models.insider_threat import InsiderPeerGroup
+    from sqlalchemy import select
+
+    client, outer, tenant, _ = insider_api
+    created = await client.post("peer-groups", json={"name": "Fixture group"})
+    listed = await client.get("peer-groups")
+    assert created.status_code == 201 and listed.status_code == 200
+    saved = await outer.scalar(select(InsiderPeerGroup).where(InsiderPeerGroup.tenant_id == tenant))
+    for row in (created.json(), listed.json()[0]):
+        assert row["id"] == str(saved.id)
+        assert datetime.fromisoformat(row["created_at"]) == saved.created_at

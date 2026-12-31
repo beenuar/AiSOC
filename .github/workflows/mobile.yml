@@ -240,6 +240,23 @@ jobs:
         with:
           node-version: '22'
 
+      # Expo SDK 55's native modules use Swift 6.2 isolated conformances
+      # (`@MainActor` on a protocol conformance), which only Xcode 26's
+      # compiler accepts; the runner image defaults to Xcode 16.4, where
+      # expo-modules-core fails with "unknown attribute 'MainActor'". Expo's
+      # own build images for SDK 55 use Xcode 26. Pick the newest Xcode 26
+      # the image carries, and fail by name if it carries none.
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$xcode" ]; then
+            echo "::error::No Xcode 26 on this runner image (found: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')). Expo SDK 55 needs Xcode 26."
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+
       - name: Install
         run: pnpm install
 

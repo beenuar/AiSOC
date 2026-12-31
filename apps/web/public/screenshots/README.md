@@ -61,7 +61,7 @@ they are.
 
 ## The captures
 
-Two main capture generations live in this table — a row not marked otherwise
+Three capture generations live in this table — a row not marked otherwise
 is from the first, and the three v23.9.0 configuration captures carry their
 own section at the bottom:
 
@@ -81,9 +81,25 @@ own section at the bottom:
   the running services' own work. The session signed in as a capture-only
   administrator created for the occasion and removed afterwards; no demo
   seeder ran, and demo mode was off.
+- **2026-12-31, v25.2.0**: four rows for the v25.2.0 release: the AI attack
+  agent pages and the Microsoft Teams notifications panel. These come from the
+  API service run from this tree against a freshly migrated Postgres
+  (migrations through 216), with the console built for production from the
+  same tree, driven at 1440×900 through the real login form as an
+  administrator created by `app.scripts.bootstrap_admin`. No telemetry source
+  was connected and nothing was seeded, so every count in them is a real zero
+  and every "not measured" is genuine; they show what a new install sees and
+  the guidance it gives. The panel capture is of the panel alone.
 
 | File | Surface | What is worth seeing |
 |---|---|---|
+| `ai-attack-agents.png` | `/agentic` | **New in v25.2.0.** The AI Attack Agents page with no web request source connected: five zero counters, the steps to fill it (a WAF, CDN or web access-log connector, with JA4 or JA3 where available), and the after-the-front-door detections, each reading *None in this window*. |
+| `ai-attack-agents-briefing.png` | `/agentic/briefing` | **New in v25.2.0.** The executive briefing on the same tenant. Time to contain and "faster than the attacker" read *Not measured*, not `0`, and the readiness line scores only the dimensions it could measure (6 of 7). |
+| `ai-attack-agents-lab.png` | `/agentic/lab` | **New in v25.2.0.** The training lab's drills. The scenarios are synthetic and the page says so; none has been tried. |
+| `teams-notifications.png` | `/settings?tab=notifications` | **New in v25.2.0.** The Microsoft Teams notifications panel before anything is saved: off, minimum severity *Critical only*, optional rule and connector filters, and the test button disabled until a webhook is saved. |
+| `console-languages.png` | `/settings?tab=appearance` | **New in v25.3.0.** The language panel with the console switched to Japanese: twelve languages by their own names, each with how many of the catalogue's strings it covers (Arabic leaves its settings labels in English on purpose), and the list of translated surfaces. |
+| `console-japanese.png` | `/mssp` | **New in v25.3.0.** The MSSP portfolio page and sidebar in Japanese. The account manages no tenants, so the page explains why it is empty. Product names (SOC Insights, MITRE) stay as written. |
+| `update-check.png` | `/settings?tab=about` | **New in v25.3.0.** Settings > About with no release feed named: the update check says it is off and how to turn it on, rather than claiming the install is up to date. |
 | `byok-vertex.png` | `/settings?tab=deployment` | **New in v23.9.0.** The provider picker on **Google Vertex AI**, one of ten families. Its guidance is Vertex's own — a separate Model Garden API, `project_id` in settings — not another vendor's, which it was for one release. |
 | `byok-bedrock.png` | `/settings?tab=deployment` | **New in v23.9.0.** The same picker on **AWS Bedrock**, with its own reason for not being listable: foundation models are enumerated on the control plane under different credentials from the runtime call. |
 | `onboarding-model.png` | `/onboarding` | **New in v23.9.0.** The setup wizard's *Choose where the AI runs* step with the BYOK form open **inline**. It previously linked out to Settings; the same component now renders in place. The step is `done` out of the box because a local model ships and runs. |

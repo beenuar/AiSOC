@@ -51,7 +51,7 @@
   --fg-primary: #e2e8f0;     /* slate-200,  body text default */
   --fg-secondary: #cbd5e1;   /* slate-300,  paragraph copy */
   --fg-muted: #9ca3af;       /* gray-400,   captions, labels */
-  --fg-subtle: #6b7280;      /* gray-500,   timestamps, helper text */
+  --fg-subtle: #848b97;      /* timestamps, helper text; 4.5:1 on every surface (themeContrast.test.ts) */
   --fg-inverse: #0f172a;     /* slate-900,  text on light buttons */
 
   /* Compatibility: legacy --background / --foreground used by `body`. */
@@ -83,8 +83,8 @@
 
   --fg-primary: #0f172a;         /* slate-900 */
   --fg-secondary: #334155;       /* slate-700 */
-  --fg-muted: #64748b;           /* slate-500 */
-  --fg-subtle: #94a3b8;          /* slate-400 */
+  --fg-muted: #475569;           /* slate-600; slate-500 fell under 4.5:1 on hovered rows */
+  --fg-subtle: #5b6778;          /* between slate-500 and 600; slate-400 was 2.5:1 on white */
   --fg-inverse: #f8fafc;
 
   --background: var(--surface-base);
@@ -537,4 +537,24 @@ code {
   .animate-severity-arrival {
     animation: none !important;
   }
+}
+
+/* Printing a page prints the page: a case, an alert, a report.
+ * The console chrome is marked `data-print="hide"` in AppShell. Browsers drop
+ * background colours when printing, which left light-grey text on white, so
+ * print forces dark text on white. The demo banner stays: a printout of demo
+ * data must still say so. Tested in AppShellPrint.test.tsx. */
+@media print {
+  [data-print="hide"] { display: none !important; }
+  [data-print="content"] { margin-left: 0 !important; }
+  main { padding-top: 0 !important; min-height: 0 !important; }
+  main::before, main::after { display: none !important; }
+  html, body, main, main * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  main a { text-decoration: underline; }
+  main section, main table, main tr, main pre { break-inside: avoid; }
 }

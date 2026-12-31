@@ -2,7 +2,7 @@
  * Canonical public URL for SEO, Open Graph, and sitemap.
  *
  * Set NEXT_PUBLIC_SITE_URL at build/deploy to this install's own public origin
- * (e.g. https://soc.example.com). The fallback is deliberately the local
+ * (e.g. https://soc.example.com), or let AISOC_PUBLIC_URL supply it. The fallback is deliberately the local
  * console rather than any particular deployment: an unset value must never
  * make a self-hosted install emit canonical/OG/sitemap URLs pointing at
  * somebody else's hostname.
@@ -11,6 +11,15 @@ export function getPublicSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (raw) {
     return raw.replace(/\/$/, "");
+  }
+  // The first address in AISOC_PUBLIC_URL, the one setting an install names
+  // its address in. Read on the server, where the container receives it.
+  const installed = (process.env.AISOC_PUBLIC_URL || "")
+    .split(",")
+    .map((item) => item.trim())
+    .find(Boolean);
+  if (installed) {
+    return installed.replace(/\/+$/, "");
   }
   return "http://localhost:3000";
 }

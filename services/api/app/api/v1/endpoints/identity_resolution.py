@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import AuthUser, DBSession, require_permission
+from app.db.rls import TenantDBSession
 from app.services import identity_resolution_store
 from app.services.identity_resolution import MERGE_THRESHOLD, SOURCE_KINDS, resolve_links
 
@@ -130,7 +131,7 @@ async def resolve(
 async def decide(
     link_id: uuid.UUID,
     body: DecideRequest,
-    db: DBSession,
+    db: TenantDBSession,
     user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
 ) -> dict[str, Any]:
     """A 404 for another tenant's link, so this is not an existence oracle."""

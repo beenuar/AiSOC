@@ -28,6 +28,10 @@ spec:
               containerPort: 8006
               protocol: TCP
           env:
+            {{- with .Values.global.publicUrl }}
+            - name: AISOC_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: PURPLE_TEAM_DATABASE_URL
               valueFrom:
                 secretKeyRef:

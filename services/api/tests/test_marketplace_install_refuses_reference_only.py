@@ -23,19 +23,22 @@ import asyncio
 import uuid
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from app.api.v1.endpoints import marketplace
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 
 class _Principal:
-    """The authenticated caller, reduced to the three fields install reads."""
+    """The authenticated caller, reduced to the fields install reads."""
 
     def __init__(self) -> None:
         self.tenant_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
         self.user_id = uuid.uuid4()
         self.email = "operator@example.com"
+        self.role = "admin"
+        self.api_key_prefix = None
 
 
 def _index() -> dict[str, Any]:
@@ -57,13 +60,15 @@ def _first(predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
 
 def _install(item: dict[str, Any], db: _FakeDB | None = None):
     """Drive the real handler. Pass a `db` to inspect what it wrote."""
-    return asyncio.run(
-        marketplace.install_marketplace_item(
-            marketplace.InstallRequest(type=item["type"], id=item["id"]),
-            _Principal(),
-            db if db is not None else _FakeDB(),
+    with patch.object(marketplace, "emit_audit"):
+        return asyncio.run(
+            marketplace.install_marketplace_item(
+                marketplace.InstallRequest(type=item["type"], id=item["id"]),
+                Request({"type": "http"}),
+                _Principal(),
+                db if db is not None else _FakeDB(),
+            )
         )
-    )
 
 
 class _FakeDB:
@@ -98,12 +103,8 @@ class _FakeDB:
 
 
 class _FakeRows:
-    def all(self) -> list:
-        return []
-
-    @property
-    def rowcount(self) -> int:
-        return 0
+    def one(self) -> tuple[uuid.UUID, bool]:
+        return uuid.uuid4(), False
 
 
 class TestReferenceOnlyIsRefused:

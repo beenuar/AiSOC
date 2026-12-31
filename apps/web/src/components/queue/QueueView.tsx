@@ -40,6 +40,7 @@ import {
 import { EmptyState, EmptyStateIcons } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useLocale } from '@/components/i18n/LocaleProvider';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -60,17 +61,18 @@ const RISK_CONFIG = {
   low: { dot: 'bg-blue-500', text: 'text-blue-400' },
 } as const;
 
-const OWNER_OPTIONS: { value: QueueOwner; label: string }[] = [
-  { value: 'me', label: 'Mine' },
-  { value: 'unassigned', label: 'Unassigned' },
-  { value: 'all', label: 'All' },
+/** Labels are catalogue keys under `queue.`. */
+const OWNER_OPTIONS: { value: QueueOwner; labelKey: 'mine' | 'unassigned' | 'all' }[] = [
+  { value: 'me', labelKey: 'mine' },
+  { value: 'unassigned', labelKey: 'unassigned' },
+  { value: 'all', labelKey: 'all' },
 ];
 
 const PERIOD_OPTIONS: { value: QueuePeriod; label: string }[] = [
   { value: '24h', label: '24h' },
   { value: '7d', label: '7d' },
   { value: '30d', label: '30d' },
-  { value: 'all', label: 'All' },
+  { value: 'all', label: '' },
 ];
 
 // Snooze presets cover the realistic "I'll get back to this" windows an analyst
@@ -168,10 +170,11 @@ function OwnerToggle({
   counts: QueueResponse['counts'] | null;
   onChange: (next: QueueOwner) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div
       role="tablist"
-      aria-label="Queue owner filter"
+      aria-label={t('queue.ownerFilter')}
       className="inline-flex items-center bg-gray-900/60 border border-gray-800/60 rounded-lg p-0.5"
     >
       {OWNER_OPTIONS.map((opt) => {
@@ -196,7 +199,7 @@ function OwnerToggle({
               active ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200',
             )}
           >
-            {opt.label}
+            {t(`queue.${opt.labelKey}`)}
             {count != null && (
               <span
                 aria-live="polite"
@@ -222,6 +225,7 @@ function PeriodFilter({
   value: QueuePeriod;
   onChange: (next: QueuePeriod) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="inline-flex items-center bg-gray-900/40 border border-gray-800/60 rounded-lg p-0.5">
       {PERIOD_OPTIONS.map((opt) => (
@@ -237,7 +241,7 @@ function PeriodFilter({
               : 'text-gray-500 hover:text-gray-300',
           )}
         >
-          {opt.label}
+          {opt.value === 'all' ? t('queue.all') : opt.label}
         </button>
       ))}
     </div>
@@ -326,6 +330,7 @@ function QueueRowActions({
   // <details>-based dropdown gives us zero-dep, keyboard-accessible disclosure
   // without pulling a popover library. Clicking outside closes via the native
   // toggle; we additionally close after picking a duration.
+  const { t } = useLocale();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const closeSnoozeMenu = () => {
     if (detailsRef.current) detailsRef.current.open = false;
@@ -347,7 +352,7 @@ function QueueRowActions({
           disabled={busyAction === 'claim'}
           className="text-[11px] font-medium px-2 py-1 rounded border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 hover:border-blue-500/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {busyAction === 'claim' ? 'Claiming…' : 'Claim'}
+          {busyAction === 'claim' ? t('queue.claiming') : t('queue.claim')}
         </button>
       )}
 
@@ -362,7 +367,7 @@ function QueueRowActions({
           disabled={busyAction === 'release'}
           className="text-[11px] font-medium px-2 py-1 rounded border border-gray-700/60 text-gray-300 hover:bg-gray-800/60 hover:border-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {busyAction === 'release' ? 'Releasing…' : 'Release'}
+          {busyAction === 'release' ? t('queue.releasing') : t('queue.release')}
         </button>
       )}
 
@@ -377,7 +382,7 @@ function QueueRowActions({
           className="list-none cursor-pointer text-[11px] font-medium px-2 py-1 rounded border border-gray-700/60 text-gray-300 hover:bg-gray-800/60 hover:border-gray-600 transition-colors select-none"
           aria-label="Snooze options"
         >
-          {busyAction === 'snooze' ? 'Snoozing…' : 'Snooze'}
+          {busyAction === 'snooze' ? t('queue.snoozing') : t('queue.snooze')}
         </summary>
         <div
           role="menu"
@@ -522,6 +527,7 @@ function QueueSkeleton() {
 // ─── Main View ────────────────────────────────────────────────────────────────
 
 export function QueueView() {
+  const { t } = useLocale();
   const [owner, setOwner] = useState<QueueOwner>('me');
   const [period, setPeriod] = useState<QueuePeriod>('all');
   const [page, setPage] = useState(1);
@@ -660,8 +666,8 @@ export function QueueView() {
 
       {error && (
         <ErrorState
-          title="Couldn't load the queue"
-          description="The backend didn't return queue data. Try again, or check the API logs if this keeps happening."
+          title={t('queue.loadFailed')}
+          description={t('queue.loadFailedHint')}
           error={error}
           onRetry={() => mutate()}
         />
@@ -672,17 +678,17 @@ export function QueueView() {
           icon={EmptyStateIcons.alert}
           title={
             owner === 'me'
-              ? 'Nothing in your queue'
+              ? t('queue.emptyMine')
               : owner === 'unassigned'
-                ? 'Nothing waiting to be claimed'
-                : 'Queue is clear'
+                ? t('queue.emptyUnassigned')
+                : t('queue.emptyAll')
           }
           description={
             owner === 'me'
-              ? "Your team is on top of it. Switch to Unassigned to pick something up, or All to see the broader queue."
+              ? t('queue.emptyMineHint')
               : owner === 'unassigned'
-                ? 'Every alert is assigned. Switch to Mine to keep working through your queue.'
-                : 'No alerts inside the current period. Widen the period filter to see older work.'
+                ? t('queue.emptyUnassignedHint')
+                : t('queue.emptyAllHint')
           }
         />
       )}
@@ -732,13 +738,12 @@ function Header({
   onOwnerChange: (next: QueueOwner) => void;
   onPeriodChange: (next: QueuePeriod) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="flex items-end justify-between flex-wrap gap-3">
       <div>
-        <h1 className="text-xl font-semibold text-gray-100">Investigation Queue</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Ranked by SLA pressure and severity — your next move, top of the list.
-        </p>
+        <h1 className="text-xl font-semibold text-gray-100">{t('queue.title')}</h1>
+        <p className="text-sm text-gray-500 mt-0.5">{t('queue.subtitle')}</p>
       </div>
       <div className="flex items-center gap-2 flex-wrap">
         <OwnerToggle value={owner} counts={counts} onChange={onOwnerChange} />
@@ -761,13 +766,12 @@ function Pagination({
   pageSize: number;
   onChange: (page: number) => void;
 }) {
+  const { t } = useLocale();
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
   return (
     <div className="flex items-center justify-between text-xs text-gray-500 px-1">
-      <span>
-        Showing {start}–{end} of {total}
-      </span>
+      <span>{t('queue.showing', { start, end, total })}</span>
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -775,18 +779,16 @@ function Pagination({
           disabled={page <= 1}
           className="px-2 py-1 rounded border border-gray-800 text-gray-400 hover:bg-gray-800/60 hover:text-gray-200 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          ← Prev
+          {t('queue.prev')}
         </button>
-        <span className="px-2 text-gray-500">
-          Page {page} / {totalPages}
-        </span>
+        <span className="px-2 text-gray-500">{t('queue.page', { page, total: totalPages })}</span>
         <button
           type="button"
           onClick={() => onChange(Math.min(totalPages, page + 1))}
           disabled={page >= totalPages}
           className="px-2 py-1 rounded border border-gray-800 text-gray-400 hover:bg-gray-800/60 hover:text-gray-200 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          Next →
+          {t('queue.next')}
         </button>
       </div>
     </div>

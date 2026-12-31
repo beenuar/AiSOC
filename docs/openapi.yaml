@@ -3,7 +3,7 @@ info:
   title: AiSOC Platform API
   description: AiSOC — open-source AI Security Operations Center. Autonomous threat
     detection, investigation, and response.
-  version: 25.1.0
+  version: 25.3.0
 paths:
   /api/v1/auth/login:
     post:
@@ -9036,6 +9036,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/playbook-steps/change-history:
+    post:
+      tags:
+      - playbooks
+      summary: Record a confirmed playbook change in the tenant's audit history (the
+        agents service only)
+      description: 'Written by the agents service after it saves a playbook.
+
+
+        Both routes that change a playbook end in the agents service''s store, so
+
+        that is where a confirmed change is known. This records it as one audit
+
+        event in the tenant''s history, naming the playbook, the operation, a
+
+        revision number and the request, never the definition.
+
+
+        Only the agents service peer may write one; a session is refused whatever
+
+        it holds, because an entry is a claim that a change was saved. Delivering
+
+        the same entry again is acknowledged without a second event.'
+      operationId: record_playbook_change_api_v1_playbook_steps_change_history_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-aisoc-service-token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Aisoc-Service-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybookChangeEntry'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Playbook Change Api V1 Playbook Steps Change
+                  History Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/plugins:
     get:
       tags:
@@ -15789,6 +15846,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/settings/notifications/teams:
+    get:
+      tags:
+      - notifications
+      summary: Get Teams Settings
+      operationId: get_teams_settings_api_v1_settings_notifications_teams_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsSettings'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - notifications
+      summary: Put Teams Settings
+      operationId: put_teams_settings_api_v1_settings_notifications_teams_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamsSettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsSettings'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/settings/notifications/teams/test:
+    post:
+      tags:
+      - notifications
+      summary: Send Teams Test
+      description: Send a synthetic card to the saved webhook and report what came
+        back.
+      operationId: send_teams_test_api_v1_settings_notifications_teams_test_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsTestResult'
       security:
       - HTTPBearer: []
   /api/v1/operating-model/shifts:
@@ -23467,7 +23582,7 @@ paths:
     get:
       tags:
       - threat-intel
-      summary: Hits, false positives and a suggestion per intel feed
+      summary: Hits, false positives, freshness and a suggestion per intel feed
       operationId: get_feed_value_api_v1_threat_intel_feed_value_get
       security:
       - HTTPBearer: []
@@ -23483,6 +23598,17 @@ paths:
           default: 30
           title: Days
         description: Window of alerts to score, in days.
+      - name: stale_after_days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 365
+          minimum: 1
+          description: A feed whose newest indicator is older than this reads stale.
+          default: 7
+          title: Stale After Days
+        description: A feed whose newest indicator is older than this reads stale.
       responses:
         '200':
           description: Successful Response
@@ -26005,6 +26131,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemVersion'
+      security:
+      - HTTPBearer: []
+  /api/v1/system/update:
+    get:
+      tags:
+      - System
+      summary: Get Update Status
+      description: Whether a newer release is out, asked at most daily and only when
+        allowed.
+      operationId: get_update_status_api_v1_system_update_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateStatusResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/system/components:
+    get:
+      tags:
+      - System
+      summary: Get Components
+      description: Every part of the deployment the API can see, and what each reported.
+      operationId: get_components_api_v1_system_components_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentsResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/system/support-bundle:
+    get:
+      tags:
+      - System
+      summary: Get Support Bundle
+      description: 'A JSON file to attach to an issue: versions, components, update
+        state, connector health.
+
+
+        Built from what this API already reports to the console, so it carries no
+
+        configuration values, credentials, event contents or alert bodies. The
+
+        host-level bundle (container logs and Compose state) is
+
+        `scripts/support_bundle.py`, which needs a shell on the host.'
+      operationId: get_support_bundle_api_v1_system_support_bundle_get
+      responses:
+        '200':
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+  /api/v1/system/usage-report:
+    get:
+      tags:
+      - System
+      summary: Get Usage Report
+      description: Anonymous usage counts for this tenant, as a file to read and share
+        if you choose.
+      operationId: get_usage_report_api_v1_system_usage_report_get
+      responses:
+        '200':
+          description: Successful Response
       security:
       - HTTPBearer: []
   /api/v1/fusion/health:
@@ -33903,6 +34097,49 @@ components:
       - controls_missing
       - generated_at
       title: CompliancePosture
+    ComponentStatus:
+      properties:
+        name:
+          type: string
+          title: Name
+        state:
+          type: string
+          enum:
+          - running
+          - reachable
+          - unreachable
+          - not_configured
+          - current
+          - skewed
+          - unknown
+          title: State
+        version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version
+          description: The version the component reported; null when it named none.
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+      - name
+      - state
+      - version
+      - detail
+      title: ComponentStatus
+    ComponentsResponse:
+      properties:
+        components:
+          items:
+            $ref: '#/components/schemas/ComponentStatus'
+          type: array
+          title: Components
+      type: object
+      required:
+      - components
+      title: ComponentsResponse
     ConditionIn:
       properties:
         permission:
@@ -38571,6 +38808,30 @@ components:
         reason:
           type: string
           title: Reason
+        last_indicator_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Indicator At
+        days_since_last_indicator:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Days Since Last Indicator
+        freshness:
+          type: string
+          enum:
+          - fresh
+          - stale
+          - no_indicators
+          title: Freshness
+        last_polled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Polled At
       type: object
       required:
       - source
@@ -38585,12 +38846,19 @@ components:
       - precision_note
       - suggestion
       - reason
+      - last_indicator_at
+      - days_since_last_indicator
+      - freshness
+      - last_polled_at
       title: FeedValueOut
     FeedValueReport:
       properties:
         window_days:
           type: integer
           title: Window Days
+        stale_after_days:
+          type: integer
+          title: Stale After Days
         min_decided_for_precision:
           type: integer
           title: Min Decided For Precision
@@ -38605,6 +38873,7 @@ components:
       type: object
       required:
       - window_days
+      - stale_after_days
       - min_decided_for_precision
       - attribution_note
       - feeds
@@ -44698,6 +44967,61 @@ components:
         percentile end-to-end latency for items that traversed this stage in the
 
         last hour. ``error_rate`` is errors / processed in the same window.'
+    PlaybookChangeEntry:
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+          title: Entry Id
+        tenant_id:
+          type: string
+          format: uuid
+          title: Tenant Id
+        actor_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor Id
+        playbook_id:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Playbook Id
+        operation:
+          type: string
+          enum:
+          - create
+          - update
+          - delete
+          title: Operation
+        revision:
+          type: integer
+          minimum: 1.0
+          title: Revision
+        request_id:
+          anyOf:
+          - type: string
+            maxLength: 128
+            pattern: ^[A-Za-z0-9._:-]+$
+          - type: 'null'
+          title: Request Id
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      additionalProperties: false
+      type: object
+      required:
+      - entry_id
+      - tenant_id
+      - playbook_id
+      - operation
+      - revision
+      - occurred_at
+      title: PlaybookChangeEntry
+      description: One confirmed playbook change, as the agents service journalled
+        it (#2705).
     PluginManifestOut:
       properties:
         id:
@@ -51045,6 +51369,129 @@ components:
       - status
       - createdAt
       title: TaskResponse
+    TeamsSettings:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          default: false
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+          default: critical
+        rule_ids:
+          items:
+            type: string
+          type: array
+          title: Rule Ids
+        connector_types:
+          items:
+            type: string
+          type: array
+          title: Connector Types
+        webhook_configured:
+          type: boolean
+          title: Webhook Configured
+          default: false
+        webhook_host:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Webhook Host
+        last_attempt_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Attempt At
+        last_outcome:
+          anyOf:
+          - type: string
+            enum:
+            - delivered
+            - retrying
+            - failed
+          - type: 'null'
+          title: Last Outcome
+        last_status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Last Status Code
+        last_error:
+          type: string
+          title: Last Error
+          default: ''
+        pending:
+          type: integer
+          title: Pending
+          default: 0
+      type: object
+      title: TeamsSettings
+    TeamsSettingsUpdate:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        minimum_severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+          title: Minimum Severity
+        rule_ids:
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._:\-]{1,128}$
+          type: array
+          maxItems: 200
+          title: Rule Ids
+        connector_types:
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._:\-]{1,128}$
+          type: array
+          maxItems: 100
+          title: Connector Types
+        webhook_url:
+          anyOf:
+          - type: string
+            format: password
+            writeOnly: true
+          - type: 'null'
+          title: Webhook Url
+      type: object
+      required:
+      - enabled
+      - minimum_severity
+      title: TeamsSettingsUpdate
+    TeamsTestResult:
+      properties:
+        delivered:
+          type: boolean
+          title: Delivered
+        status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Status Code
+        error:
+          type: string
+          title: Error
+          default: ''
+      type: object
+      required:
+      - delivered
+      title: TeamsTestResult
     TemplateCreate:
       properties:
         name:
@@ -52818,6 +53265,55 @@ components:
         the caller passes ``columns: null`` explicitly — the optional /
 
         null distinction is preserved in the JSON.'
+    UpdateStatusResponse:
+      properties:
+        state:
+          type: string
+          enum:
+          - disabled
+          - current
+          - available
+          - unknown
+          title: State
+          description: '''disabled'' — AISOC_UPDATE_CHECK_URL is empty, so nothing
+            was asked. ''current'' — the feed''s latest release is this one or older.
+            ''available'' — a newer release is out. ''unknown'' — the question could
+            not be answered (air-gapped, unreachable, unparseable); never a pass.'
+        running:
+          type: string
+          title: Running
+          description: The release this build reports.
+        latest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Latest
+          description: The feed's latest release, when it named one.
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+          description: Where to read about the latest release.
+        detail:
+          type: string
+          title: Detail
+          description: Why this verdict, in one sentence.
+        checked_at:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Checked At
+          description: When the feed was last asked (Unix seconds), or null if never.
+      type: object
+      required:
+      - state
+      - running
+      - latest
+      - url
+      - detail
+      - checked_at
+      title: UpdateStatusResponse
     UpdateTaskRequest:
       properties:
         title:

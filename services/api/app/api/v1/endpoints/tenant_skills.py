@@ -38,10 +38,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -52,6 +52,7 @@ from app.db.rls import TenantDBSession, set_rls_context
 from app.models.connector import Connector
 from app.models.tenant_skill import TenantSkill as TenantSkillRow
 from app.models.tenant_skill import TenantSkillVersion
+from app.services.audit import emit_audit
 from app.services.replay_evaluation import store as replay_store
 from app.services.replay_evaluation.job import (
     BOOTSTRAP_RESAMPLES,
@@ -545,20 +546,44 @@ async def activate_tenant_skill(skill_id: str, user: AuthUser, db: TenantDBSessi
     return _to_model(row, now=datetime.now(UTC))
 
 
+async def _audit_skill_removal(
+    db: TenantDBSession,
+    user: AuthUser,
+    request: Request,
+    row: TenantSkillRow,
+    action: Literal["tenant_skill.retire", "tenant_skill.delete"],
+    previous_status: str,
+) -> None:
+    """Retain the internal ID and version without the author's slug or content."""
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="tenant_skill",
+        resource_id=str(row.id),
+        changes={"version": row.version, "previous_status": previous_status},
+    )
+
+
 @router.post("/{skill_id}/retire", response_model=SkillModel, summary="Take a skill out of service, keeping its history")
-async def retire_tenant_skill(skill_id: str, user: AuthUser, db: TenantDBSession) -> SkillModel:
+async def retire_tenant_skill(skill_id: str, request: Request, user: AuthUser, db: TenantDBSession) -> SkillModel:
     await user.require_permission_db("settings:write", db)
     try:
-        row = await store.retire_skill(db, tenant_id=user.tenant_id, skill_id=skill_id)
+        row, previous = await store.retire_skill(db, tenant_id=user.tenant_id, skill_id=skill_id)
     except store.SkillNotFound as exc:
         raise _not_found(skill_id) from exc
+    await _audit_skill_removal(db, user, request, row, "tenant_skill.retire", previous)
+    result = _to_model(row, now=datetime.now(UTC))
     await db.commit()
-    await db.refresh(row)
-    return _to_model(row, now=datetime.now(UTC))
+    return result
 
 
 @router.delete("/{skill_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None, summary="Delete a skill and its history")
-async def delete_tenant_skill(skill_id: str, user: AuthUser, db: TenantDBSession) -> None:
+async def delete_tenant_skill(skill_id: str, request: Request, user: AuthUser, db: TenantDBSession) -> None:
     """For a skill created by mistake. To stop using a working one, retire it.
 
     Deleting removes the version history, which is what explains verdicts the
@@ -566,8 +591,9 @@ async def delete_tenant_skill(skill_id: str, user: AuthUser, db: TenantDBSession
     """
     await user.require_permission_db("settings:write", db)
     removed = await store.delete_skill(db, tenant_id=user.tenant_id, skill_id=skill_id)
-    if not removed:
+    if removed is None:
         raise _not_found(skill_id)
+    await _audit_skill_removal(db, user, request, removed, "tenant_skill.delete", removed.status)
     await db.commit()
 
 

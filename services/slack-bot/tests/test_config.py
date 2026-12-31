@@ -91,3 +91,21 @@ def test_the_process_listens_on_the_configured_port(monkeypatch: pytest.MonkeyPa
     assert calls == [{"app": "app.main:app", "host": "0.0.0.0", "port": 9191}]  # noqa: S104
     if hasattr(config_module.get_settings, "cache_clear"):
         config_module.get_settings.cache_clear()
+
+
+def test_case_links_use_the_install_address_when_no_web_url_is_set(monkeypatch: pytest.MonkeyPatch):
+    """A cloud or Kubernetes install names its address once, in
+    AISOC_PUBLIC_URL; a case card must not link to localhost there."""
+    monkeypatch.delenv("AISOC_WEB_BASE_URL", raising=False)
+    monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5/, https://aisoc.corp.internal")
+    from app.core.config import get_settings
+
+    assert get_settings().AISOC_WEB_BASE_URL == "https://10.20.0.5"
+
+
+def test_an_explicit_web_url_wins_over_the_install_address(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5")
+    monkeypatch.setenv("AISOC_WEB_BASE_URL", "https://soc.corp.example")
+    from app.core.config import get_settings
+
+    assert get_settings().AISOC_WEB_BASE_URL == "https://soc.corp.example"

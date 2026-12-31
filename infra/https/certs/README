@@ -1,0 +1,2 @@
+Put cert.pem and key.pem here (or point AISOC_TLS_CERT_DIR elsewhere)
+to serve your own certificate; see infra/compose/docker-compose.https.yml.

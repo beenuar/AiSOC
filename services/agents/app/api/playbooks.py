@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import html
 import logging
+import re
+import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ValidationError
 
@@ -33,6 +35,7 @@ from app.playbook import (
 from app.playbook import engine as engine_module
 from app.playbook import pause as playbook_pause
 from app.playbook.alert_trigger import AlertLookupError, alert_context_from_row, fetch_alert_row
+from app.playbook.change_relay import schedule_delivery
 from app.playbook.nl_drafter import _validate_against_schema
 from app.security.tenant_scope import (
     TenantPrincipal,
@@ -283,12 +286,35 @@ async def list_playbooks(principal: ScopedPrincipal, enabled_only: bool = False)
     return [pb.model_dump() for pb in store.list(tenant_id=tenant_id, enabled_only=enabled_only)]
 
 
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _change_context(principal: TenantPrincipal, request: Request) -> dict[str, str | None]:
+    """Who made a change and under which request, for the tenant's history (#2705).
+
+    The operator is the verified console subject. A service-token caller has
+    no user behind it, so it is recorded with no user reference rather than
+    with a name it cannot prove. The request ID is kept only when it looks
+    like an identifier, so a header cannot carry text into the audit log.
+    """
+    actor: str | None = None
+    kind, _, subject = principal.subject.partition(":")
+    if not principal.delegated and kind == "console":
+        try:
+            actor = str(uuid.UUID(subject))
+        except ValueError:
+            actor = None
+    raw = (request.headers.get("x-request-id") or "").strip()
+    return {"actor": actor, "request_id": raw if _REQUEST_ID.match(raw) else None}
+
+
 @router.post("", summary="Create a playbook", status_code=201)
-async def create_playbook(playbook: Playbook, principal: ScopedPrincipal) -> dict:
+async def create_playbook(playbook: Playbook, principal: ScopedPrincipal, request: Request) -> dict:
     _require_role(principal, _MAY_AUTHOR, verb="Creating a playbook", permission="playbooks:write")
     store = PlaybookStore.default()
     tenant_id = str(scoped_tenant_or_403(principal))
-    created = store.create(playbook, tenant_id=tenant_id)
+    created = store.create(playbook, tenant_id=tenant_id, **_change_context(principal, request))
+    schedule_delivery(store)
     return created.model_dump()
 
 
@@ -331,25 +357,27 @@ async def get_playbook(playbook_id: str, principal: ScopedPrincipal) -> dict:
 
 
 @router.put("/{playbook_id}", summary="Update a playbook")
-async def update_playbook(playbook_id: str, data: dict[str, Any], principal: ScopedPrincipal) -> dict:
+async def update_playbook(playbook_id: str, data: dict[str, Any], principal: ScopedPrincipal, request: Request) -> dict:
     _require_role(principal, _MAY_AUTHOR, verb="Updating a playbook", permission="playbooks:write")
     store = PlaybookStore.default()
     tenant_id = str(scoped_tenant_or_403(principal))
-    updated = store.update(playbook_id, data, tenant_id=tenant_id)
+    updated = store.update(playbook_id, data, tenant_id=tenant_id, **_change_context(principal, request))
     if not updated:
         # Also the answer for a shipped pack playbook, which no tenant owns
         # and none may edit.
         raise HTTPException(status_code=404, detail="Playbook not found")
+    schedule_delivery(store)
     return updated.model_dump()
 
 
 @router.delete("/{playbook_id}", summary="Delete a playbook", status_code=204, response_model=None)
-async def delete_playbook(playbook_id: str, principal: ScopedPrincipal) -> None:
+async def delete_playbook(playbook_id: str, principal: ScopedPrincipal, request: Request) -> None:
     _require_role(principal, _MAY_AUTHOR, verb="Deleting a playbook", permission="playbooks:write")
     store = PlaybookStore.default()
     tenant_id = str(scoped_tenant_or_403(principal))
-    if not store.delete(playbook_id, tenant_id=tenant_id):
+    if not store.delete(playbook_id, tenant_id=tenant_id, **_change_context(principal, request)):
         raise HTTPException(status_code=404, detail="Playbook not found")
+    schedule_delivery(store)
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +434,7 @@ async def run_playbook(
 
     placeholder = _PR(pb, context)
     placeholder.status = _RS.PENDING
+    placeholder.dry_run = body.dry_run
     _remember(tenant_id, placeholder)
 
     background_tasks.add_task(_execute_and_update, pb, context, body.dry_run, placeholder.run_id, tenant_id)
@@ -427,9 +456,8 @@ async def _execute_and_update(
 ) -> None:
     """Background task: overwrite placeholder with real run."""
     engine = PlaybookEngine()
-    pr = await engine.run(playbook, context, dry_run=dry_run)
-    # Preserve the pre-allocated run_id
-    pr.run_id = run_id
+    # Realtime events and pause records need the accepted ID from the first step.
+    pr = await engine.run(playbook, context, dry_run=dry_run, resume_run_id=run_id)
     _remember(tenant_id, pr)
 
 

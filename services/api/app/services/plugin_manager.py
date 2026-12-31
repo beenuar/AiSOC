@@ -52,7 +52,9 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 import structlog
@@ -545,6 +547,14 @@ def _verify_plugin_signature(
 # ── Plugin Manager ────────────────────────────────────────────────────────────
 
 
+class _ReloadLoader(SourceFileLoader):
+    """Read the current source even if a rapid edit matches the cached size and timestamp."""
+
+    def get_code(self, fullname: str) -> CodeType:
+        path = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(path), path)
+
+
 class PluginManager:
     """
     Singleton-style manager that:
@@ -595,7 +605,7 @@ class PluginManager:
         logger.info("plugin discovery complete", loaded=len(loaded), plugins=loaded)
         return loaded
 
-    async def _load_plugin(self, plugin_dir: Path) -> str:
+    async def _load_plugin(self, plugin_dir: Path, *, replacing: LoadedPlugin | None = None) -> str:
         """Load a single plugin directory. Supports plugin.yaml and aisoc-plugin.json."""
         raw = _read_manifest(plugin_dir)
 
@@ -616,6 +626,9 @@ class PluginManager:
 
         manifest = PluginManifest.from_dict(raw)
 
+        if replacing is not None and manifest.id != replacing.plugin_id:
+            raise PluginError(replacing.plugin_id, "plugin id changed during reload")
+
         # ── Signature gate (runs BEFORE we exec arbitrary Python) ────────────
         trust_mode, trusted_keys = self._trust_config()
         signature_status, signing_key_id = _verify_plugin_signature(plugin_dir, raw, trust_mode, trusted_keys)
@@ -625,32 +638,49 @@ class PluginManager:
             raise PluginError(manifest.id, "plugin.py not found")
 
         module_name = f"aisoc_plugin_{manifest.id.replace('.', '_').replace('-', '_')}"
-        spec = importlib.util.spec_from_file_location(module_name, plugin_module_path)
+        loader = _ReloadLoader(module_name, str(plugin_module_path)) if replacing is not None else None
+        spec = importlib.util.spec_from_file_location(module_name, plugin_module_path, loader=loader)
         if spec is None or spec.loader is None:
             raise PluginError(manifest.id, "could not create module spec for plugin.py")
 
         module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        try:
-            spec.loader.exec_module(module)  # type: ignore[union-attr]
-        except Exception as exc:
-            raise PluginError(manifest.id, f"error importing plugin.py: {exc}") from exc
-
-        plugin_cls = getattr(module, "Plugin", None)
-        if plugin_cls is None:
-            raise PluginError(manifest.id, "plugin.py must define a class named 'Plugin'")
-
-        instance = plugin_cls()
-
         async with self._lock:
-            loaded = LoadedPlugin(
+            if replacing is not None and self._plugins.get(manifest.id) is not replacing:
+                raise PluginError(manifest.id, "plugin changed during reload")
+
+            # Imports need a module entry. Keep the previous one until the
+            # candidate has both imported and constructed its instance.
+            previous = sys.modules.get(module_name)
+            sys.modules[module_name] = module
+            try:
+                spec.loader.exec_module(module)
+                plugin_cls = getattr(module, "Plugin", None)
+                if plugin_cls is None:
+                    raise PluginError(manifest.id, "plugin.py must define a class named 'Plugin'")
+                instance = plugin_cls()
+                if (
+                    replacing is not None
+                    and callable(getattr(replacing.instance, "run", None))
+                    and not callable(getattr(instance, "run", None))
+                ):
+                    raise PluginError(manifest.id, "replacement is missing a callable run method")
+            except Exception as exc:
+                if previous is None:
+                    sys.modules.pop(module_name, None)
+                else:
+                    sys.modules[module_name] = previous
+                if isinstance(exc, PluginError):
+                    raise
+                raise PluginError(manifest.id, "could not initialize plugin.py") from exc
+
+            self._plugins[manifest.id] = LoadedPlugin(
                 manifest=manifest,
                 plugin_dir=plugin_dir,
                 instance=instance,
+                enabled=replacing.enabled if replacing is not None else True,
                 signature_status=signature_status,
                 signing_key_id=signing_key_id,
             )
-            self._plugins[manifest.id] = loaded
 
         logger.info(
             "plugin loaded",
@@ -852,13 +882,11 @@ class PluginManager:
         logger.info("plugin unloaded", plugin_id=plugin_id)
 
     async def reload(self, plugin_id: str) -> None:
-        """Unload a plugin and reload it from disk."""
+        """Replace a loaded plugin only after its replacement is ready."""
         p = self._plugins.get(plugin_id)
         if p is None:
             raise PluginError(plugin_id, "plugin not found")
-        plugin_dir = p.plugin_dir
-        await self.unload(plugin_id)
-        await self._load_plugin(plugin_dir)
+        await self._load_plugin(p.plugin_dir, replacing=p)
 
     # ── Dispatch ──────────────────────────────────────────────────────────────
 

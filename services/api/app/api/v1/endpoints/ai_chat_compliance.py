@@ -32,10 +32,10 @@ sits behind ``ai_estate:read``; the two write routes behind
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
@@ -50,6 +50,7 @@ from app.models.ai_chat_compliance import (
 )
 from app.security.credential_vault import CredentialVaultError, get_vault
 from app.services.ai_estate_collectors import collect_chat_compliance
+from app.services.audit import emit_audit
 
 logger = structlog.get_logger()
 
@@ -155,9 +156,31 @@ async def get_config(
     )
 
 
+async def _audit_config(
+    db: TenantDBSession,
+    actor: CurrentUser,
+    request: Request,
+    action: Literal["ai_chat_compliance.config.update", "ai_chat_compliance.config.delete"],
+    changes: dict[str, bool | str],
+) -> None:
+    await emit_audit(
+        db=db,
+        tenant_id=actor.tenant_id,
+        actor_id=None if actor.role == "api_service" else actor.user_id,
+        actor_email=actor.email,
+        api_key_prefix=actor.api_key_prefix,
+        request=request,
+        action=action,
+        resource="ai_chat_compliance_config",
+        resource_id=str(actor.tenant_id),
+        changes=changes,
+    )
+
+
 @router.put("/config", response_model=ConfigResponse)
 async def put_config(
     payload: ConfigRequest,
+    request: Request,
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("ai_estate:write"))],
 ) -> ConfigResponse:
@@ -190,6 +213,14 @@ async def put_config(
         row.access_key_vault = ciphertext
     row.enabled = payload.enabled
     row.content_labels_enabled = payload.contentLabels
+    await db.flush()
+    await _audit_config(
+        db,
+        current_user,
+        request,
+        "ai_chat_compliance.config.update",
+        {"provider": row.provider, "enabled": row.enabled, "content_labels_enabled": row.content_labels_enabled},
+    )
     await db.commit()
 
     logger.info(
@@ -213,6 +244,7 @@ async def put_config(
 
 @router.delete("/config", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_config(
+    request: Request,
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("ai_estate:write"))],
     purge: Annotated[
@@ -227,10 +259,22 @@ async def delete_config(
     be relying on. Purging is the explicit choice, and it is the one a
     data-subject request needs.
     """
-    await db.execute(delete(AiChatComplianceConfig).where(AiChatComplianceConfig.tenant_id == current_user.tenant_id))
+    removed = await db.scalar(
+        delete(AiChatComplianceConfig)
+        .where(AiChatComplianceConfig.tenant_id == current_user.tenant_id)
+        .returning(AiChatComplianceConfig.tenant_id)
+    )
     if purge:
         for model in (AiChatContentLabel, AiChatAuditEvent, AiChatUser):
             await db.execute(delete(model).where(model.tenant_id == current_user.tenant_id))
+    # A purge can be requested separately after collection has already stopped.
+    await _audit_config(
+        db,
+        current_user,
+        request,
+        "ai_chat_compliance.config.delete",
+        {"config_removed": removed is not None, "purge_requested": purge},
+    )
     await db.commit()
     logger.info(
         "ai_chat_compliance.disabled",

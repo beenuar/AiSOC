@@ -86,33 +86,25 @@ async def ensure_publisher(
     contact_email: str,
 ) -> uuid.UUID:
     """Return this user's publisher id, creating an unverified one if needed."""
-    row = (
-        await db.execute(
-            text("SELECT id FROM marketplace_publishers WHERE tenant_id = :tenant_id AND user_id = :user_id"),
-            {"tenant_id": str(tenant_id), "user_id": str(user_id)},
-        )
-    ).first()
-    if row is not None:
-        return uuid.UUID(str(row[0]))
+    lookup = text("SELECT id FROM marketplace_publishers WHERE tenant_id = :tenant_id AND user_id = :user_id")
+    identity = {"tenant_id": str(tenant_id), "user_id": str(user_id)}
+    publisher_id = await db.scalar(lookup, identity)
+    if publisher_id is not None:
+        return uuid.UUID(str(publisher_id))
 
-    created = (
-        await db.execute(
-            text(
-                "INSERT INTO marketplace_publishers "
-                "(tenant_id, user_id, display_name, contact_email) "
-                "VALUES (:tenant_id, :user_id, :display_name, :contact_email) "
-                "RETURNING id"
-            ),
-            {
-                "tenant_id": str(tenant_id),
-                "user_id": str(user_id),
-                "display_name": display_name[:200],
-                "contact_email": contact_email[:320],
-            },
-        )
-    ).first()
-    await db.commit()
-    return uuid.UUID(str(created[0]))
+    publisher_id = await db.scalar(
+        text(
+            "INSERT INTO marketplace_publishers "
+            "(tenant_id, user_id, display_name, contact_email) "
+            "VALUES (:tenant_id, :user_id, :display_name, :contact_email) "
+            "ON CONFLICT (tenant_id, user_id) DO NOTHING RETURNING id"
+        ),
+        {**identity, "display_name": display_name[:200], "contact_email": contact_email[:320]},
+    )
+    if publisher_id is None:
+        # A concurrent registration may only become visible to a fresh statement.
+        publisher_id = (await db.execute(lookup, identity)).scalar_one()
+    return uuid.UUID(str(publisher_id))
 
 
 async def register_key(
@@ -121,47 +113,44 @@ async def register_key(
     publisher_id: uuid.UUID,
     public_key_pem: str,
     label: str = "",
-) -> RegisteredKey:
+) -> tuple[RegisteredKey, bool] | None:
+    """Register or relabel an active key. The caller commits with the audit row."""
     _, fingerprint = parse_public_key(public_key_pem)
-
-    row = (
-        await db.execute(
-            text(
-                "INSERT INTO marketplace_publisher_keys "
-                "(publisher_id, public_key_pem, fingerprint, label) "
-                "VALUES (:publisher_id, :pem, :fingerprint, :label) "
-                "ON CONFLICT (fingerprint) DO UPDATE SET label = EXCLUDED.label "
-                "RETURNING id, publisher_id, public_key_pem, fingerprint, label"
-            ),
-            {
-                "publisher_id": str(publisher_id),
-                "pem": public_key_pem,
-                "fingerprint": fingerprint,
-                "label": label[:120],
-            },
-        )
-    ).first()
-    await db.commit()
-    return RegisteredKey(
-        id=uuid.UUID(str(row[0])),
-        publisher_id=uuid.UUID(str(row[1])),
-        public_key_pem=str(row[2]),
-        fingerprint=str(row[3]),
-        label=str(row[4]),
+    values = {"publisher_id": str(publisher_id), "fingerprint": fingerprint, "label": label[:120]}
+    key_id = await db.scalar(
+        text(
+            "INSERT INTO marketplace_publisher_keys (publisher_id, public_key_pem, fingerprint, label) "
+            "VALUES (:publisher_id, :pem, :fingerprint, :label) "
+            "ON CONFLICT (fingerprint) DO NOTHING RETURNING id"
+        ),
+        {**values, "pem": public_key_pem},
     )
+    created = key_id is not None
+    if not created:
+        # A revoked key is retained for history and cannot satisfy a new registration.
+        key_id = await db.scalar(
+            text(
+                "UPDATE marketplace_publisher_keys SET label = :label "
+                "WHERE publisher_id = :publisher_id AND fingerprint = :fingerprint "
+                "AND revoked_at IS NULL RETURNING id"
+            ),
+            values,
+        )
+        if key_id is None:
+            return None
+    return RegisteredKey(uuid.UUID(str(key_id)), publisher_id, public_key_pem, fingerprint, values["label"]), created
 
 
-async def revoke_key(db: AsyncSession, *, publisher_id: uuid.UUID, fingerprint: str) -> bool:
-    result = await db.execute(
+async def revoke_key(db: AsyncSession, *, publisher_id: uuid.UUID, fingerprint: str) -> uuid.UUID | None:
+    key_id = await db.scalar(
         text(
             "UPDATE marketplace_publisher_keys SET revoked_at = now() "
             "WHERE publisher_id = :publisher_id AND fingerprint = :fingerprint "
-            "AND revoked_at IS NULL"
+            "AND revoked_at IS NULL RETURNING id"
         ),
         {"publisher_id": str(publisher_id), "fingerprint": fingerprint},
     )
-    await db.commit()
-    return bool(result.rowcount)
+    return uuid.UUID(str(key_id)) if key_id is not None else None
 
 
 async def active_keys(db: AsyncSession, *, publisher_id: uuid.UUID) -> list[RegisteredKey]:

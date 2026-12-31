@@ -426,8 +426,12 @@ async def emit_audit(
         logger.error(
             "audit: failed to compute hash chain for tenant=%s action=%s — "
             "this row is written UNCHAINED and the tamper-evidence claim does not hold for it",
-            tenant_id,
-            action,
+            # Both can reach here from a request body (a service caller names
+            # its tenant; an action label can be built from a validated
+            # operation), so line breaks are removed before the record is
+            # written rather than trusting every caller's validation.
+            str(tenant_id).replace("\r", "").replace("\n", ""),
+            str(action).replace("\r", "").replace("\n", ""),
             exc_info=True,
         )
         event.prev_hash = None

@@ -1,0 +1,171 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "isWizard": true,
+      "basics": {
+        "description": "AiSOC on one VM in your own subscription. The install runs on first boot and takes about 15 minutes; the console is HTTPS on the VM's own address.",
+        "location": {
+          "label": "Region"
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "size",
+        "type": "Microsoft.Common.OptionsGroup",
+        "label": "Size",
+        "defaultValue": "Small: core (Standard_D4s_v5, 4 vCPU, 16 GiB)",
+        "toolTip": "Medium adds the event lake and entity graph. Check the price for your region in the Azure pricing calculator.",
+        "constraints": {
+          "allowedValues": [
+            {
+              "label": "Small: core (Standard_D4s_v5, 4 vCPU, 16 GiB)",
+              "value": "small"
+            },
+            {
+              "label": "Medium: full (Standard_D8s_v5, 8 vCPU, 32 GiB)",
+              "value": "medium"
+            }
+          ],
+          "required": true
+        }
+      },
+      {
+        "name": "adminEmail",
+        "type": "Microsoft.Common.TextBox",
+        "label": "AiSOC administrator email",
+        "toolTip": "Sign-in address of the first administrator. The password is generated on the VM and stored in a Key Vault this deployment creates.",
+        "constraints": {
+          "required": true,
+          "regex": "^[^@\\s]+@[^@\\s]+$",
+          "validationMessage": "Enter an email address."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "name": "network",
+        "label": "Network and access",
+        "elements": [
+          {
+            "name": "vnet",
+            "type": "Microsoft.Network.VirtualNetworkCombo",
+            "label": {
+              "virtualNetwork": "Virtual network",
+              "subnets": "Subnet"
+            },
+            "toolTip": {
+              "virtualNetwork": "A new network, or one you already have (it needs outbound internet to pull images).",
+              "subnets": "The VM's subnet."
+            },
+            "defaultValue": {
+              "name": "aisoc-vnet",
+              "addressPrefixSize": "/16"
+            },
+            "constraints": {
+              "minAddressPrefixSize": "/24"
+            },
+            "options": {
+              "hideExisting": false
+            },
+            "subnets": {
+              "subnet1": {
+                "label": "Subnet",
+                "defaultValue": {
+                  "name": "aisoc",
+                  "addressPrefixSize": "/24"
+                },
+                "constraints": {
+                  "minAddressPrefixSize": "/28",
+                  "minAddressCount": 4,
+                  "requireContiguousAddresses": true
+                }
+              }
+            },
+            "visible": true
+          },
+          {
+            "name": "access",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Who can reach the console",
+            "defaultValue": "Private: from my network or VPN",
+            "toolTip": "Private uses the VM's private IP only. Public also gives it a static public IP. Either way only the range below can connect.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Private: from my network or VPN",
+                  "value": "private"
+                },
+                {
+                  "label": "Public: also on a public IP",
+                  "value": "public"
+                }
+              ]
+            }
+          },
+          {
+            "name": "allowedCidr",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Network range allowed to open the console",
+            "defaultValue": "10.0.0.0/8",
+            "constraints": {
+              "required": true,
+              "regex": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$",
+              "validationMessage": "Enter a CIDR range such as 10.0.0.0/8."
+            }
+          },
+          {
+            "name": "hostname",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Host name people will use (optional)",
+            "defaultValue": "",
+            "toolTip": "An internal DNS name or domain pointing at the VM. Without one the console is reached by IP, and passkeys are unavailable."
+          }
+        ]
+      },
+      {
+        "name": "vm",
+        "label": "VM sign-in",
+        "elements": [
+          {
+            "name": "credentials",
+            "type": "Microsoft.Compute.CredentialsCombo",
+            "label": {
+              "authenticationType": "Authentication type",
+              "sshPublicKey": "SSH public key"
+            },
+            "toolTip": {
+              "sshPublicKey": "For shell access to the VM; AiSOC's own sign-in is separate."
+            },
+            "osPlatform": "Linux",
+            "options": {
+              "hideConfirmation": true,
+              "hidePassword": true
+            },
+            "constraints": {
+              "required": true
+            }
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "location": "[location()]",
+      "size": "[basics('size')]",
+      "adminEmail": "[basics('adminEmail')]",
+      "access": "[steps('network').access]",
+      "allowedCidr": "[steps('network').allowedCidr]",
+      "hostname": "[steps('network').hostname]",
+      "sshPublicKey": "[steps('vm').credentials.sshPublicKey]",
+      "virtualNetworkNewOrExisting": "[steps('network').vnet.newOrExisting]",
+      "virtualNetworkName": "[steps('network').vnet.name]",
+      "virtualNetworkResourceGroup": "[steps('network').vnet.resourceGroup]",
+      "virtualNetworkAddressPrefix": "[first(steps('network').vnet.addressPrefixes)]",
+      "subnetName": "[steps('network').vnet.subnets.subnet1.name]",
+      "subnetAddressPrefix": "[steps('network').vnet.subnets.subnet1.addressPrefix]"
+    }
+  }
+}

@@ -15,6 +15,14 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _install_address() -> str:
+    """The first origin in AISOC_PUBLIC_URL, without a trailing slash."""
+    for item in os.environ.get("AISOC_PUBLIC_URL", "").split(","):
+        if item.strip():
+            return item.strip().rstrip("/")
+    return ""
+
+
 class SlackBotSettings(BaseSettings):
     """
     Runtime configuration for the Slack bot.
@@ -76,11 +84,13 @@ class SlackBotSettings(BaseSettings):
         ),
     )
     AISOC_WEB_BASE_URL: str = Field(
-        default="http://localhost:3000",
+        default_factory=lambda: _install_address() or "http://localhost:3000",
         description=(
             "Public web app URL used to deep-link case cards. Defaults to the "
-            "local console so an unconfigured deployment links to its own "
-            "instance rather than somebody else's. Matches the compose default."
+            "first address in AISOC_PUBLIC_URL, the one setting an install "
+            "names its address in, then to the local console so an "
+            "unconfigured deployment links to its own instance rather than "
+            "somebody else's."
         ),
     )
 

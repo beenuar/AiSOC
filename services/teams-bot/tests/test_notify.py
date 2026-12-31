@@ -173,3 +173,29 @@ def test_a_caller_cannot_choose_the_destination(client: TestClient, monkeypatch:
 
     assert response.json()["posted"] is True
     assert seen["url"] == "https://teams.example/hook"
+
+
+def test_the_card_links_to_the_install_address_when_no_web_url_is_set(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cloud install names its address once, in AISOC_PUBLIC_URL. Before it
+    was read here, an install without AISOC_WEB_BASE_URL sent cards whose
+    case link had no console in it at all."""
+    monkeypatch.delenv("AISOC_WEB_BASE_URL", raising=False)
+    monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5/, https://aisoc.corp.internal")
+    sent: list[httpx.Request] = []
+
+    def _transport(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(202)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        notify.httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real(*args, **{**kwargs, "transport": httpx.MockTransport(_transport)}),
+    )
+    client.post(
+        "/internal/approval-card",
+        json={"action": _ACTION, "case": {"id": "c-1", "severity": "high"}},
+        headers={"X-AiSOC-Internal-Token": "tok"},
+    )
+    assert "https://10.20.0.5/cases/c-1" in sent[0].read().decode()

@@ -26,6 +26,21 @@ For each feed the tenant subscribes to, or holds indicators from:
 | `alerts_noise` | Matched alerts decided `false_positive`, `benign` or `benign_true_positive`. |
 | `precision` | Confirmed over confirmed plus noise, once at least 5 were decided; otherwise `null`, with `precision_note` saying how many were decided. |
 
+## Freshness
+
+A feed that stopped delivering looks the same as one with nothing to report,
+until someone checks the dates. Each feed also carries:
+
+| Field | Meaning |
+| --- | --- |
+| `last_indicator_at` | The newest time any of its indicators was added, updated or seen again. `null` when it has none. |
+| `days_since_last_indicator` | Whole days since then. |
+| `freshness` | `fresh`, `stale` once that is more than `stale_after_days` (7 by default, set with `?stale_after_days=`), or `no_indicators`. |
+| `last_polled_at` | The feed's own last poll time, as recorded on the feed. `null` when nothing has recorded one. |
+
+A stale feed that is still matching alerts is worth a look at its source; a
+stale feed with no matches is usually the first one to retire.
+
 The match is read from what fusion stored on the alert when it was raised
 (`ti_hits` in the alert's enrichment data, each hit carrying its feed), not
 re-derived from today's indicator list. Hits from external enrichment carry no

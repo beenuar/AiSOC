@@ -1,0 +1,74 @@
+title: AiSOC
+description: >-
+  AiSOC on one instance in your own tenancy. The install runs on first boot
+  and takes about 15 minutes; the console is HTTPS on the instance's own
+  address, reachable only from the range you allow.
+schemaVersion: 1.1.0
+version: "20261231"
+locale: en
+
+variableGroups:
+  - title: Size
+    variables: [size]
+  - title: Network and access
+    variables: [subnet_id, access, allowed_cidr, hostname]
+  - title: First administrator
+    variables: [admin_email, ssh_public_key]
+  - title: Hidden
+    visible: false
+    variables: [tenancy_ocid, region, compartment_ocid, name, aisoc_version]
+
+variables:
+  size:
+    type: enum
+    title: Size
+    description: "small: core profile, 2 OCPUs (4 vCPU) and 16 GB. medium: full profile with the event lake and entity graph, 4 OCPUs (8 vCPU) and 32 GB. Check the price for your region in the OCI cost estimator."
+    enum: [small, medium]
+    default: small
+    required: true
+  subnet_id:
+    type: oci:core:subnet:id
+    title: Existing subnet (optional)
+    description: Leave empty to create a VCN and subnet. An existing private subnet needs a NAT gateway to pull images.
+    dependsOn:
+      compartmentId: ${compartment_ocid}
+    required: false
+  access:
+    type: enum
+    title: Who can reach the console
+    description: "private: the instance's private IP, from your network or VPN. public: also a public IP, which needs a host name."
+    enum: [private, public]
+    default: private
+    required: true
+  allowed_cidr:
+    type: string
+    title: Network range allowed to open the console
+    pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    default: 10.0.0.0/8
+    required: true
+  hostname:
+    type: string
+    title: Host name people will use
+    description: Internal DNS name or domain pointing at the instance. Required for public access; without one, passkeys are unavailable.
+    required: false
+  admin_email:
+    type: string
+    title: AiSOC administrator email
+    pattern: "^[^@\\s]+@[^@\\s]+$"
+    required: true
+  ssh_public_key:
+    type: oci:core:ssh:publickey
+    title: SSH public key
+    description: For shell access to the instance; the administrator password is in /root/aisoc-initial-admin.txt there.
+    required: true
+
+outputs:
+  console_url:
+    type: link
+    title: Console
+  root_certificate:
+    type: link
+    title: Certificate authority to trust
+  admin_password:
+    type: copyableString
+    title: Read the administrator password on the instance

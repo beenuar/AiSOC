@@ -28,6 +28,10 @@ spec:
               containerPort: 8005
               protocol: TCP
           env:
+            {{- with .Values.global.publicUrl }}
+            - name: AISOC_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: HONEYTOKEN_DATABASE_URL
               valueFrom:
                 secretKeyRef:

@@ -19,6 +19,7 @@ import { resolveTicketSecret, verifyRealtimeTicket } from './auth';
 import { setupTelemetry, type Shutdown } from './telemetry';
 import { RealtimeMetrics, metricsHandler } from './metrics';
 import { resolveKafkaTransport } from './kafkaTransport.js';
+import { resolveCorsOrigins } from './cors';
 
 const log = pino({ level: process.env.LOG_LEVEL || 'info' });
 
@@ -42,31 +43,11 @@ const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:soc@example.com';
 const PUSH_REDIS = new Redis(REDIS_URL);
 
-// Mirror the shared Python helper in services/api/app/core/cors.py:
-//   1. AISOC_CORS_ORIGINS (canonical, comma-separated)
-//   2. CORS_ORIGINS (legacy alias kept for Helm charts / dev scripts)
-//   3. Default allow-list (local dev only — deployed origins set the env var)
-// SSE + WebSocket connections from the console carry the auth cookie, so
-// allow_credentials is effectively in play here. If an operator sets the
-// allow-list to "*" we refuse to start in production rather than silently
-// turn /sse into a cross-origin CSRF target.
-const DEFAULT_CORS_ORIGINS = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:3001',
-];
-
-function resolveCorsOrigins(): string[] {
-  for (const env of ['AISOC_CORS_ORIGINS', 'CORS_ORIGINS']) {
-    const raw = (process.env[env] || '').trim();
-    if (!raw) continue;
-    const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
-    if (parts.length > 0) return parts;
-  }
-  return [...DEFAULT_CORS_ORIGINS];
-}
-
+// The allow-list resolution lives in ./cors so it can be tested without
+// starting this process. SSE + WebSocket connections from the console carry
+// the auth cookie, so allow_credentials is effectively in play here. If an
+// operator sets the allow-list to "*" we refuse to start in production rather
+// than silently turn /sse into a cross-origin CSRF target.
 function isProductionEnv(): boolean {
   const env = (process.env.AISOC_ENV || process.env.ENVIRONMENT || process.env.APP_ENV || '')
     .trim()
