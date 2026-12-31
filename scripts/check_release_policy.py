@@ -165,10 +165,13 @@ def sdk_version_findings(version_text: str, sdk_py_text: str, sdk_ts_text: str) 
     """
     declared = version_text.strip()
     try:
-        if tuple(int(part) for part in declared.split(".")[:3]) < SDK_VERSION_FLOOR:
-            return []
+        parsed = tuple(int(part) for part in declared.split(".")[:3])
     except ValueError:
-        pass
+        # Not a version this gate can order, so it cannot be below the floor:
+        # hold the SDKs to it as written rather than skip the comparison.
+        parsed = SDK_VERSION_FLOOR
+    if parsed < SDK_VERSION_FLOOR:
+        return []
     found: list[str] = []
     match = re.search(r'^version\s*=\s*"([^"]+)"', sdk_py_text, flags=re.MULTILINE)
     py_version = match.group(1) if match else ""

@@ -170,13 +170,17 @@ def render(table: list[Row]) -> str:
         f"{sum(1 for r in table if r.sample)} ship a [sample event](../detections/sample-events.md), and "
         f"{sum(1 for r in table if r.docs)} have a setup page.",
         "",
-        "Every column is read from the repository, not typed in. **Tests** counts test functions in files that import "
-        "the connector. **Paging test** means one of them is named for paging; a name is evidence of intent, so read "
-        "the test before relying on it. **Owner** is the `.github/CODEOWNERS` entry covering the connector; where it "
-        "is the repository default, the connector has no maintainer of its own yet.",
+        (
+            "Every column is read from the repository, not typed in. **Tests** counts test functions in files that import "
+            "the connector. **Paging test** means one of them is named for paging; a name is evidence of intent, so read "
+            "the test before relying on it. **Owner** is the `.github/CODEOWNERS` entry covering the connector; where it "
+            "is the repository default, the connector has no maintainer of its own yet."
+        ),
         "",
-        "A **no** is an invitation: a sample event, a paging test or a setup page is a self-contained first "
-        "contribution. To look after a connector, add yourself to `CODEOWNERS` for its file in a pull request.",
+        (
+            "A **no** is an invitation: a sample event, a paging test or a setup page is a self-contained first "
+            "contribution. To look after a connector, add yourself to `CODEOWNERS` for its file in a pull request."
+        ),
         "",
         "| Connector | Module | Tests | Paging test | Sample event | Setup page | Owner |",
         "| --- | --- | --- | --- | --- | --- | --- |",

@@ -138,8 +138,10 @@ def render(tables: dict[str, Table], samples: list[dict[str, str]]) -> str:
         "",
         "# Event lake schema",
         "",
-        "The lake is ClickHouse, in the `full` profile (`make up-full`). Every normalized event lands in "
-        "`aisoc.raw_events`, for every tenant, so **every query must filter on `tenant_id`**.",
+        (
+            "The lake is ClickHouse, in the `full` profile (`make up-full`). Every normalized event lands in "
+            "`aisoc.raw_events`, for every tenant, so **every query must filter on `tenant_id`**."
+        ),
         "",
         "To run a query:",
         "",
@@ -168,9 +170,11 @@ def render(tables: dict[str, Table], samples: list[dict[str, str]]) -> str:
     lines += [
         "## Sample hunting queries",
         "",
-        "Each takes its values as ClickHouse query parameters: `{tenant:UUID}` is passed as "
-        "`--param_tenant=...`, and so on. Start narrow on time; the table is sorted by tenant and time, so a "
-        "short window reads little.",
+        (
+            "Each takes its values as ClickHouse query parameters: `{tenant:UUID}` is passed as "
+            "`--param_tenant=...`, and so on. Start narrow on time; the table is sorted by tenant and time, so a "
+            "short window reads little."
+        ),
         "",
     ]
     for sample in samples:

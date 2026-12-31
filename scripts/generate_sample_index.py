@@ -103,8 +103,10 @@ def render(modules: dict[str, str], fixture_map: dict[str, list[str]]) -> str:
         "",
         "## Connectors that need a sample",
         "",
-        "Each of these runs in production without a sample in the repository. Adding one is a good first "
-        "contribution: it lets rule authors and the connector's own tests use a real shape.",
+        (
+            "Each of these runs in production without a sample in the repository. Adding one is a good first "
+            "contribution: it lets rule authors and the connector's own tests use a real shape."
+        ),
         "",
         "| Connector | Module |",
         "| --- | --- |",
@@ -115,19 +117,27 @@ def render(modules: dict[str, str], fixture_map: dict[str, list[str]]) -> str:
         "",
         "## Adding a sample",
         "",
-        "Put it at `services/connectors/tests/fixtures/<module>/sample_event.json`, one raw event as the "
-        "vendor's API returns it, before the connector normalizes it. Then run "
-        "`python3 scripts/generate_sample_index.py` and commit the updated page.",
+        (
+            "Put it at `services/connectors/tests/fixtures/<module>/sample_event.json`, one raw event as the "
+            "vendor's API returns it, before the connector normalizes it. Then run "
+            "`python3 scripts/generate_sample_index.py` and commit the updated page."
+        ),
         "",
         "Before you commit, scrub it. A sample from a real tenant carries real people and real systems:",
         "",
-        "- Replace names, email addresses and user ids with obvious placeholders such as "
-        "`alice@example.com` (the `example.com`, `example.org` and `example.net` domains are reserved for this).",
-        "- Replace public IP addresses with the documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and "
-        "`203.0.113.0/24`, or `2001:db8::/32` for IPv6.",
+        (
+            "- Replace names, email addresses and user ids with obvious placeholders such as "
+            "`alice@example.com` (the `example.com`, `example.org` and `example.net` domains are reserved for this)."
+        ),
+        (
+            "- Replace public IP addresses with the documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and "
+            "`203.0.113.0/24`, or `2001:db8::/32` for IPv6."
+        ),
         "- Replace tenant, account, organization and subscription ids, hostnames and URLs that name your company.",
-        "- Remove every token, key, cookie, session id and signed URL, even expired ones. The secret scan "
-        "fails the pull request if it finds one.",
+        (
+            "- Remove every token, key, cookie, session id and signed URL, even expired ones. The secret scan "
+            "fails the pull request if it finds one."
+        ),
         "- Keep the field names, nesting, types and timestamp formats exactly as the vendor sends them; those are what the rule matches.",
         "",
     ]

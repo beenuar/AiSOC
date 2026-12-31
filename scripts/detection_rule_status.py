@@ -163,9 +163,11 @@ def pr_report(base: str, table: list[dict[str, str]]) -> str:
         lines.append(f"| `{row['id'] or rel}` {row['name']} | {row['status']} | {replay} | {why} |")
     lines += [
         "",
-        "Statuses: `executable` the engine loads it and can fire it; `cannot_fire` loaded but matches a field "
-        "nothing emits; `not_executable` the engine does not load it. Replay uses fixtures synthesized from the "
-        "rule, so it proves the matcher, not real-world coverage.",
+        (
+            "Statuses: `executable` the engine loads it and can fire it; `cannot_fire` loaded but matches a field "
+            "nothing emits; `not_executable` the engine does not load it. Replay uses fixtures synthesized from the "
+            "rule, so it proves the matcher, not real-world coverage."
+        ),
     ]
     return "\n".join(lines) + "\n"
 
