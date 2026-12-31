@@ -17,6 +17,9 @@ The templates live in
 each release attaches the AWS template (`aisoc-aws.yaml`) and the OCI stack
 (`aisoc-oci-stack.zip`).
 
+When one machine is not enough, the same four clouds have a
+[Kubernetes install](cloud-kubernetes.md) with a managed database.
+
 ## The questions every template asks
 
 | Question | Choices |

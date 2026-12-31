@@ -40,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   downloadable from the install's own address. Release assets carry the AWS template and
   the Oracle stack. See the cloud deployment guide.
 
+- **Larger installs on Kubernetes in your own cloud.** For each of AWS,
+  Azure, Google Cloud and Oracle Cloud, a Terraform module under
+  `infra/cloud/<cloud>/kubernetes` creates a managed cluster (EKS, AKS, GKE,
+  OKE) and a managed PostgreSQL 16 with TLS required, and
+  `infra/cloud/kubernetes/install.sh` installs AiSOC on it: ingress-nginx
+  behind an internal (or, if asked, public) load balancer limited to the
+  range you allow, a certificate for the install's own address from its own
+  authority (or Let's Encrypt for a public hostname), Redis in the cluster,
+  the `aisoc-secrets` Secret built from the same table `make env` uses, the
+  chart with migrations on, and the first administrator. Re-running it keeps
+  every generated secret. `high_availability` doubles the nodes, runs three
+  replicas and adds a standby database. Validated and rendered through the
+  chart in CI; not yet applied in a real account.
+
 - **Nine more console languages** (#2690, from #2671). Spanish, German,
   Portuguese, Italian, Russian, Hindi, Chinese (Simplified), Japanese and
   Korean join English, Arabic and French in Settings > Language. Each is

@@ -331,6 +331,7 @@ const sidebars: SidebarsConfig = {
         "deployment/single-host",
         "deployment/public-url",
         "deployment/cloud",
+        "deployment/cloud-kubernetes",
         "deployment/kubernetes",
         "deployment/gcp",
         "deployment/azure",
