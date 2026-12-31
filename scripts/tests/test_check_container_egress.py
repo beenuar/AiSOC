@@ -117,3 +117,34 @@ def test_naming_no_service_is_an_error_not_a_clean_run():
 
 def test_a_tree_with_no_compose_file_is_refused(tmp_path):
     assert gate.main(["--service", "api", "--repo-root", str(tmp_path)]) == 2
+
+
+# ── a probe that cannot run says why ─────────────────────────────────────────
+
+
+def test_a_docker_failure_reports_dockers_own_reason(monkeypatch, capsys, tmp_path):
+    """Exit 125 alone names no cause.
+
+    A main-branch run failed with only `returned non-zero exit status 125`
+    for the sinkhole's `docker run`, which reads the same for a registry
+    refusal, a name clash and a broken daemon. Docker's stderr is the cause,
+    so it has to reach the log.
+    """
+    import subprocess
+
+    (tmp_path / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    monkeypatch.setattr(gate.shutil, "which", lambda _name: "/usr/bin/docker")
+
+    def fake_run(cmd, *, check=False, timeout=120):
+        if cmd[:2] == ["docker", "run"]:
+            raise subprocess.CalledProcessError(
+                125, cmd, output="", stderr="docker: Error response from daemon: toomanyrequests: rate limit\n"
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(gate, "_run", fake_run)
+    monkeypatch.setattr(gate.os, "chdir", lambda _path: None)
+
+    assert gate.main(["--service", "api", "--negative-control", "--repo-root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "toomanyrequests: rate limit" in err
