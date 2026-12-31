@@ -40,6 +40,12 @@ def seeded():
         if REQUIRED:
             pytest.fail("needs live PostgreSQL")
         pytest.skip("needs live PostgreSQL (integration.yml)")
+    try:
+        asyncio.run(_run(dsn, [("SELECT 1", {})]))
+    except Exception as exc:  # noqa: BLE001 - any failure to connect is "no database here"
+        if REQUIRED:
+            pytest.fail(f"no database answered: {type(exc).__name__}: {exc}")
+        pytest.skip(f"no database ({type(exc).__name__})")
     tenant, other = uuid.uuid4(), uuid.uuid4()
     seed: list[tuple[str, dict]] = []
     for t, name in ((tenant, "Acme Secret Holdings"), (other, "Other")):
@@ -69,6 +75,7 @@ def seeded():
 def client(seeded):
     principal = CurrentUser(user_id=uuid.uuid4(), tenant_id=seeded, role="tenant_admin", email="admin@acme.com")
     app.dependency_overrides[get_current_user] = lambda: principal
+    # `seeded` has already proved a database answers, so startup is quick.
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.pop(get_current_user, None)
