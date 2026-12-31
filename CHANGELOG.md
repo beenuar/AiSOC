@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.3.0] - 2026-12-31
+
 ### Added
 
 - **One setting names where an install lives: `AISOC_PUBLIC_URL`.** It takes
@@ -40,6 +42,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   downloadable from the install's own address. Release assets carry the AWS template and
   the Oracle stack. See the cloud deployment guide.
 
+- **Larger installs on Kubernetes in your own cloud.** For each of AWS,
+  Azure, Google Cloud and Oracle Cloud, a Terraform module under
+  `infra/cloud/<cloud>/kubernetes` creates a managed cluster (EKS, AKS, GKE,
+  OKE) and a managed PostgreSQL 16 with TLS required, and
+  `infra/cloud/kubernetes/install.sh` installs AiSOC on it: ingress-nginx
+  behind an internal (or, if asked, public) load balancer limited to the
+  range you allow, a certificate for the install's own address from its own
+  authority (or Let's Encrypt for a public hostname), Redis in the cluster,
+  the `aisoc-secrets` Secret built from the same table `make env` uses, the
+  chart with migrations on, and the first administrator. Re-running it keeps
+  every generated secret. `high_availability` doubles the nodes, runs three
+  replicas and adds a standby database. Validated and rendered through the
+  chart in CI; not yet applied in a real account.
+
+- **The console can say when a newer release is out, if you allow it.**
+  Naming a release feed in `AISOC_UPDATE_CHECK_URL` (GitHub's latest-release
+  API for this repository, or a mirror) lets the API ask it at most once a
+  day, under the air-gap policy; Settings > About shows a newer release with
+  a link, "latest release", or why it could not check. Empty by default, and
+  `GET /api/v1/system/update` reports "off" rather than "up to date" until a
+  feed is named.
+
 - **Nine more console languages** (#2690, from #2671). Spanish, German,
   Portuguese, Italian, Russian, Hindi, Chinese (Simplified), Japanese and
   Korean join English, Arabic and French in Settings > Language. Each is
@@ -55,7 +79,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Upgrading a Helm install:** set `global.publicUrl`. Outside development
   the API now logs a `public_url_unset` warning at startup when neither
   `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL` is set, because every link it
-  sends then points at `localhost`. Compose installs need no change.
+  sends then points at `localhost`. Compose installs need no change. Chart
+  7.36.0.
+
+### Fixed
+
+- **Snyk issues past the first page of a poll window were dropped**
+  (#2752, [@Toufiqtoufiqbo](https://github.com/Toufiqtoufiqbo)). The poll
+  now follows the `starting_after` cursor in `links.next` to the end of the
+  window, bounded and logged at its limit, and keeps pages already read when
+  a later one fails.
+- **CI failures that named no cause.** The container egress probe printed
+  only "exit status 125" when docker failed, and the secret scan only
+  "leaks found: 1". The probe now prints docker's own error and pulls its
+  base image first with a retry; the scan names each finding's file, line
+  and rule with the value still redacted. The compose smoke test's CORS
+  check no longer ends silently when an origin is (correctly) refused.
 
 ## [25.2.0] - 2026-12-31
 

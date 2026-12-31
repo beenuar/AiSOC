@@ -115,3 +115,8 @@ def test_trend_vision_one_reads_its_window_to_the_end() -> None:
 def test_servicenow_reads_its_window_to_the_end() -> None:
     _, paging, _ = _load().audit()
     assert "servicenow" in paging
+
+
+def test_snyk_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "snyk" in paging

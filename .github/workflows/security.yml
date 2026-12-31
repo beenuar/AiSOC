@@ -142,9 +142,12 @@ jobs:
       # Blocking. A finding here is either a real secret — rotate it and
       # remove it from the source — or a false positive that belongs in
       # .gitleaksignore with a written reason. Re-adding continue-on-error
-      # is not one of the two options.
+      # is not one of the two options. `--verbose` names each finding's file,
+      # line and rule (the value stays redacted): without it the log said
+      # only "leaks found: 1", and the fingerprint .gitleaksignore needs is
+      # exactly what it left out.
       - name: Scan working tree (respects .gitleaksignore)
-        run: gitleaks dir . --redact --exit-code 1 --no-banner
+        run: gitleaks dir . --redact --verbose --exit-code 1 --no-banner
 
   # ── RATCHETED: SAST beyond CodeQL ─────────────────────────────────────────
   #

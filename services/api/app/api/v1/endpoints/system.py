@@ -40,6 +40,7 @@ from app.api.v1.deps import AuthUser, require_permission
 from app.core.config import settings
 from app.core.version import resolve_revision
 from app.services.schema_skew import probe_schema_current
+from app.services.update_check import check_for_update
 
 router = APIRouter(prefix="/system", tags=["System"])
 
@@ -101,4 +102,35 @@ async def get_system_version(
             pending=skew.pending,
             applied_not_on_disk=skew.applied_not_on_disk,
         ),
+    )
+
+
+class UpdateStatusResponse(BaseModel):
+    state: Literal["disabled", "current", "available", "unknown"] = Field(
+        description=(
+            "'disabled' — AISOC_UPDATE_CHECK_URL is empty, so nothing was asked. 'current' — the feed's "
+            "latest release is this one or older. 'available' — a newer release is out. 'unknown' — "
+            "the question could not be answered (air-gapped, unreachable, unparseable); never a pass."
+        )
+    )
+    running: str = Field(description="The release this build reports.")
+    latest: str | None = Field(description="The feed's latest release, when it named one.")
+    url: str | None = Field(description="Where to read about the latest release.")
+    detail: str = Field(description="Why this verdict, in one sentence.")
+    checked_at: float | None = Field(description="When the feed was last asked (Unix seconds), or null if never.")
+
+
+@router.get("/update", response_model=UpdateStatusResponse)
+async def get_update_status(
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> UpdateStatusResponse:
+    """Whether a newer release is out, asked at most daily and only when allowed."""
+    status = await check_for_update()
+    return UpdateStatusResponse(
+        state=status.state,
+        running=status.running,
+        latest=status.latest,
+        url=status.url,
+        detail=status.detail,
+        checked_at=status.checked_at,
     )

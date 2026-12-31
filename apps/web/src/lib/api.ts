@@ -8100,7 +8100,23 @@ export interface LlmModelDiscoveryResult {
   truncated: boolean;
 }
 
+/** `GET /api/v1/system/update`: whether a newer release is out. */
+export interface UpdateStatus {
+  state: 'disabled' | 'current' | 'available' | 'unknown';
+  running: string;
+  latest: string | null;
+  url: string | null;
+  detail: string;
+  checked_at: number | null;
+}
+
 export const deploymentApi = {
+  /**
+   * Whether a newer release is out. The API asks the release feed at most
+   * once a day, and only when AISOC_UPDATE_CHECK_URL names one.
+   */
+  getUpdateStatus: () => request<UpdateStatus>("/api/v1/system/update"),
+
   /** Live air-gap policy snapshot for this pod. Safe to poll. */
   getAirgapStatus: () => request<AirgapStatus>("/api/v1/airgap/status"),
 

@@ -617,6 +617,9 @@ services:
       # nothing and now says so rather than returning an empty result a
       # reader takes for a clean verdict.
       AISOC_AIRGAPPED: "${AISOC_AIRGAPPED:-false}"
+      # Empty unless the operator names a release feed; the API then asks it
+      # once a day whether a newer AiSOC is out (Settings > About).
+      AISOC_UPDATE_CHECK_URL: "${AISOC_UPDATE_CHECK_URL:-}"
       AISOC_CAPEV2_BASE_URL: "${AISOC_CAPEV2_BASE_URL:-}"
       AISOC_CAPEV2_API_TOKEN: "${AISOC_CAPEV2_API_TOKEN:-}"
       MALWAREANALYZER_BASE_URL: "${MALWAREANALYZER_BASE_URL:-}"

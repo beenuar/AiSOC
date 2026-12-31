@@ -1009,6 +1009,13 @@ class Settings(BaseSettings):
     # and ``.local`` / ``.internal`` / ``.lan`` hostnames are always
     # implicitly allowed.
     AISOC_AIRGAP_ALLOWLIST: list[str] = []
+    # The release feed the API may ask, at most once a day, whether a newer
+    # AiSOC is out (GET /api/v1/system/update, shown in Settings > About).
+    # Empty, the default, means never ask: an install contacts nobody unless
+    # its operator names where. GitHub's is
+    # https://api.github.com/repos/beenuar/AiSOC/releases/latest; a mirror
+    # works too. Subject to the air-gap policy above.
+    AISOC_UPDATE_CHECK_URL: str = ""
     # Where this deployment keeps tenant data (Postgres, the event lake) and
     # where its own model endpoint processes prompts, as a cloud region
     # ("eu-west-1") or a geography ("eu"). Declarations by the operator, read

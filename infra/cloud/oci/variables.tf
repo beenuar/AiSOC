@@ -29,7 +29,7 @@ variable "size" {
 
 variable "aisoc_version" {
   type        = string
-  default     = "v25.2.0"
+  default     = "v25.3.0"
   description = "The AiSOC release tag to install."
 }
 

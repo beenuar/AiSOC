@@ -66,3 +66,12 @@ Upgrade from the VM: `cd /opt/aisoc && make upgrade`. Remove everything by
 deleting the stack, the resource group, `terraform destroy`, or the OCI stack's
 Destroy job. On AWS, also delete the `/aisoc/<stack>/admin-password`
 parameter, which the VM created.
+
+## Larger installs: Kubernetes
+
+`aws/kubernetes`, `azure/kubernetes`, `gcp/kubernetes` and `oci/kubernetes`
+are Terraform modules for a managed Kubernetes cluster and a managed
+PostgreSQL in your account. `kubernetes/install.sh` then puts ingress-nginx,
+cert-manager, Redis, the `aisoc-secrets` Secret (from `scripts/k8s_secrets.py`)
+and the Helm chart on it; each module's `install_command` output runs it.
+Guide: apps/docs/docs/deployment/cloud-kubernetes.md.
