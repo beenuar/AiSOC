@@ -54,6 +54,7 @@ import { RetentionPanel } from './RetentionPanel';
 import { RulePacksPanel } from './RulePacksPanel';
 import { DelegationsPanel } from './DelegationsPanel';
 import { UpdateNotice } from './UpdateNotice';
+import { ComponentVersions } from './ComponentVersions';
 import { LanguagePanel } from './LanguagePanel';
 import { SlackNotificationsPanel } from './SlackNotificationsPanel';
 import { TeamsNotificationsPanel } from './TeamsNotificationsPanel';
@@ -2047,6 +2048,9 @@ function AboutPanel() {
       </div>
       <div className="border-t border-gray-800 px-6 py-4">
         <UpdateNotice />
+      </div>
+      <div className="border-t border-gray-800 px-6 py-4">
+        <ComponentVersions consoleVersion={version} />
       </div>
       <div className="border-t border-gray-800 px-6 py-5 text-sm text-gray-400">
         <p>

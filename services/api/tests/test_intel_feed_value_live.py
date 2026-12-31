@@ -8,6 +8,8 @@ the suggestion for three feeds with different evidence:
 * `feed-noisy` matched six alerts, all decided false positive or benign;
 * `feed-silent` holds indicators that matched nothing.
 
+and a fifth, `feed-stale`, whose newest indicator is 30 days old, for freshness.
+
 A fourth tenant's alerts carry `feed-good` hits too, and must not count.
 """
 
@@ -95,6 +97,15 @@ async def api(request):
                 text("INSERT INTO alerts (tenant_id, title, disposition, enrichment_data) VALUES (:t, 'ti match', :d, CAST(:e AS jsonb))"),
                 {"t": t, "d": disposition, "e": _hits(source)},
             )
+        # A feed that stopped delivering a month ago.
+        await conn.execute(
+            text(
+                "INSERT INTO threat_intel_iocs (tenant_id, ioc_type, value, source, first_seen, last_seen, created_at, updated_at) "
+                "VALUES (:t, 'ip', '192.0.2.44', 'feed-stale', now() - interval '40 days', now() - interval '30 days', "
+                "now() - interval '40 days', now() - interval '30 days')"
+            ),
+            {"t": tenant},
+        )
         # Outside the window: must not count.
         await conn.execute(
             text(
@@ -163,6 +174,28 @@ async def test_a_subscribed_feed_with_no_indicators_says_so(api) -> None:
     empty = (await _feeds(api))["feed-empty"]
     assert empty["subscribed"] is True
     assert empty["suggestion"] == "check_ingest"
+
+
+async def test_each_feed_says_how_fresh_its_indicators_are(api) -> None:
+    feeds = await _feeds(api)
+    assert feeds["feed-good"]["freshness"] == "fresh"
+    assert feeds["feed-good"]["days_since_last_indicator"] == 0
+    stale = feeds["feed-stale"]
+    assert stale["freshness"] == "stale", "a feed silent for 30 days read as fresh"
+    assert stale["days_since_last_indicator"] == 30
+    assert datetime.fromisoformat(stale["last_indicator_at"]).tzinfo is not None
+    empty = feeds["feed-empty"]
+    assert empty["freshness"] == "no_indicators"
+    assert empty["last_indicator_at"] is None and empty["days_since_last_indicator"] is None
+    assert datetime.fromisoformat(empty["last_polled_at"]).tzinfo is not None
+
+
+async def test_the_stale_threshold_is_the_callers(api) -> None:
+    response = await api.get("/api/v1/threat-intel/feed-value", params={"days": 30, "stale_after_days": 45})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["stale_after_days"] == 45
+    assert {f["source"]: f for f in body["feeds"]}["feed-stale"]["freshness"] == "fresh"
 
 
 async def test_too_few_decided_matches_is_not_a_precision(api) -> None:

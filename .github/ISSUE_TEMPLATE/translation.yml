@@ -1,0 +1,51 @@
+name: Translation
+description: Fix a translation, translate a missing screen, or offer to look after a language
+title: "[Translation]: "
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The console's strings are plain files under `apps/web/src/lib/i18n/messages/`.
+        The [translation guide](https://github.com/beenuar/AiSOC/blob/main/apps/docs/docs/contributing/translations.md)
+        explains how to change them. A pull request is welcome without an issue first.
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - Arabic
+        - Chinese (Simplified)
+        - French
+        - German
+        - Hindi
+        - Italian
+        - Japanese
+        - Korean
+        - Portuguese
+        - Russian
+        - Spanish
+        - A language the console does not have yet
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options:
+        - A string is wrong or reads badly
+        - A screen is still in English
+        - I would like to look after this language
+        - Adding a new language
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: Details
+      description: The screen, the current text, and what it should say. A screenshot helps.
+    validations:
+      required: true

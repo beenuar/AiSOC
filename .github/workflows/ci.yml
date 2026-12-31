@@ -862,6 +862,13 @@ jobs:
         run: python3 scripts/generate_llms_txt.py --self-test
       - name: Verify llms.txt matches its source artefacts
         run: python3 scripts/generate_llms_txt.py --check
+      # The event lake page lists every column in the lake DDL and the sample
+      # hunting queries; a column added without regenerating it fails here.
+      # The queries themselves run in scripts/tests/test_lake_hunting_queries.py.
+      - name: Verify the event lake schema page matches the DDL
+        run: python3 scripts/generate_lake_schema_doc.py --check
+      - name: Verify the connector scorecard matches the tree
+        run: python3 scripts/generate_connector_scorecard.py --check
       # The count comes from the registry; so, now, does the console's
       # `ConnectorType` union. It used to be written by hand, which is how ten
       # members came to name nothing the platform ingests — `ibm_qradar`

@@ -33,6 +33,7 @@ import { demoFallback } from '@/lib/demoFallback';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { NumberTicker, Sparkline, TrendStrip } from '@/components/viz';
+import { useLocale } from '@/components/i18n/LocaleProvider';
 
 const RechartsArea = dynamic(
   () => import('recharts').then((m) => {
@@ -329,11 +330,12 @@ function PanelUnavailable({
   emptyDescription: string;
   action?: ReactNode;
 }) {
+  const { t } = useLocale();
   if (error) {
     return (
       <ErrorState
-        title="Could not load this panel"
-        description="The metrics API did not respond. Nothing is rendered here rather than a placeholder number."
+        title={t('dashboard.panelFailed')}
+        description={t('dashboard.panelFailedHint')}
         error={error}
         onRetry={onRetry}
         className="px-4 py-6"
@@ -343,8 +345,8 @@ function PanelUnavailable({
   if (pending) {
     return (
       <EmptyState
-        title="Not loaded yet"
-        description="Waiting on the metrics API. This panel will say what it found once it answers."
+        title={t('dashboard.panelPending')}
+        description={t('dashboard.panelPendingHint')}
         className="px-4 py-6"
       />
     );
@@ -584,6 +586,7 @@ export function describeConnectedSources(
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 
 export function DashboardView() {
+  const { t } = useLocale();
   // The global selector in the header. Every fetch below binds to it, so
   // changing the window actually changes what is shown -- it used to drive
   // nothing at all.
@@ -692,11 +695,11 @@ export function DashboardView() {
 
   const SEVERITY_CHART_DATA = metrics
     ? [
-        { name: 'Critical', value: metrics.alerts.critical, color: '#ef4444' },
-        { name: 'High', value: metrics.alerts.high, color: '#f97316' },
-        { name: 'Medium', value: metrics.alerts.medium, color: '#eab308' },
-        { name: 'Low', value: metrics.alerts.low, color: '#3b82f6' },
-        { name: 'Info', value: metrics.alerts.info ?? 0, color: '#64748b' },
+        { name: t('severity.critical'), value: metrics.alerts.critical, color: '#ef4444' },
+        { name: t('severity.high'), value: metrics.alerts.high, color: '#f97316' },
+        { name: t('severity.medium'), value: metrics.alerts.medium, color: '#eab308' },
+        { name: t('severity.low'), value: metrics.alerts.low, color: '#3b82f6' },
+        { name: t('severity.info'), value: metrics.alerts.info ?? 0, color: '#64748b' },
       ]
     : [];
 
@@ -725,11 +728,9 @@ export function DashboardView() {
         {/* Section header */}
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-xl font-semibold text-gray-100">Security Operations Center</h2>
+            <h2 className="text-xl font-semibold text-gray-100">{t('dashboard.title')}</h2>
             <p className="text-sm text-gray-500 mt-0.5">
-              Entity-risk alerting, confidence-scored triage, and{' '}
-              {metrics ? activeSourceCount : '—'}
-              {' '}connected sources
+              {t('dashboard.subtitle', { count: metrics ? activeSourceCount : '—' })}
             </p>
           </div>
         </div>
@@ -746,9 +747,9 @@ export function DashboardView() {
                 funnel strip above does publish real deltas. */}
             <div className="col-span-2 row-span-2">
               <MetricCard
-                label="Active Alerts"
+                label={t('dashboard.activeAlerts')}
                 value={metrics.alerts.active ?? metrics.alerts.total}
-                sub={`${metrics.alerts.total} in last ${periodLabel}`}
+                sub={t('dashboard.activeAlertsSub', { count: metrics.alerts.total, period: periodLabel })}
                 color="blue"
                 href="/alerts?unresolved_only=true"
                 hero
@@ -756,16 +757,20 @@ export function DashboardView() {
               />
             </div>
             <MetricCard
-              label="Critical Active"
+              label={t('dashboard.criticalActive')}
               value={metrics.alerts.criticalActive ?? metrics.alerts.critical}
-              sub={`${metrics.alerts.resolved ?? 0} resolved`}
+              sub={t('dashboard.resolvedSub', { count: metrics.alerts.resolved ?? 0 })}
               color={metrics.alerts.criticalActive ? 'red' : 'gray'}
               href="/alerts?unresolved_only=true&severity=critical"
             />
             <MetricCard
-              label="Open Cases"
+              label={t('dashboard.openCases')}
               value={metrics.cases.open}
-              sub={`${metrics.cases.inProgress} in progress · ${metrics.cases.openedThisWeek ?? 0} opened / ${metrics.cases.closedThisWeek ?? 0} closed (7d)`}
+              sub={t('dashboard.openCasesSub', {
+                inProgress: metrics.cases.inProgress,
+                opened: metrics.cases.openedThisWeek ?? 0,
+                closed: metrics.cases.closedThisWeek ?? 0,
+              })}
               color="orange"
               href="/cases"
             />
@@ -775,7 +780,7 @@ export function DashboardView() {
                 writes during case work — and 0 with no closures is not a
                 measurement, so the tile now says so. */}
             <MetricCard
-              label="MTTR"
+              label={t('dashboard.mttr')}
               value={
                 metrics.alerts.mttr_sample_count === 0
                   ? '—'
@@ -783,13 +788,13 @@ export function DashboardView() {
               }
               sub={
                 metrics.alerts.mttr_sample_count === 0
-                  ? 'not measured · no cases closed'
-                  : 'Mean time to resolve'
+                  ? t('dashboard.mttrNotMeasured')
+                  : t('dashboard.mttrSub')
               }
               color="green"
             />
             <MetricCard
-              label="Total Connectors"
+              label={t('dashboard.totalConnectors')}
               value={connectorInventory?.total ?? demoFallback(sources.length) ?? '—'}
               // The caption used to be the literal "EDR, SIEM, Cloud, IAM,
               // SaaS" beside a live count, so the card read "5 — EDR, SIEM,
@@ -807,17 +812,17 @@ export function DashboardView() {
                 all-zero window says so in words (TrendStrip's contract). */}
             <div className="col-span-2 sm:col-span-4 rounded-xl border border-gray-800/60 bg-gray-900/60 p-4">
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500">
-                Severity distribution ({periodLabel})
+                {t('dashboard.severityDistribution', { period: periodLabel })}
               </p>
               <TrendStrip
                 ariaLabel="Alert severity distribution"
-                emptyMessage={`No alerts in the last ${periodLabel}`}
+                emptyMessage={t('dashboard.noAlertsInPeriod', { period: periodLabel })}
                 segments={[
-                  { key: 'critical', label: 'Critical', value: metrics.alerts.critical, colorClass: 'bg-severity-critical' },
-                  { key: 'high', label: 'High', value: metrics.alerts.high, colorClass: 'bg-severity-high' },
-                  { key: 'medium', label: 'Medium', value: metrics.alerts.medium, colorClass: 'bg-severity-medium' },
-                  { key: 'low', label: 'Low', value: metrics.alerts.low, colorClass: 'bg-severity-low' },
-                  { key: 'info', label: 'Info', value: metrics.alerts.info ?? 0, colorClass: 'bg-gray-500' },
+                  { key: 'critical', label: t('severity.critical'), value: metrics.alerts.critical, colorClass: 'bg-severity-critical' },
+                  { key: 'high', label: t('severity.high'), value: metrics.alerts.high, colorClass: 'bg-severity-high' },
+                  { key: 'medium', label: t('severity.medium'), value: metrics.alerts.medium, colorClass: 'bg-severity-medium' },
+                  { key: 'low', label: t('severity.low'), value: metrics.alerts.low, colorClass: 'bg-severity-low' },
+                  { key: 'info', label: t('severity.info'), value: metrics.alerts.info ?? 0, colorClass: 'bg-gray-500' },
                 ]}
               />
             </div>
@@ -827,8 +832,8 @@ export function DashboardView() {
             error={metricsError}
             pending={metricsPending}
             onRetry={retryMetrics}
-            emptyTitle="No dashboard metrics yet"
-            emptyDescription="Connect a data source to start populating alert, case and MTTR counters."
+            emptyTitle={t('dashboard.noMetrics')}
+            emptyDescription={t('dashboard.noMetricsHint')}
           />
         )}
       </div>
@@ -838,8 +843,8 @@ export function DashboardView() {
       <div className="grid grid-cols-3 gap-4">
         <div className="col-span-2 bg-gray-900/60 border border-gray-800/60 rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-gray-300">Alert Volume ({periodLabel})</h3>
-            <span className="text-xs text-gray-500">Last {periodLabel}</span>
+            <h3 className="text-sm font-medium text-gray-300">{t('dashboard.alertVolume', { period: periodLabel })}</h3>
+            <span className="text-xs text-gray-500">{t('dashboard.lastPeriod', { period: periodLabel })}</span>
           </div>
           {trendData.length > 0 ? (
             <RechartsArea data={trendData} />
@@ -848,15 +853,15 @@ export function DashboardView() {
               error={metricsError}
               pending={metricsPending}
               onRetry={retryMetrics}
-              emptyTitle={`No alerts in the last ${TIME_WINDOW_LONG_LABEL[
-                timeWindow
-              ].replace(/^Last /, '')}`}
-              emptyDescription="The volume curve plots alert counts once alerts start arriving."
+              emptyTitle={t('dashboard.noAlertsInPeriod', {
+                period: TIME_WINDOW_LONG_LABEL[timeWindow].replace(/^Last /, ''),
+              })}
+              emptyDescription={t('dashboard.volumeHint')}
             />
           )}
         </div>
         <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl p-5">
-          <h3 className="text-sm font-medium text-gray-300 mb-4">Severity Breakdown</h3>
+          <h3 className="text-sm font-medium text-gray-300 mb-4">{t('dashboard.severityBreakdown')}</h3>
           {metrics ? (
             <>
               <RechartsPie data={SEVERITY_CHART_DATA} />
@@ -877,8 +882,8 @@ export function DashboardView() {
               error={metricsError}
               pending={metricsPending}
               onRetry={retryMetrics}
-              emptyTitle="No severity data"
-              emptyDescription="Severity counts appear once the API returns alert metrics."
+              emptyTitle={t('dashboard.noSeverity')}
+              emptyDescription={t('dashboard.noSeverityHint')}
             />
           )}
         </div>
@@ -888,7 +893,7 @@ export function DashboardView() {
     'bottom-row': (
       <div className="grid grid-cols-3 gap-4">
         <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl p-5">
-          <h3 className="text-sm font-medium text-gray-300 mb-4">Top MITRE ATT&CK Tactics</h3>
+          <h3 className="text-sm font-medium text-gray-300 mb-4">{t('dashboard.topTactics')}</h3>
           {topMitre.length > 0 ? (
             <RechartsBar data={topMitre} />
           ) : (
@@ -904,26 +909,26 @@ export function DashboardView() {
               // detections start firing", which is not true: the detection
               // engine writes `mitre_techniques` and never `mitre_tactics`,
               // so a tenant whose rules fire all day still sees this empty.
-              emptyTitle="No tactic coverage yet"
-              emptyDescription="Ranks ATT&CK tactics by alert count. Alerts tagged only with technique IDs are counted under MITRE coverage in SOC Performance instead."
+              emptyTitle={t('dashboard.noTactics')}
+              emptyDescription={t('dashboard.noTacticsHint')}
             />
           )}
         </div>
         <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl p-5">
-          <h3 className="text-sm font-medium text-gray-300 mb-4">Connected Sources</h3>
+          <h3 className="text-sm font-medium text-gray-300 mb-4">{t('dashboard.connectedSources')}</h3>
           {sources.length === 0 ? (
             <PanelUnavailable
               error={metricsError}
               pending={metricsPending}
               onRetry={retryMetrics}
-              emptyTitle="No sources connected"
-              emptyDescription="Connect a data source and its event volume appears here."
+              emptyTitle={t('dashboard.noSources')}
+              emptyDescription={t('dashboard.noSourcesHint')}
               action={
                 <Link
                   href="/connectors"
                   className="text-xs text-blue-400 underline underline-offset-2 hover:text-blue-300"
                 >
-                  Go to connectors
+                  {t('dashboard.goToConnectors')}
                 </Link>
               }
             />
@@ -961,10 +966,8 @@ export function DashboardView() {
       <div className="pt-2">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 className="text-base font-semibold text-gray-100">SOC Performance</h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Outcome metrics, agent calibration, and technique coverage. Auto-computed every 30s.
-            </p>
+            <h2 className="text-base font-semibold text-gray-100">{t('dashboard.socPerformance')}</h2>
+            <p className="text-xs text-gray-500 mt-0.5">{t('dashboard.socPerformanceHint')}</p>
           </div>
         </div>
         <SOCMetricsDashboard period={timeWindow} />
@@ -977,14 +980,11 @@ export function DashboardView() {
       <div className="space-y-5">
         {metricsErrorMessage && (
           <div className="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">
-            <p className="font-semibold">Dashboard metrics unavailable</p>
+            <p className="font-semibold">{t('dashboard.metricsUnavailable')}</p>
             <p className="mt-1 text-xs text-red-300/80">
               {metricsErrorMessage}
             </p>
-            <p className="mt-1 text-xs text-red-300/60">
-              Panels below are blank rather than showing placeholder figures.
-              Retrying every 4s.
-            </p>
+            <p className="mt-1 text-xs text-red-300/60">{t('dashboard.metricsUnavailableHint')}</p>
           </div>
         )}
         {order.map((id) => (
