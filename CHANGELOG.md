@@ -84,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Snyk issues past the first page of a poll window were dropped**
+  (#2752, [@Toufiqtoufiqbo](https://github.com/Toufiqtoufiqbo)). The poll
+  now follows the `starting_after` cursor in `links.next` to the end of the
+  window, bounded and logged at its limit, and keeps pages already read when
+  a later one fails.
 - **CI failures that named no cause.** The container egress probe printed
   only "exit status 125" when docker failed, and the secret scan only
   "leaks found: 1". The probe now prints docker's own error and pulls its
