@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.3.0] - 2026-12-31
+
 ### Added
 
 - **One setting names where an install lives: `AISOC_PUBLIC_URL`.** It takes
@@ -77,7 +79,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Upgrading a Helm install:** set `global.publicUrl`. Outside development
   the API now logs a `public_url_unset` warning at startup when neither
   `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL` is set, because every link it
-  sends then points at `localhost`. Compose installs need no change.
+  sends then points at `localhost`. Compose installs need no change. Chart
+  7.36.0.
+
+### Fixed
+
+- **CI failures that named no cause.** The container egress probe printed
+  only "exit status 125" when docker failed, and the secret scan only
+  "leaks found: 1". The probe now prints docker's own error and pulls its
+  base image first with a retry; the scan names each finding's file, line
+  and rule with the value still redacted. The compose smoke test's CORS
+  check no longer ends silently when an origin is (correctly) refused.
 
 ## [25.2.0] - 2026-12-31
 

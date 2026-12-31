@@ -2,7 +2,7 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.12"
+version: "v1.13"
 date: "2026-12-31"
 license: "AGPL-3.0 (same as the AiSOC project)"
 abstract: |
@@ -695,6 +695,54 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v25.3.0
+
+**Your own cloud.** AiSOC can now be installed into your own AWS, Azure,
+Google Cloud or Oracle Cloud account from one template per cloud. Each asks
+the same questions (size, private or public, the network range allowed in, an
+optional host name, the first administrator), builds one machine in your
+network, and installs this release behind HTTPS on that machine's own
+address. A domain is not needed: with only an IP address, the front door
+issues a certificate from its own authority and serves the root certificate
+for download from the install. For larger deployments, a Terraform module per
+cloud creates a managed Kubernetes cluster (EKS, AKS, GKE or OKE) and a
+managed PostgreSQL with TLS required, and one installer puts AiSOC on it. The
+templates are validated in CI; none had been applied in a real account by the
+project when this release shipped.
+
+All of that rests on **one install address**, `AISOC_PUBLIC_URL`: the
+addresses people open the console at. Console links, every service's CORS
+list, passkeys and the OAuth callback derive from it, and a CI gate fails if a
+service that needs it does not receive it. Passkeys need a host name, so an
+install reached only by IP says why they are unavailable.
+
+**Twelve console languages.** Spanish, German, Portuguese, Italian, Russian,
+Hindi, Chinese (Simplified), Japanese and Korean join English, Arabic and
+French. Each covers the sidebar, the alerts and cases queues, hunting and the
+MSSP dashboard; the rest of the console is still English, and the language
+panel says so in each language.
+
+![The language panel, in Japanese](apps/web/public/screenshots/console-languages.png)
+
+*Captured on this release's tree with the console switched to Japanese. Each
+language shows how many of the catalogue's strings it covers; Arabic leaves
+its settings labels in English on purpose, to exercise the fallback.*
+
+![The MSSP portfolio page in Japanese](apps/web/public/screenshots/console-japanese.png)
+
+*The same deployment's MSSP portfolio in Japanese. This account manages no
+tenants, so the page explains why it is empty rather than showing a table.*
+
+**Update notices, if you allow them.** Naming a release feed in
+`AISOC_UPDATE_CHECK_URL` lets the API ask it at most once a day whether a
+newer release is out, and Settings > About shows the answer. It is empty by
+default because an install contacts nobody unless its operator says where.
+
+![Settings > About with update checks off](apps/web/public/screenshots/update-check.png)
+
+*With no feed named, About says the check is off and how to turn it on,
+rather than claiming the install is up to date.*
 
 ### Updates in v25.2.0
 

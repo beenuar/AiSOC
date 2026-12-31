@@ -71,13 +71,15 @@ type: application
 #   development when it is unset and no console URL is configured.
 # 7.35.1: values.yaml only: global.publicUrl's comment now says an unset
 #   address is warned about at startup, not refused.
-version: 7.35.1
+# 7.36.0: the appVersion move to v25.3.0, which also carries 7.35.0's
+#   global.publicUrl into a release.
+version: 7.36.0
 # Used as the image tag wherever a `tag:` in values.yaml is left empty, so
 # it has to be a tag the registry actually holds — it read "5.2.0", which
 # exists for no image, so every pod of a default install would have gone to
 # ImagePullBackOff. scripts/check_published_images.py resolves it the same
 # way the templates do and fails when it names nothing.
-appVersion: "v25.2.0"
+appVersion: "v25.3.0"
 
 keywords:
   - security

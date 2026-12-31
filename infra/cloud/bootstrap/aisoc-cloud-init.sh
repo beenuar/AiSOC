@@ -8,7 +8,7 @@
 # password is generated here, on the machine.
 #
 #   AISOC_CLOUD          aws | azure | gcp | oci
-#   AISOC_VERSION        release tag to install, e.g. v25.2.0
+#   AISOC_VERSION        release tag to install, e.g. v25.3.0
 #   AISOC_SIZE           small (core profile) | medium (full profile)
 #   AISOC_ACCESS         private | public: which address goes first in links
 #   AISOC_HOSTNAME       optional name people use (internal DNS or a domain)
