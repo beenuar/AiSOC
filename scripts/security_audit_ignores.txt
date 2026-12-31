@@ -302,3 +302,15 @@ pnpm|GHSA-qx47-vpjg-465w|domutils 3.x find()/findAll() cost under Docusaurus bui
 pnpm|GHSA-4x64-245j-54h4|css-what 6.x selector re-emission under Docusaurus build tooling only (css-select, cheerio-select, svgo); no consumer accepts 8.x; selectors are the repository's own|2027-01-31
 pnpm|GHSA-2xp8-p559-r942|css-what 6.x parser stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
 pnpm|GHSA-9j36-46c5-8qff|css-what 6.x serializer stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
+
+# ── 2026-12-30 two html-minifier-terser advisories, no patched release ──────
+# GHSA-8hjf-fpv2-qp3w (quadratic processing time on crafted input) and
+# GHSA-fqqw-8w82-9whr (escaped template delimiters decoded by minification)
+# cover html-minifier-terser <= 8.0.0 with no patched version published.
+# Traced with `pnpm why -r` against this lockfile: the only copy is 7.2.0, a
+# peer of minimizer-webpack-plugin under @docusaurus/core in @aisoc/docs. It
+# minifies the docs site's own generated HTML at build time; nothing ships it
+# and nothing feeds it outside input. Retire both when a patched release or a
+# Docusaurus that drops it lands.
+pnpm|GHSA-8hjf-fpv2-qp3w|html-minifier-terser 7.2.0 quadratic time on crafted input, Docusaurus docs build only, minifies the repository's own HTML; no patched release exists|2027-01-31
+pnpm|GHSA-fqqw-8w82-9whr|html-minifier-terser 7.2.0 template delimiter decoding, Docusaurus docs build only, minifies the repository's own HTML; no patched release exists|2027-01-31

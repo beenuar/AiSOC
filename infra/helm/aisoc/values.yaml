@@ -8,6 +8,15 @@ global:
   imageRegistry: ""
   imagePullSecrets: []
   storageClass: ""
+  # The addresses people open the console at, as comma-separated browser
+  # origins: e.g. "https://10.20.0.5" for an install reached by IP, or
+  # "https://aisoc.corp.internal,https://10.20.0.5". Every service receives it
+  # as AISOC_PUBLIC_URL, and console links, CORS, passkeys and the OAuth
+  # callback derive from it. Set it for every install: without it (or an
+  # explicit console URL) the API logs public_url_unset at startup and every
+  # link it sends points at localhost. Passkeys need a host name in it; an IP-only
+  # install signs in with a password and an authenticator app.
+  publicUrl: ""
   environment: production
   logLevel: info
   otelEndpoint: ""

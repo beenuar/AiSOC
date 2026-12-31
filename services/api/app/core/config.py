@@ -15,6 +15,7 @@ from typing import Any, Final
 from pydantic import AliasChoices, Field, PostgresDsn, RedisDsn, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core import public_url as _public_url
 from app.core.version import resolve_version
 
 # Default placeholders shipped in source. Anything matching these in a
@@ -316,6 +317,14 @@ class Settings(BaseSettings):
     # to a reader and call for different things.
     THREATINTEL_SERVICE_URL: str = "http://threatintel:8005"
     THREATINTEL_SERVICE_TIMEOUT_SECONDS: float = 10.0
+
+    # The addresses people open the console at: comma-separated browser
+    # origins such as ``https://10.20.0.5,https://aisoc.corp.internal``. The
+    # first is canonical. Unless set on their own, the console base for links,
+    # CORS_ORIGINS, the passkey relying party and origins, and
+    # OAUTH_PUBLIC_BASE_URL are all derived from it (see
+    # ``_derive_from_public_url``), so an install names its address once.
+    AISOC_PUBLIC_URL: list[str] = []
 
     # Public ingest base URL — surfaced in the wizard's "Reveal push URL"
     # response so operators get a copy-pasteable curl example. Empty
@@ -1000,6 +1009,13 @@ class Settings(BaseSettings):
     # and ``.local`` / ``.internal`` / ``.lan`` hostnames are always
     # implicitly allowed.
     AISOC_AIRGAP_ALLOWLIST: list[str] = []
+    # The release feed the API may ask, at most once a day, whether a newer
+    # AiSOC is out (GET /api/v1/system/update, shown in Settings > About).
+    # Empty, the default, means never ask: an install contacts nobody unless
+    # its operator names where. GitHub's is
+    # https://api.github.com/repos/beenuar/AiSOC/releases/latest; a mirror
+    # works too. Subject to the air-gap policy above.
+    AISOC_UPDATE_CHECK_URL: str = ""
     # Where this deployment keeps tenant data (Postgres, the event lake) and
     # where its own model endpoint processes prompts, as a cloud region
     # ("eu-west-1") or a geography ("eu"). Declarations by the operator, read
@@ -1028,6 +1044,44 @@ class Settings(BaseSettings):
         if isinstance(v, list):
             return [str(host).strip().lower() for host in v if str(host).strip()]
         return v
+
+    @field_validator("AISOC_PUBLIC_URL", mode="before")
+    @classmethod
+    def parse_public_url(cls, v: Any) -> list[str]:
+        return _public_url.parse_public_urls(v)
+
+    @model_validator(mode="after")
+    def _derive_from_public_url(self) -> "Settings":
+        """Fill every address an outsider must reach from AISOC_PUBLIC_URL.
+
+        A setting configured on its own always wins: ``model_fields_set``
+        holds the fields a source (the environment, an .env file or an
+        argument) supplied, as opposed to class defaults. A value supplied
+        empty does not count, because Compose and Helm pass ``${VAR:-}`` for
+        a setting the operator left alone.
+        """
+        origins = self.AISOC_PUBLIC_URL
+        if not origins:
+            return self
+
+        def _blank(value: Any) -> bool:
+            if isinstance(value, list):
+                return not any(str(item).strip() for item in value)
+            return not str(value or "").strip()
+
+        given = {name for name in self.model_fields_set if not _blank(getattr(self, name))}
+        first = origins[0]
+        if not (self.CONSOLE_PUBLIC_BASE_URL or "").strip():
+            object.__setattr__(self, "CONSOLE_PUBLIC_BASE_URL", first)
+        if "CORS_ORIGINS" not in given:
+            object.__setattr__(self, "CORS_ORIGINS", list(origins))
+        if "PASSKEY_RP_ORIGINS" not in given:
+            object.__setattr__(self, "PASSKEY_RP_ORIGINS", _public_url.passkey_origins(origins))
+        if "PASSKEY_RP_ID" not in given:
+            object.__setattr__(self, "PASSKEY_RP_ID", _public_url.passkey_rp_id(origins))
+        if not (self.OAUTH_PUBLIC_BASE_URL or "").strip():
+            object.__setattr__(self, "OAUTH_PUBLIC_BASE_URL", first)
+        return self
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -1405,6 +1459,34 @@ def console_base_url(s: Settings | None = None) -> str:
 
 class InsecureProductionDefaultsError(RuntimeError):
     """Raised at boot when insecure defaults remain in a production deploy."""
+
+
+def public_url_warnings(s: Settings | None = None) -> list[str]:
+    """Warn, outside development, when nothing says where the console is.
+
+    Every link AiSOC sends (invites, Slack and Teams alerts, approvals, share
+    links) and every browser-facing check (CORS, passkeys, the OAuth
+    callback) needs the address users actually open. With nothing configured
+    they fall back to localhost, which on a cloud or Kubernetes install is an
+    address no user can reach. Compose names localhost explicitly for laptop
+    installs, so only an install that said nothing at all is warned.
+
+    A warning, not a refusal: the fallback breaks links but loosens nothing
+    (CORS then admits only loopback), so it is not an insecure default, and
+    the production overlay's preflight treats every required variable as a
+    secret, which an address is not.
+    """
+    if s is None:
+        s = settings
+    if is_dev_env(s.ENVIRONMENT) or s.AISOC_PUBLIC_URL or (s.CONSOLE_PUBLIC_BASE_URL or "").strip():
+        return []
+    msg = (
+        "AISOC_PUBLIC_URL is not set, so console links, CORS, passkeys and the OAuth callback "
+        "all point at localhost. Set it to the address people open the console at, e.g. "
+        "AISOC_PUBLIC_URL=https://10.20.0.5 or https://aisoc.corp.internal."
+    )
+    logging.getLogger("aisoc.config").warning("public_url_unset: %s", msg)
+    return [msg]
 
 
 def enforce_secure_defaults(s: Settings | None = None) -> list[str]:

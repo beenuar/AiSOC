@@ -64,10 +64,15 @@ def libpq_dsn(value: str) -> str:
 
 DATABASE_URL = libpq_dsn(os.environ.get("DATABASE_URL", ""))
 TEAMS_URL = os.environ.get("AISOC_ESCALATION_TEAMS_URL", "")
-# Deployment-neutral default: the console's own default address. A specific
-# deployment's hostname here is how one install's URL ends up inside
-# another's escalation cards.
-CONSOLE_URL = os.environ.get("AISOC_CONSOLE_URL", "http://localhost:3000")
+# The console cards link to: AISOC_CONSOLE_URL if set, else the first address
+# in AISOC_PUBLIC_URL (the one setting an install names its address in), else
+# the console's own local default. A specific deployment's hostname here is
+# how one install's URL ends up inside another's escalation cards.
+CONSOLE_URL = (
+    os.environ.get("AISOC_CONSOLE_URL", "").strip()
+    or next((u.strip().rstrip("/") for u in os.environ.get("AISOC_PUBLIC_URL", "").split(",") if u.strip()), "")
+    or "http://localhost:3000"
+)
 TICK_SECONDS = int(os.environ.get("ESC_TICK_SECONDS", "900"))
 ACK_GRACE_MINUTES = int(os.environ.get("ESC_CRITICAL_GRACE_MINUTES", "30"))
 CRIT_NAG_HOURS = int(os.environ.get("ESC_CRITICAL_NAG_HOURS", "4"))

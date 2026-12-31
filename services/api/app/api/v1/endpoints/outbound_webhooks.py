@@ -314,6 +314,7 @@ async def list_dead_letters(
 @router.post("/deliveries/{delivery_id}/replay")
 async def replay_delivery(
     delivery_id: uuid.UUID,
+    request: Request,
     user: Annotated[CurrentUser, Depends(require_permission("integrations:write"))],
     db: TenantDBSession,
 ) -> DeliveryOut:
@@ -326,7 +327,11 @@ async def replay_delivery(
     """
     row = (
         await db.execute(
-            select(OutboundDelivery).where(OutboundDelivery.id == delivery_id).where(OutboundDelivery.tenant_id == user.tenant_id)
+            # Two operators replaying the same row must not both record attempt N + 1.
+            select(OutboundDelivery)
+            .where(OutboundDelivery.id == delivery_id)
+            .where(OutboundDelivery.tenant_id == user.tenant_id)
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if row is None:
@@ -334,6 +339,24 @@ async def replay_delivery(
     webhook = await _owned(db, row.webhook_id, user.tenant_id)
 
     await attempt_delivery(row, webhook)
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="outbound_webhook.replay",
+        resource="outbound_delivery",
+        resource_id=str(row.id),
+        changes={
+            "webhook_id": str(row.webhook_id),
+            "attempt": row.attempts,
+            "status": row.status,
+            "status_code": row.last_status_code,
+        },
+        request=request,
+    )
+    # The lock ends at commit. A later replay can already own the row by the time we reply.
+    response = DeliveryOut.model_validate(row, from_attributes=True)
     await db.commit()
-    await db.refresh(row)
-    return DeliveryOut.model_validate(row, from_attributes=True)
+    return response

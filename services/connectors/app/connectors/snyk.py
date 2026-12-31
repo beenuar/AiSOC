@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import structlog
@@ -103,14 +104,53 @@ class SnykConnector(BaseConnector):
             "created_after": since,
         }
 
+        # The REST API pages every collection with a cursor: while more
+        # rows remain, the response carries links.next with a
+        # starting_after cursor, and limit caps one page at 100. Reading
+        # only the first page drops every issue past the cap, and because
+        # poll windows abut, those issues fall below the next window's
+        # created_after bound and are never requested again. Follow the
+        # cursor to the end of the window, bounded so a misbehaving
+        # endpoint cannot spin a poll forever; reaching the bound is
+        # logged rather than silent. The cursor is taken out of
+        # links.next and put back into this same request rather than
+        # requesting the link itself: the link is relative to the REST
+        # root, and the request that opened the collection already
+        # carries the version and window filter it must keep.
+        max_pages = 25
+        issues: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
-                f"{self._base_url}/rest/orgs/{self._org_id}/issues",
-                headers=self._headers(),
-                params=params,
-            )
-            resp.raise_for_status()
-            issues = resp.json().get("data", [])
+            for page in range(max_pages):
+                resp = await client.get(
+                    f"{self._base_url}/rest/orgs/{self._org_id}/issues",
+                    headers=self._headers(),
+                    params=params,
+                )
+                if resp.status_code != 200 and issues:
+                    # A partial read is kept, never discarded: a transient
+                    # failure on a later page must not throw away the
+                    # pages already in hand.
+                    logger.warning(
+                        "snyk.fetch_partial",
+                        status=resp.status_code,
+                        page=page,
+                        kept=len(issues),
+                    )
+                    break
+                resp.raise_for_status()
+                body = resp.json()
+                issues.extend(body.get("data", []))
+                next_link = (body.get("links") or {}).get("next")
+                cursor = parse_qs(urlparse(next_link).query).get("starting_after", [None])[0] if next_link else None
+                if not cursor:
+                    break
+                params = {**params, "starting_after": cursor}
+            else:
+                logger.warning(
+                    "snyk.fetch_page_cap_reached",
+                    max_pages=max_pages,
+                    kept=len(issues),
+                )
 
         return [self.normalize(i) for i in issues]
 

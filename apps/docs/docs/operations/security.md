@@ -428,6 +428,12 @@ Each event captures:
 | `prev_hash`, `entry_hash` | SHA-256 chain link — see "Tamper-evident hash chain" below |
 | `created_at` | UTC timestamp set deterministically by the application (folded into `entry_hash`) |
 
+#### Playbook changes
+
+Playbooks are saved by the agents service, which has no tenant database session, so a confirmed change reaches the audit log in two steps. The agents service records it in `changes.json` beside its playbook index as part of the same save, so a save that fails leaves no entry. It then delivers the entry to `POST /api/v1/playbook-steps/change-history`, a route only the agents service may call with `AISOC_AGENTS_SERVICE_TOKEN`. The API writes one event per entry, with the action `playbook.created`, `playbook.updated` or `playbook.deleted`, the playbook ID as `resource_id`, and in `changes` the entry ID, operation, revision number, request ID and time. The definition, step inputs and free text are never copied into it.
+
+A delivery sent twice records one event, so an entry is safely resent when a response was lost. While the API is unreachable, entries wait in `changes.json` and are sent after the next change or restart; the save itself never waits for delivery. The operator is named only when that user belongs to the tenant, and a change made with a service key records no user. Changes made through the API proxy also appear under the request-level `playbooks:create`, `playbooks:update` and `playbooks:delete` actions, which record that a request arrived rather than that it was saved.
+
 ### Trusted-proxy IP attribution
 
 Earlier releases lifted `actor_ip` from `X-Forwarded-For` unconditionally. Any client behind an unstripping edge could spoof their source IP into the audit trail by attaching their own header. The current implementation gates that on an explicit operator allow-list:

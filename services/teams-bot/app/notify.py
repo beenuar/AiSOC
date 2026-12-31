@@ -77,6 +77,19 @@ class ApprovalCardRequest(BaseModel):
     timeout_seconds: int | None = None
 
 
+def _web_base() -> str:
+    """The console the card links to: AISOC_WEB_BASE_URL, else the first
+    address in AISOC_PUBLIC_URL, the one setting an install names its
+    address in."""
+    explicit = os.environ.get("AISOC_WEB_BASE_URL", "").strip()
+    if explicit:
+        return explicit
+    for item in os.environ.get("AISOC_PUBLIC_URL", "").split(","):
+        if item.strip():
+            return item.strip().rstrip("/")
+    return ""
+
+
 def _authorized(supplied: str | None) -> bool:
     """Constant-time compare, failing closed on an unset token.
 
@@ -132,7 +145,7 @@ async def post_approval_card(
         action=body.action,
         case=body.case,
         requested_by=body.requested_by,
-        web_base=os.environ.get("AISOC_WEB_BASE_URL", ""),
+        web_base=_web_base(),
         signing_secret=signing_secret,
         timeout_seconds=body.timeout_seconds,
     )

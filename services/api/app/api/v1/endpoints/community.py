@@ -73,9 +73,9 @@ from pydantic import BaseModel, Field
 from app.api.v1.deps import AuthUser, CurrentUser, require_permission
 from app.db.rls import TenantDBSession
 from app.services import community_store
+from app.services.audit import emit_audit
 from app.services.marketplace_publishers import (
     PublisherKeyError,
-    active_keys,
     ensure_publisher,
     keys_for_user,
     parse_public_key,
@@ -173,8 +173,27 @@ class PublisherKeyOut(BaseModel):
     publisher_id: uuid.UUID
 
 
+async def _record_publisher_key(
+    db: TenantDBSession, request: Request, user: CurrentUser, action: str, publisher_id: uuid.UUID, key_id: uuid.UUID
+) -> None:
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action=action,
+        resource="publisher_key",
+        resource_id=str(key_id),
+        changes={"publisher_id": str(publisher_id)},
+        request=request,
+    )
+    await db.commit()
+
+
 @router.post("/publishers/keys", response_model=PublisherKeyOut, status_code=201)
 async def add_publisher_key(
+    request: Request,
     body: PublisherKeyIn,
     current_user: Annotated[AuthUser, Depends(require_permission("plugins:admin"))],
     db: TenantDBSession,
@@ -197,7 +216,13 @@ async def add_publisher_key(
         display_name=body.display_name or (current_user.email or "Publisher"),
         contact_email=body.contact_email or (current_user.email or ""),
     )
-    key = await register_key(db, publisher_id=publisher_id, public_key_pem=body.public_key_pem, label=body.label)
+    registered = await register_key(db, publisher_id=publisher_id, public_key_pem=body.public_key_pem, label=body.label)
+    if registered is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot register this key. Use a new public key.")
+    key, created = registered
+    await _record_publisher_key(
+        db, request, current_user, "publisher_key.register" if created else "publisher_key.relabel", publisher_id, key.id
+    )
     return PublisherKeyOut(fingerprint=key.fingerprint, label=key.label, publisher_id=key.publisher_id)
 
 
@@ -212,6 +237,7 @@ async def list_publisher_keys(
 
 @router.delete("/publishers/keys/{fingerprint}", status_code=204)
 async def revoke_publisher_key(
+    request: Request,
     fingerprint: str,
     current_user: Annotated[AuthUser, Depends(require_permission("plugins:admin"))],
     db: TenantDBSession,
@@ -228,10 +254,10 @@ async def revoke_publisher_key(
         display_name=current_user.email or "Publisher",
         contact_email=current_user.email or "",
     )
-    keys = await active_keys(db, publisher_id=publisher_id)
-    if not any(k.fingerprint == fingerprint for k in keys):
+    key_id = await revoke_key(db, publisher_id=publisher_id, fingerprint=fingerprint)
+    if key_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such active key for this publisher")
-    await revoke_key(db, publisher_id=publisher_id, fingerprint=fingerprint)
+    await _record_publisher_key(db, request, current_user, "publisher_key.revoke", publisher_id, key_id)
 
 
 # ── Plugin endpoints ──────────────────────────────────────────────────────────

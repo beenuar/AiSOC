@@ -143,3 +143,36 @@ async def test_own_agents_and_their_alerts_only(api) -> None:
 
     perms.clear()
     assert (await client.get("/api/v1/ai-security/aisoc-agents")).status_code == 403
+
+
+async def test_asset_sanctions_preserve_three_distinct_decisions_without_notes(api) -> None:
+    client, perms, seed, tenant, _other = api
+    perms.add("ai_estate:write")
+    await _asset(seed, tenant, "aisoc-agents/triage", '{"models": ["sample"]}')
+    asset_id = (await client.get("/api/v1/ai-assets")).json()["items"][0]["id"]
+    client.headers["X-Request-ID"] = "review-observed-agent"
+    path = f"/api/v1/ai-assets/{asset_id}/sanction"
+    for decision in (True, False, None):
+        response = await client.post(path, json={"sanctioned": decision, "note": "operator note"})
+        assert response.status_code == 200, response.text
+        assert response.json()["sanctioned"] is decision
+        assert response.json()["attributes"]["models"] == ["sample"]
+    async with seed.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT actor_id, resource_id, changes, metadata FROM audit_log WHERE tenant_id = :t "
+                    "AND action = 'ai_asset:sanctioned' ORDER BY chain_index"
+                ),
+                {"t": tenant},
+            )
+        ).all()
+        reviewer = await conn.scalar(text("SELECT id FROM users WHERE tenant_id = :t"), {"t": tenant})
+    assert [row.changes for row in rows] == [
+        {"previous": None, "sanctioned": True},
+        {"previous": True, "sanctioned": False},
+        {"previous": False, "sanctioned": None},
+    ]
+    for row in rows:
+        assert (row.actor_id, row.resource_id) == (reviewer, asset_id)
+        assert row.metadata["request_id"] == "review-observed-agent"

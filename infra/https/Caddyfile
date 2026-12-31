@@ -1,0 +1,51 @@
+# AiSOC's HTTPS front door: infra/compose/docker-compose.https.yml.
+#
+# The site addresses are AISOC_PUBLIC_URL, the addresses people open the
+# console at (e.g. "https://10.20.0.5,https://aisoc.corp.internal"), so the
+# certificate always covers exactly the names and IPs the install was told
+# it lives at. entrypoint.sh hands them over as AISOC_SITE_ADDRESSES, with
+# the space after each comma that Caddy needs between site addresses. Use the default HTTPS port in AISOC_PUBLIC_URL; this
+# container publishes 443.
+#
+# AISOC_TLS chooses the certificate:
+#   internal (default)          Caddy's own certificate authority, created on
+#                               first start. Browsers warn until the root is
+#                               trusted; download it from /aisoc-root-ca.crt.
+#   /certs/cert.pem /certs/key.pem
+#                               a certificate you provide, mounted from
+#                               AISOC_TLS_CERT_DIR.
+
+{
+	admin off
+	# No ACME: an internal install often cannot reach a public CA, and a
+	# certificate request should never be how an install announces itself.
+	auto_https disable_redirects
+}
+
+{$AISOC_SITE_ADDRESSES} {
+	tls {$AISOC_TLS:internal}
+
+	# The root of the internal authority, so users can trust this install's
+	# certificate once. Harmless when a provided certificate is in use: the
+	# file then does not exist and this answers 404.
+	handle /aisoc-root-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+# Plain HTTP on port 80 only ever redirects to the same host over HTTPS.
+http:// {
+	redir https://{host}{uri} permanent
+}

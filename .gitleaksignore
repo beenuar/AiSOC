@@ -204,3 +204,12 @@ services/connectors/tests/test_kubernetes_audit.py:generic-api-key:218
 # real key could not test the redactor.
 packages/aisoc-ai-sdk/tests/test_ai_sdk.py:private-key:91
 packages/aisoc-ai-sdk/tests/test_ai_sdk.py:private-key:100
+
+# ── Cloud install templates ──────────────────────────────────────────────
+
+# OCI Database with PostgreSQL takes the owner password inside a
+# `password_details` block whose `password_type` names how it is supplied:
+# "PLAIN_TEXT" or "VAULT_SECRET". The heuristic reads `password_type =
+# "PLAIN_TEXT"` as a literal password. The password itself is
+# random_password.db_owner.result, generated at apply time.
+infra/cloud/oci/kubernetes/main.tf:hashicorp-tf-password:264

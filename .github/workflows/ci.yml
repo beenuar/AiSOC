@@ -1455,6 +1455,15 @@ jobs:
         run: |
           python3 scripts/check_service_token_wiring.py --self-test
           python3 scripts/check_service_token_wiring.py
+      # AISOC_PUBLIC_URL is the one setting an install names its address in;
+      # console links, CORS, passkeys and the bots' cards derive from it. A
+      # service that reads it but is not given it by Compose or the chart, or
+      # a new fallback to localhost:3000 that skips it, ships links nobody on
+      # a cloud or internal install can open.
+      - name: Every service that needs the install address receives it
+        run: |
+          python3 scripts/check_public_url_wiring.py --self-test
+          python3 scripts/check_public_url_wiring.py
       # A read executor is named for the product and a connector for the
       # integration a tenant configures. Three of the seven executor ids
       # matched no connector type at all, so the lookup returned None on

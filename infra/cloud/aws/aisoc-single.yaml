@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AiSOC on one EC2 instance in your own account (Small or Medium). HTTPS on
+  port 443 with a certificate for the instance's own address, private to the
+  network ranges you allow. infra/cloud/README.md explains every resource.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: "Size and version" }
+        Parameters: [Size, Version]
+      - Label: { default: "Network" }
+        Parameters: [VpcId, SubnetId, Access, AllowedCidr, Hostname]
+      - Label: { default: "First administrator" }
+        Parameters: [AdminEmail]
+    ParameterLabels:
+      Size: { default: "Size" }
+      Version: { default: "AiSOC release" }
+      VpcId: { default: "VPC" }
+      SubnetId: { default: "Subnet (needs outbound internet to pull images)" }
+      Access: { default: "Who can reach the console" }
+      AllowedCidr: { default: "Network range allowed to open the console" }
+      Hostname: { default: "Host name people will use (optional)" }
+      AdminEmail: { default: "Administrator email" }
+
+Parameters:
+  Size:
+    Type: String
+    Default: small
+    AllowedValues: [small, medium]
+    Description: >-
+      small: core profile, m7i.xlarge (4 vCPU, 16 GiB). medium: full profile
+      with the event lake and entity graph, m7i.2xlarge (8 vCPU, 32 GiB).
+      Check the price for your region in the AWS Pricing Calculator.
+  Version:
+    Type: String
+    Default: v25.3.0
+    AllowedPattern: "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+    Description: The AiSOC release tag to install.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Access:
+    Type: String
+    Default: private
+    AllowedValues: [private, public]
+    Description: >-
+      private: reached on the instance's private IP from your network or VPN.
+      public: also on an Elastic IP this stack allocates (the subnet must route
+      to an internet gateway). Either way only AllowedCidr can connect.
+  AllowedCidr:
+    Type: String
+    Default: 10.0.0.0/8
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    Description: Only this range can reach ports 443 and 80. Never 0.0.0.0/0 unless you mean it.
+  Hostname:
+    Type: String
+    Default: ""
+    Description: >-
+      An internal DNS name or domain that points at the instance. Optional;
+      without one the console is reached by IP and passkeys are unavailable.
+  AdminEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+$"
+    Description: Sign-in address of the first administrator.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu 24.04 LTS, resolved from Canonical's public parameter.
+
+Mappings:
+  Sizes:
+    small: { InstanceType: m7i.xlarge }
+    medium: { InstanceType: m7i.2xlarge }
+
+Conditions:
+  Public: !Equals [!Ref Access, public]
+
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: AiSOC console (HTTPS; HTTP only redirects)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref AllowedCidr, Description: Console }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr, Description: Redirect to HTTPS }
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Shell access through Session Manager, so no SSH port or key is needed.
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: store-the-admin-password
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:PutParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/aisoc/${AWS::StackName}/admin-password
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !FindInMap [Sizes, !Ref Size, InstanceType]
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref SecurityGroup]
+      MetadataOptions:
+        HttpTokens: required
+        HttpEndpoint: enabled
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 150, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags:
+        - { Key: Name, Value: !Sub "aisoc-${AWS::StackName}" }
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euo pipefail
+            mkdir -p /etc/aisoc
+            cat > /etc/aisoc/install.env <<'ENV'
+            AISOC_CLOUD=aws
+            AISOC_VERSION=${Version}
+            AISOC_SIZE=${Size}
+            AISOC_ACCESS=${Access}
+            AISOC_HOSTNAME=${Hostname}
+            AISOC_ADMIN_EMAIL=${AdminEmail}
+            AISOC_SECRET_REF=/aisoc/${AWS::StackName}/admin-password
+            ENV
+            curl -fsSL "https://raw.githubusercontent.com/beenuar/AiSOC/${Version}/infra/cloud/bootstrap/aisoc-cloud-init.sh" -o /usr/local/sbin/aisoc-cloud-init.sh
+            chmod 700 /usr/local/sbin/aisoc-cloud-init.sh
+            /usr/local/sbin/aisoc-cloud-init.sh
+          - {}
+
+  PublicAddress:
+    Type: AWS::EC2::EIP
+    Condition: Public
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+
+Outputs:
+  ConsoleUrl:
+    Description: Open this once the install finishes (about 15 minutes; /var/log/aisoc-install.log on the instance).
+    Value: !If
+      - Public
+      - !Sub "https://${PublicAddress}"
+      - !Sub "https://${Instance.PrivateIp}"
+  RootCertificate:
+    Description: Trust this certificate authority in your browser to remove the warning.
+    Value: !If
+      - Public
+      - !Sub "https://${PublicAddress}/aisoc-root-ca.crt"
+      - !Sub "https://${Instance.PrivateIp}/aisoc-root-ca.crt"
+  AdminPasswordParameter:
+    Description: The first administrator's password, in Systems Manager Parameter Store (SecureString).
+    Value: !Sub /aisoc/${AWS::StackName}/admin-password
+  ShellAccess:
+    Description: Connect without SSH.
+    Value: !Sub "aws ssm start-session --target ${Instance} --region ${AWS::Region}"

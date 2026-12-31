@@ -196,8 +196,9 @@ def test_no_cors_copy_ships_the_hosted_origin() -> None:
     [
         # Canonical/OG/sitemap origin for every self-hosted page.
         ("apps/web/src/lib/site.ts", 'return "http://localhost:3000";'),
-        # Realtime SSE/WebSocket allow-list.
-        ("services/realtime/src/index.ts", "'http://127.0.0.1:3001',\n];"),
+        # Realtime SSE/WebSocket allow-list, resolved in its own module since
+        # AISOC_PUBLIC_URL joined the chain.
+        ("services/realtime/src/cors.ts", "'http://127.0.0.1:3001',\n];"),
         # Seeded demo identity: RFC 2606 reserved, cannot be registered.
         ("services/api/app/api/v1/dev_auth.py", 'DEMO_USER_EMAIL: str = "demo@example.com"'),
         # One resolver behind both the replay share link and the tenant invite
@@ -214,6 +215,7 @@ def test_neutral_default_is_present(rel: str, needle: str) -> None:
     [
         "apps/web/src/lib/site.ts",
         "services/realtime/src/index.ts",
+        "services/realtime/src/cors.ts",
         "services/ingest/internal/server/server.go",
         "services/enrichment/internal/server/server.go",
         "services/api/app/api/v1/dev_auth.py",

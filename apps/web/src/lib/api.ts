@@ -1230,6 +1230,45 @@ export const slackNotificationsApi = {
   }),
 };
 
+export interface TeamsNotificationSettings {
+  enabled: boolean;
+  minimum_severity: AlertSeverity;
+  /** Detection rules that may notify; empty means any. */
+  rule_ids: string[];
+  /** Connector types that may notify; empty means any. */
+  connector_types: string[];
+  webhook_configured: boolean;
+  /** The saved webhook's host. The URL itself is never returned. */
+  webhook_host: string | null;
+  last_attempt_at: string | null;
+  last_outcome: "delivered" | "retrying" | "failed" | null;
+  last_status_code: number | null;
+  last_error: string;
+  /** Notifications queued and not yet delivered. */
+  pending: number;
+}
+
+type TeamsNotificationUpdate = Pick<TeamsNotificationSettings, "enabled" | "minimum_severity" | "rule_ids" | "connector_types"> & {
+  webhook_url?: string | null;
+};
+
+export interface TeamsTestResult {
+  delivered: boolean;
+  status_code: number | null;
+  error: string;
+}
+
+const TEAMS_NOTIFICATIONS_PATH = "/api/v1/settings/notifications/teams";
+
+export const teamsNotificationsApi = {
+  get: (signal?: AbortSignal) => request<TeamsNotificationSettings>(TEAMS_NOTIFICATIONS_PATH, { signal }),
+  save: (body: TeamsNotificationUpdate) => request<TeamsNotificationSettings>(TEAMS_NOTIFICATIONS_PATH, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }),
+  test: () => request<TeamsTestResult>(`${TEAMS_NOTIFICATIONS_PATH}/test`, { method: "POST" }),
+};
+
 export const brandingApi = {
   /** Readable by any authenticated member; the console calls it per page load. */
   async get(): Promise<Branding> {
@@ -8061,7 +8100,23 @@ export interface LlmModelDiscoveryResult {
   truncated: boolean;
 }
 
+/** `GET /api/v1/system/update`: whether a newer release is out. */
+export interface UpdateStatus {
+  state: 'disabled' | 'current' | 'available' | 'unknown';
+  running: string;
+  latest: string | null;
+  url: string | null;
+  detail: string;
+  checked_at: number | null;
+}
+
 export const deploymentApi = {
+  /**
+   * Whether a newer release is out. The API asks the release feed at most
+   * once a day, and only when AISOC_UPDATE_CHECK_URL names one.
+   */
+  getUpdateStatus: () => request<UpdateStatus>("/api/v1/system/update"),
+
   /** Live air-gap policy snapshot for this pod. Safe to poll. */
   getAirgapStatus: () => request<AirgapStatus>("/api/v1/airgap/status"),
 

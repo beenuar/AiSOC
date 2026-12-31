@@ -1,7 +1,7 @@
 ---
 sidebar_position: 9
 title: Notifications & alerting
-description: All the ways AiSOC notifies humans — Slack ChatOps, Web Push to the responder PWA, email/webhook tickets, and honeytoken first-touch alerts — and how to configure each one.
+description: All the ways AiSOC notifies humans — Slack ChatOps, Web Push to the responder PWA, Slack and Microsoft Teams alert notifications, email/webhook tickets, and honeytoken first-touch alerts — and how to configure each one.
 ---
 
 # Notifications and alerting
@@ -22,6 +22,7 @@ environment to make them work.
 | **Honeytoken webhook** | Whatever URL you point it at | A honeytoken being touched | `services/honeytokens` |
 | **Connector-freshness email/webhook** | Tenant owner | A connector going stale | `services/api` |
 | **Slack threshold alerts** | A Slack channel you choose | An alert created at or above a minimum severity, or rising across it | `services/api` |
+| **Microsoft Teams alerts** | A Teams channel you choose | An alert at or above a minimum severity, optionally from chosen rules or connectors, whether or not a case is opened | `services/api` |
 
 All of these speak the same operational principle: **the system sends, the
 human decides**. AiSOC never auto-resolves an incident on the back of a
@@ -312,6 +313,60 @@ created at or above that severity, and once when its severity rises across it.
 - Reading the settings needs `settings:read`; changing them needs
   `settings:write`. The API is `GET` and `PUT`
   `/api/v1/settings/notifications/slack` (migration 200).
+
+## 9. Microsoft Teams alerts
+
+An administrator can have matching alerts posted to a Microsoft Teams channel
+the moment they are raised, whether or not a case is ever opened. A critical
+alert that nothing has correlated still reaches the SOC.
+
+1. In the Teams **Workflows** app, create a workflow from a template that posts
+   to a channel when a webhook request is received, choose the team and
+   channel, and copy the webhook URL from the workflow's details page
+   ([Microsoft's guide](https://support.microsoft.com/en-us/teams/apps-service/create-incoming-webhooks-with-workflows-for-microsoft-teams)).
+2. In **Settings, Notifications**, under **Microsoft Teams notifications**,
+   paste the URL, choose a minimum severity and turn notifications on.
+3. Optionally list the detection rule IDs and connector types that may
+   notify, for example `fortigate`. An empty list means any.
+4. Select **Send test notification** to post a labelled test card to the
+   channel and see the status Teams returned.
+
+What is sent and when:
+
+- An alert notifies once when it is written at or above the minimum severity,
+  and once when its severity later rises across it. A further rise, an edit or
+  a status change does not notify again.
+- The card shows the severity, title, tenant, source connector, up to three
+  host names, the time it was raised, the alert ID and a **View alert** link
+  built from `CONSOLE_PUBLIC_BASE_URL`. It never carries raw event data or
+  credentials.
+- Notifications never change an alert, open or update a case, or run a
+  response action, and case escalation and the daily digest are unaffected.
+
+How it is protected:
+
+- Only Teams Workflows webhook URLs are accepted (HTTPS on
+  `*.api.powerplatform.com`, or the older `*.logic.azure.com`). The URL is a
+  credential: it is encrypted at rest, never returned by the API and never
+  logged. The settings show only the host it points at.
+- Settings and deliveries are tenant-scoped under row-level security. A
+  tenant's alerts are delivered only to that tenant's webhook; there is no
+  shared or default destination.
+- Deliveries are queued in the same transaction as the alert, including alerts
+  written by fusion, so Teams being down never slows or loses an alert write.
+  A timeout, a connection failure, a 429 or a 5xx is retried after 30 seconds,
+  2, 5 and 15 minutes; any other refusal is not retried.
+- The settings show the outcome of the last attempt, its status code and how
+  many notifications are waiting, so a destination that has stopped working is
+  visible in the console.
+- Reading the settings needs `settings:read`; changing them or sending a test
+  needs `settings:write`. The API is `GET` and `PUT`
+  `/api/v1/settings/notifications/teams` and `POST
+  /api/v1/settings/notifications/teams/test` (migration 216).
+
+An MSSP-wide destination that receives several customers' alerts is not
+available yet: it needs an explicit grant from each customer tenant, which is
+tracked separately.
 
 ## Suppression and quiet hours
 

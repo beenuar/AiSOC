@@ -417,6 +417,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8000:8000"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Two roles, on purpose. DATABASE_URL is the runtime role: DML only, and
       # row-level security applies to it. DATABASE_MIGRATION_URL is the owner,
       # used by `app.scripts.run_migrations` for DDL and nothing else. Running
@@ -556,7 +560,7 @@ services:
       # console's public origin. Read from os.environ by
       # app/scripts/bootstrap_admin.py, which no compose service set — so any
       # deployment that is not a laptop printed the wrong address.
-      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-http://localhost:3000}
+      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-}
       # Was a bare literal, so `.env`'s documented ENVIRONMENT was ignored and
       # `production` changed nothing — including the dev auth bypass in
       # app/api/v1/dev_auth.py, which could not be switched off from .env at all.
@@ -613,6 +617,9 @@ services:
       # nothing and now says so rather than returning an empty result a
       # reader takes for a clean verdict.
       AISOC_AIRGAPPED: "${AISOC_AIRGAPPED:-false}"
+      # Empty unless the operator names a release feed; the API then asks it
+      # once a day whether a newer AiSOC is out (Settings > About).
+      AISOC_UPDATE_CHECK_URL: "${AISOC_UPDATE_CHECK_URL:-}"
       AISOC_CAPEV2_BASE_URL: "${AISOC_CAPEV2_BASE_URL:-}"
       AISOC_CAPEV2_API_TOKEN: "${AISOC_CAPEV2_API_TOKEN:-}"
       MALWAREANALYZER_BASE_URL: "${MALWAREANALYZER_BASE_URL:-}"
@@ -634,9 +641,9 @@ services:
       AISOC_AUDIT_MAX_CHANGES_BYTES: "${AISOC_AUDIT_MAX_CHANGES_BYTES:-}"
       AISOC_TRUSTED_PROXIES: "${AISOC_TRUSTED_PROXIES:-}"
       AISOC_CORS_ORIGINS: "${AISOC_CORS_ORIGINS:-}"
-      PASSKEY_RP_ID: "${PASSKEY_RP_ID:-localhost}"
+      PASSKEY_RP_ID: "${PASSKEY_RP_ID:-}"
       PASSKEY_RP_NAME: "${PASSKEY_RP_NAME:-AiSOC}"
-      PASSKEY_RP_ORIGINS: "${PASSKEY_RP_ORIGINS:-http://localhost:3000,http://localhost:3001}"
+      PASSKEY_RP_ORIGINS: "${PASSKEY_RP_ORIGINS:-}"
       PASSKEY_CHALLENGE_TTL_SECONDS: "${PASSKEY_CHALLENGE_TTL_SECONDS:-300}"
       OIDC_PKCE: "${OIDC_PKCE:-true}"
       PLUGIN_TRUST_MODE: "${PLUGIN_TRUST_MODE:-strict}"
@@ -695,6 +702,10 @@ services:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8081:8080"
       - "${AISOC_BIND_ADDR:-127.0.0.1}:9090:9090"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Interpolated, not a literal. `.env.example` tells an operator that
       # setting ENVIRONMENT=production is enough, and for every other service
       # it is. This one pinned `development`, and `envmode.Current()` reads
@@ -792,6 +803,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8080:8082"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Guards this service's /metrics outside development, the same token
       # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -922,10 +937,14 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8001:8084"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Manager-verification links in playbooks are built on the console
       # origin, which forwards /api/v1/playbook-verifications to agents. Set
       # AISOC_AGENTS_PUBLIC_URL only if agents is published on its own.
-      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-http://localhost:3000}
+      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-}
       AISOC_AGENTS_PUBLIC_URL: ${AISOC_AGENTS_PUBLIC_URL:-}
       # Opt-in: 0/off/false spends the token ceiling on answer tokens instead
       # of hidden reasoning (thinking-tier models). Unset = provider default.
@@ -1542,6 +1561,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8088:8003"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Guards this service's /metrics outside development, the same token
       # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -1729,6 +1752,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8007:8004"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Guards this service's /metrics outside development, the same token
       # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -1830,6 +1857,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8008:8005"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Tracing is quiet by default (issue #1848): the exporter used to point
       # at localhost:4317 — this container itself — so the batch processor
       # retried a refused connection every few seconds. Set
@@ -1939,6 +1970,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8006:8006"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Tracing is quiet by default (issue #1848): the exporter used to point
       # at localhost:4317 — this container itself — so the batch processor
       # retried a refused connection every few seconds. Set
@@ -1995,6 +2030,10 @@ services:
     ports:
       - "${AISOC_BIND_ADDR:-127.0.0.1}:8086:4000"
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Guards this service's /metrics outside development, the same token
       # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -2031,6 +2070,10 @@ services:
     profiles:
       - chatops
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
       SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
       AISOC_API_BASE_URL: http://api:8000
@@ -2038,7 +2081,7 @@ services:
       AISOC_API_SERVICE_TOKEN: ${AISOC_SLACK_API_TOKEN:-}
       AISOC_ACTIONS_SERVICE_TOKEN: ${AISOC_SLACK_ACTIONS_TOKEN:-}
       AISOC_DEFAULT_TENANT_ID: ${AISOC_DEFAULT_TENANT_ID:-00000000-0000-0000-0000-000000000000}
-      AISOC_WEB_BASE_URL: ${AISOC_WEB_BASE_URL:-http://localhost:3000}
+      AISOC_WEB_BASE_URL: ${AISOC_WEB_BASE_URL:-}
       AISOC_SLACK_BOT_PORT: 8089
       AISOC_HTTP_TIMEOUT_SECONDS: 10
       # Proactive approval cards. Empty channel disables posting, which is
@@ -2086,11 +2129,15 @@ services:
       # provides that path, so fresh deploys crash-loop with ModuleNotFoundError.
       - ./services/slack-bot:/slack-bot:ro
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       AISOC_API_BASE_URL: http://api:8000
       AISOC_ACTIONS_BASE_URL: http://actions:8085
       AISOC_API_SERVICE_TOKEN: ${AISOC_TEAMS_API_TOKEN:-}
       AISOC_ACTIONS_SERVICE_TOKEN: ${AISOC_TEAMS_ACTIONS_TOKEN:-}
-      AISOC_WEB_BASE_URL: ${AISOC_WEB_BASE_URL:-http://localhost:3000}
+      AISOC_WEB_BASE_URL: ${AISOC_WEB_BASE_URL:-}
       # Signs the card's Approve / Deny buttons and is re-verified by the
       # callback handler. Unset means the bot refuses to post rather than
       # posting a card whose buttons the handler will reject.
@@ -2133,13 +2180,17 @@ services:
     profiles:
       - escalations
     environment:
+      # The addresses people open the console at (comma-separated origins).
+      # Console links, CORS, passkeys and the OAuth callback derive from it
+      # unless set on their own; see apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Guards this service's /metrics outside development, the same token
       # Prometheus presents to every scraped job (infra/docker/prometheus.yml).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Plain postgresql:// scheme: this service uses psycopg (sync), not asyncpg.
       DATABASE_URL: postgresql://aisoc_app:${AISOC_APP_DB_PASSWORD:-aisoc_app_dev_secret}@postgres:5432/aisoc
       AISOC_ESCALATION_TEAMS_URL: ${AISOC_ESCALATION_TEAMS_URL:-}
-      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-http://localhost:3000}
+      AISOC_CONSOLE_URL: ${AISOC_CONSOLE_URL:-}
       ESC_TICK_SECONDS: 900
       ESC_CRITICAL_GRACE_MINUTES: 30
       ESC_CRITICAL_NAG_HOURS: 4
@@ -2206,6 +2257,9 @@ services:
       # it; see apps/docs/docs/deployment/single-host.md.
       - "${AISOC_CONSOLE_BIND_ADDR:-${AISOC_BIND_ADDR:-127.0.0.1}}:3000:3000"
     environment:
+      # The addresses people open the console at; the canonical page URL
+      # falls back to the first. See apps/docs/docs/deployment/public-url.md.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:-http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001}"
       # Where this server proxies to. These are read at container start by
       # apps/web/docker-entrypoint.sh, which re-points the compiled rewrite
       # table at them — so unlike the NEXT_PUBLIC_* pair that used to sit

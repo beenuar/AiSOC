@@ -14,7 +14,19 @@
  * mapping is not derivable: Kurdish is written both ways depending on script.
  */
 
-export type LocaleCode = 'en' | 'ar' | 'fr';
+export type LocaleCode =
+  | 'en'
+  | 'ar'
+  | 'fr'
+  | 'es'
+  | 'de'
+  | 'pt'
+  | 'it'
+  | 'ru'
+  | 'hi'
+  | 'zh'
+  | 'ja'
+  | 'ko';
 
 export interface LocaleMeta {
   code: LocaleCode;
@@ -36,6 +48,21 @@ export const LOCALES: Record<LocaleCode, LocaleMeta> = {
    */
   ar: { code: 'ar', label: 'العربية', dir: 'rtl' },
   fr: { code: 'fr', label: 'Français', dir: 'ltr' },
+  es: { code: 'es', label: 'Español', dir: 'ltr' },
+  de: { code: 'de', label: 'Deutsch', dir: 'ltr' },
+  pt: { code: 'pt', label: 'Português', dir: 'ltr' },
+  it: { code: 'it', label: 'Italiano', dir: 'ltr' },
+  ru: { code: 'ru', label: 'Русский', dir: 'ltr' },
+  hi: { code: 'hi', label: 'हिन्दी', dir: 'ltr' },
+  /**
+   * Simplified script. `negotiateLocale` matches on the primary subtag, so a
+   * `zh-TW` or `zh-Hant` reader also lands here: Simplified is closer to what
+   * they read than English is, and a Traditional catalogue is a separate
+   * `zh-Hant` entry when someone contributes one.
+   */
+  zh: { code: 'zh', label: '简体中文', dir: 'ltr' },
+  ja: { code: 'ja', label: '日本語', dir: 'ltr' },
+  ko: { code: 'ko', label: '한국어', dir: 'ltr' },
 };
 
 export const BASE_LOCALE: LocaleCode = 'en';
