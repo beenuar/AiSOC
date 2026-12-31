@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account's own network, installs this release behind HTTPS, and stores the
   first admin password in that cloud's secret store. No domain is needed: an
   install reached by IP address gets a certificate from its own authority,
-  downloadable from the console. Release assets carry the AWS template and
+  downloadable from the install's own address. Release assets carry the AWS template and
   the Oracle stack. See the cloud deployment guide.
 
 - **Nine more console languages** (#2690, from #2671). Spanish, German,
