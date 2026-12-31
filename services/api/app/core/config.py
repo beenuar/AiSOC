@@ -1335,20 +1335,6 @@ def warn_if_insecure_defaults(s: Settings | None = None) -> list[str]:
                 "tell which happened. Set sslmode explicitly."
             )
 
-    # Where the console is. Every link AiSOC sends (invites, Slack and Teams
-    # alerts, approvals, share links) and every browser-facing check (CORS,
-    # passkeys, the OAuth callback) needs the address users actually open.
-    # With nothing configured they all fall back to localhost, which on a
-    # cloud or Kubernetes install is an address no user can reach. Compose
-    # names localhost explicitly for laptop installs, so only an install that
-    # said nothing at all is stopped.
-    if not is_dev_env(s.ENVIRONMENT) and not s.AISOC_PUBLIC_URL and not (s.CONSOLE_PUBLIC_BASE_URL or "").strip():
-        msgs.append(
-            "AISOC_PUBLIC_URL is not set, so console links, CORS, passkeys and the OAuth callback "
-            "all point at localhost. Set it to the address people open the console at, e.g. "
-            "AISOC_PUBLIC_URL=https://10.20.0.5 or https://aisoc.corp.internal."
-        )
-
     # Datastore passwords that docker-compose.yml publishes as `${VAR:-literal}`
     # fallbacks. The base compose file defaults ENVIRONMENT to production and
     # has no preflight (only docker-compose.prod.yml runs one), so a stack
@@ -1466,6 +1452,34 @@ def console_base_url(s: Settings | None = None) -> str:
 
 class InsecureProductionDefaultsError(RuntimeError):
     """Raised at boot when insecure defaults remain in a production deploy."""
+
+
+def public_url_warnings(s: Settings | None = None) -> list[str]:
+    """Warn, outside development, when nothing says where the console is.
+
+    Every link AiSOC sends (invites, Slack and Teams alerts, approvals, share
+    links) and every browser-facing check (CORS, passkeys, the OAuth
+    callback) needs the address users actually open. With nothing configured
+    they fall back to localhost, which on a cloud or Kubernetes install is an
+    address no user can reach. Compose names localhost explicitly for laptop
+    installs, so only an install that said nothing at all is warned.
+
+    A warning, not a refusal: the fallback breaks links but loosens nothing
+    (CORS then admits only loopback), so it is not an insecure default, and
+    the production overlay's preflight treats every required variable as a
+    secret, which an address is not.
+    """
+    if s is None:
+        s = settings
+    if is_dev_env(s.ENVIRONMENT) or s.AISOC_PUBLIC_URL or (s.CONSOLE_PUBLIC_BASE_URL or "").strip():
+        return []
+    msg = (
+        "AISOC_PUBLIC_URL is not set, so console links, CORS, passkeys and the OAuth callback "
+        "all point at localhost. Set it to the address people open the console at, e.g. "
+        "AISOC_PUBLIC_URL=https://10.20.0.5 or https://aisoc.corp.internal."
+    )
+    logging.getLogger("aisoc.config").warning("public_url_unset: %s", msg)
+    return [msg]
 
 
 def enforce_secure_defaults(s: Settings | None = None) -> list[str]:

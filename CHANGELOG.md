@@ -52,10 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Upgrading a Helm install:** set `global.publicUrl`. In production the API
-  now refuses to start when neither `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL`
-  is set, because every link it sent pointed at `localhost`. Compose installs
-  need no change.
+- **Upgrading a Helm install:** set `global.publicUrl`. Outside development
+  the API now logs a `public_url_unset` warning at startup when neither
+  `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL` is set, because every link it
+  sends then points at `localhost`. Compose installs need no change.
 
 ## [25.2.0] - 2026-12-31
 

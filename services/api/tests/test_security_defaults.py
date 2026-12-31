@@ -51,9 +51,6 @@ def _make_settings(**overrides) -> Settings:
         # way to tell which happened. A clean production baseline has to make
         # the choice rather than inherit a mode that tolerates a downgrade.
         "DATABASE_URL": "postgresql+asyncpg://aisoc:pw@db:5432/aisoc?sslmode=require",
-        # Where the console lives. Unset in production means every link the
-        # API sends points at localhost, which now stops the boot.
-        "AISOC_PUBLIC_URL": "https://soc.corp.example",
     }
     base.update(overrides)
     # ``_env_file=None`` skips .env discovery so test runs are deterministic

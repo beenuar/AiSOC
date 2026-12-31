@@ -16,7 +16,7 @@ is the thing the derivation and the production refusal depend on.
 from __future__ import annotations
 
 import pytest
-from app.core.config import Settings, console_base_url, enforce_secure_defaults, warn_if_insecure_defaults
+from app.core.config import Settings, console_base_url, public_url_warnings, warn_if_insecure_defaults
 
 _PUBLIC_URL_NAMES = (
     "AISOC_PUBLIC_URL",
@@ -99,32 +99,41 @@ def test_a_value_that_is_not_an_origin_is_refused_by_name(env, value: str) -> No
         env(AISOC_PUBLIC_URL=value)
 
 
-def test_production_refuses_to_boot_when_nothing_says_where_the_console_is(env) -> None:
+def test_production_warns_when_nothing_says_where_the_console_is(env) -> None:
     """A Kubernetes or cloud install that sets no address would otherwise
-    start, then mail and post links to ``http://localhost:3000``."""
+    start, then mail and post links to ``http://localhost:3000``, silently."""
     s = env(ENVIRONMENT="production")
 
-    messages = warn_if_insecure_defaults(s)
-    assert any("AISOC_PUBLIC_URL" in m for m in messages)
+    assert any("AISOC_PUBLIC_URL" in m for m in public_url_warnings(s))
+
+
+def test_a_missing_address_does_not_stop_production_booting(env) -> None:
+    """Broken links are not an insecure default: CORS without an address
+    admits only loopback, which is the restrictive direction. Refusing to boot
+    would also make the address a "secret" to the production overlay's
+    published-value preflight, which it is not."""
+    s = env(ENVIRONMENT="production")
+
+    assert not any("AISOC_PUBLIC_URL" in m for m in warn_if_insecure_defaults(s))
 
 
 def test_production_accepts_an_address_that_was_configured_even_if_it_is_loopback(env) -> None:
     """``make up`` on a laptop names ``http://localhost:3000`` on purpose."""
     s = env(ENVIRONMENT="production", AISOC_PUBLIC_URL="http://localhost:3000")
 
-    assert not any("AISOC_PUBLIC_URL" in m for m in warn_if_insecure_defaults(s))
+    assert public_url_warnings(s) == []
 
 
 def test_production_accepts_the_older_console_url_setting(env) -> None:
     s = env(ENVIRONMENT="production", AISOC_CONSOLE_URL="https://soc.corp.example")
 
-    assert not any("AISOC_PUBLIC_URL" in m for m in warn_if_insecure_defaults(s))
+    assert public_url_warnings(s) == []
 
 
-def test_development_only_warns(env) -> None:
+def test_development_does_not_warn(env) -> None:
     s = env(ENVIRONMENT="development")
 
-    assert not any("AISOC_PUBLIC_URL" in m for m in enforce_secure_defaults(s))
+    assert public_url_warnings(s) == []
 
 
 @pytest.mark.asyncio

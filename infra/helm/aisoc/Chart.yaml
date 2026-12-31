@@ -67,8 +67,8 @@ type: application
 #   seeded without trying to preserve ownership.
 # 7.34.2: the same appVersion-only move, carrying v25.2.0.
 # 7.35.0: `global.publicUrl`, the addresses people open the console at, passed
-#   to every service as AISOC_PUBLIC_URL; the API refuses to start in
-#   production when it is unset and no console URL is configured.
+#   to every service as AISOC_PUBLIC_URL; the API warns at startup outside
+#   development when it is unset and no console URL is configured.
 version: 7.35.0
 # Used as the image tag wherever a `tag:` in values.yaml is left empty, so
 # it has to be a tag the registry actually holds — it read "5.2.0", which

@@ -36,9 +36,10 @@ AISOC_PUBLIC_URL=https://aisoc.corp.internal,https://10.20.0.5
 - **Helm:** set `global.publicUrl`. Every service receives it as
   `AISOC_PUBLIC_URL`.
 
-In production the API refuses to start if neither `AISOC_PUBLIC_URL` nor
-`AISOC_CONSOLE_URL` is set, and the error names the setting. Without it every
-link would point at `localhost`, which on any other machine is that machine.
+Outside development the API logs a `public_url_unset` warning at startup if
+neither `AISOC_PUBLIC_URL` nor `AISOC_CONSOLE_URL` is set. It still starts,
+but every link it sends then points at `localhost`, which on any other
+machine is that machine.
 
 ## What derives from it
 

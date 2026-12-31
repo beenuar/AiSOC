@@ -63,7 +63,6 @@ DELIBERATE_DEFAULTS: dict[str, str] = {
     "AISOC_VERSION": "the image tag compose pulls; `latest` tracks main",
     "ENVIRONMENT": "selects the dev auth bypass; documented and read by compose",
     "LOG_LEVEL": "a log level, not a secret",
-    "AISOC_CONSOLE_URL": "the address `make bootstrap` prints; localhost is right for a laptop",
     "AISOC_API_URL": "the compose hostname the console proxies API calls to",
     "AISOC_AGENTS_URL": "the compose hostname the console proxies agent calls to",
     "AISOC_REALTIME_URL": "the compose hostname the console proxies WS/SSE to",
