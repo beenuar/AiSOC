@@ -9,8 +9,10 @@ metadata). Account-scoped tokens beat global API keys for blast radius.
 Endpoint: ``GET /accounts/{account_id}/audit_logs`` returns user/admin
 activity such as zone changes, API token grants, member adds/removes, WAF
 rule edits, and so on. Volume is generally low (most accounts produce
-single-digit events per minute even at scale) so we use a flat list call
-without pagination on the hot path.
+single-digit events per minute even at scale), but the endpoint caps one
+response at ``per_page`` entries and pages with ``page``, so the poll
+reads to the end of its window: a burst past one page would otherwise
+drop its oldest entries, and no later window re-reads them.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any
 import httpx
 import structlog
 
+from app.connectors._paging import read_offset_pages
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field, OAuthHints
 
 logger = structlog.get_logger()
@@ -156,7 +159,7 @@ class CloudflareConnector(BaseConnector):
             resp = await client.get(
                 f"{_BASE}/accounts/{self._account_id}/audit_logs",
                 headers=self._headers(),
-                params=params,
+                params={**params, "page": 1},
             )
             if resp.status_code != 200:
                 logger.warning(
@@ -165,7 +168,21 @@ class CloudflareConnector(BaseConnector):
                     body=resp.text[:300],
                 )
                 return []
-            entries = resp.json().get("result", []) or []
+
+            async def _next_page(offset: int) -> httpx.Response:
+                return await client.get(
+                    f"{_BASE}/accounts/{self._account_id}/audit_logs",
+                    headers=self._headers(),
+                    params={**params, "page": offset // _PER_PAGE + 1},
+                )
+
+            entries = await read_offset_pages(
+                resp,
+                request=_next_page,
+                items_field="result",
+                page_size=_PER_PAGE,
+                feed="cloudflare.audit_logs",
+            )
 
         return [self.normalize(e) for e in entries]
 
