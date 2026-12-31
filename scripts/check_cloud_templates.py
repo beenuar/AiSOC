@@ -42,6 +42,15 @@ GCP = f"{CLOUD}/gcp"
 OCI = f"{CLOUD}/oci"
 OCI_SCHEMA = f"{CLOUD}/oci/schema.yaml"
 BOOTSTRAP = "https://raw.githubusercontent.com/beenuar/AiSOC/"
+# The one-click links. Each names the release it deploys, so each must name
+# this one: a button left on the previous tag deploys an older AiSOC than the
+# page it sits on describes.
+BUTTON_DOCS = ("apps/docs/docs/deployment/cloud.md", "README.md")
+_BUTTON_TAG = re.compile(
+    r"(?:raw\.githubusercontent\.com(?:%2F|/)beenuar(?:%2F|/)AiSOC(?:%2F|/)"
+    r"|releases(?:%2F|/)download(?:%2F|/)"
+    r"|cloudshell_git_branch=)(v\d+\.\d+\.\d+)"
+)
 
 SIZES = {"small", "medium"}
 ACCESS = {"private", "public"}
@@ -169,6 +178,15 @@ def check(root: Path) -> list[str]:
         if not re.search(r"^\s*default\s*=", body, re.M) and name not in schema_vars:
             findings.append(f"OCI Terraform variable {name!r} has no default and the wizard never fills it")
 
+    # 5. The one-click links name this release.
+    for rel in BUTTON_DOCS:
+        path = root / rel
+        if not path.is_file():
+            continue
+        for tag in sorted(set(_BUTTON_TAG.findall(path.read_text()))):
+            if tag != version:
+                findings.append(f"{rel} has a deploy link for {tag}; VERSION says {version}")
+
     return findings
 
 
@@ -179,6 +197,9 @@ def _self_test() -> int:
         work = Path(tmp)
         shutil.copytree(root / CLOUD, work / CLOUD)
         shutil.copyfile(root / "VERSION", work / "VERSION")
+        for rel in BUTTON_DOCS:
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(root / rel, work / rel)
         assert not check(work), f"the copied tree should be clean: {check(work)}"
 
         def plant(rel: str, old: str, new: str, expect: str) -> None:
@@ -197,6 +218,7 @@ def _self_test() -> int:
         plant(AWS, "AiSOC/${Version}/infra", "AiSOC/main/infra", "not from the release it installs")
         plant(f"{OCI}/variables.tf", '"small", "medium"', '"small", "medium", "large"', "oci template offers sizes")
         plant(AZURE_UI, '"hostname": "[steps', '"hostnam": "[steps', "Azure wizard outputs 'hostnam'")
+        plant(BUTTON_DOCS[0], f"cloudshell_git_branch={version}", "cloudshell_git_branch=v1.0.0", "deploy link for v1.0.0")
         schema = work / OCI_SCHEMA
         original = schema.read_text()
         schema.write_text(

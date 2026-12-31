@@ -20,6 +20,18 @@ each release attaches the AWS template (`aisoc-aws.yaml`) and the OCI stack
 When one machine is not enough, the same four clouds have a
 [Kubernetes install](cloud-kubernetes.md) with a managed database.
 
+## One click
+
+| Cloud | Start here |
+|---|---|
+| Azure | [Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fbeenuar%2FAiSOC%2Fv25.3.0%2Finfra%2Fcloud%2Fazure%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fbeenuar%2FAiSOC%2Fv25.3.0%2Finfra%2Fcloud%2Fazure%2FcreateUiDefinition.json): the portal opens the template with its wizard. |
+| Google Cloud | [Open in Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Fbeenuar%2FAiSOC&cloudshell_git_branch=v25.3.0&cloudshell_workspace=infra%2Fcloud%2Fgcp&cloudshell_tutorial=tutorial.md): Cloud Shell clones this release and opens the walkthrough. |
+| Oracle Cloud | [Deploy to Oracle Cloud](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fbeenuar%2FAiSOC%2Freleases%2Fdownload%2Fv25.3.0%2Faisoc-oci-stack.zip): Resource Manager opens the stack's wizard. |
+| AWS | [Download the template](https://github.com/beenuar/AiSOC/releases/download/v25.3.0/aisoc-aws.yaml), then upload it in CloudFormation (below). CloudFormation only opens templates hosted in Amazon S3 from a link, so AWS has no one-click button. |
+
+Each link installs this release. You sign in to your own account first; the
+link only opens the form, and nothing is created until you confirm it.
+
 ## The questions every template asks
 
 | Question | Choices |
