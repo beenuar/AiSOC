@@ -23,6 +23,7 @@ import pytest
 import pytest_asyncio
 from app.db import database
 from app.services import community_store
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -64,6 +65,7 @@ async def fresh_processes():
     await restart()
 
     yield restart
+    await restart()
     cleanup = create_async_engine(ASYNC_DSN)
     async with cleanup.begin() as db:
         await db.execute(
@@ -135,3 +137,123 @@ async def test_a_rejection_is_as_durable_as_an_approval(fresh_processes):
     assert found["review_notes"] == "no manifest"
     approved = await community_store.list_entries("plugin", statuses=("approved",))
     assert not any(p["id"] == plugin_id for p in approved)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retry_revoked", [False, True])
+async def test_publisher_registration_receipts(fresh_processes, monkeypatch, retry_revoked):
+    """A 201 identifies a listed key. A revoke leaves its history intact."""
+    from app.api.v1.deps import CurrentUser, _record_authenticated_principal, get_current_user
+    from app.api.v1.endpoints import community
+    from app.db import rls
+    from app.middleware import audit_middleware
+    from app.models.audit import AuditLog
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    tenant, actor = uuid.uuid4(), uuid.uuid4()
+    principal = CurrentUser(actor, tenant, "admin", f"{actor}@example.test")
+
+    async def operator(request: Request):
+        return _record_authenticated_principal(request, principal)
+
+    app = FastAPI()
+    app.include_router(community.router)
+    app.add_middleware(audit_middleware.AuditMiddleware)
+    app.dependency_overrides[get_current_user] = operator
+    pem = (
+        Ed25519PrivateKey.generate()
+        .public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        .decode()
+    )
+    async with database.engine.connect() as conn:
+        await conn.execute(text("INSERT INTO tenants (id,name,slug) VALUES (:t,'Publisher',:s)"), {"t": tenant, "s": tenant.hex})
+        await conn.execute(
+            text("INSERT INTO users (id,tenant_id,email,username,hashed_password) VALUES (:u,:t,:e,:e,'x')"),
+            {"u": actor, "t": tenant, "e": principal.email},
+        )
+        sessions = async_sessionmaker(conn, join_transaction_mode="create_savepoint", expire_on_commit=False)
+        for module in (rls, audit_middleware):
+            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        route = "/community/publishers/keys"
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            for label in ("first label", "second label"):
+                response = await client.post(route, json={"public_key_pem": pem, "label": label})
+                assert response.status_code == 201, response.text
+                key = response.json()
+                assert key["label"] == label
+                assert (await client.get(route)).json() == [key]
+            path = f"{route}/{key['fingerprint']}"
+            deleted = await client.delete(path)
+            assert deleted.status_code == 204
+            if retry_revoked:
+                retry = await client.post(route, json={"public_key_pem": pem, "label": "retry"})
+                assert retry.status_code == 409
+                deleted = await client.delete(path)
+                assert deleted.status_code == 404
+            assert (await client.get(route)).json() == []
+        saved = (
+            await conn.execute(
+                text("SELECT id, label, revoked_at FROM marketplace_publisher_keys WHERE publisher_id = :p"),
+                {"p": uuid.UUID(key["publisher_id"])},
+            )
+        ).one()
+        assert saved.revoked_at is not None and saved.label == "second label"
+        async with sessions() as db:
+            rows = (
+                await db.scalars(
+                    select(AuditLog)
+                    .where(AuditLog.tenant_id == tenant, AuditLog.resource == "publisher_key")
+                    .order_by(AuditLog.chain_index)
+                )
+            ).all()
+            assert [row.action for row in rows] == ["publisher_key.register", "publisher_key.relabel", "publisher_key.revoke"]
+            for row in rows:
+                assert row.resource_id == str(saved.id)
+                assert row.actor_id == actor
+                assert row.changes == {"publisher_id": key["publisher_id"]}
+
+
+@pytest.mark.asyncio
+async def test_overlapping_first_registrations_share_a_publisher(fresh_processes):
+    import asyncio
+
+    from app.db.rls import set_rls_context
+    from app.services.marketplace_publishers import ensure_publisher
+
+    tenant, actor = uuid.uuid4(), uuid.uuid4()
+    email = f"{actor}@example.test"
+    values = {"t": tenant, "u": actor, "e": email, "s": tenant.hex}
+    async with database.engine.begin() as conn:
+        await conn.execute(text("INSERT INTO tenants (id,name,slug) VALUES (:t,'Publisher',:s)"), values)
+        await conn.execute(text("INSERT INTO users (id,tenant_id,email,username,hashed_password) VALUES (:u,:t,:e,:e,'x')"), values)
+    try:
+        async with database.AsyncSessionLocal() as first, database.AsyncSessionLocal() as second:
+            await set_rls_context(first, tenant)
+            await set_rls_context(second, tenant)
+            publisher = await first.scalar(
+                text(
+                    "INSERT INTO marketplace_publishers (tenant_id,user_id,display_name,contact_email) "
+                    "VALUES (:t,:u,'First',:e) RETURNING id"
+                ),
+                values,
+            )
+            pid = await second.scalar(text("SELECT pg_backend_pid()"))
+            async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+                pending = group.create_task(
+                    ensure_publisher(second, tenant_id=tenant, user_id=actor, display_name="Second", contact_email=email)
+                )
+                # Wait for the competing insert to see the uncommitted row.
+                blocked = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
+                while not await first.scalar(blocked, {"pid": pid}):
+                    await asyncio.sleep(0.01)
+                await first.commit()
+            assert pending.result() == publisher
+    finally:
+        async with database.engine.begin() as conn:
+            await conn.execute(text("DELETE FROM tenants WHERE id = :t"), values)

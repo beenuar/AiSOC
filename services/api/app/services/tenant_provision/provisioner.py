@@ -421,7 +421,10 @@ async def provision_from_waitlist(
     if seed_demo:
         seeder = demo_seeder or _default_demo_seeder
         try:
-            await seeder(db, tenant)
+            # Keep starter data all-or-nothing. A failed SQL statement would otherwise
+            # abort the outer transaction even when the exception is caught here.
+            async with db.begin_nested():
+                await seeder(db, tenant)
             demo_seeded = True
         except Exception as exc:  # noqa: BLE001 — never block provisioning on demo data
             logger.warning(

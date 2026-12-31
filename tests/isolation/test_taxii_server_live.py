@@ -20,8 +20,6 @@ that owns it sets the variable unconditionally — a skip in a job that is
 supposed to be live is a pass for the wrong reason.
 """
 
-from __future__ import annotations
-
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -385,3 +383,71 @@ class TestWritesAreRefused:
         response = await list_collections(api_root=API_ROOT, current_user=_user(world["tenant_a"]), db=session)
         for collection in json.loads(response.body)["collections"]:
             assert collection["can_write"] is False
+
+
+@pytest.mark.parametrize("service", [False, True])
+async def test_collection_history_survives_removal(engine, world, monkeypatch, service):
+    import httpx
+    from app.api.v1 import deps
+    from app.db import database, rls
+    from app.main import create_application
+    from app.middleware import audit_middleware
+    from app.models.audit import AuditLog
+    from app.models.tenant import User
+    from fastapi import Request
+    from sqlalchemy import insert, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    tenant = world["tenant_a"]
+    actor = uuid.uuid4()
+    user = deps.CurrentUser(
+        tenant if service else actor,
+        tenant,
+        "api_service" if service else "admin",
+        f"publisher-{actor.hex}@example.test",
+        scopes=["threat_intel:write"] if service else None,
+        api_key_prefix="publishing" if service else None,
+    )
+
+    async def publisher(request: Request):
+        return deps._record_authenticated_principal(request, user)
+
+    async with engine.connect() as conn:
+        # Roll back writes by both the routes and middleware with the outer transaction.
+        await conn.begin()
+        if not service:
+            await conn.execute(
+                insert(User).values(id=actor, tenant_id=tenant, email=user.email, username=actor.hex, hashed_password="x", role="admin")
+            )
+        sessions = async_sessionmaker(conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
+        for module in (database, rls, audit_middleware):
+            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        app = create_application()
+        app.dependency_overrides[deps.get_current_user] = publisher
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            path = "/api/v1/taxii/collections"
+            payload = {"title": "Internal description", "is_enabled": service, "ioc_filter": {"ioc_type": ["ip"]} if service else {}}
+            created = await client.post(path, json=payload, headers={"X-Request-ID": "publish"})
+            assert created.status_code == 201
+            collection = created.json()["id"]
+            removed = await client.delete(f"{path}/{collection}", headers={"X-Request-ID": "remove"})
+            assert removed.status_code == 204
+            repeated = await client.delete(f"{path}/{collection}")
+            assert repeated.status_code == 404
+
+        events = select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index)
+        rows = (await conn.execute(events)).mappings().all()
+        # A 404 may have a generic request log, but cannot be a second removal.
+        assert [r["action"] for r in rows if r["action"].startswith("taxii_collection.")] == [
+            "taxii_collection.create",
+            "taxii_collection.delete",
+        ]
+        for row, request_id in zip(rows[:2], ("publish", "remove"), strict=True):
+            assert row["resource"] == "taxii_collection"
+            assert row["resource_id"] == collection
+            assert row["actor_id"] == (None if service else actor)
+            assert row["actor_email"] == user.email
+            assert row["metadata"]["request_id"] == request_id
+            assert row["metadata"]["auth_method"] == ("api_key" if service else "session")
+            assert row["changes"] == {"is_enabled": service, "has_filter": service}
+            assert row["entry_hash"]

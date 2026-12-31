@@ -27,12 +27,8 @@ This module provides a thin HTTP surface so the web UI can:
 - Read which items are currently installed for the tenant
   (``GET /v1/marketplace/installed``)
 
-Install state is intentionally tracked in-memory per process for now —
-the marketplace UI's “✓ Installed” affordance is the main consumer, and a
-heavier per-tenant ``installed_items`` table can replace this without an
-API contract change. The ``content_sha256`` field returned at install time
-gives the UI something stable to display and lets us evolve to a DB-backed
-store later.
+PostgreSQL stores the current version, digest and installer per tenant
+and item. The installation ID stays stable across updates.
 """
 
 from __future__ import annotations
@@ -40,16 +36,18 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
 from app.services import marketplace_installs
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/marketplace", tags=["marketplace"])
 
@@ -120,12 +118,6 @@ def _load_index() -> dict[str, Any]:
             _index_cache["path"] = str(path)
             _index_cache["mtime"] = mtime
         return _index_cache["data"]
-
-
-# ── Per-tenant installed state ────────────────────────────────────────────────
-
-# Keyed by (tenant_id, type, item_id) → install record. Replace with a real
-# table when we move installed-set tracking into Postgres.
 
 
 def _resolve_item_path(item: dict[str, Any]) -> Path:
@@ -345,9 +337,32 @@ def _summarise(i: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def _audit_install(
+    db: TenantDBSession,
+    user: AuthUser,
+    request: Request,
+    install_id: uuid.UUID,
+    action: Literal["marketplace.install", "marketplace.uninstall"],
+    changes: dict[str, Any],
+) -> None:
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="marketplace_install",
+        resource_id=str(install_id),
+        changes=changes,
+    )
+
+
 @router.post("/install", response_model=InstallResponse)
 async def install_marketplace_item(
     body: InstallRequest,
+    request: Request,
     current_user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
     db: TenantDBSession,
 ) -> InstallResponse:
@@ -393,15 +408,19 @@ async def install_marketplace_item(
     tenant_id = str(current_user.tenant_id)
     user_email = current_user.email or str(current_user.user_id)
 
-    installed_at, already = await marketplace_installs.record_install(
+    install_id, installed_at, already = await marketplace_installs.record_install(
         db,
         tenant_id=tenant_id,
         item_id=body.id,
         item_type=body.type,
         version=str(match.get("version") or ""),
         content_sha256=sha,
-        installed_by=current_user.user_id,
+        installed_by=None if current_user.role == "api_service" else current_user.user_id,
     )
+    await _audit_install(
+        db, current_user, request, install_id, "marketplace.install", {"item_type": body.type, "already_installed": already}
+    )
+    await db.commit()
 
     return InstallResponse(
         id=body.id,
@@ -417,6 +436,7 @@ async def install_marketplace_item(
 
 @router.delete("/install")
 async def uninstall_marketplace_item(
+    request: Request,
     type: Literal["detection", "playbook", "plugin"],
     id: str,
     current_user: Annotated[AuthUser, Depends(require_permission("settings:write"))],
@@ -424,12 +444,14 @@ async def uninstall_marketplace_item(
 ) -> dict[str, Any]:
     """Remove a previously installed marketplace item from the tenant."""
     tenant_id = str(current_user.tenant_id)
-    removed = await marketplace_installs.remove_install(db, tenant_id=tenant_id, item_id=id)
-    if not removed:
+    removed = await marketplace_installs.remove_install(db, tenant_id=tenant_id, item_id=id, item_type=type)
+    if removed is None:
         raise HTTPException(
             status_code=404,
             detail=f"Item not installed for this tenant: {type}:{id}",
         )
+    await _audit_install(db, current_user, request, removed, "marketplace.uninstall", {"item_type": type})
+    await db.commit()
     return {"status": "uninstalled", "id": id, "type": type}
 
 

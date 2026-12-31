@@ -339,7 +339,7 @@ Source: [`services/agents/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `API_SERVICE_URL` / `API_URL` | `http://api:8000` | URL of the FastAPI service |
 | `REALTIME_URL` | `http://realtime:8086` | Realtime service URL for streaming agent traces |
 | `REALTIME_INTERNAL_TOKEN` / `INTERNAL_TOKEN` | — | Shared secret matching the API/realtime services |
-| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files. The Helm chart sets `/tmp/playbooks`, which is local to one pod and lost with it; mount a shared volume and point this at it to keep edits. |
+| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files. The Helm chart sets `/tmp/playbooks`, which is local to one pod and lost with it; mount a shared volume and point this at it to keep edits. The directory also holds `changes.json`, the confirmed playbook changes waiting to reach the tenant's audit history; it empties as the API accepts them, and keeping it on the same volume as the index keeps an undelivered change from being lost with the pod. |
 | `PLAYBOOK_PACK_ROOT` | `/data/playbook-packs` | Root directory for community playbook packs |
 | `ATTCK_DATA_PATH` | — | Path to a local MITRE ATT&CK STIX bundle (falls back to the bundled snapshot). The Helm chart sets `/tmp/enterprise-attack.json`. |
 | `AISOC_ATTCK_CDN_FETCH` | _off_ | Allow the startup corpus load to fetch the full ATT&CK bundle from `raw.githubusercontent.com` when no file is present at `ATTCK_DATA_PATH`. Off by default: the lifespan runs on every start, so leaving it on would make an unconfigured deployment — including an air-gapped one — reach the internet before serving a request. With it off the service loads the bundled snapshot. |

@@ -31,18 +31,19 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import AuthUser, require_permission
+from app.api.v1.deps import AuthUser, CurrentUser, require_permission
 from app.db.database import get_db
 from app.db.rls import TenantDBSession
 from app.models.taxii import TaxiiCollection
 from app.models.threat_intel import ThreatIntelIOC
+from app.services.audit import emit_audit
 from app.services.taxii import (
     DEFAULT_PAGE_LIMIT,
     MAX_PAGE_LIMIT,
@@ -525,9 +526,32 @@ async def list_managed_collections(
     return [CollectionOut.model_validate(c, from_attributes=True) for c in result.scalars().all()]
 
 
+async def _audit_collection(
+    db: AsyncSession,
+    user: CurrentUser,
+    request: Request,
+    collection: TaxiiCollection,
+    action: Literal["taxii_collection.create", "taxii_collection.delete"],
+) -> None:
+    """Keep the publication state without copying the title, description or filter criteria."""
+    await emit_audit(
+        db=db,
+        tenant_id=user.tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action=action,
+        resource="taxii_collection",
+        resource_id=str(collection.id),
+        changes={"is_enabled": collection.is_enabled, "has_filter": bool(collection.ioc_filter)},
+        request=request,
+    )
+
+
 @admin_router.post("/collections", response_model=CollectionOut, status_code=status.HTTP_201_CREATED)
 async def create_managed_collection(
     payload: CollectionCreate,
+    request: Request,
     current_user: AuthUser,
     # Tenant-scoped on purpose: taxii_collections carries the strict RLS
     # policy `WITH CHECK (tenant_id = current_tenant_id())`, so an INSERT
@@ -553,6 +577,8 @@ async def create_managed_collection(
         can_write=False,
     )
     db.add(collection)
+    await db.flush()
+    await _audit_collection(db, current_user, request, collection, "taxii_collection.create")
     await db.commit()
     await db.refresh(collection)
     logger.info(
@@ -565,20 +591,24 @@ async def create_managed_collection(
 @admin_router.delete("/collections/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_managed_collection(
     collection_id: uuid.UUID,
+    request: Request,
     current_user: AuthUser,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: TenantDBSession,
     _: Annotated[None, Depends(require_permission("threat_intel:write"))] = None,
 ) -> Response:
     result = await db.execute(
-        select(TaxiiCollection).where(
+        select(TaxiiCollection)
+        .where(
             TaxiiCollection.id == collection_id,
             TaxiiCollection.tenant_id == current_user.tenant_id,
         )
+        .with_for_update()
     )
     collection = result.scalar_one_or_none()
     if collection is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="collection not found")
     await db.delete(collection)
+    await _audit_collection(db, current_user, request, collection, "taxii_collection.delete")
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

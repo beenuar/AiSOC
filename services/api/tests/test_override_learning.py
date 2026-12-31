@@ -208,7 +208,7 @@ class TestApplyRedisposition:
         )
         assert rowcount == 7
         db.execute.assert_awaited_once()
-        db.commit.assert_awaited_once()
+        db.commit.assert_not_awaited()
 
     async def test_bad_token_is_rejected(self):
         db = MagicMock()

@@ -16,6 +16,7 @@ import uuid
 import httpx
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -156,3 +157,82 @@ async def test_an_empty_or_unknown_update_is_refused(api) -> None:
     client, *_ = api
     assert (await client.put("/api/v1/execution-switches", json={})).status_code == 422
     assert (await client.put("/api/v1/execution-switches", json={"delete_everything": True})).status_code == 422
+
+
+async def test_writeback_history_distinguishes_a_preview_from_the_worker_after_opt_in(api, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.v1 import deps
+    from app.api.v1.endpoints import alert_writeback
+    from app.main import app
+    from app.models.alert import Alert
+    from app.models.audit import AuditLog
+    from app.services import siem_writeback
+    from sqlalchemy import delete, insert, select
+
+    client, tenant, _, _, seed_engine = api
+    alert = uuid.uuid4()
+    async with seed_engine.begin() as conn:
+        actor = (await conn.execute(text("SELECT id, email FROM users WHERE tenant_id = :t"), {"t": tenant})).one()
+        await conn.execute(insert(Alert).values(id=alert, tenant_id=tenant, title="Test", severity="low"))
+        await conn.execute(
+            text(
+                "INSERT INTO alert_source_links (tenant_id, alert_id, vendor, external_id, executed) "
+                "VALUES (:tenant, :alert, 'elastic', 'private-id', false)"
+            ),
+            {"tenant": tenant, "alert": alert},
+        )
+
+    async def operator(request: Request) -> deps.CurrentUser:
+        user = deps.CurrentUser(actor.id, tenant, "admin", actor.email)
+        return deps._record_authenticated_principal(request, user)
+
+    async def dispatch(**kwargs):
+        return {"result": {"status": "ok", "details": {"written": not kwargs["dry_run"], "reason": "private marker"}}}
+
+    monkeypatch.setattr(siem_writeback.actions_client, "dispatch_live_action", dispatch)
+    monkeypatch.setenv("AISOC_SIEM_WRITEBACK_ENABLED", "1")
+    monkeypatch.setenv("AISOC_SIEM_WRITEBACK_EXECUTE", "per-tenant")
+    try:
+        path = f"/api/v1/alerts/{alert}/source-writeback"
+        body = {"disposition": "benign", "rationale": "private note"}
+        with monkeypatch.context() as preview:
+            preview.setitem(app.dependency_overrides, alert_writeback.optional_user, operator)
+            first = await client.post(path, json=body, headers={"X-Request-ID": "preview"})
+            assert first.status_code == 200
+            assert first.json()["outcomes"][0]["status"] == "dry_run"
+
+        enabled = await client.put("/api/v1/execution-switches", json={"siem_writeback_execute": True})
+        assert enabled.status_code == 200
+        headers = {"X-AiSOC-Service-Token": SERVICE_TOKEN, "X-Request-ID": "worker"}
+        for disposition, expected_count in (("true_positive", 1), ("false_positive", 1), ("  ESCALATE  ", 0), ("private marker", 0)):
+            result = await client.post(path, json={"disposition": disposition, "tenant_id": str(tenant)}, headers=headers)
+            assert result.status_code == 200
+            assert result.json()["executed_count"] == expected_count
+
+        async with seed_engine.connect() as conn:
+            query = select(AuditLog).where(AuditLog.tenant_id == tenant).order_by(AuditLog.chain_index)
+            rows = (await conn.execute(query)).mappings().all()
+        assert [r["action"] for r in rows] == ["alert.source_writeback", "execution_switches.update"] + ["alert.source_writeback"] * 4
+        initial, _, positive, false_alarm, normalized, unknown = rows
+        assert initial["actor_id"] == actor.id
+        assert initial["actor_email"] == actor.email
+        assert initial["metadata"]["auth_method"] == "session"
+        assert initial["metadata"]["request_id"] == "preview"
+        assert initial["changes"] == {"mode": "dry_run", "disposition": "benign", "executed_count": 0, "outcomes": {"dry_run": 1}}
+        for worker in (positive, false_alarm, normalized, unknown):
+            assert worker["actor_id"] is None
+            assert worker["actor_email"] == f"aisoc-agents@{tenant}.internal"
+            assert worker["metadata"]["auth_method"] == "service_token"
+            assert worker["metadata"]["request_id"] == "worker"
+        executed = {"mode": "live", "executed_count": 1, "outcomes": {"executed": 1}}
+        assert positive["changes"] == {**executed, "disposition": "true_positive"}
+        assert false_alarm["changes"] == {**executed, "disposition": "false_positive"}
+        # Normalizing the audit label must not broaden the dispatcher's accepted input.
+        assert normalized["changes"] == {"mode": "live", "disposition": "escalate", "executed_count": 0, "outcomes": {}}
+        assert unknown["changes"] == {"mode": "live", "disposition": None, "executed_count": 0, "outcomes": {}}
+        for row in (initial, positive, false_alarm, normalized, unknown):
+            assert row["resource"] == "alert"
+            assert row["resource_id"] == str(alert)
+            assert row["entry_hash"]
+    finally:
+        async with seed_engine.begin() as conn:
+            await conn.execute(delete(Alert).where(Alert.id == alert, Alert.tenant_id == tenant))
