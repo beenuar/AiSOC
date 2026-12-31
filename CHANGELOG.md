@@ -29,6 +29,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with a 500 from the WebAuthn library. Password sign-in with an authenticator
   app is unaffected.
 
+- **Install on AWS, Azure, Google Cloud or Oracle Cloud from one template.**
+  `infra/cloud/` has a CloudFormation stack, an Azure deployment with its
+  portal wizard, a Terraform module for Google Cloud and an Oracle Resource
+  Manager stack. Each asks the same few questions (size, private or public,
+  who may reach it, an optional hostname), builds one machine in the
+  account's own network, installs this release behind HTTPS, and stores the
+  first admin password in that cloud's secret store. No domain is needed: an
+  install reached by IP address gets a certificate from its own authority,
+  downloadable from the console. Release assets carry the AWS template and
+  the Oracle stack. See the cloud deployment guide.
+
+- **Nine more console languages** (#2690, from #2671). Spanish, German,
+  Portuguese, Italian, Russian, Hindi, Chinese (Simplified), Japanese and
+  Korean join English, Arabic and French in Settings > Language. Each is
+  complete against the catalogue (the sidebar, the alerts and cases queues,
+  hunting, and the MSSP portfolio dashboard), and a test fails if a key or a
+  `{placeholder}` goes missing in any of them. A browser asking for `zh-TW`
+  gets Simplified Chinese rather than English until a Traditional catalogue
+  is contributed. The rest of the console is still English, and the language
+  panel says so in each language.
+
 ### Changed
 
 - **Upgrading a Helm install:** set `global.publicUrl`. In production the API

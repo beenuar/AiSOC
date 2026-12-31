@@ -104,7 +104,7 @@ describe('locales', () => {
   it('falls back to the base locale, not to an arbitrary supported one', () => {
     // "We do not have your language" should render the language the product
     // was written in.
-    expect(negotiateLocale(['de', 'ja'])).toBe(BASE_LOCALE);
+    expect(negotiateLocale(['sw', 'tl'])).toBe(BASE_LOCALE);
     expect(negotiateLocale([])).toBe(BASE_LOCALE);
   });
 
@@ -113,8 +113,24 @@ describe('locales', () => {
     expect(negotiateLocale(['fr-CA'])).toBe('fr');
   });
 
+  it.each([
+    ['es-MX', 'es'],
+    ['de-AT', 'de'],
+    ['pt-BR', 'pt'],
+    ['it-IT', 'it'],
+    ['ru-RU', 'ru'],
+    ['hi-IN', 'hi'],
+    ['zh-CN', 'zh'],
+    ['zh-TW', 'zh'],
+    ['ja-JP', 'ja'],
+    ['ko-KR', 'ko'],
+  ])('negotiates %s to %s', (tag, code) => {
+    expect(negotiateLocale([tag, 'en'])).toBe(code);
+  });
+
   it('rejects an unknown locale code', () => {
-    expect(isLocaleCode('de')).toBe(false);
+    expect(isLocaleCode('sw')).toBe(false);
+    expect(isLocaleCode('zh-CN')).toBe(false);
     expect(isLocaleCode('fr')).toBe(true);
     expect(isLocaleCode('en')).toBe(true);
   });
@@ -167,6 +183,30 @@ describe('coverage', () => {
     // untranslated so the fallback runs on a real screen.
     expect(translated).toBeLessThan(total);
   });
+
+  it.each(['fr', 'es', 'de', 'pt', 'it', 'ru', 'hi', 'zh', 'ja', 'ko'] as const)(
+    '%s is complete against the base catalogue',
+    (locale) => {
+      // A complete locale is the claim its file header makes. Held here so
+      // a key added to `en.ts` without a translation fails in the language
+      // that missed it, not as a silent English label on a translated page.
+      const { total, translated } = localeCoverage(locale);
+      expect(total).toBeGreaterThan(0);
+      expect(translated).toBe(total);
+    },
+  );
+
+  it.each(['es', 'de', 'pt', 'it', 'ru', 'hi', 'zh', 'ja', 'ko'] as const)(
+    '%s keeps every placeholder the English string has',
+    (locale) => {
+      // A translation that drops `{count}` renders a sentence with no
+      // number in it; one that renames it renders the braces.
+      const values = { count: 7, tenants: 3, days: 30, spread: 'X', alerts: 1, fingerprints: 2, addresses: 4, names: 'N', n: 5, critical: 1, high: 2, stale: 1, error: 0, translated: 1, total: 2 };
+      for (const key of ['alerts.count', 'mssp.cardSeverities', 'msspAgents.empty', 'msspAgents.stats', 'language.coverage']) {
+        expect(translate(locale, key, values)).not.toMatch(/\{\w+\}/);
+      }
+    },
+  );
 
   it('reports the base locale as complete against itself', () => {
     const { total, translated } = localeCoverage('en');
