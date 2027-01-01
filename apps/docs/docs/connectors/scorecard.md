@@ -7,7 +7,7 @@ description: For every connector, its tests, paging test, sample event, setup pa
 
 # Connector scorecard
 
-103 connectors. 93 have tests, 58 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
+103 connectors. 93 have tests, 59 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
 
 Every column is read from the repository, not typed in. **Tests** counts test functions in files that import the connector. **Paging test** means one of them is named for paging; a name is evidence of intent, so read the test before relying on it. **Owner** is the `.github/CODEOWNERS` entry covering the connector; where it is the repository default, the connector has no maintainer of its own yet.
 
@@ -66,7 +66,7 @@ A **no** is an invitation: a sample event, a paging test or a setup page is a se
 | IBM QRadar | `qradar` | 9 | **no** | **no** | yes | @beenuar |
 | Imperva Cloud WAF | `imperva` | 1 | **no** | **no** | yes | @beenuar |
 | Jamf Pro | `jamf_pro` | 12 | yes | **no** | yes | @beenuar |
-| Jira | `jira_connector` | 12 | **no** | **no** | **no** | @beenuar |
+| Jira | `jira_connector` | 14 | yes | **no** | **no** | @beenuar |
 | JumpCloud | `jumpcloud` | 3 | yes | **no** | yes | @beenuar |
 | Kubernetes Audit Logs | `kubernetes_audit` | 43 | yes | **no** | yes | @beenuar |
 | Lacework | `lacework` | 3 | **no** | **no** | yes | @beenuar |
