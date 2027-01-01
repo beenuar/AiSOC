@@ -3,6 +3,7 @@ checkpointed pagination + deterministic identity (#529)."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -192,3 +193,55 @@ async def test_pagination_collects_all_results_no_head_cap():
     # All 250 survive — the old `head 100` / count=100 cap silently dropped 150.
     assert len(out) == total
     assert len({e["external_id"] for e in out}) == total
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["FAILED", "PAUSED", "RUNNING"])
+async def test_incomplete_search_never_stages_partial_results(monkeypatch, state):
+    monkeypatch.setattr("app.connectors.splunk._JOB_POLL_ATTEMPTS", 1)
+    monkeypatch.setattr("app.connectors.splunk._JOB_POLL_INTERVAL_S", 0)
+    c = _conn(saved_search="")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.post(url__regex=r".+/services/search/jobs$").mock(return_value=httpx.Response(201, json={"sid": "S"}))
+        mock.get(url__regex=r".+/services/search/jobs/S(\?.*)?$").mock(
+            return_value=httpx.Response(200, json={"entry": [{"content": {"dispatchState": state}}]})
+        )
+        results = mock.get(url__regex=r".+/services/search/jobs/S/results").mock(
+            return_value=httpx.Response(200, json={"results": [{"event_id": "E2", "_time": "2026-08-01T00:00:02Z"}]})
+        )
+        with pytest.raises(RuntimeError, match="TIMED_OUT" if state == "RUNNING" else state):
+            await c.fetch_alerts()
+        assert not results.called
+    assert c.get_checkpoint() is None
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_missing_search_id_fails_the_poll():
+    respx.post(url__regex=r".+/services/search/jobs$").mock(return_value=httpx.Response(201, json={}))
+    with pytest.raises(RuntimeError, match="search ID"):
+        await _conn(saved_search="").fetch_alerts()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("saved_search", ["", "notables"])
+async def test_retry_requests_the_gap_since_the_saved_checkpoint(saved_search):
+    now = datetime.now(UTC)
+    cursor = (now - timedelta(minutes=15)).isoformat()
+    c = _conn(saved_search=saved_search)
+    c.set_checkpoint({"time": cursor, "id": "old"})
+    rows = [
+        {"event_id": "old", "_time": cursor},
+        {"event_id": "missed", "_time": (now - timedelta(minutes=10)).isoformat()},
+    ]
+    with respx.mock as mock:
+        dispatch = mock.post(url__regex=r".+/services/(search/jobs|saved/searches/notables/dispatch)$").mock(
+            return_value=httpx.Response(201, json={"sid": "S"})
+        )
+        mock.get(url__regex=r".+/services/search/jobs/S(\?.*)?$").mock(return_value=_done_status())
+        mock.get(url__regex=r".+/services/search/jobs/S/results").mock(return_value=httpx.Response(200, json={"results": rows}))
+        out = await c.fetch_alerts(since_seconds=300)
+        form = parse_qs(dispatch.calls[0].request.content.decode())
+        earliest = form["dispatch.earliest_time"][0] if saved_search else form["search"][0].split("earliest=")[1]
+        assert int(earliest.removesuffix("s")) <= -900
+    assert [event["external_id"] for event in out] == ["missed"]

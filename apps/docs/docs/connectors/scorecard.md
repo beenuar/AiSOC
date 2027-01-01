@@ -98,7 +98,7 @@ A **no** is an invitation: a sample event, a paging test or a setup page is a se
 | Snowflake Audit | `snowflake` | 15 | yes | yes | yes | @beenuar |
 | Snyk | `snyk` | 2 | yes | **no** | yes | @beenuar |
 | Sophos Central | `sophos_central` | 41 | yes | **no** | yes | @beenuar |
-| Splunk SIEM | `splunk` | 47 | yes | **no** | yes | @beenuar |
+| Splunk SIEM | `splunk` | 50 | yes | **no** | yes | @beenuar |
 | Sublime Security | `sublime_security` | 20 | yes | yes | yes | @beenuar |
 | Sumo Logic Cloud SIEM | `sumo_logic` | **0** | **no** | **no** | yes | @beenuar |
 | Sysdig Secure | `sysdig` | 10 | yes | yes | yes | @beenuar |
