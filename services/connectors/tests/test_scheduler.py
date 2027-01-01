@@ -22,9 +22,11 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from app.connectors.base import AcknowledgementResult, BaseConnector, ConnectorSchema
 from app.db.connector_repo import ConnectorInstance
+from app.ingest_client import IngestClient
 from app.scheduler import ConnectorScheduler, _coerce_poll_interval
 from apscheduler.events import (
     EVENT_JOB_EXECUTED,
@@ -1352,7 +1354,7 @@ def _queue_message(handle: str, *record_ids: str) -> dict[str, Any]:
 def _queue_scheduler(
     monkeypatch: Any,
     queue: _AtLeastOnceQueue,
-    ingest: _FakeIngestClient,
+    ingest: _FakeIngestClient | IngestClient,
     *,
     broken: frozenset[str] = frozenset(),
     checkpoint: dict[str, Any] | None = None,
@@ -1370,6 +1372,40 @@ def _queue_scheduler(
     # does the same.
     scheduler = ConnectorScheduler(engine=engine, ingest_client=ingest, vault=_FakeVault())  # type: ignore[arg-type]
     return scheduler, inst, engine
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "receipts",
+    [
+        pytest.param([{"accepted": 1, "rejected": 0}, {"accepted": 1}], id="missing-tail-rejections"),
+        pytest.param([{"accepted": 0, "rejected": 0}, {"accepted": 2, "rejected": 0}], id="compensating-counts"),
+        pytest.param([{"accepted": True, "rejected": 0}], id="boolean-count"),
+        pytest.param([{"accepted": 1, "rejected": None}], id="null-count"),
+        pytest.param([{"accepted": 2, "rejected": -1}], id="negative-count"),
+        pytest.param([[]], id="non-object"),
+    ],
+)
+async def test_invalid_chunk_receipt_keeps_the_message_for_redelivery(monkeypatch, receipts):
+    queue = _AtLeastOnceQueue([_queue_message("h1", "r1", "r2")])
+    ingest = IngestClient("http://ingest-worker:8080", service_token="test", max_batch_size=1)
+    scheduler, inst, engine = _queue_scheduler(monkeypatch, queue, ingest)
+    responses = iter(receipts)
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=next(responses, {"accepted": 1, "rejected": 0}))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(ingest, "_client", client)
+        await scheduler._poll_one(connector_id=inst.id)
+        assert queue.depth == 1
+        assert engine.checkpoint_calls == []
+        assert engine.failure_calls == [inst.id]
+
+        responses = iter(())
+        await scheduler._poll_one(connector_id=inst.id)
+        assert queue.acked == ["h1"]
+        assert len(engine.checkpoint_calls) == 1
 
 
 @pytest.mark.asyncio

@@ -78,6 +78,12 @@ coverage/
 !apps/web/src/components/coverage/**
 *.lcov
 
+# Playwright output: failure traces, screenshots and the HTML report. CI
+# uploads these as artefacts (e2e.yml); committing them put thirteen local
+# run captures on main.
+apps/web/test-results/
+apps/web/playwright-report/
+
 # IDE
 .idea/
 .vscode/
