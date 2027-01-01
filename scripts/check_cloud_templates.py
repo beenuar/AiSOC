@@ -178,7 +178,12 @@ def check(root: Path) -> list[str]:
         if not re.search(r"^\s*default\s*=", body, re.M) and name not in schema_vars:
             findings.append(f"OCI Terraform variable {name!r} has no default and the wizard never fills it")
 
-    # 5. The one-click links name this release.
+    # 5. The one-click links name this release. A release asset may instead be
+    # linked through `releases/latest/download/`, which GitHub resolves to the
+    # newest published release: it names no tag, so it cannot name an old one,
+    # and it resolves before this release's tag exists, which a pinned
+    # download link cannot (the README's link check would fail every release
+    # prep). Every link that does pin a tag must pin this one.
     for rel in BUTTON_DOCS:
         path = root / rel
         if not path.is_file():
@@ -219,6 +224,12 @@ def _self_test() -> int:
         plant(f"{OCI}/variables.tf", '"small", "medium"', '"small", "medium", "large"', "oci template offers sizes")
         plant(AZURE_UI, '"hostname": "[steps', '"hostnam": "[steps', "Azure wizard outputs 'hostnam'")
         plant(BUTTON_DOCS[0], f"cloudshell_git_branch={version}", "cloudshell_git_branch=v1.0.0", "deploy link for v1.0.0")
+        plant(
+            BUTTON_DOCS[0],
+            "releases/latest/download/aisoc-aws.yaml",
+            "releases/download/v1.0.0/aisoc-aws.yaml",
+            "deploy link for v1.0.0",
+        )
         schema = work / OCI_SCHEMA
         original = schema.read_text()
         schema.write_text(

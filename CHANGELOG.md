@@ -91,6 +91,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exists, now reads as due in that release; once the tag exists a missing
   upload fails as before, and a package on its own version line is never
   excused.
+- **The AWS template link follows the newest release.** README and the cloud
+  guide link `releases/latest/download/aisoc-aws.yaml`, which resolves before
+  a release's tag exists; a link pinned to the tag being prepared failed the
+  README link check on every release prep. `check_cloud_templates.py` still
+  fails any deploy link that pins a tag other than this release's.
+- **A withdrawn advisory is no longer suppressed.** The two `braces` entries
+  (GHSA-vfj7-8cjw-p6xm, CVE-2026-93687) are deleted: OSV lists the advisory
+  as withdrawn and not practically exploitable, `pnpm audit` no longer
+  reports it, and one entry had expired, which failed `validate-ignores` on
+  every change.
 - **Printing a page prints the page.** The sidebar, top bar and floating
   panels are hidden when printing, and text prints dark on white. The demo
   banner still prints.
