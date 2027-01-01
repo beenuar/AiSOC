@@ -73,6 +73,10 @@ function setup(initial: CaseTask[] = []) {
       }
       return response;
     }
+    if (method === "PATCH" && !resource) {
+      const response = gates.get(`status-${id}`);
+      if (response) return response;
+    }
     if (method === "PATCH" && resource === "tasks") {
       const task = tasks.find((item) => item.id === taskId);
       if (!task) return Response.json({ detail: "task_id must be a UUID" }, { status: 422 });
@@ -385,5 +389,57 @@ describe("persisted task identity and truthful task status", () => {
     expect(taskInput()).toBeEnabled();
     expect(f.cases.get(ID)).toEqual([]);
     expect(spies.error).toHaveBeenCalledWith(expect.stringContaining("Could not confirm the task was saved"));
+  });
+});
+
+describe("case status writes in the task workspace", () => {
+  const status = () => screen.getByRole("combobox", { name: "Change case status" });
+
+  it("rolls back only the original case when a delayed rejection arrives after navigation", async () => {
+    const f = setup();
+    const reject = f.hold(`status-${ID}`);
+    const cache = new Map<string, { data?: unknown }>();
+    const view = render(<View caseId={CASE_NUMBER} cache={cache} />);
+    await screen.findByRole("heading", { name: baseCase.title });
+    fireEvent.change(status(), { target: { value: "resolved" } });
+    expect(status()).toHaveValue("resolved");
+    expect(f.calls.filter((c) => c.method === "PATCH")).toEqual([
+      { method: "PATCH", path: `/api/v1/cases/${ID}`, body: { status: "resolved" } },
+    ]);
+
+    f.hold(`case-${OTHER}`)(Response.json({ ...baseCase, id: OTHER, title: "Other case", status: "new" }));
+    view.rerender(<View caseId={OTHER} cache={cache} />);
+    await screen.findByRole("heading", { name: "Other case" });
+    await act(async () => { reject(Response.json({ detail: "Outstanding work" }, { status: 422 })); });
+
+    expect(status()).toHaveValue("new");
+    const original = cache.get(unstable_serialize(["case", CASE_NUMBER]))?.data;
+    expect(original).toMatchObject({ id: ID, status: "investigating" });
+  });
+
+  it.each([
+    { observed: "investigating", accepted: true, expected: "resolved" },
+    { observed: "contained", accepted: false, expected: "contained" },
+    { observed: "resolved", accepted: false, expected: "resolved", updated: "2026-12-16T04:00:00.000001Z" },
+    { observed: "investigating", accepted: true, expected: "investigating", updated: "2026-12-16T04:00:00.000001Z" },
+  ])("reconciles a refresh showing $observed with the response ($expected)", async ({ observed, accepted, expected, updated }) => {
+    const f = setup();
+    const release = f.hold(`status-${ID}`);
+    await workspace();
+    fireEvent.change(status(), { target: { value: "resolved" } });
+    expect(status()).toHaveValue("resolved");
+    f.hold(`case-${ID}`)(Response.json({ ...baseCase, title: "Refreshed case", status: observed, updated_at: updated ?? date }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh fixture case" }));
+    await screen.findByRole("heading", { name: "Refreshed case" });
+    expect(status()).toHaveValue(observed);
+
+    await act(async () => {
+      release(accepted
+        ? Response.json({ ...baseCase, status: "resolved" })
+        : Response.json({ detail: "Outstanding work" }, { status: 422 }));
+    });
+    expect(status()).toBeEnabled();
+    expect(status()).toHaveValue(expected);
+    expect(screen.getByRole("heading", { name: "Refreshed case" })).toBeVisible();
   });
 });
