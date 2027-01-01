@@ -579,13 +579,18 @@ function Install-Pnpm {
     # Fall back to a global npm install if corepack misbehaves — older Node
     # bundles, locked-down corporate networks, or registry hiccups all
     # break corepack in different ways.
-    Write-Info "Enabling corepack and activating pnpm 8.15.1..."
-    $corepackOk = $true
-    & corepack enable 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { $corepackOk = $false }
-    if ($corepackOk) {
-        & corepack prepare pnpm@8.15.1 --activate 2>&1 | Out-Null
+    $corepackOk = $false
+    if (Test-CommandExists 'corepack') {
+        Write-Info "Enabling corepack and activating pnpm 8.15.1..."
+        $corepackOk = $true
+        & corepack enable 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { $corepackOk = $false }
+        if ($corepackOk) {
+            & corepack prepare pnpm@8.15.1 --activate 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { $corepackOk = $false }
+        }
+    } else {
+        Write-Warn "corepack not found on PATH; skipping corepack activation."
     }
 
     if (-not $corepackOk -or -not (Test-CommandExists pnpm)) {
@@ -1235,6 +1240,44 @@ function Invoke-SmokeTest {
         Write-Warn '  winget install --id Python.Python.3.12'
         Write-Warn '  python tests\e2e\golden_pipeline\run_golden_pipeline.py'
         return
+    }
+
+    $ingestUrl = if ($env:AISOC_INGEST_URL) { $env:AISOC_INGEST_URL.TrimEnd('/') } else { 'http://localhost:8080' }
+    $ready = $false
+    for ($i = 0; $i -lt 15; $i++) {
+        try {
+            $resp = Invoke-WebRequest -UseBasicParsing -Uri "$ingestUrl/health" -TimeoutSec 2
+            if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
+                $ready = $true
+                break
+            }
+        } catch {
+            Start-Sleep -Seconds 2
+        }
+    }
+    if (-not $ready) {
+        Write-Warn "Ingest endpoint at $ingestUrl did not respond before smoke test; continuing to token check."
+    }
+
+    $composeArgs = Get-ComposeArgs
+    $ingestOut = & docker @composeArgs run --rm -T api python -m app.scripts.mint_ingest_token --quiet 2>&1
+    $ingestCode = $LASTEXITCODE
+    $ingestToken = ($ingestOut | Select-Object -Last 1).ToString().Trim()
+
+    $apiOut = & docker @composeArgs run --rm -T api python -m app.scripts.mint_api_token --quiet 2>&1
+    $apiCode = $LASTEXITCODE
+    $apiToken = ($apiOut | Select-Object -Last 1).ToString().Trim()
+
+    if ($ingestCode -ne 0 -or [string]::IsNullOrWhiteSpace($ingestToken)) {
+        Write-Warn "Could not mint AISOC_INGEST_TOKEN (exit $ingestCode). Verify stack bootstrap before re-running smoke test."
+    } else {
+        $env:AISOC_INGEST_TOKEN = $ingestToken
+    }
+
+    if ($apiCode -ne 0 -or [string]::IsNullOrWhiteSpace($apiToken)) {
+        Write-Warn "Could not mint AISOC_API_TOKEN (exit $apiCode). Verify bootstrap_admin before re-running smoke test."
+    } else {
+        $env:AISOC_API_TOKEN = $apiToken
     }
 
     $rc = 1
