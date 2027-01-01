@@ -2,8 +2,8 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.13"
-date: "2026-12-31"
+version: "v1.14"
+date: "2027-01-01"
 license: "AGPL-3.0 (same as the AiSOC project)"
 abstract: |
   A complete operator's guide to AiSOC: installing it on a laptop and on a
@@ -695,6 +695,57 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v25.4.0
+
+**Detections in the open.** Every rule on disk is now listed on the docs
+page *Make a rule fire* with its status: executable, cannot fire (the engine
+loads it but it matches a field nothing emits), or not executable, with the
+reason. It is generated from the same code the truth table uses, and CI fails
+a change that leaves it stale. A pull request that changes a rule gets a
+report naming each rule it touched and whether it fires on its positive
+sample and stays quiet on its negative one. A sample event index lists the
+connectors that ship a real-shaped event to write fixtures against, and the
+ones that still need one.
+
+**Triage from the keyboard.** In the alert queue, with an alert selected,
+`A` assigns it to you, `E` escalates it one severity level and `C` resolves it
+and moves to the next. Each is a real write, and the line above the queue
+reports what the server said, including a refusal when someone else claimed
+the alert first.
+
+**What is running, and a file to attach.** Settings > About lists every
+service the API can reach and the version each reported. A service that does
+not answer reads Unreachable with the reason, and is never given another
+part's version, because a mismatch is what the list is for. One button saves a
+support bundle (versions, component state, the update check and connector
+health, with no configuration values, credentials or telemetry); another
+saves an anonymous usage report, which nothing sends anywhere.
+
+![Settings > About with the component list](apps/web/public/screenshots/about-components.png)
+
+*Captured with only the API and its database running, so the other services
+read Unreachable, with the error, and no version.*
+
+**More of the console in twelve languages.** The investigation queue and the
+dashboard's SOC overview are translated; the dashboard's funnel, efficiency
+and pipeline panels are still English. A translation guide explains how to
+fix a string or add a language.
+
+![The investigation queue in Hindi](apps/web/public/screenshots/queue-hindi.png)
+
+*The same deployment with the console switched to Hindi. The account has no
+alerts, so the queue explains why it is empty.*
+
+**For people building on it.** A connector scorecard shows each connector's
+tests, paging test, sample, setup page and owner, all read from the tree. The
+event lake's schema is documented from its DDL, with eight tenant-scoped
+hunting queries that are executed against that DDL in tests. Threat intel
+feeds report how fresh their newest indicator is. The model guide maps
+hardware to a model and says plainly that latency has not been measured. The
+per-tenant spend limits, long enforced, are now documented. Text colours meet
+WCAG 2.2 AA contrast in both themes, printing a page leaves out the console
+around it, and the client SDKs now carry the product's version, 25.4.0.
 
 ### Updates in v25.3.0
 

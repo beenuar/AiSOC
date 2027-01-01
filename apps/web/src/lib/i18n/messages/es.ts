@@ -279,6 +279,8 @@ export const es: Translation<Messages> = {
     panelFailedHint: 'La API de métricas no respondió. Aquí no se muestra nada en lugar de una cifra de relleno.',
     panelPending: 'Aún no cargado',
     panelPendingHint: 'Esperando a la API de métricas. Este panel mostrará lo que encuentre cuando responda.',
+    noSourceYet: 'ninguna fuente ha producido una alerta todavía',
+    moreSources: '+{count} más',
   },
 
   queue: {

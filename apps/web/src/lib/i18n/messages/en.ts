@@ -312,6 +312,8 @@ export const en = {
     panelFailedHint: 'The metrics API did not respond. Nothing is rendered here rather than a placeholder number.',
     panelPending: 'Not loaded yet',
     panelPendingHint: 'Waiting on the metrics API. This panel will say what it found once it answers.',
+    noSourceYet: 'no source has produced an alert yet',
+    moreSources: '+{count} more',
   },
 
   queue: {

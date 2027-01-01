@@ -279,6 +279,8 @@ export const ko: Translation<Messages> = {
     panelFailedHint: '지표 API가 응답하지 않았습니다. 임시 숫자 대신 아무것도 표시하지 않습니다.',
     panelPending: '아직 불러오지 않았습니다',
     panelPendingHint: '지표 API를 기다리는 중입니다. 응답이 오면 이 패널에 결과를 표시합니다.',
+    noSourceYet: '아직 알림을 생성한 소스가 없습니다',
+    moreSources: '외 {count}개',
   },
 
   queue: {

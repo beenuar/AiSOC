@@ -280,6 +280,8 @@ export const fr: Translation<Messages> = {
     panelFailedHint: 'L\'API des métriques n\'a pas répondu. Rien n\'est affiché ici plutôt qu\'un chiffre fictif.',
     panelPending: 'Pas encore chargé',
     panelPendingHint: 'En attente de l\'API des métriques. Ce panneau indiquera ce qu\'il a trouvé dès qu\'elle répondra.',
+    noSourceYet: 'aucune source n\'a encore produit d\'alerte',
+    moreSources: '+{count} autres',
   },
 
   queue: {

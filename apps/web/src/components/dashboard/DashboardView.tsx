@@ -573,14 +573,18 @@ export function countConnectedSources(
  */
 export function describeConnectedSources(
   sources: DashboardMetrics['sources'],
+  words: { none: string; more: (count: number) => string } = {
+    none: 'no source has produced an alert yet',
+    more: (count) => `+${count} more`,
+  },
 ): string {
   const named = sources
     .filter((s) => s.status === 'active' || s.count > 0)
     .map((s) => s.name)
     .filter(Boolean);
-  if (named.length === 0) return 'no source has produced an alert yet';
+  if (named.length === 0) return words.none;
   if (named.length <= 3) return named.join(', ');
-  return `${named.slice(0, 3).join(', ')} +${named.length - 3} more`;
+  return `${named.slice(0, 3).join(', ')} ${words.more(named.length - 3)}`;
 }
 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
@@ -803,7 +807,10 @@ export function DashboardView() {
               // with zero connectors configured. A dynamic number paired
               // with a fixed caption describes a different set from the one
               // it counted.
-              sub={describeConnectedSources(sources)}
+              sub={describeConnectedSources(sources, {
+                none: t('dashboard.noSourceYet'),
+                more: (count) => t('dashboard.moreSources', { count }),
+              })}
               color="purple"
               href="/connectors"
             />

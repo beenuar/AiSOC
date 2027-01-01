@@ -11,8 +11,8 @@ open a pull request.
 
 ## What is translated
 
-Navigation, the dashboard, the alert queue, the investigation queue, cases,
-hunting, Settings and the MSSP dashboard. Everything else is still in English,
+Navigation, the dashboard's SOC overview, the alert queue, the investigation
+queue, cases, hunting, Settings and the MSSP dashboard. Everything else is still in English,
 and the console says so: **Settings, Language** lists each surface with how
 many of its strings your language covers. Event payloads, identifiers, rule
 IDs, MITRE technique IDs and product names are never translated.

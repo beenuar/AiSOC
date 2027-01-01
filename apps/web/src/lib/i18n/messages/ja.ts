@@ -279,6 +279,8 @@ export const ja: Translation<Messages> = {
     panelFailedHint: '指標 API が応答しませんでした。仮の数値ではなく、何も表示しません。',
     panelPending: 'まだ読み込まれていません',
     panelPendingHint: '指標 API を待っています。応答があれば、このパネルに結果を表示します。',
+    noSourceYet: 'アラートを生成したソースはまだありません',
+    moreSources: 'ほか {count} 件',
   },
 
   queue: {
