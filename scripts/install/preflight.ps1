@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     AiSOC preflight checks for Windows.
 

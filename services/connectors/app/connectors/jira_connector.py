@@ -141,18 +141,55 @@ class JiraConnector(BaseConnector):
         minutes_ago = max(since_seconds // 60, 1)
         jql = f"updated >= -{minutes_ago}m ORDER BY updated DESC"
 
+        params: dict[str, Any] = {
+            "jql": jql,
+            "maxResults": 100,
+            "fields": "summary,description,priority,status,creator,created,updated",
+        }
+
+        # The enhanced JQL search pages with an opaque nextPageToken:
+        # while more issues remain, the response carries one, and
+        # maxResults caps one page. Reading only the first page drops
+        # every issue past the cap, and because poll windows abut, those
+        # issues fall below the next window's ``updated`` bound and are
+        # never requested again. Ordering is newest-first, so the issues
+        # discarded are the oldest in the window. Follow the token to the
+        # end of the window, bounded so a misbehaving endpoint cannot
+        # spin a poll forever; reaching the bound is logged rather than
+        # silent.
+        max_pages = 25
+        issues: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
-                f"{self._base_url}/rest/api/3/search/jql",
-                headers=self._auth_header(),
-                params={
-                    "jql": jql,
-                    "maxResults": 100,
-                    "fields": "summary,description,priority,status,creator,created,updated",
-                },
-            )
-            resp.raise_for_status()
-            issues = resp.json().get("issues", [])
+            for page in range(max_pages):
+                resp = await client.get(
+                    f"{self._base_url}/rest/api/3/search/jql",
+                    headers=self._auth_header(),
+                    params=params,
+                )
+                if resp.status_code != 200 and issues:
+                    # A partial read is kept, never discarded: a transient
+                    # failure on a later page must not throw away the
+                    # pages already in hand.
+                    logger.warning(
+                        "jira.fetch_partial",
+                        status=resp.status_code,
+                        page=page,
+                        kept=len(issues),
+                    )
+                    break
+                resp.raise_for_status()
+                body = resp.json()
+                issues.extend(body.get("issues", []))
+                next_page_token = body.get("nextPageToken")
+                if not next_page_token:
+                    break
+                params = {**params, "nextPageToken": next_page_token}
+            else:
+                logger.warning(
+                    "jira.fetch_page_cap_reached",
+                    max_pages=max_pages,
+                    kept=len(issues),
+                )
 
         return [self.normalize(i) for i in issues]
 
