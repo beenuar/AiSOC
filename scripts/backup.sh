@@ -417,12 +417,12 @@ backup_clickhouse() {
   local ch_url="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
   # curl expects a single user:password argument. Include the colon even
   # for passwordless installs so the client never prompts in a scheduled run.
-  local auth_args=(--user "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}")
+  local ch_credentials="${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}"
 
   # Get list of tables
   local tables
   tables=$(curl -sf "${ch_url}/?query=SHOW+TABLES+FROM+${CLICKHOUSE_DATABASE}+FORMAT+TabSeparated" \
-    "${auth_args[@]}" \
+    --user "$ch_credentials" \
     2>/dev/null || echo "")
 
   if [[ -z "$tables" ]]; then
@@ -443,7 +443,7 @@ backup_clickhouse() {
       log "  [dry-run] Would export ${table}"
     else
       curl -sf "${ch_url}/?query=SELECT+*+FROM+${CLICKHOUSE_DATABASE}.${table}+FORMAT+TabSeparatedWithNames" \
-        "${auth_args[@]}" \
+        --user "$ch_credentials" \
         | gzip > "$outfile"
       log "    Size: $(du -sh "$outfile" | cut -f1)"
       upload_sealed "$outfile" \
