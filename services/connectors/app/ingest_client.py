@@ -211,8 +211,8 @@ class IngestClient:
                 events=chunk,
                 source_format=source_format,
             )
-            total_accepted += int(result.get("accepted", 0) or 0)
-            total_rejected += int(result.get("rejected", 0) or 0)
+            total_accepted += result["accepted"]
+            total_rejected += result["rejected"]
 
         return {"accepted": total_accepted, "rejected": total_rejected}
 
@@ -277,6 +277,15 @@ class IngestClient:
             data = resp.json()
         except ValueError as err:
             raise IngestClientError("ingest service returned non-JSON response") from err
+
+        # Validate before adding counts across chunks. A missing rejection
+        # count or two opposite miscounts can otherwise look like a complete
+        # receipt and let the scheduler acknowledge the source messages.
+        if not isinstance(data, dict):
+            raise IngestClientError("ingest service returned a non-object receipt")
+        accepted, rejected = data.get("accepted"), data.get("rejected")
+        if type(accepted) is not int or type(rejected) is not int or accepted < 0 or rejected < 0 or accepted + rejected != len(events):
+            raise IngestClientError(f"ingest service returned invalid counts for a chunk of {len(events)} events")
         return data
 
 
