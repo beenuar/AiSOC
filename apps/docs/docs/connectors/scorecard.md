@@ -7,7 +7,7 @@ description: For every connector, its tests, paging test, sample event, setup pa
 
 # Connector scorecard
 
-103 connectors. 93 have tests, 60 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
+103 connectors. 93 have tests, 61 have a test named for paging, 23 ship a [sample event](../detections/sample-events.md), and 101 have a setup page.
 
 Every column is read from the repository, not typed in. **Tests** counts test functions in files that import the connector. **Paging test** means one of them is named for paging; a name is evidence of intent, so read the test before relying on it. **Owner** is the `.github/CODEOWNERS` entry covering the connector; where it is the repository default, the connector has no maintainer of its own yet.
 
@@ -77,7 +77,7 @@ A **no** is an invitation: a sample event, a paging test or a setup page is a se
 | Microsoft Intune | `microsoft_intune` | 8 | **no** | **no** | yes | @beenuar |
 | Microsoft Sentinel | `microsoft_sentinel` | 17 | yes | **no** | yes | @beenuar |
 | Mimecast | `mimecast` | 6 | **no** | **no** | yes | @beenuar |
-| Netskope | `netskope` | 12 | **no** | **no** | yes | @beenuar |
+| Netskope | `netskope` | 14 | yes | **no** | yes | @beenuar |
 | Okta Identity | `okta` | 36 | yes | yes | yes | @beenuar |
 | Opsgenie | `opsgenie` | 12 | yes | yes | yes | @beenuar |
 | Oracle Cloud Infrastructure | `oci` | 11 | yes | yes | yes | @beenuar |

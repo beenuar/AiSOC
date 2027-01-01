@@ -130,3 +130,8 @@ def test_jira_reads_its_window_to_the_end() -> None:
 def test_cloudflare_reads_its_window_to_the_end() -> None:
     _, paging, _ = _load().audit()
     assert "cloudflare" in paging
+
+
+def test_netskope_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "netskope" in paging
