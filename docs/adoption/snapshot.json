@@ -146,6 +146,42 @@
         "npm @aisoc/mcp: not published yet",
         "npm @aisoc/sdk: not published yet"
       ]
+    },
+    {
+      "date": "2027-01-01",
+      "repo": "beenuar/AiSOC",
+      "github": {
+        "stars": 10124,
+        "forks": 1170,
+        "watchers": 423,
+        "open_issues": 6,
+        "views_14d": null,
+        "unique_views_14d": null,
+        "clones_14d": null,
+        "unique_clones_14d": null,
+        "contributors": 49,
+        "releases": 72,
+        "release_asset_downloads": 3800
+      },
+      "npm": {
+        "aisoc": null,
+        "@aisoc/mcp": null,
+        "@aisoc/sdk": null
+      },
+      "pypi": {
+        "aisoc-sandbox": 2339,
+        "aisoc-cli": 41,
+        "aisoc-sdk": 47,
+        "aisoc-plugin-sdk": 47,
+        "aisoc-detections": 39
+      },
+      "notes": [
+        "traffic/views unavailable (HTTP 403; needs push access)",
+        "traffic/clones unavailable (HTTP 403; needs push access)",
+        "npm aisoc: not published yet",
+        "npm @aisoc/mcp: not published yet",
+        "npm @aisoc/sdk: not published yet"
+      ]
     }
   ]
 }
