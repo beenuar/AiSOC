@@ -279,6 +279,8 @@ export const de: Translation<Messages> = {
     panelFailedHint: 'Die Metrik-API hat nicht geantwortet. Hier wird nichts angezeigt statt einer Platzhalterzahl.',
     panelPending: 'Noch nicht geladen',
     panelPendingHint: 'Warte auf die Metrik-API. Dieses Feld zeigt, was es gefunden hat, sobald sie antwortet.',
+    noSourceYet: 'noch keine Quelle hat einen Alert erzeugt',
+    moreSources: '+{count} weitere',
   },
 
   queue: {

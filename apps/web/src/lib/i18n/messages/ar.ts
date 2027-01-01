@@ -284,6 +284,8 @@ export const ar: Translation<Messages> = {
     panelFailedHint: 'لم تستجب واجهة المقاييس البرمجية. لا يُعرض هنا شيء بدلًا من رقم وهمي.',
     panelPending: 'لم يُحمَّل بعد',
     panelPendingHint: 'بانتظار واجهة المقاييس البرمجية. ستعرض هذه اللوحة ما وجدته بمجرد أن تستجيب.',
+    noSourceYet: 'لم يُنتج أي مصدر تنبيهًا بعد',
+    moreSources: 'و{count} أخرى',
   },
 
   queue: {

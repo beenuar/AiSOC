@@ -13,9 +13,9 @@
     "synthetic": true
   },
   "benchmark": {
-    "agentVersion": "v25.3.0",
-    "commit": "09972cec",
-    "date": "2026-12-31",
+    "agentVersion": "v25.4.0",
+    "commit": "b3883ed9",
+    "date": "2027-01-01",
     "kind": "substrate",
     "mitreAccuracy": 0.97
   },

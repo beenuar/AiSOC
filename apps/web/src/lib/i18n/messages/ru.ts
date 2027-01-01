@@ -279,6 +279,8 @@ export const ru: Translation<Messages> = {
     panelFailedHint: 'API метрик не ответил. Здесь ничего не показано вместо условного числа.',
     panelPending: 'Ещё не загружено',
     panelPendingHint: 'Ожидание API метрик. Панель покажет найденное, как только он ответит.',
+    noSourceYet: 'ни один источник ещё не создал оповещений',
+    moreSources: 'ещё {count}',
   },
 
   queue: {

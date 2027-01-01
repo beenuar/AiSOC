@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aisoc-sdk"
-version = "4.0.0"
+version = "25.4.0"
 description = "Python client SDK for AiSOC — typed httpx client"
 readme = "README.md"
 requires-python = ">=3.10"

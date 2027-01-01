@@ -34,7 +34,7 @@ Parameters:
       Check the price for your region in the AWS Pricing Calculator.
   Version:
     Type: String
-    Default: v25.3.0
+    Default: v25.4.0
     AllowedPattern: "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
     Description: The AiSOC release tag to install.
   VpcId:

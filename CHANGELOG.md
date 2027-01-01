@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [25.4.0] - 2027-01-01
+
 ### Added
 
 - **Every detection rule's status is published.** The new docs page
@@ -44,8 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also saves `GET /api/v1/system/usage-report`: the version, how many of each
   connector you run and alerts in the last 30 days, naming no organization,
   person, host or address. Nothing is sent anywhere.
-- **The dashboard and the investigation queue are translated** into all twelve
-  console languages, and the language panel lists both.
+- **The dashboard's SOC overview and the investigation queue are translated**
+  into all twelve console languages, and the language panel lists both. The
+  dashboard's funnel, efficiency and pipeline health panels are still in
+  English.
 - **A translation guide and an owner per language.**
   [Translating the console](apps/docs/docs/contributing/translations.md)
   explains how to fix a string, translate a screen or add a language, and a
@@ -69,17 +73,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The client SDKs will carry the product's version.** From 25.4.0,
-  `aisoc-sdk` (PyPI) and `@aisoc/sdk` (npm) move from their own 4.x line to
-  the product's version, so an SDK release names the API it speaks.
-  `scripts/check_release_policy.py` fails a tree at or past 25.4.0 where either
-  differs from `VERSION`, and `aisoc_sdk.__version__` is now read from the
-  installed package instead of a second literal.
+- **The client SDKs carry the product's version.** `aisoc-sdk` (PyPI) and
+  `@aisoc/sdk` (npm) move from their own 4.x line to 25.4.0, so an SDK release
+  names the API it speaks. `scripts/check_release_policy.py` fails a tree at
+  or past 25.4.0 where either differs from `VERSION`, and
+  `aisoc_sdk.__version__` is now read from the installed package instead of a
+  second literal.
 - **Text colours meet WCAG 2.2 AA in both themes.** `--fg-subtle` (both
   themes) and `--fg-muted` (light) fell below 4.5:1 on some surfaces and were
   darkened or lightened to pass. `themeContrast.test.ts` now computes every
   text token against every surface token, because axe cannot resolve CSS
   variables under jsdom.
+- **The registry gate tells a pending upload from a missing one.**
+  `scripts/check_published_packages.py` reported "the last release did not
+  upload it" for a package bumped in release prep, before that release had
+  run. A published package at exactly `VERSION`, while no `v` + `VERSION` tag
+  exists, now reads as due in that release; once the tag exists a missing
+  upload fails as before, and a package on its own version line is never
+  excused.
 - **Printing a page prints the page.** The sidebar, top bar and floating
   panels are hidden when printing, and text prints dark on white. The demo
   banner still prints.

@@ -22,7 +22,7 @@
     },
     "version": {
       "type": "string",
-      "defaultValue": "v25.3.0",
+      "defaultValue": "v25.4.0",
       "metadata": {
         "description": "The AiSOC release tag to install."
       }

@@ -279,6 +279,8 @@ export const hi: Translation<Messages> = {
     panelFailedHint: 'मेट्रिक API ने जवाब नहीं दिया। नकली संख्या के बजाय यहाँ कुछ नहीं दिखाया गया।',
     panelPending: 'अभी लोड नहीं हुआ',
     panelPendingHint: 'मेट्रिक API का इंतज़ार है। जवाब मिलते ही यह पैनल बताएगा कि क्या मिला।',
+    noSourceYet: 'अभी तक किसी स्रोत ने अलर्ट नहीं बनाया',
+    moreSources: '+{count} और',
   },
 
   queue: {

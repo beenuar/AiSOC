@@ -279,6 +279,8 @@ export const zh: Translation<Messages> = {
     panelFailedHint: '指标 API 没有响应。此处不显示任何内容，而不是显示占位数字。',
     panelPending: '尚未加载',
     panelPendingHint: '正在等待指标 API。它响应后，此面板会显示查到的内容。',
+    noSourceYet: '尚无数据源产生告警',
+    moreSources: '另外 {count} 个',
   },
 
   queue: {
