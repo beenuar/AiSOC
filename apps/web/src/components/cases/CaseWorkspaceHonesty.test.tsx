@@ -39,7 +39,11 @@ const swrMutate = vi.hoisted(() => vi.fn());
 
 vi.mock('swr', () => ({
   __esModule: true,
-  useSWRConfig: () => ({ mutate: vi.fn(async () => undefined) }),
+  useSWRConfig: () => ({
+    mutate: (key: unknown, update: unknown) => {
+      if (JSON.stringify(key) === SWR_KEY) swrMutate(update);
+    },
+  }),
   default: (key: unknown) => {
     const k = typeof key === 'string' ? key : JSON.stringify(key);
     return {

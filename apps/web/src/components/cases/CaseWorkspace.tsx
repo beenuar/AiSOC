@@ -54,7 +54,7 @@ import { CaseSharesPanel } from "./CaseSharesPanel";
 import { RelatedCasesPanel } from "./RelatedCasesPanel";
 import { RegulatoryClocksPanel } from "./RegulatoryClocksPanel";
 import { ForensicCollectionPanel } from "./ForensicCollectionPanel";
-import { CaseResolutionEditor, useCaseResolutionEditor } from "./CaseResolutionEditor";
+import { CaseResolutionEditor, compareServerTimes, useCaseResolutionEditor } from "./CaseResolutionEditor";
 import { ContextualActions } from "@/components/copilot/ContextualActions";
 import { canUseDemoData } from "@/lib/demoFallback";
 import { useUrlTab } from "@/hooks/useUrlTab";
@@ -666,10 +666,21 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
     const previous = caseRecord.status;
     if (statusUpdating || !(STATUS_TARGETS[previous] ?? []).includes(status)) return;
     setStatusUpdating(true);
-    // A task or note can be saved while the request is in flight. Commit
-    // and roll back just this status, never the pre-request case snapshot.
-    const setCachedStatus = (next: CaseStatus) =>
-      mutate((current) => current && { ...current, status: next }, { revalidate: false });
+    // A bound mutate follows the visible route. Keep the request on its
+    // original cache key, even when the route used a case number.
+    const setCachedStatus = (next: CaseStatus, version = caseRecord.updatedAt) =>
+      mutateCaseCache<Case>(
+        ["case", caseId],
+        (current) => {
+          if (current?.id !== caseRecord.id) return current;
+          // A refresh may have brought back the old status during the
+          // write. Reconcile that read, but preserve a newer transition.
+          if (current.status !== previous && current.status !== status) return current;
+          if ((compareServerTimes(current.updatedAt, version) ?? 0) > 0) return current;
+          return { ...current, status: next };
+        },
+        { revalidate: false },
+      );
     void setCachedStatus(status);
     try {
       const reopenTo = previous === "closed" && REOPEN_TARGETS.find((s) => s === status);
@@ -679,11 +690,12 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
             status: reopenTo,
           })
         : await casesApi.update(caseRecord.id, { status });
-      if (saved.status !== status) void setCachedStatus(saved.status);
+      if (saved.id !== caseRecord.id) throw new Error("the response did not confirm this case");
+      void setCachedStatus(saved.status, saved.updatedAt);
       toast.success(
         reopenTo
-          ? `Case reopened — ${STATUS_LABEL[saved.status]}`
-          : `Status set to ${STATUS_LABEL[saved.status]}`
+          ? `${caseRecord.caseNumber || caseRecord.id} reopened — ${STATUS_LABEL[saved.status]}`
+          : `${caseRecord.caseNumber || caseRecord.id} status set to ${STATUS_LABEL[saved.status]}`
       );
     } catch (e: unknown) {
       // The optimistic mutation has to come back off. Leaving it applied
@@ -691,7 +703,7 @@ export function CaseWorkspace({ caseId }: { caseId: string }) {
       // analyst uses to decide whether an incident is still open.
       void setCachedStatus(previous);
       const message = e instanceof Error ? e.message : "the case service rejected the write";
-      toast.error(`Status unchanged — ${message}`);
+      toast.error(`${caseRecord.caseNumber || caseRecord.id} status not confirmed — ${message}`);
     } finally {
       setStatusUpdating(false);
     }
