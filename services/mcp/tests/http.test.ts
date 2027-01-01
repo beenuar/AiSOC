@@ -17,6 +17,7 @@ import { safeUserAgent } from "../src/gate.js";
 
 interface RecordedCall {
   path: string;
+  query: URLSearchParams;
   authorization: string | undefined;
   body: Record<string, unknown>;
 }
@@ -40,9 +41,10 @@ class ApiStub {
       req.on("data", (c) => chunks.push(c as Buffer));
       req.on("end", () => {
         const raw = Buffer.concat(chunks).toString("utf8");
-        const path = (req.url ?? "").split("?")[0];
+        const { pathname: path, searchParams: query } = new URL(req.url ?? "/", this.url);
         this.calls.push({
           path,
+          query,
           authorization: req.headers.authorization,
           body: raw ? (JSON.parse(raw) as Record<string, unknown>) : {},
         });
@@ -226,6 +228,19 @@ describe("the HTTP transport", () => {
     expect(Object.keys(authorize[0].body).sort()).toEqual(["arguments", "tool_name"]);
     // And the tool itself ran as the caller, not as the operator.
     expect(api.toolCalls()[0].authorization).toBe("Bearer aisoc_caller_key");
+  });
+
+  // Alert writers use these states (services/api/app/services/alert_status.py), and bulk
+  // triage also writes the literal "open" (services/api/app/services/case_depth.py).
+  it.each([
+    "new", "open", "triaging", "triaged", "investigating", "in_progress", "escalated",
+    "snoozed", "resolved", "closed", "false_positive", "fp", "dismissed",
+  ])("passes the exact alert status %s through to the API", async (status) => {
+    await mcp.start(api.url);
+    const { body } = await callTool(mcp, "Bearer aisoc_caller_key", "aisoc_list_alerts", { status });
+
+    expect(body.result.isError).toBeFalsy();
+    expect(api.toolCalls()[0].query.get("status")).toBe(status);
   });
 
   it("authorizes before it dispatches", async () => {

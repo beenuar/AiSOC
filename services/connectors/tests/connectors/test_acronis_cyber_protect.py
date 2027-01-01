@@ -178,3 +178,32 @@ def test_the_secret_goes_only_to_an_acronis_data_centre() -> None:
 def test_nanoseconds_keep_the_fraction() -> None:
     assert _ns("2026-12-28T10:00:00.000000001Z") == _ns("2026-12-28T10:00:00Z") + 1
     assert _nanoseconds("garbage") is None
+
+
+@pytest.mark.asyncio
+async def test_resume_preserves_submicrosecond_updates() -> None:
+    # The API pages by nanosecond. The durable cursor must use the same order
+    # even when the next update has the same ID or sorts before the old ID.
+    earlier = _iso(3, 123456700)
+    later = earlier.replace(".123456700", ".123456701")
+    api = Acronis(alerts=[alert("z", ACME, earlier)])
+    first = connector(api, ACME)
+    await first.fetch_alerts(600)
+    api.alerts = [alert("z", ACME, later), alert("a", ACME, later)]
+    resumed = connector(api, ACME)
+    resumed.set_checkpoint(first.get_checkpoint())
+    assert [e["external_id"] for e in await resumed.fetch_alerts(600)] == ["a", "z"]
+    assert resumed.get_checkpoint() == {"time": later, "id": "z"}
+
+
+@pytest.mark.asyncio
+async def test_staged_cursor_uses_the_latest_nanosecond_before_the_id() -> None:
+    earlier = _iso(3, 123456700)
+    later = earlier.replace(".123456700", ".123456701")
+    api = Acronis(alerts=[alert("z", ACME, earlier), alert("a", ACME, later)])
+    c = connector(api, ACME)
+    await c.fetch_alerts(600)
+    assert c.get_checkpoint() == {"time": later, "id": "a"}
+    resumed = connector(api, ACME)
+    resumed.set_checkpoint(c.get_checkpoint())
+    assert await resumed.fetch_alerts(600) == []

@@ -627,20 +627,39 @@ jobs:
         if: steps.relevant.outputs.run == 'true' || github.event_name == 'push'
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f infra/compose/docker-compose.https.yml up -d https
-          echo "127.0.0.1 aisoc.smoke.test" | sudo tee -a /etc/hosts >/dev/null
+          # A runner can already have listeners on 80 or 443. Let Docker allocate
+          # both host ports and keep the actual public URLs for TLS and redirects.
+          ports="$RUNNER_TEMP/smoke-ports.yml"
+          cat > "$ports" <<'YAML'
+          services:
+            https:
+              ports: !override
+                - "127.0.0.1::80"
+                - "127.0.0.1::443"
+          YAML
+          front=(docker compose -f docker-compose.yml -f infra/compose/docker-compose.https.yml -f "$ports")
+          "${front[@]}" up -d https
+          http=$("${front[@]}" port https 80)
+          https=$("${front[@]}" port https 443)
+          if [[ ! $http =~ ^127[.]0[.]0[.]1:[0-9]+$ || ! $https =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]; then
+            echo "::error::expected loopback port mappings for HTTP and HTTPS, got '$http' and '$https'"
+            exit 1
+          fi
+          probe=(curl -sS --noproxy aisoc.smoke.test
+            --connect-to "aisoc.smoke.test:80:$http"
+            --connect-to "aisoc.smoke.test:443:$https")
+          root="$RUNNER_TEMP/aisoc-root.crt"
           for _ in $(seq 1 30); do
-            docker compose -f docker-compose.yml -f infra/compose/docker-compose.https.yml \
-              cp https:/data/caddy/pki/authorities/local/root.crt /tmp/aisoc-root.crt 2>/dev/null && break
+            "${front[@]}" cp https:/data/caddy/pki/authorities/local/root.crt "$root" 2>/dev/null && break
             sleep 2
           done
-          test -s /tmp/aisoc-root.crt || { echo "::error::the front door never created its internal authority"; docker compose -f docker-compose.yml -f infra/compose/docker-compose.https.yml logs https | tail -40; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' --cacert /tmp/aisoc-root.crt --location --max-time 20 https://aisoc.smoke.test/login)
+          test -s "$root" || { echo "::error::the front door never created its internal authority"; "${front[@]}" logs https | tail -40; exit 1; }
+          code=$("${probe[@]}" -o /dev/null -w '%{http_code}' --cacert "$root" --location --max-time 20 https://aisoc.smoke.test/login)
           test "$code" = "200" || { echo "::error::the console did not answer at https://aisoc.smoke.test (HTTP $code)"; exit 1; }
-          served=$(curl -s --cacert /tmp/aisoc-root.crt --max-time 10 https://aisoc.smoke.test/aisoc-root-ca.crt | sha256sum | cut -d' ' -f1)
-          test "$served" = "$(sha256sum < /tmp/aisoc-root.crt | cut -d' ' -f1)" \
+          served=$("${probe[@]}" --cacert "$root" --max-time 10 https://aisoc.smoke.test/aisoc-root-ca.crt | sha256sum | cut -d' ' -f1)
+          test "$served" = "$(sha256sum < "$root" | cut -d' ' -f1)" \
             || { echo "::error::/aisoc-root-ca.crt does not serve the authority's root"; exit 1; }
-          location=$(curl -s -o /dev/null -w '%{redirect_url}' --max-time 10 http://aisoc.smoke.test/login)
+          location=$("${probe[@]}" -o /dev/null -w '%{redirect_url}' --max-time 10 http://aisoc.smoke.test/login)
           test "$location" = "https://aisoc.smoke.test/login" \
             || { echo "::error::plain HTTP did not redirect to HTTPS (got '$location')"; exit 1; }
           echo "OK: the console answers at the install address over HTTPS, and plain HTTP redirects."

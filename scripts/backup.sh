@@ -213,9 +213,17 @@ RECOGNIZED = re.compile(
     r"(?:postgres|neo4j|redis|credential-key)-\d{8}T\d{6}Z\.[A-Za-z0-9.]+"
     r"|qdrant-[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.snapshot(?:\.enc)?"
     r"|[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.tsv\.gz(?:\.enc)?"
-    r"|[A-Za-z0-9_.-]+\.(?:tar\.gz|tgz|zip)(?:\.enc)?"
     r")(?:\.sha256|\.meta)?$"
 )
+
+# backup_plugins writes a flat layout. Match the full relative key so
+# archived copies and unrelated releases sharing the prefix are left alone.
+PLUGIN_ARTIFACT = re.compile(
+    r"(?:(?:web-)?marketplace-index-\d{8}T\d{6}Z\.json"
+    r"|(?:detections|plugin-sdk-[A-Za-z0-9_.-]+)-\d{8}T\d{6}Z\.tar\.gz)"
+    r"(?:\.enc)?"
+)
+prefix = sys.argv[1] + "/"
 
 def instant(value):
     try:
@@ -226,13 +234,15 @@ def instant(value):
 doc = json.load(sys.stdin)
 for obj in doc.get("Contents") or []:
     key = obj.get("Key") or ""
-    base = key.rsplit("/", 1)[-1]
-    if not base or not RECOGNIZED.match(base):
+    if prefix.endswith("/plugins/"):
+        if not key.startswith(prefix) or not PLUGIN_ARTIFACT.fullmatch(key[len(prefix):]):
+            continue
+    elif not RECOGNIZED.fullmatch(key.rsplit("/", 1)[-1]):
         continue
     when = instant(obj["LastModified"]).astimezone(timezone.utc)
     print(f"{int(when.timestamp())}\t{key}")
 print("NEXT\t" + (doc.get("NextContinuationToken") or ""))
-') || { log "ERROR: could not parse the listing for $prefix — retention pass aborted"; return 1; }
+' "$keyprefix") || { log "ERROR: could not parse the listing for $prefix — retention pass aborted"; return 1; }
     token=""
     while IFS=$'\t' read -r epoch key; do
       if [[ "$epoch" == "NEXT" ]]; then token="$key"; continue; fi
@@ -405,14 +415,14 @@ backup_postgres() {
 backup_clickhouse() {
   log "--- ClickHouse backup ---"
   local ch_url="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
-  local auth_args=()
-  [[ -n "$CLICKHOUSE_USER" ]]     && auth_args+=(--user "${CLICKHOUSE_USER}")
-  [[ -n "$CLICKHOUSE_PASSWORD" ]] && auth_args+=(--password "${CLICKHOUSE_PASSWORD}")
+  # curl expects a single user:password argument. Include the colon even
+  # for passwordless installs so the client never prompts in a scheduled run.
+  local ch_credentials="${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}"
 
   # Get list of tables
   local tables
   tables=$(curl -sf "${ch_url}/?query=SHOW+TABLES+FROM+${CLICKHOUSE_DATABASE}+FORMAT+TabSeparated" \
-    ${auth_args[@]+"${auth_args[@]}"} \
+    --user "$ch_credentials" \
     2>/dev/null || echo "")
 
   if [[ -z "$tables" ]]; then
@@ -433,7 +443,7 @@ backup_clickhouse() {
       log "  [dry-run] Would export ${table}"
     else
       curl -sf "${ch_url}/?query=SELECT+*+FROM+${CLICKHOUSE_DATABASE}.${table}+FORMAT+TabSeparatedWithNames" \
-        ${auth_args[@]+"${auth_args[@]}"} \
+        --user "$ch_credentials" \
         | gzip > "$outfile"
       log "    Size: $(du -sh "$outfile" | cut -f1)"
       upload_sealed "$outfile" \

@@ -62,10 +62,26 @@ const ListAlertsSchema = z
       .enum(["critical", "high", "medium", "low", "info"])
       .optional()
       .describe("Filter by severity. Omit to include all severities."),
+    // Include WRITTEN_STATUSES from the API's alert_status.py and the
+    // literal "open" written by bulk triage in case_depth.py.
     status: z
-      .enum(["new", "open", "in_progress", "resolved", "closed", "dismissed"])
+      .enum([
+        "new",
+        "open",
+        "triaging",
+        "triaged",
+        "investigating",
+        "in_progress",
+        "escalated",
+        "snoozed",
+        "resolved",
+        "closed",
+        "false_positive",
+        "fp",
+        "dismissed",
+      ])
       .optional()
-      .describe("Filter by alert status. Omit for all statuses."),
+      .describe("Filter by exact alert status. Omit for all statuses."),
     category: z.string().optional().describe("Filter by category (e.g. `endpoint`, `cloud`)."),
     search: z.string().optional().describe("Substring match on title/description."),
     assigned_to_me: z

@@ -23,7 +23,12 @@ AWS = """#!/bin/sh
 src="$PWD/bucket/${3#s3://test/p/}"
 case "$2" in
     ls) case "$3" in
-            s3://test/p/clickhouse/) echo 'PRE events/' ;;
+            s3://test/p/clickhouse/)
+                [ -f "$src/list.error" ] && exit 255
+                test -d "$src/events" && echo 'PRE events/' ;;
+            s3://test/p/clickhouse/events/*)
+                [ -f "$src.list.error" ] && exit 255
+                test -f "$src" ;;
             s3://test/p/qdrant/)
                 [ -f "$src/list.error" ] && exit 255
                 test -d "$src" && echo 'PRE actors/' ;;
@@ -197,3 +202,32 @@ def test_qdrant_listing_failure_is_not_an_empty_backup(checkout: Path) -> None:
     directory.mkdir()
     (directory / "list.error").touch()
     restore(checkout, "qdrant", "--dry-run", success=False)
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+@pytest.mark.parametrize("failure", ["directory", "plain", "encrypted"])
+def test_clickhouse_listing_failure_is_not_an_empty_backup(checkout: Path, flags: tuple[str, ...], failure: str) -> None:
+    directory = checkout / "bucket/clickhouse"
+    dump = directory / f"events/events-{TS}.tsv.gz"
+    if failure == "directory":
+        (directory / "list.error").touch()
+    elif failure == "plain":
+        dump.with_suffix(".gz.list.error").touch()
+    else:
+        dump.rename(dump.with_suffix(".gz.enc"))
+        dump.with_suffix(".gz.enc.list.error").touch()
+
+    restore(checkout, "clickhouse", *flags, success=False)
+    assert not (checkout / "downloads").exists()
+    assert not (checkout / "writes").exists()
+
+
+def test_clickhouse_skips_empty_prefix_and_other_dates(checkout: Path) -> None:
+    directory = checkout / "bucket/clickhouse/events"
+    dump = directory / f"events-{TS}.tsv.gz"
+    dump.rename(directory / "events-20261221T120000Z.tsv.gz")
+    restore(checkout, "clickhouse", "--dry-run")
+    shutil.rmtree(directory)
+    restore(checkout, "clickhouse", "--dry-run")
+    assert not (checkout / "downloads").exists()
+    assert not (checkout / "writes").exists()

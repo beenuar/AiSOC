@@ -232,12 +232,17 @@ class SplunkConnector(BaseConnector):
                 return {"success": False, "connector": self.connector_id, "error": "Connection failed"}
 
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
-        earliest = f"-{max(1, int(since_seconds))}s"
+        lookback = self.checkpointed_since_seconds(max(1, int(since_seconds)))
+        earliest = f"-{lookback}s"
         async with httpx.AsyncClient(timeout=60.0, verify=self._ssl_verify) as client:
             sid = await self._dispatch(client, earliest)
             if not sid:
-                return []
-            await self._await_job(client, sid)
+                raise RuntimeError("Splunk dispatch returned no search ID")
+            state = await self._await_job(client, sid)
+            if state != "DONE":
+                # Partial results can advance the checkpoint past events the
+                # search has not returned yet. Let the scheduler retry instead.
+                raise RuntimeError(f"Splunk search did not complete ({state})")
             rows = await self._collect_results(client, sid)
 
         ordered = self._order_and_checkpoint(rows)
@@ -297,6 +302,7 @@ class SplunkConnector(BaseConnector):
                 headers=self._headers(),
                 params={"output_mode": "json"},
             )
+            resp.raise_for_status()
             state = resp.json().get("entry", [{}])[0].get("content", {}).get("dispatchState", "")
             if state in ("DONE", "FAILED", "PAUSED"):
                 return state
