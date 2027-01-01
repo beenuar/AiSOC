@@ -415,14 +415,14 @@ backup_postgres() {
 backup_clickhouse() {
   log "--- ClickHouse backup ---"
   local ch_url="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
-  local auth_args=()
-  [[ -n "$CLICKHOUSE_USER" ]]     && auth_args+=(--user "${CLICKHOUSE_USER}")
-  [[ -n "$CLICKHOUSE_PASSWORD" ]] && auth_args+=(--password "${CLICKHOUSE_PASSWORD}")
+  # curl expects a single user:password argument. Include the colon even
+  # for passwordless installs so the client never prompts in a scheduled run.
+  local auth_args=(--user "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}")
 
   # Get list of tables
   local tables
   tables=$(curl -sf "${ch_url}/?query=SHOW+TABLES+FROM+${CLICKHOUSE_DATABASE}+FORMAT+TabSeparated" \
-    ${auth_args[@]+"${auth_args[@]}"} \
+    "${auth_args[@]}" \
     2>/dev/null || echo "")
 
   if [[ -z "$tables" ]]; then
@@ -443,7 +443,7 @@ backup_clickhouse() {
       log "  [dry-run] Would export ${table}"
     else
       curl -sf "${ch_url}/?query=SELECT+*+FROM+${CLICKHOUSE_DATABASE}.${table}+FORMAT+TabSeparatedWithNames" \
-        ${auth_args[@]+"${auth_args[@]}"} \
+        "${auth_args[@]}" \
         | gzip > "$outfile"
       log "    Size: $(du -sh "$outfile" | cut -f1)"
       upload_sealed "$outfile" \
