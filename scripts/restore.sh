@@ -354,10 +354,16 @@ restore_clickhouse() {
 
   # List tables available in this backup
   local ch_s3_prefix="${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/clickhouse"
-  # shellcheck disable=SC2046
-  local tables
-  tables=$(aws s3 ls $(s3_args) "${ch_s3_prefix}/" 2>/dev/null \
-    | awk '{print $2}' | sed 's|/$||' || echo "")
+  local tables status=0
+  local args=()
+  [[ -n "${AWS_ENDPOINT_URL:-}" ]] && args+=(--endpoint-url "$AWS_ENDPOINT_URL")
+  # As for Qdrant, only status 1 means the prefix is empty.
+  tables=$(aws s3 ls ${args[@]+"${args[@]}"} "${ch_s3_prefix}/" \
+    | awk '$1 == "PRE" {print $2}' | sed 's|/$||') || status=$?
+  if [[ "$status" -gt 1 ]]; then
+    echo "[ERROR] Could not list ClickHouse backups in ${ch_s3_prefix}/" >&2
+    return 1
+  fi
 
   if [[ -z "$tables" ]]; then
     log "No ClickHouse backup directories found; skipping"
@@ -371,9 +377,17 @@ restore_clickhouse() {
     local local_file="${RESTORE_DIR}/ch-${base}"
 
     log "  Restoring table: ${CLICKHOUSE_DATABASE}.${table}"
-    # shellcheck disable=SC2046
-    if ! aws s3 ls $(s3_args) "${s3dir}/${base}" &>/dev/null \
-       && ! aws s3 ls $(s3_args) "${s3dir}/${base}.enc" &>/dev/null; then
+    local candidate
+    for candidate in "${s3dir}/${base}" "${s3dir}/${base}.enc"; do
+      status=0
+      aws s3 ls ${args[@]+"${args[@]}"} "$candidate" >/dev/null || status=$?
+      if [[ "$status" -gt 1 ]]; then
+        echo "[ERROR] Could not check ClickHouse backup at ${candidate}" >&2
+        return 1
+      fi
+      [[ "$status" == 0 ]] && break
+    done
+    if [[ "$status" == 1 ]]; then
       log "  Skipping ${table}: no object at ${s3dir}/${base}[.enc]"
       continue
     fi
