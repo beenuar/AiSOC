@@ -185,14 +185,21 @@ export function TopBar({ demoOffset = false }: TopBarProps) {
         demoOffset ? 'top-9' : 'top-0'
       }`}
     >
-      {/* Page title */}
-      <div>
-        <h1 className="text-base font-semibold text-fg-primary leading-tight">{routeInfo.title}</h1>
-        <p className="text-xs text-fg-subtle">{routeInfo.description}</p>
+      {/* Page title. One line each, truncated rather than wrapped: as a plain
+          flex item it shrank to its longest word when the right-hand group
+          grew, and a five-line title in a 64px bar was clipped off the top. */}
+      <div className="min-w-[7rem] max-w-[18rem] shrink">
+        <h1 className="truncate text-base font-semibold text-fg-primary leading-tight" title={routeInfo.title}>
+          {routeInfo.title}
+        </h1>
+        <p className="truncate text-xs text-fg-subtle" title={routeInfo.description}>
+          {routeInfo.description}
+        </p>
       </div>
 
-      {/* Center: command palette launcher */}
-      <div className="flex-1 max-w-lg mx-8">
+      {/* Center: command palette launcher. Below xl it is the icon alone, so
+          the title keeps room to be read. */}
+      <div className="flex-1 min-w-[2.75rem] max-w-lg mx-4 xl:mx-8">
         <button
           type="button"
           onClick={openPalette}
@@ -212,17 +219,17 @@ export function TopBar({ demoOffset = false }: TopBarProps) {
               d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
             />
           </svg>
-          <span className="flex-1 truncate text-fg-muted group-hover:text-fg-secondary">
+          <span className="hidden flex-1 truncate text-fg-muted group-hover:text-fg-secondary xl:inline">
             Search alerts, cases, rules, or run a command…
           </span>
-          <kbd className="pointer-events-none rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-fg-secondary">
+          <kbd className="pointer-events-none hidden rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-fg-secondary xl:inline">
             {shortcut}
           </kbd>
         </button>
       </div>
 
       {/* Right: time window, tenant, role badge, clock, theme toggle, notifications, user */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {/*
           v1.5 W4: Global time-window selector. Lives next to the tenant
           switcher in the TopBar so every page reads from the same context.
@@ -253,10 +260,11 @@ export function TopBar({ demoOffset = false }: TopBarProps) {
         </div>
 
         {/* Divider between v1.5 console context and existing top-bar chrome. */}
-        <div className="hidden lg:block h-6 w-px bg-surface-border" aria-hidden />
+        <div className="hidden xl:block h-6 w-px bg-surface-border" aria-hidden />
 
-        {/* Clock */}
-        <div className="text-right hidden lg:block">
+        {/* Clock. xl and up only: below that the bar cannot hold it and the
+            page title both. */}
+        <div className="text-right hidden xl:block">
           <p className="text-sm font-mono text-fg-secondary" suppressHydrationWarning>{timeStr}</p>
           <p className="text-xs text-fg-subtle" suppressHydrationWarning>{dateStr}</p>
         </div>
