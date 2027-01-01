@@ -230,8 +230,8 @@ describe("the HTTP transport", () => {
     expect(api.toolCalls()[0].authorization).toBe("Bearer aisoc_caller_key");
   });
 
-  // Alert writers use these states (services/alert_status.py), and bulk
-  // triage also writes the literal "open" (services/case_depth.py).
+  // Alert writers use these states (services/api/app/services/alert_status.py), and bulk
+  // triage also writes the literal "open" (services/api/app/services/case_depth.py).
   it.each([
     "new", "open", "triaging", "triaged", "investigating", "in_progress", "escalated",
     "snoozed", "resolved", "closed", "false_positive", "fp", "dismissed",
