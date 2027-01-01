@@ -213,9 +213,17 @@ RECOGNIZED = re.compile(
     r"(?:postgres|neo4j|redis|credential-key)-\d{8}T\d{6}Z\.[A-Za-z0-9.]+"
     r"|qdrant-[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.snapshot(?:\.enc)?"
     r"|[A-Za-z0-9_.-]+-\d{8}T\d{6}Z\.tsv\.gz(?:\.enc)?"
-    r"|[A-Za-z0-9_.-]+\.(?:tar\.gz|tgz|zip)(?:\.enc)?"
     r")(?:\.sha256|\.meta)?$"
 )
+
+# backup_plugins writes a flat layout. Match the full relative key so
+# archived copies and unrelated releases sharing the prefix are left alone.
+PLUGIN_ARTIFACT = re.compile(
+    r"(?:(?:web-)?marketplace-index-\d{8}T\d{6}Z\.json"
+    r"|(?:detections|plugin-sdk-[A-Za-z0-9_.-]+)-\d{8}T\d{6}Z\.tar\.gz)"
+    r"(?:\.enc)?"
+)
+prefix = sys.argv[1] + "/"
 
 def instant(value):
     try:
@@ -226,13 +234,15 @@ def instant(value):
 doc = json.load(sys.stdin)
 for obj in doc.get("Contents") or []:
     key = obj.get("Key") or ""
-    base = key.rsplit("/", 1)[-1]
-    if not base or not RECOGNIZED.match(base):
+    if prefix.endswith("/plugins/"):
+        if not key.startswith(prefix) or not PLUGIN_ARTIFACT.fullmatch(key[len(prefix):]):
+            continue
+    elif not RECOGNIZED.fullmatch(key.rsplit("/", 1)[-1]):
         continue
     when = instant(obj["LastModified"]).astimezone(timezone.utc)
     print(f"{int(when.timestamp())}\t{key}")
 print("NEXT\t" + (doc.get("NextContinuationToken") or ""))
-') || { log "ERROR: could not parse the listing for $prefix — retention pass aborted"; return 1; }
+' "$keyprefix") || { log "ERROR: could not parse the listing for $prefix — retention pass aborted"; return 1; }
     token=""
     while IFS=$'\t' read -r epoch key; do
       if [[ "$epoch" == "NEXT" ]]; then token="$key"; continue; fi
