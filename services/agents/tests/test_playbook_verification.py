@@ -664,3 +664,14 @@ def test_an_explicit_agents_url_still_wins(monkeypatch) -> None:
     monkeypatch.setenv("AISOC_AGENTS_PUBLIC_URL", "https://agents.example.com")
     monkeypatch.setenv("AISOC_CONSOLE_URL", "https://soc.example.com")
     assert engine._verification_public_url() == "https://agents.example.com"
+
+
+def test_the_answer_link_uses_the_install_address(monkeypatch) -> None:
+    """A cloud install names its address once, in AISOC_PUBLIC_URL; the
+    manager's answer link must not point at localhost there."""
+    from app.playbook import engine
+
+    for name in ("AISOC_AGENTS_PUBLIC_URL", "AISOC_CONSOLE_URL", "CONSOLE_PUBLIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AISOC_PUBLIC_URL", "https://10.20.0.5/, https://aisoc.corp.internal")
+    assert engine._verification_public_url() == "https://10.20.0.5"

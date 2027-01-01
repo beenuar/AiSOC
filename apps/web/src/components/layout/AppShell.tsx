@@ -76,9 +76,14 @@ export function AppShell({ children, demoMode }: AppShellProps) {
         {/* Renders nothing; it corrects the tab title a build-time
             `metadata` export could not know the tenant for. */}
         <BrandedDocumentTitle />
-        <Sidebar />
-        <div className="md:ml-60">
-          <TopBar demoOffset={demo} />
+        {/* `data-print="hide"`: printing a page prints the page (globals.css). */}
+        <div data-print="hide">
+          <Sidebar />
+        </div>
+        <div className="md:ml-60" data-print="content">
+          <div data-print="hide">
+            <TopBar demoOffset={demo} />
+          </div>
           {/* Command-glow ambient tier (UI program Phase 1): aurora wash
               bleeding from the top of the shell plus the blueprint grid,
               both CSS-only pseudo-element layers behind content
@@ -94,15 +99,17 @@ export function AppShell({ children, demoMode }: AppShellProps) {
           Wrapping them in ClientOnly defers their entire render to after mount
           so SSR ships nothing for these subtrees.
         */}
-        <ClientOnly>
-          <CopilotDock />
-        </ClientOnly>
-        <ClientOnly>
-          <CommandPalette />
-        </ClientOnly>
-        <ClientOnly>
-          <ShortcutOverlay />
-        </ClientOnly>
+        <div data-print="hide">
+          <ClientOnly>
+            <CopilotDock />
+          </ClientOnly>
+          <ClientOnly>
+            <CommandPalette />
+          </ClientOnly>
+          <ClientOnly>
+            <ShortcutOverlay />
+          </ClientOnly>
+        </div>
           </div>
         </TenantProvider>
       </TimeWindowProvider>

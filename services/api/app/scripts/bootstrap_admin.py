@@ -128,6 +128,19 @@ class BootstrapError(RuntimeError):
     """A condition the operator has to resolve, reported without a traceback."""
 
 
+def console_address() -> str:
+    """Where to tell the operator to sign in: AISOC_CONSOLE_URL, else the first
+    address in AISOC_PUBLIC_URL, else the local console. Printing localhost on
+    a cloud install sends the operator to their own laptop."""
+    explicit = os.environ.get("AISOC_CONSOLE_URL", "").strip()
+    if explicit:
+        return explicit
+    for item in os.environ.get("AISOC_PUBLIC_URL", "").split(","):
+        if item.strip():
+            return item.strip().rstrip("/")
+    return "http://localhost:3000"
+
+
 def generate_password() -> str:
     return "".join(secrets.choice(_ALPHABET) for _ in range(_GENERATED_PASSWORD_LENGTH))
 
@@ -444,7 +457,7 @@ def _print_credentials(email: str, password: str, *, generated: bool) -> None:
     token redeemed in the console); until that exists, a terminal the operator
     is already looking at is the smallest surface available.
     """
-    console = os.environ.get("AISOC_CONSOLE_URL", "http://localhost:3000")
+    console = console_address()
     bar = "─" * 64
     print(f"\n{bar}")
     print("  Administrator created. Sign in at " + console)
@@ -500,7 +513,7 @@ async def _run(args: argparse.Namespace) -> int:
     )
 
     if not credential_is_new:
-        console = os.environ.get("AISOC_CONSOLE_URL", "http://localhost:3000")
+        console = console_address()
         print(f"\nAn administrator already exists: {email}")
         print(f"Sign in at {console}.")
         print("Forgotten the password? Re-run this command with --reset-password.\n")

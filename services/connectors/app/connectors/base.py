@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
@@ -52,6 +53,15 @@ def _parse_checkpoint_time(value: str) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
+
+
+def _checkpoint_instant(value: str) -> tuple[datetime, int] | None:
+    """Keep the nanoseconds that datetime.fromisoformat truncates before comparing IDs."""
+    instant = _parse_checkpoint_time(value)
+    if instant is None:
+        return None
+    remainder = re.search(r"[.,]\d{6}(\d{1,3})", value)
+    return instant, int(remainder[1].ljust(3, "0")) if remainder else 0
 
 
 #: Sort placeholder for a row whose time does not parse. It sorts before every
@@ -1062,7 +1072,7 @@ class BaseConnector(ABC):
     def _row_identity(self, row: dict[str, Any]) -> str:
         return self._first_present(row, self.dedup_identity_field)
 
-    def _checkpoint_order(self, row: dict[str, Any]) -> tuple[int, datetime, str, str]:
+    def _checkpoint_order(self, row: dict[str, Any]) -> tuple[int, tuple[datetime, int], str, str]:
         """Sort position of a row under the cursor: instant, then id.
 
         A row whose time parses sorts by the instant it names, with the id
@@ -1071,9 +1081,9 @@ class BaseConnector(ABC):
         staged cursor comes from the newest parseable row rather than naming
         a row no later poll can place.
         """
-        instant = _parse_checkpoint_time(self._row_time(row))
+        instant = _checkpoint_instant(self._row_time(row))
         if instant is None:
-            return (0, _MIN_CHECKPOINT_TIME, self._row_time(row), self._row_id(row))
+            return (0, (_MIN_CHECKPOINT_TIME, 0), self._row_time(row), self._row_id(row))
         return (1, instant, "", self._row_id(row))
 
     def apply_checkpoint(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1100,13 +1110,13 @@ class BaseConnector(ABC):
 
         ordered = sorted(rows, key=self._checkpoint_order)
         cursor = self._incoming_checkpoint or {}
-        cursor_time = _parse_checkpoint_time(str(cursor.get("time") or ""))
+        cursor_time = _checkpoint_instant(str(cursor.get("time") or ""))
         cursor_key = (str(cursor.get("time") or ""), str(cursor.get("id") or ""))
 
         fresh: list[dict[str, Any]] = []
         for row in ordered:
             if cursor_key[0]:
-                row_time = _parse_checkpoint_time(self._row_time(row))
+                row_time = _checkpoint_instant(self._row_time(row))
                 if row_time is not None and cursor_time is not None:
                     if (row_time, self._row_id(row)) <= (cursor_time, cursor_key[1]):
                         continue

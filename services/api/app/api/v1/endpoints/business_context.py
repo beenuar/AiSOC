@@ -58,17 +58,19 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import structlog
 import yaml
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.deps import AuthUser, DBSession
+from app.services.audit import emit_audit
 from app.services.business_context import (
     BusinessContextRule,
     RuleParseError,
@@ -251,8 +253,11 @@ _rule_store: dict[UUID, _RuleStoreEntry] = {}
 
 async def _persist_for(
     db: Any,  # noqa: ANN401 — AsyncSession; kept loose so tests can stub
-    tenant_id: UUID,
+    user: AuthUser,
+    request: Request,
     *,
+    action: Literal["business_context.rules.replace", "business_context.rules.update", "business_context.rules.delete"],
+    rules: Collection[BusinessContextRule],
     yaml_text: str,
     enabled: bool,
 ) -> datetime:
@@ -266,8 +271,8 @@ async def _persist_for(
     preview it against their last 50 alerts, and have it apply to no triage
     decision ever.
     """
+    tenant_id = user.tenant_id
     now = datetime.now(UTC)
-    _rule_store[tenant_id] = {"yaml": yaml_text, "enabled": enabled, "updated_at": now}
     try:
         await db.execute(
             text(
@@ -288,6 +293,19 @@ async def _persist_for(
                 "updated_at": now,
             },
         )
+        # The tenant is the rule set's primary key. Authored rule IDs and YAML stay out of the audit log.
+        await emit_audit(
+            db=db,
+            tenant_id=tenant_id,
+            actor_id=None if user.role == "api_service" else user.user_id,
+            actor_email=user.email,
+            api_key_prefix=user.api_key_prefix,
+            request=request,
+            action=action,
+            resource="business_context_rule_set",
+            resource_id=str(tenant_id),
+            changes={"rule_count": len(rules), "enabled_rule_count": sum(rule.enabled for rule in rules)},
+        )
         await db.commit()
     except Exception as exc:  # noqa: BLE001 — surfaced below, never silently dropped
         logger.error(
@@ -299,6 +317,8 @@ async def _persist_for(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=("Could not save business-context rules. They were not persisted, so nothing has changed."),
         ) from exc
+    # A GET with no persisted row falls back to this cache, including after a failed first save.
+    _rule_store[tenant_id] = {"yaml": yaml_text, "enabled": enabled, "updated_at": now}
     return now
 
 
@@ -525,6 +545,7 @@ async def replace_rules(
     payload: ReplaceRulesRequest,
     user: AuthUser,
     db: DBSession,
+    request: Request,
 ) -> RulesEnvelope:
     """Replace the tenant's whole rule set with a new YAML document.
 
@@ -548,7 +569,10 @@ async def replace_rules(
 
     updated_at = await _persist_for(
         db,
-        user.tenant_id,
+        user,
+        request,
+        action="business_context.rules.replace",
+        rules=rules,
         yaml_text=payload.yaml,
         enabled=(await _load_for(db, user.tenant_id))["enabled"],
     )
@@ -575,6 +599,7 @@ async def update_rule(
     payload: UpdateRuleRequest,
     user: AuthUser,
     db: DBSession,
+    request: Request,
 ) -> RulesEnvelope:
     """Patch a single rule by id.
 
@@ -613,7 +638,10 @@ async def update_rule(
 
     updated_at = await _persist_for(
         db,
-        user.tenant_id,
+        user,
+        request,
+        action="business_context.rules.update",
+        rules=by_id.values(),
         yaml_text=next_yaml,
         enabled=(await _load_for(db, user.tenant_id))["enabled"],
     )
@@ -643,6 +671,7 @@ async def delete_rule(
     rule_id: str,
     user: AuthUser,
     db: DBSession,
+    request: Request,
 ) -> None:
     await user.require_permission_db("settings:write", db)
 
@@ -658,7 +687,10 @@ async def delete_rule(
     next_yaml = _serialise_rules(remaining)
     await _persist_for(
         db,
-        user.tenant_id,
+        user,
+        request,
+        action="business_context.rules.delete",
+        rules=remaining,
         yaml_text=next_yaml,
         enabled=(await _load_for(db, user.tenant_id))["enabled"],
     )

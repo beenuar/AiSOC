@@ -89,15 +89,14 @@ class SkillLifecycleError(ValueError):
     """A lifecycle transition was refused. The message reaches the operator verbatim."""
 
 
-async def _row(db: AsyncSession, tenant_id: uuid.UUID, skill_id: str) -> TenantSkillRow:
-    row = (
-        await db.execute(
-            select(TenantSkillRow).where(
-                TenantSkillRow.tenant_id == tenant_id,
-                TenantSkillRow.skill_id == skill_id,
-            )
-        )
-    ).scalar_one_or_none()
+async def _row(db: AsyncSession, tenant_id: uuid.UUID, skill_id: str, *, for_update: bool = False) -> TenantSkillRow:
+    query = select(TenantSkillRow).where(
+        TenantSkillRow.tenant_id == tenant_id,
+        TenantSkillRow.skill_id == skill_id,
+    )
+    if for_update:
+        query = query.with_for_update()
+    row = (await db.execute(query)).scalar_one_or_none()
     if row is None:
         raise SkillNotFound(f"no skill {skill_id!r} for this tenant")
     return row
@@ -398,18 +397,21 @@ async def retire_skill(
     tenant_id: uuid.UUID,
     skill_id: str,
     now: datetime | None = None,
-) -> TenantSkillRow:
-    """Take a skill out of service, keeping its history."""
+) -> tuple[TenantSkillRow, str]:
+    """Return the skill and its previous status, preserving the first retirement on retries."""
+    row = await _row(db, tenant_id, skill_id, for_update=True)
+    previous = row.status
+    if previous == RETIRED:
+        return row, previous
     moment = now or datetime.now(UTC)
-    row = await _row(db, tenant_id, skill_id)
     row.status = RETIRED
     row.updated_at = moment
     await _stamp_version(db, row, retired_at=moment)
     logger.info("tenant_skill.retired", tenant_id=str(tenant_id), skill_id=skill_id, version=row.version)
-    return row
+    return row, previous
 
 
-async def delete_skill(db: AsyncSession, *, tenant_id: uuid.UUID, skill_id: str) -> bool:
+async def delete_skill(db: AsyncSession, *, tenant_id: uuid.UUID, skill_id: str) -> TenantSkillRow | None:
     """Remove a skill and, by cascade, its version history.
 
     Offered because an operator who created a skill by mistake should not have
@@ -418,11 +420,11 @@ async def delete_skill(db: AsyncSession, *, tenant_id: uuid.UUID, skill_id: str)
     the skill already steered.
     """
     try:
-        row = await _row(db, tenant_id, skill_id)
+        row = await _row(db, tenant_id, skill_id, for_update=True)
     except SkillNotFound:
-        return False
+        return None
     await db.delete(row)
-    return True
+    return row
 
 
 async def resolve_active_skills(

@@ -122,6 +122,8 @@ jobs:
             'docker-compose.yml'
             'docker-compose.prod.yml'
             'infra/compose/docker-compose.demo.yml'
+            'infra/compose/docker-compose.https.yml'
+            'infra/https/'
             'scripts/check_published_secrets.py'
             '.env.example'
             '.github/workflows/compose-smoke.yml'
@@ -208,6 +210,11 @@ jobs:
             printf '\nAISOC_VERSION=%s\n' "${AISOC_VERSION}" >> .env
           fi
           echo "Resolved AISOC_VERSION=${AISOC_VERSION}"
+
+          # Serve the stack under a name that is not localhost, the way a
+          # cloud or internal install is reached. The next-to-last step proves
+          # the API takes its browser-facing origins from this one setting.
+          printf '\nAISOC_PUBLIC_URL=https://aisoc.smoke.test\n' >> .env
 
           # `make up` runs this, and the stack now needs it to boot: with
           # ENVIRONMENT defaulting to production, ingest refuses to start
@@ -609,6 +616,77 @@ jobs:
             | sed 's/^\([[:space:]]*Password[[:space:]]\).*/\1<redacted>/'
           make doctor
           make smoke
+
+      # The install was told it lives at https://aisoc.smoke.test, the way a
+      # cloud or internal install is reached. Put the HTTPS front door in
+      # front of it and prove that the certificate its internal authority
+      # issued covers that name, that a browser trusting the root (served at
+      # /aisoc-root-ca.crt) reaches the console through it, and that plain
+      # HTTP only redirects.
+      - name: The stack lives at the address it was given, over HTTPS
+        if: steps.relevant.outputs.run == 'true' || github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          # A runner can already have listeners on 80 or 443. Let Docker allocate
+          # both host ports and keep the actual public URLs for TLS and redirects.
+          ports="$RUNNER_TEMP/smoke-ports.yml"
+          cat > "$ports" <<'YAML'
+          services:
+            https:
+              ports: !override
+                - "127.0.0.1::80"
+                - "127.0.0.1::443"
+          YAML
+          front=(docker compose -f docker-compose.yml -f infra/compose/docker-compose.https.yml -f "$ports")
+          "${front[@]}" up -d https
+          http=$("${front[@]}" port https 80)
+          https=$("${front[@]}" port https 443)
+          if [[ ! $http =~ ^127[.]0[.]0[.]1:[0-9]+$ || ! $https =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]; then
+            echo "::error::expected loopback port mappings for HTTP and HTTPS, got '$http' and '$https'"
+            exit 1
+          fi
+          probe=(curl -sS --noproxy aisoc.smoke.test
+            --connect-to "aisoc.smoke.test:80:$http"
+            --connect-to "aisoc.smoke.test:443:$https")
+          root="$RUNNER_TEMP/aisoc-root.crt"
+          for _ in $(seq 1 30); do
+            "${front[@]}" cp https:/data/caddy/pki/authorities/local/root.crt "$root" 2>/dev/null && break
+            sleep 2
+          done
+          test -s "$root" || { echo "::error::the front door never created its internal authority"; "${front[@]}" logs https | tail -40; exit 1; }
+          code=$("${probe[@]}" -o /dev/null -w '%{http_code}' --cacert "$root" --location --max-time 20 https://aisoc.smoke.test/login)
+          test "$code" = "200" || { echo "::error::the console did not answer at https://aisoc.smoke.test (HTTP $code)"; exit 1; }
+          served=$("${probe[@]}" --cacert "$root" --max-time 10 https://aisoc.smoke.test/aisoc-root-ca.crt | sha256sum | cut -d' ' -f1)
+          test "$served" = "$(sha256sum < "$root" | cut -d' ' -f1)" \
+            || { echo "::error::/aisoc-root-ca.crt does not serve the authority's root"; exit 1; }
+          location=$("${probe[@]}" -o /dev/null -w '%{redirect_url}' --max-time 10 http://aisoc.smoke.test/login)
+          test "$location" = "https://aisoc.smoke.test/login" \
+            || { echo "::error::plain HTTP did not redirect to HTTPS (got '$location')"; exit 1; }
+          echo "OK: the console answers at the install address over HTTPS, and plain HTTP redirects."
+
+      # The API's own allow-list must follow AISOC_PUBLIC_URL: a service still
+      # assuming localhost would admit http://localhost:3000 and refuse the
+      # real address. Only when the images were built from this tree; pulled
+      # images predate the commit.
+      - name: The API trusts the install address, not the loopback defaults
+        if: (steps.relevant.outputs.run == 'true' || github.event_name == 'push') && steps.dockerfile_changes.outputs.rebuild == 'true'
+        run: |
+          set -euo pipefail
+          # Prints the admitted origin, or nothing. `|| true` because a
+          # refused origin is an answer, not an error: under pipefail grep's
+          # no-match would otherwise end the step silently before the
+          # assertion that names what went wrong.
+          allowed() {
+            curl -s -o /dev/null -D - --max-time 10 -X OPTIONS http://localhost:8000/api/v1/auth/login \
+              -H "Origin: $1" -H 'Access-Control-Request-Method: POST' \
+              | tr -d '\r' | grep -i '^access-control-allow-origin:' | awk '{print $2}' || true
+          }
+          got=$(allowed https://aisoc.smoke.test)
+          test "$got" = "https://aisoc.smoke.test" \
+            || { echo "::error::the API did not admit the install address (got '$got')"; exit 1; }
+          got=$(allowed http://localhost:3000)
+          test -z "$got" || { echo "::error::the API still admits the loopback default ($got)"; exit 1; }
+          echo "OK: the API's CORS follows AISOC_PUBLIC_URL."
 
       - name: Record success summary
         if: success() && (steps.relevant.outputs.run == 'true' || github.event_name == 'push')

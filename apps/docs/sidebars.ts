@@ -31,6 +31,7 @@ const sidebars: SidebarsConfig = {
         "concepts/detections",
         "concepts/python-detections",
         "concepts/windowed-detections",
+        "concepts/lake-schema",
         "concepts/ai-estate",
         "concepts/ai-estate-discovery",
         "concepts/aisoc-agents-observed",
@@ -106,6 +107,7 @@ const sidebars: SidebarsConfig = {
         "connectors/hello-connector",
         "connectors/endpoint-decision-matrix",
         "connectors/api-coverage",
+        "connectors/scorecard",
         "connectors/universal-capture",
         "connectors/syslog-listener",
         "connectors/zyxel-usg-flex",
@@ -226,7 +228,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Detections",
-      items: ["detections/coverage", "detections/threat-informed-gaps", "detections/ai-threat-coverage", "detections/agentic-attacks", "detections/agent-decoys", "detections/custom-rule-fixtures", "detections/hello-hunt"],
+      items: ["detections/coverage", "detections/rule-status", "detections/sample-events", "detections/threat-informed-gaps", "detections/ai-threat-coverage", "detections/agentic-attacks", "detections/agent-decoys", "detections/custom-rule-fixtures", "detections/hello-hunt"],
     },
     {
       type: "category",
@@ -329,6 +331,9 @@ const sidebars: SidebarsConfig = {
         "deployment/docker",
         "deployment/walkthrough",
         "deployment/single-host",
+        "deployment/public-url",
+        "deployment/cloud",
+        "deployment/cloud-kubernetes",
         "deployment/kubernetes",
         "deployment/gcp",
         "deployment/azure",
@@ -338,7 +343,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Contributing",
-      items: ["contributing/dev-setup", "contributing/guidelines", "contributing/reproducible-builds"],
+      items: ["contributing/dev-setup", "contributing/guidelines", "contributing/translations", "contributing/reproducible-builds"],
     },
     "glossary",
   ],

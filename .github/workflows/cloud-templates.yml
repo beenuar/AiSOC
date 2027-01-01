@@ -1,0 +1,164 @@
+name: Cloud install templates
+
+# The single-machine installs people deploy into their own AWS, Azure, Google
+# Cloud and Oracle Cloud accounts (infra/cloud/). These run on somebody
+# else's bill the first time anyone tries them, so each template is checked
+# by its own cloud's tooling here, and the four are checked against the
+# release and against each other by scripts/check_cloud_templates.py.
+#
+# Paths-filtered: nothing outside infra/cloud/, the gate, VERSION (which the
+# templates must install) and this file changes what is checked, and each
+# run is paid for.
+
+on:
+  pull_request:
+    paths:
+      - "infra/cloud/**"
+      - "infra/compose/docker-compose.https.yml"
+      - "infra/https/**"
+      - "scripts/check_cloud_templates.py"
+      - "scripts/k8s_secrets.py"
+      - "infra/helm/aisoc/**"
+      - "VERSION"
+      - ".github/workflows/cloud-templates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/cloud/**"
+      - "infra/compose/docker-compose.https.yml"
+      - "infra/https/**"
+      - "scripts/check_cloud_templates.py"
+      - "scripts/k8s_secrets.py"
+      - "infra/helm/aisoc/**"
+      - "VERSION"
+      - ".github/workflows/cloud-templates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Supersede a pull request's own earlier runs; never supersede a push.
+  # Gate: scripts/check_workflow_concurrency.py
+  group: cloud-templates-${{ github.ref }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  agree:
+    name: Cloud templates install this release and ask the same questions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --quiet pyyaml 'cfn-lint>=1,<2' shellcheck-py
+      - name: Self-test (gate is not vacuous)
+        run: python3 scripts/check_cloud_templates.py --self-test
+      - name: The four templates agree
+        run: python3 scripts/check_cloud_templates.py
+      - name: AWS CloudFormation lints clean
+        run: cfn-lint infra/cloud/aws/aisoc-single.yaml
+      - name: The shared first-boot installer passes ShellCheck
+        run: shellcheck infra/cloud/bootstrap/aisoc-cloud-init.sh
+      - name: The Kubernetes installer passes ShellCheck
+        run: shellcheck infra/cloud/kubernetes/install.sh
+      - name: The HTTPS front door's Caddyfile is valid
+        # Through the same entrypoint the front door runs, for a list of
+        # addresses (the comma form every service reads) and for one.
+        run: |
+          set -euo pipefail
+          for urls in "https://10.20.0.5,https://aisoc.corp.internal" "https://10.20.0.5"; do
+            echo "AISOC_PUBLIC_URL=$urls"
+            docker run --rm \
+              -e AISOC_PUBLIC_URL="$urls" \
+              -v "$PWD/infra/https/Caddyfile:/etc/caddy/Caddyfile:ro" \
+              -v "$PWD/infra/https/entrypoint.sh:/etc/caddy/entrypoint.sh:ro" \
+              --entrypoint /bin/sh \
+              caddy:2-alpine /etc/caddy/entrypoint.sh validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+
+  terraform:
+    name: Terraform validates — ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [gcp, oci, aws/kubernetes, azure/kubernetes, gcp/kubernetes, oci/kubernetes]
+    defaults:
+      run:
+        working-directory: infra/cloud/${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: "1.15"
+          terraform_wrapper: false
+      - run: terraform fmt -check
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  # The Kubernetes installer's values, through the real chart. A Helm values
+  # file merges over the chart's defaults, so what the installer writes is
+  # only half the answer: this renders both together for each cloud and
+  # choice, checks the objects against the Kubernetes schema, and checks the
+  # defaults the installer removes are gone.
+  kubernetes-install:
+    name: Kubernetes installer renders through the chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.18.5
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --quiet pyyaml
+      - name: Fetch chart dependencies
+        run: |
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm repo update
+          helm dependency build infra/helm/aisoc
+      - name: Fetch kubeconform
+        run: |
+          set -euo pipefail
+          curl -sSLo /tmp/kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp
+      - name: Render each cloud and choice, and validate it
+        env:
+          AISOC_DB_OWNER_PASSWORD: not-a-real-password
+        run: |
+          set -euo pipefail
+          i=0
+          while read -r cloud lb args; do
+            i=$((i + 1)); out="/tmp/render-$i"
+            # shellcheck disable=SC2086
+            bash infra/cloud/kubernetes/install.sh --cloud "$cloud" --db-host db.internal \
+              --render-to "$out" --lb-address "$lb" $args
+            helm template aisoc infra/helm/aisoc --namespace aisoc -f "$out/aisoc.yaml" > "$out/chart.yaml"
+            /tmp/kubeconform -strict -summary -skip Certificate,Issuer "$out/chart.yaml" "$out/redis.yaml"
+            python3 - "$out/chart.yaml" <<'PY'
+          import sys, yaml
+          docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+          ing = next(d for d in docs if d["kind"] == "Ingress")
+          ann = ing["metadata"].get("annotations") or {}
+          assert "cert-manager.io/cluster-issuer" not in ann, ann
+          assert "nginx.ingress.kubernetes.io/enable-cors" not in ann, ann
+          assert ing["spec"]["tls"][0]["secretName"] == "aisoc-tls"
+          cfg = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-config"))
+          assert cfg["data"]["AISOC_PUBLIC_URL"].startswith("https://"), cfg["data"].get("AISOC_PUBLIC_URL")
+          jobs = [d for d in docs if d["kind"] == "Job" and "migrat" in d["metadata"]["name"]]
+          assert jobs, "runMigrations did not render the migrations job"
+          print("ok:", cfg["data"]["AISOC_PUBLIC_URL"])
+          PY
+          done <<'CASES'
+          aws internal-aisoc-1.eu-west-2.elb.amazonaws.com --ha
+          azure 10.40.0.50 --hostname aisoc.corp.internal
+          gcp 10.40.0.60
+          oci 203.0.113.7 --access public --allowed-cidr 203.0.113.0/24 --hostname soc.example.org --tls letsencrypt
+          CASES

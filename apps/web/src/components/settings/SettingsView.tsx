@@ -8,7 +8,7 @@
  *   - Workspace      Tenant / org-level metadata.
  *   - Integrations   Connectors managed via the connectorsApi.
  *   - API keys       Programmatic access (demo).
- *   - Notifications  Per-device Web Push preferences and workspace Slack alerts.
+ *   - Notifications  Per-device Web Push preferences and workspace Slack and Teams alerts.
  *   - Appearance     Theme, density, motion (localStorage).
  *   - Audit log      Recent settings/security events (demo).
  *   - About          Build, license, support links.
@@ -53,8 +53,11 @@ import { BrandingPanel } from './BrandingPanel';
 import { RetentionPanel } from './RetentionPanel';
 import { RulePacksPanel } from './RulePacksPanel';
 import { DelegationsPanel } from './DelegationsPanel';
+import { UpdateNotice } from './UpdateNotice';
+import { ComponentVersions } from './ComponentVersions';
 import { LanguagePanel } from './LanguagePanel';
 import { SlackNotificationsPanel } from './SlackNotificationsPanel';
+import { TeamsNotificationsPanel } from './TeamsNotificationsPanel';
 import { useLocale } from '@/components/i18n/LocaleProvider';
 import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
 import { useConsoleVersion } from '@/hooks/useConsoleVersion';
@@ -1387,7 +1390,7 @@ function NotificationsPanel() {
     <div>
       <PanelHeader
         title="Notifications"
-        description="Configure alert delivery to this device and to Slack."
+        description="Configure alert delivery to this device, to Slack and to Microsoft Teams."
       />
       <div className="space-y-3 px-6 py-5">
         <Toggle
@@ -1430,6 +1433,7 @@ function NotificationsPanel() {
           </p>
         </div>
         <SlackNotificationsPanel />
+        <TeamsNotificationsPanel />
         <Toggle
           label="Alert sounds"
           description="Play a short tone when a critical alert arrives."
@@ -2041,6 +2045,12 @@ function AboutPanel() {
         <InfoTile label="Build" value="Self-hosted • Docker Compose" />
         <InfoTile label="License" value="AGPL-3.0" />
         <InfoTile label="Source" value="github.com/beenuar/AiSOC" mono />
+      </div>
+      <div className="border-t border-gray-800 px-6 py-4">
+        <UpdateNotice />
+      </div>
+      <div className="border-t border-gray-800 px-6 py-4">
+        <ComponentVersions consoleVersion={version} />
       </div>
       <div className="border-t border-gray-800 px-6 py-5 text-sm text-gray-400">
         <p>

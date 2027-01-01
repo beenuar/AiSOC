@@ -237,8 +237,16 @@ def _url_is_internal(node: ast.AST, module: ast.Module) -> bool:
     return False
 
 
+#: Header names that carry a credential the far side checks. ``Authorization``
+#: is the API's general path. ``X-AiSOC-Service-Token`` is the only credential
+#: the API's service-only playbook routes read (`/api/v1/playbook-steps/*`):
+#: they refuse a session outright, so a caller there has nothing else to send.
+#: A header that only names a tenant, such as ``X-Tenant-ID``, is not here.
+_CREDENTIAL_HEADERS = frozenset({"authorization", "x-aisoc-service-token"})
+
+
 def _carries_credential(call: ast.Call, module: ast.Module) -> bool:
-    """Whether this request passes an Authorization header.
+    """Whether this request passes a credential header (see ``_CREDENTIAL_HEADERS``).
 
     Resolved one level through a ``_headers()``-shaped helper, because every
     service that does this correctly factors the credential into one, and a
@@ -249,7 +257,8 @@ def _carries_credential(call: ast.Call, module: ast.Module) -> bool:
         return False
 
     if any(
-        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() == "authorization" for sub in ast.walk(headers)
+        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() in _CREDENTIAL_HEADERS
+        for sub in ast.walk(headers)
     ):
         return True
 
@@ -261,7 +270,7 @@ def _carries_credential(call: ast.Call, module: ast.Module) -> bool:
             for node in ast.walk(module):
                 if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name:
                     if any(
-                        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() == "authorization"
+                        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() in _CREDENTIAL_HEADERS
                         for sub in ast.walk(node)
                     ):
                         return True
@@ -293,7 +302,7 @@ def _carries_credential(call: ast.Call, module: ast.Module) -> bool:
                 for t in node.targets
             ):
                 if any(
-                    isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() == "authorization"
+                    isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.lower() in _CREDENTIAL_HEADERS
                     for sub in ast.walk(node)
                 ):
                     return True

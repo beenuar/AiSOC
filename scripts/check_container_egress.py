@@ -429,6 +429,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except (RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"ERROR: the probe could not run: {exc}", file=sys.stderr)
+        # An exit status alone names no cause: 125 from `docker run` is the
+        # same number for a registry refusal, a name clash and a broken
+        # daemon. Docker's own words are the diagnosis.
+        reason = (getattr(exc, "stderr", None) or "").strip()
+        if reason:
+            print(f"docker said: {reason}", file=sys.stderr)
         return 2
 
     mode = "negative control" if args.negative_control else "egress probe"

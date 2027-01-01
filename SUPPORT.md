@@ -46,7 +46,10 @@ score, and anything it cannot compute from your events says so.)
 If you've found a reproducible bug, open a [Bug report](https://github.com/beenuar/AiSOC/issues/new?template=bug_report.yml).
 Please include:
 
-- AiSOC `VERSION` (from `VERSION` or the `/api/v1/version` endpoint)
+- AiSOC `VERSION` (from `VERSION` or the `/api/v1/system/version` endpoint)
+- The support bundle: **Settings, About, Download support bundle**. It holds every
+  component's version and state and your connectors' health, and no
+  configuration values, credentials or telemetry
 - Deployment path (Docker Compose / Render / Fly.io / Helm / Terraform / installer)
 - Exact reproduction steps
 - Logs from the failing service (`docker compose logs --tail=200 <service>`)

@@ -1,0 +1,60 @@
+###############################################################################
+# AiSOC: HTTPS front door for an install reached over a network
+#
+#   docker compose -f docker-compose.yml \
+#     -f infra/compose/docker-compose.https.yml up -d
+#
+# or `make up-https`. Set AISOC_PUBLIC_URL first, to the https:// addresses
+# people open the console at (an IP, an internal name, or both); see
+# apps/docs/docs/deployment/public-url.md.
+#
+# What it adds: one Caddy container publishing 443 (and 80, which only
+# redirects) in front of the console. The console itself stays bound to
+# loopback, and everything else is reached through the console's same-origin
+# proxy, so this is the only port a browser needs.
+#
+# Certificates: by default Caddy's internal authority issues one for exactly
+# the names and IPs in AISOC_PUBLIC_URL, which works with no domain and no
+# internet access. Browsers warn until its root is trusted; it is served at
+# https://<address>/aisoc-root-ca.crt. To use your own certificate, put
+# cert.pem and key.pem in AISOC_TLS_CERT_DIR and set
+# AISOC_TLS="/certs/cert.pem /certs/key.pem".
+###############################################################################
+
+services:
+  https:
+    image: caddy:2-alpine
+    # Rewrites AISOC_PUBLIC_URL into the address list Caddy reads, then runs
+    # Caddy; see infra/https/entrypoint.sh.
+    entrypoint: ["/bin/sh", "/etc/caddy/entrypoint.sh"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "${AISOC_HTTPS_BIND_ADDR:-0.0.0.0}:443:443"
+      - "${AISOC_HTTPS_BIND_ADDR:-0.0.0.0}:80:80"
+    environment:
+      # Required here: without it the certificate would name localhost, which
+      # is the one address no other machine can use.
+      AISOC_PUBLIC_URL: "${AISOC_PUBLIC_URL:?set AISOC_PUBLIC_URL to the https:// address people open the console at}"
+      AISOC_TLS: "${AISOC_TLS:-internal}"
+    volumes:
+      - ./infra/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/https/entrypoint.sh:/etc/caddy/entrypoint.sh:ro
+      - ${AISOC_TLS_CERT_DIR:-./infra/https/certs}:/certs:ro
+      - https-data:/data
+    networks:
+      - aisoc
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  https-data:

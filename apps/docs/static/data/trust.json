@@ -13,9 +13,9 @@
     "synthetic": true
   },
   "benchmark": {
-    "agentVersion": "v25.1.0",
-    "commit": "53e58c3f",
-    "date": "2026-12-29",
+    "agentVersion": "v25.4.0",
+    "commit": "b3883ed9",
+    "date": "2027-01-01",
     "kind": "substrate",
     "mitreAccuracy": 0.97
   },
@@ -34,7 +34,7 @@
     "executable": 3525,
     "onDisk": 7410
   },
-  "gateScripts": 160,
+  "gateScripts": 162,
   "regenerateWith": "python3 scripts/build_trust_page.py",
   "requiredChecks": {
     "branch": "main",

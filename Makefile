@@ -55,7 +55,10 @@ PROFILE_ARG := $(if $(PROFILE),--profile $(PROFILE),)
 # accurate as written — the API publishes on 127.0.0.1:8000 of this host — and
 # a console URL behind a reverse proxy says nothing about where the API port
 # is, so deriving one from the other would trade a wrong address for a guess.
-CONSOLE_URL = $(shell sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r')
+#
+# AISOC_CONSOLE_URL when set, else the first address in AISOC_PUBLIC_URL (the
+# one setting an install names its address in).
+CONSOLE_URL = $(shell v=$$(sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r'); [ -n "$$v" ] || v=$$(sed -n 's/^AISOC_PUBLIC_URL=//p' .env 2>/dev/null | tail -n1 | tr -d '\r' | cut -d, -f1 | tr -d ' ' | sed 's:/*$$::'); printf '%s' "$$v")
 #
 # The port the console was actually published on, which is not always
 # 3000. `scripts/resolve_port_conflicts.py` moves a published port when
@@ -79,7 +82,7 @@ CONSOLE_URL = $(shell sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | tail 
 CONSOLE_PORT = $(shell grep -m1 'web: 3000 was in use, published on' docker-compose.ports.yml 2>/dev/null | tr -cd '0-9 ' | tr ' ' '\n' | grep -v '^$$' | tail -n1)
 console_url = $(if $(strip $(CONSOLE_URL)),$(strip $(CONSOLE_URL)),http://localhost:$(if $(strip $(CONSOLE_PORT)),$(strip $(CONSOLE_PORT)),3000))
 
-.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-tls up-offline _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
+.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-tls up-https up-offline _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
         bootstrap ingest-token api-token test test-unit test-integration test-e2e stats papers \
         papers-install demo-script replay-eval replay-eval-verify \
         upgrade llm-reload _schema_guard _wait_postgres _upgrade_backup _migrate
@@ -286,6 +289,21 @@ up-tls: env _ports _refresh _schema_guard
 	@echo "  Console:  $(console_url)"
 	@echo "  API:      http://localhost:8000"
 	@echo "  Datastores: TLS only, certificates from pki-init"
+	@echo ""
+
+# An install people reach over a network: the console behind an HTTPS front
+# door whose certificate covers exactly the addresses in AISOC_PUBLIC_URL
+# (an IP, an internal name, or both; no domain or internet access needed).
+# See infra/compose/docker-compose.https.yml.
+up-https: COMPOSE = docker compose -f docker-compose.yml $(shell test -f docker-compose.ports.yml && printf -- '-f docker-compose.ports.yml') -f infra/compose/docker-compose.https.yml
+up-https: env _ports _refresh _schema_guard
+	@test -n "$$(sed -n 's/^AISOC_PUBLIC_URL=//p' .env 2>/dev/null | tail -n1)" || { \
+	  echo "Set AISOC_PUBLIC_URL in .env to the https:// address people open the console at, e.g. AISOC_PUBLIC_URL=https://10.20.0.5"; exit 1; }
+	$(COMPOSE) up -d
+	@$(MAKE) --no-print-directory _wait COMPOSE="$(COMPOSE)"
+	@echo ""
+	@echo "  Console:  $(console_url)"
+	@echo "  Trust this install's certificate authority: $(console_url)/aisoc-root-ca.crt"
 	@echo ""
 
 # Uses an Ollama already listening on the host. The bundled one is not started

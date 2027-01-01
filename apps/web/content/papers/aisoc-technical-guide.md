@@ -2,8 +2,8 @@
 title: "AiSOC Technical Guide"
 subtitle: "Install, operate and integrate — on a workstation and on a server"
 author: "AiSOC project"
-version: "v1.11"
-date: "2026-11-28"
+version: "v1.14"
+date: "2027-01-01"
 license: "AGPL-3.0 (same as the AiSOC project)"
 abstract: |
   A complete operator's guide to AiSOC: installing it on a laptop and on a
@@ -695,6 +695,208 @@ console name the failure rather than invent an investigation — the same
 discipline the CORE attack-graph `503` above shows.*
 
 ---
+
+### Updates in v25.4.0
+
+**Detections in the open.** Every rule on disk is now listed on the docs
+page *Make a rule fire* with its status: executable, cannot fire (the engine
+loads it but it matches a field nothing emits), or not executable, with the
+reason. It is generated from the same code the truth table uses, and CI fails
+a change that leaves it stale. A pull request that changes a rule gets a
+report naming each rule it touched and whether it fires on its positive
+sample and stays quiet on its negative one. A sample event index lists the
+connectors that ship a real-shaped event to write fixtures against, and the
+ones that still need one.
+
+**Triage from the keyboard.** In the alert queue, with an alert selected,
+`A` assigns it to you, `E` escalates it one severity level and `C` resolves it
+and moves to the next. Each is a real write, and the line above the queue
+reports what the server said, including a refusal when someone else claimed
+the alert first.
+
+**What is running, and a file to attach.** Settings > About lists every
+service the API can reach and the version each reported. A service that does
+not answer reads Unreachable with the reason, and is never given another
+part's version, because a mismatch is what the list is for. One button saves a
+support bundle (versions, component state, the update check and connector
+health, with no configuration values, credentials or telemetry); another
+saves an anonymous usage report, which nothing sends anywhere.
+
+![Settings > About with the component list](apps/web/public/screenshots/about-components.png)
+
+*Captured with only the API and its database running, so the other services
+read Unreachable, with the error, and no version.*
+
+**More of the console in twelve languages.** The investigation queue and the
+dashboard's SOC overview are translated; the dashboard's funnel, efficiency
+and pipeline panels are still English. A translation guide explains how to
+fix a string or add a language.
+
+![The investigation queue in Hindi](apps/web/public/screenshots/queue-hindi.png)
+
+*The same deployment with the console switched to Hindi. The account has no
+alerts, so the queue explains why it is empty.*
+
+**For people building on it.** A connector scorecard shows each connector's
+tests, paging test, sample, setup page and owner, all read from the tree. The
+event lake's schema is documented from its DDL, with eight tenant-scoped
+hunting queries that are executed against that DDL in tests. Threat intel
+feeds report how fresh their newest indicator is. The model guide maps
+hardware to a model and says plainly that latency has not been measured. The
+per-tenant spend limits, long enforced, are now documented. Text colours meet
+WCAG 2.2 AA contrast in both themes, printing a page leaves out the console
+around it, and the client SDKs now carry the product's version, 25.4.0.
+
+### Updates in v25.3.0
+
+**Your own cloud.** AiSOC can now be installed into your own AWS, Azure,
+Google Cloud or Oracle Cloud account from one template per cloud. Each asks
+the same questions (size, private or public, the network range allowed in, an
+optional host name, the first administrator), builds one machine in your
+network, and installs this release behind HTTPS on that machine's own
+address. A domain is not needed: with only an IP address, the front door
+issues a certificate from its own authority and serves the root certificate
+for download from the install. For larger deployments, a Terraform module per
+cloud creates a managed Kubernetes cluster (EKS, AKS, GKE or OKE) and a
+managed PostgreSQL with TLS required, and one installer puts AiSOC on it. The
+templates are validated in CI; none had been applied in a real account by the
+project when this release shipped.
+
+All of that rests on **one install address**, `AISOC_PUBLIC_URL`: the
+addresses people open the console at. Console links, every service's CORS
+list, passkeys and the OAuth callback derive from it, and a CI gate fails if a
+service that needs it does not receive it. Passkeys need a host name, so an
+install reached only by IP says why they are unavailable.
+
+**Twelve console languages.** Spanish, German, Portuguese, Italian, Russian,
+Hindi, Chinese (Simplified), Japanese and Korean join English, Arabic and
+French. Each covers the sidebar, the alerts and cases queues, hunting and the
+MSSP dashboard; the rest of the console is still English, and the language
+panel says so in each language.
+
+![The language panel, in Japanese](apps/web/public/screenshots/console-languages.png)
+
+*Captured on this release's tree with the console switched to Japanese. Each
+language shows how many of the catalogue's strings it covers; Arabic leaves
+its settings labels in English on purpose, to exercise the fallback.*
+
+![The MSSP portfolio page in Japanese](apps/web/public/screenshots/console-japanese.png)
+
+*The same deployment's MSSP portfolio in Japanese. This account manages no
+tenants, so the page explains why it is empty rather than showing a table.*
+
+**Update notices, if you allow them.** Naming a release feed in
+`AISOC_UPDATE_CHECK_URL` lets the API ask it at most once a day whether a
+newer release is out, and Settings > About shows the answer. It is empty by
+default because an install contacts nobody unless its operator says where.
+
+![Settings > About with update checks off](apps/web/public/screenshots/update-check.png)
+
+*With no feed named, About says the check is off and how to turn it on,
+rather than claiming the install is up to date.*
+
+### Updates in v25.2.0
+
+**AI attack agents.** An attack run by an autonomous AI agent has a shape a
+person and a scanner do not: bursts of requests separated by the seconds a
+model spends thinking, and blocked payloads that come back re-encoded moments
+later. Fusion scores each source for that tempo and tells the three apart. The
+**AI Attack Agents** page lists the sources that showed it and every alert they
+caused, then follows what agents are reported doing once inside: a web shell
+upgrade chain, tooling installed by a web server, rotating callback endpoints,
+a first call to a model API, credentials and privileges granted in a burst,
+and a decoy's hostname used later.
+
+![The AI Attack Agents page on a deployment with no web telemetry connected](apps/web/public/screenshots/ai-attack-agents.png)
+
+*Captured on v25.2.0 with no web request source connected, so every count is
+zero and the page says what to connect to fill it: a WAF, CDN or web
+access-log connector, with JA4 or JA3 fingerprints where the source has them.*
+
+Containment can act at machine speed. It is chosen per tenant and per
+scenario, **off by default**, stands down inside a signed authorised-test
+scope, records whether it was faster than the agent, and lifts its blocks when
+they expire. A triage verdict whose own text carries instructions is
+quarantined, and MCP tool poisoning is caught in tool schemas, annotations and
+hidden characters.
+
+The **executive briefing** answers four questions from the tenant's own rows:
+were we attacked by AI agents, did we stop them and how fast, what would an
+agent reach first, and are our own AI tools a way in. Anything that could not
+be measured says so. A readiness score over seven dimensions (see, detect,
+deceive, contain, reduce exposure, govern our own AI, practise) sits beside
+it, each levelled 0 to 3 with its evidence and next step, and is also served
+at `GET /api/v1/agentic/maturity`.
+
+![The executive briefing on the same deployment](apps/web/public/screenshots/ai-attack-agents-briefing.png)
+
+*"Not measured" is a state: no source was scored and no exposed asset was
+discovered, so time to contain and reach are not shown as zero.*
+
+The **training lab** holds drills on what an AI attack agent looks like and
+what to do about it. Its scenarios are synthetic and labelled as such; to
+replay your own closed incidents, use training mode.
+
+![The training lab's scenarios](apps/web/public/screenshots/ai-attack-agents-lab.png)
+
+**Exposure.** What an AI attack agent would find is re-read on a schedule,
+exposed services that answer without a login are checked, API endpoints nobody
+declared are found, and internet-facing assets are ranked by what an agent
+gains from them.
+
+**Microsoft Teams alerts.** Under **Settings, Notifications**, an
+administrator can post alerts at or above a minimum severity, optionally only
+from chosen detection rules or connector types, to a Teams channel through a
+Workflows webhook. An alert notifies once, and once more if its severity rises
+across the threshold. Delivery is queued with the alert write and retried on
+timeouts, 429s and 5xx responses; the panel shows the last outcome and how
+many are waiting. The webhook URL is encrypted, never returned and never
+logged, and only Workflows hosts are accepted. Slack threshold alerts work the
+same way beside it.
+
+![The Microsoft Teams notifications panel, not yet configured](apps/web/public/screenshots/teams-notifications.png)
+
+**Connectors and console.** Acronis Cyber Protect Cloud for MSPs maps each
+Acronis customer to one AiSOC tenant and drops anything unmapped; Zyxel USG
+FLEX syslog is parsed in both of Zyxel's remote formats; JumpCloud reads past
+the first 200 events and ServiceNow to the end of each poll window. The
+**Hosts** page lists every host that sent telemetry, alerting or not, with the
+collectors that relayed it, and flags a registered host that has gone silent.
+It is built from the event lake, so it needs the `full` profile. The console
+can be switched to French per user; navigation and the most used screens are
+translated and the rest stay in English for now.
+
+**Audit history.** Remediation and watchlist policy, sandbox consent, chat
+retention, TAXII publication, source writeback, marketplace installs, MCP
+registrations, detection proposal decisions, retro-hunt and phishing opt-ins,
+and every confirmed playbook change now write their own audit events, and rows
+two people could save at once are locked.
+
+### Updates in v24.3.0 to v25.1.0
+
+- **v25.1.0, the wiring release.** Every call one service makes to another
+  was compared with the routes the far side serves. Natural-language hunting,
+  the effective-permissions lookup, manager-verification links and ChatOps
+  timeline notes had been calling paths that did not exist, and now reach
+  them. The actions service has its own credential, scoped to adding case
+  notes. CrowdSec and Jamf Pro connectors were added.
+- **v25.0.0, deployment hardening.** The agents service gets its own workload
+  credential at installation, bound to the tenants it may act for, instead of
+  a shared secret. A connector credential marked `telemetry` can never start a
+  response action. `make up-offline` runs with no route to the internet except
+  the destinations an operator allows, and `make up-tls` runs Postgres, Redis
+  and Kafka on mutually authenticated TLS. Administrators can record **expected
+  activity** (who is expected to do what, to which targets), which triage
+  checks before the model runs and which never closes an alert by itself.
+  Two API changes are breaking; `CHANGELOG.md` lists both.
+- **v24.5.0, throughput.** Fusion consumes in batches, ingest batches and
+  compresses its Kafka writes, and per-tenant switches control whether
+  playbook actions and SIEM write-back execute, without a restart.
+- **v24.4.0.** A draft playbook can be rehearsed against a real alert before
+  it is saved, and the Helm chart was brought up on a real cluster, which found
+  and fixed five services whose ports did not match their images.
+- **v24.3.0.** An endpoint's security posture reaches triage through its
+  hostname, and a CVE no longer raises an alert on its CVSS score alone.
 
 ### Updates in v24.2.0
 

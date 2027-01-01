@@ -71,7 +71,9 @@ either.
 | `AISOC_CREDENTIAL_KEY_ROTATION_FROM` | _empty_ | Comma-separated previous keys, accepted for decryption only, for zero-downtime rotation. |
 | `AISOC_SERVICE_TOKEN` | _empty_ | Shared bearer for service-to-service calls. The API **sends** it when proxying the connector catalog and "Test connection" to `services/connectors`, which **verifies** it — so a value set on one side only is a 401 the wizard reports as a failed connection test. `make env` generates one and compose passes it to both. |
 | `AISOC_CONNECTORS_SERVICE_TOKEN` | _empty_ | Per-service override for the above, if you would rather not share one secret. |
-| `AISOC_CONSOLE_URL` | `http://localhost:3000` | Base URL `make bootstrap` prints as the sign-in address. Set it to the address operators actually browse to — any non-localhost deployment otherwise prints the wrong one beside a credential shown exactly once. |
+| `AISOC_PUBLIC_URL` | Compose: `http://localhost:3000` (and `:3001`, `127.0.0.1`) | The addresses people open the console at, comma-separated, first one canonical. Console links, CORS, passkeys and the OAuth callback derive from it. Set it for every install (the API warns at startup without it); see [Install address](public-url.md). |
+| `AISOC_CONSOLE_URL` | first `AISOC_PUBLIC_URL` entry | Only when links should use a different address than the first `AISOC_PUBLIC_URL` entry. `make bootstrap` prints it as the sign-in address. |
+| `AISOC_UPDATE_CHECK_URL` | _empty_ (off) | A release feed the API may ask, at most once a day, whether a newer AiSOC is out; Settings > About shows the answer. GitHub's is `https://api.github.com/repos/beenuar/AiSOC/releases/latest`, or use a mirror. Empty means never ask: an install contacts nobody unless you name where. Subject to `AISOC_AIRGAPPED` and its allowlist. |
 | `POSTGRES_PASSWORD` | _empty_ | Postgres **owner** role. Owns every table and applies the migration chain; no service connects as it. `make env` generates one. |
 | `AISOC_APP_DB_PASSWORD` | _empty_ | Postgres **runtime** role (`aisoc_app`), DML only so the row-level-security policies apply to it. `make env` generates one. |
 | `REDIS_PASSWORD` | _empty_ | Redis AUTH password. `REDIS_URL` references it rather than repeating it, so rotating one rotates both. `make env` generates one. |
@@ -154,9 +156,9 @@ Source: [`services/api/app/services/siem_writeback.py`](https://github.com/beenu
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PASSKEY_RP_ID` | `localhost` | Relying-party ID — must match the eTLD+1 of the PWA origin (no scheme, no port) |
+| `PASSKEY_RP_ID` | host of the first `AISOC_PUBLIC_URL` entry with a name | Relying-party ID: must match the eTLD+1 of the PWA origin (no scheme, no port). Empty on an install reached only by IP, where passkeys are unavailable |
 | `PASSKEY_RP_NAME` | `AiSOC` | Display name shown in the OS passkey prompt |
-| `PASSKEY_RP_ORIGINS` | `http://localhost:3000,http://localhost:3001` | Comma-separated list of allowed origins |
+| `PASSKEY_RP_ORIGINS` | the `AISOC_PUBLIC_URL` entries with a host name | Comma-separated list of allowed origins |
 | `PASSKEY_CHALLENGE_TTL_SECONDS` | `300` | Lifetime of a single ceremony challenge |
 
 ### SSO — OIDC
@@ -339,7 +341,7 @@ Source: [`services/agents/app/`](https://github.com/beenuar/AiSOC/tree/main/serv
 | `API_SERVICE_URL` / `API_URL` | `http://api:8000` | URL of the FastAPI service |
 | `REALTIME_URL` | `http://realtime:8086` | Realtime service URL for streaming agent traces |
 | `REALTIME_INTERNAL_TOKEN` / `INTERNAL_TOKEN` | — | Shared secret matching the API/realtime services |
-| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files. The Helm chart sets `/tmp/playbooks`, which is local to one pod and lost with it; mount a shared volume and point this at it to keep edits. |
+| `PLAYBOOK_STORE_DIR` | `/data/playbooks` | Filesystem path for executable playbook DSL files. The Helm chart sets `/tmp/playbooks`, which is local to one pod and lost with it; mount a shared volume and point this at it to keep edits. The directory also holds `changes.json`, the confirmed playbook changes waiting to reach the tenant's audit history; it empties as the API accepts them, and keeping it on the same volume as the index keeps an undelivered change from being lost with the pod. |
 | `PLAYBOOK_PACK_ROOT` | `/data/playbook-packs` | Root directory for community playbook packs |
 | `ATTCK_DATA_PATH` | — | Path to a local MITRE ATT&CK STIX bundle (falls back to the bundled snapshot). The Helm chart sets `/tmp/enterprise-attack.json`. |
 | `AISOC_ATTCK_CDN_FETCH` | _off_ | Allow the startup corpus load to fetch the full ATT&CK bundle from `raw.githubusercontent.com` when no file is present at `ATTCK_DATA_PATH`. Off by default: the lifespan runs on every start, so leaving it on would make an unconfigured deployment — including an air-gapped one — reach the internet before serving a request. With it off the service loads the bundled snapshot. |

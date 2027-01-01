@@ -58,6 +58,17 @@ both themes.
 | `text-fg-subtle` | Timestamps, helper text. |
 | `text-fg-inverse` | Text on light buttons (rare). |
 
+### Contrast is tested
+
+Every `text-fg-*` token reads at 4.5:1 or better (WCAG 2.2 AA for body text)
+on every `bg-surface-*` token, in both themes.
+[`apps/web/src/test/themeContrast.test.ts`](https://github.com/beenuar/AiSOC/blob/main/apps/web/src/test/themeContrast.test.ts)
+reads the tokens out of `globals.css` and computes the ratios, because axe's
+contrast rule cannot resolve CSS variables under jsdom. If you change a token
+and the test fails, change the colour, not the threshold. It covers the
+tokens only: a component that hardcodes a Tailwind grey is outside it, which
+is one more reason to migrate to the tokens.
+
 ## Migrating a component
 
 1. Replace `bg-gray-900` / `bg-gray-950` / `bg-[#…]` chrome backgrounds with

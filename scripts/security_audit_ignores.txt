@@ -135,13 +135,17 @@
 #
 # So the residual risk this entry described does not exist: the fix is not
 # merely available, it is already what installs. Deleted.
-pnpm|GHSA-vfj7-8cjw-p6xm|No patched version exists: npm's latest braces is 3.0.3 and the advisory affects <=3.0.3. Stack-exhaustion DoS (CWE-674) triggered by expanding a deeply nested glob pattern. Reached only transitively through chokidar and micromatch, which are build tooling; neither is a direct dependency of any package here, and the patterns they expand come from this repository's own build configuration rather than from user input. No runtime route accepts a glob.|2026-12-31
 
 # ── 2026-10-06 security-bump PR — unfixable-upstream carry-forward ──────────
 # Verbatim from OSV on 2026-10-06: both advisories have NO first_patched_version.
 # braces is a transitive dev/test-tree dep (jest/micromatch lineage); the repo
 # pins overrides but there is nothing to override TO yet.
-pnpm|CVE-2026-93687|braces <=3.0.3; OSV GHSA-vfj7-8cjw-p6xm shows no patched release (current is newest); transitive test-tree dep; re-check monthly|2027-01-04
+# ── 2027-01-01 — braces: the advisory was withdrawn ──────────────────────────
+# GHSA-vfj7-8cjw-p6xm (CVE-2026-93687), suppressed twice above under its two
+# ids, is now listed by OSV as "Withdrawn Advisory ... not a practically
+# exploitable vulnerability", and `pnpm audit` no longer reports it. One of the
+# two entries had just expired and was failing validate-ignores. Both deleted:
+# there is nothing left to suppress.
 pnpm|CVE-2026-97058|sprintf-js: GHSA-hp3w-g68c-fv3c affects <=1.1.3 with first_patched_version null, and npm's latest IS 1.1.3, so no fixed release exists to move to. Both lockfiles resolve 1.0.3, transitive via js-yaml in jest/build tooling and fed only this repo's own format strings. Re-check monthly: delete when a release above 1.1.3 ships|2027-01-04
 # A node-forge entry stood here under the CVE alias (CVE-2026-85393) alongside
 # the GHSA form further up, both carried as "no patched release". Removed
@@ -302,3 +306,15 @@ pnpm|GHSA-qx47-vpjg-465w|domutils 3.x find()/findAll() cost under Docusaurus bui
 pnpm|GHSA-4x64-245j-54h4|css-what 6.x selector re-emission under Docusaurus build tooling only (css-select, cheerio-select, svgo); no consumer accepts 8.x; selectors are the repository's own|2027-01-31
 pnpm|GHSA-2xp8-p559-r942|css-what 6.x parser stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
 pnpm|GHSA-9j36-46c5-8qff|css-what 6.x serializer stack depth under Docusaurus build tooling only; no consumer accepts 8.x; selectors are the repository's own|2027-01-31
+
+# ── 2026-12-30 two html-minifier-terser advisories, no patched release ──────
+# GHSA-8hjf-fpv2-qp3w (quadratic processing time on crafted input) and
+# GHSA-fqqw-8w82-9whr (escaped template delimiters decoded by minification)
+# cover html-minifier-terser <= 8.0.0 with no patched version published.
+# Traced with `pnpm why -r` against this lockfile: the only copy is 7.2.0, a
+# peer of minimizer-webpack-plugin under @docusaurus/core in @aisoc/docs. It
+# minifies the docs site's own generated HTML at build time; nothing ships it
+# and nothing feeds it outside input. Retire both when a patched release or a
+# Docusaurus that drops it lands.
+pnpm|GHSA-8hjf-fpv2-qp3w|html-minifier-terser 7.2.0 quadratic time on crafted input, Docusaurus docs build only, minifies the repository's own HTML; no patched release exists|2027-01-31
+pnpm|GHSA-fqqw-8w82-9whr|html-minifier-terser 7.2.0 template delimiter decoding, Docusaurus docs build only, minifies the repository's own HTML; no patched release exists|2027-01-31

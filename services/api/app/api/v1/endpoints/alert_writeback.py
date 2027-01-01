@@ -23,6 +23,7 @@ from __future__ import annotations
 import hmac
 import os
 import uuid
+from collections import Counter
 from typing import Annotated, Any
 
 import structlog
@@ -32,11 +33,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import AuthUser, CurrentUser, DBSession, bearer_scheme, get_current_user
+from app.api.v1.deps import AuthUser, CurrentUser, DBSession, _record_authenticated_principal, bearer_scheme, get_current_user
 from app.db.database import get_db
 from app.models.alert import Alert
 from app.services import siem_writeback
 from app.services.alert_source_link import links_for_alert
+from app.services.audit import emit_audit
 
 logger = structlog.get_logger(__name__)
 
@@ -135,6 +137,7 @@ def _resolve_caller(
 async def write_back(
     alert_id: uuid.UUID,
     body: SourceWritebackRequest,
+    request: Request,
     db: DBSession,
     x_aisoc_service_token: Annotated[str | None, Header()] = None,
     user: Annotated[CurrentUser | None, Depends(optional_user)] = None,
@@ -161,6 +164,36 @@ async def write_back(
         confidence=body.confidence,
         rationale=body.rationale,
         requested_by=requested_by,
+    )
+    if user is None:
+        # _resolve_caller verified the worker's service token. The worker has no
+        # users row, but the audit record still needs its authentication method.
+        user = _record_authenticated_principal(
+            request,
+            CurrentUser(
+                user_id=tenant_id,
+                tenant_id=tenant_id,
+                role="api_service",
+                email=f"aisoc-agents@{tenant_id}.internal",
+                resolved_permissions=frozenset(),
+            ),
+        )
+    await emit_audit(
+        db=db,
+        tenant_id=tenant_id,
+        actor_id=None if user.role == "api_service" else user.user_id,
+        actor_email=user.email,
+        api_key_prefix=user.api_key_prefix,
+        action="alert.source_writeback",
+        resource="alert",
+        resource_id=str(alert_id),
+        changes={
+            "mode": report.mode,
+            "disposition": report.audit_disposition,
+            "executed_count": report.executed_count,
+            "outcomes": dict(Counter(outcome.status for outcome in report.outcomes)),
+        },
+        request=request,
     )
     logger.info(
         "alert_writeback.completed",

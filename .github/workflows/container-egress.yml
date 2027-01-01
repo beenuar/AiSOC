@@ -74,6 +74,22 @@ jobs:
       - name: Build the images to probe
         run: docker compose build api fusion
 
+      # The sinkhole and the canary run python:3.11-slim. Pulled here, with a
+      # retry, so a registry hiccup fails this step by name instead of
+      # surfacing as an unexplained exit 125 inside the probe. A retry is
+      # safe here and nowhere else in this job: it fetches the probe's own
+      # base image and decides nothing about egress.
+      - name: Pull the probe's base image
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if docker pull python:3.11-slim; then exit 0; fi
+            echo "pull attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "::error title=container-egress::could not pull python:3.11-slim after 3 attempts"
+          exit 1
+
       # First, because everything after it is worthless if the probe is
       # blind, and a control that runs last is a control that reports on a
       # verdict already printed.

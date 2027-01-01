@@ -31,15 +31,26 @@ Refusing to answer would withhold the diagnosis along with the fault.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+import asyncio
+import json
+import platform
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends
+import httpx
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.core.config import settings
 from app.core.version import resolve_revision
+from app.db.rls import TenantDBSession
+from app.models.alert import Alert
+from app.models.connector import Connector
+from app.services.fleet_health import assess_fleet
 from app.services.schema_skew import probe_schema_current
+from app.services.update_check import check_for_update
 
 router = APIRouter(prefix="/system", tags=["System"])
 
@@ -101,4 +112,206 @@ async def get_system_version(
             pending=skew.pending,
             applied_not_on_disk=skew.applied_not_on_disk,
         ),
+    )
+
+
+class UpdateStatusResponse(BaseModel):
+    state: Literal["disabled", "current", "available", "unknown"] = Field(
+        description=(
+            "'disabled' — AISOC_UPDATE_CHECK_URL is empty, so nothing was asked. 'current' — the feed's "
+            "latest release is this one or older. 'available' — a newer release is out. 'unknown' — "
+            "the question could not be answered (air-gapped, unreachable, unparseable); never a pass."
+        )
+    )
+    running: str = Field(description="The release this build reports.")
+    latest: str | None = Field(description="The feed's latest release, when it named one.")
+    url: str | None = Field(description="Where to read about the latest release.")
+    detail: str = Field(description="Why this verdict, in one sentence.")
+    checked_at: float | None = Field(description="When the feed was last asked (Unix seconds), or null if never.")
+
+
+@router.get("/update", response_model=UpdateStatusResponse)
+async def get_update_status(
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> UpdateStatusResponse:
+    """Whether a newer release is out, asked at most daily and only when allowed."""
+    status = await check_for_update()
+    return UpdateStatusResponse(
+        state=status.state,
+        running=status.running,
+        latest=status.latest,
+        url=status.url,
+        detail=status.detail,
+        checked_at=status.checked_at,
+    )
+
+
+# ─── Components and the support bundle (the About page) ──────────────────────
+#
+# The About page lists every part of the deployment the API can see, and a
+# button saves the same facts as a file to attach to an issue. Each internal
+# service is asked over HTTP, as it is asked in normal operation: a service
+# that does not answer reads `unreachable` with the reason, and one that
+# answers without naming a version reads `version: null`. Neither borrows the
+# API's own version, because a mismatch between them is what the page is for.
+
+#: Internal services the API calls, by the setting that names each.
+_SERVICE_URLS: tuple[tuple[str, str], ...] = (
+    ("connectors", "CONNECTORS_SERVICE_URL"),
+    ("threatintel", "THREATINTEL_SERVICE_URL"),
+    ("realtime", "REALTIME_BASE_URL"),
+    ("actions", "AISOC_ACTIONS_BASE_URL"),
+)
+_PROBE_TIMEOUT_SECONDS = 2.0
+
+
+class ComponentStatus(BaseModel):
+    name: str
+    state: Literal["running", "reachable", "unreachable", "not_configured", "current", "skewed", "unknown"]
+    version: str | None = Field(description="The version the component reported; null when it named none.")
+    detail: str
+
+
+class ComponentsResponse(BaseModel):
+    components: list[ComponentStatus]
+
+
+async def _probe(client: httpx.AsyncClient, name: str, base: str) -> ComponentStatus:
+    if not base:
+        return ComponentStatus(name=name, state="not_configured", version=None, detail="no URL is set for it")
+    try:
+        response = await client.get(f"{base.rstrip('/')}/health")
+    except httpx.HTTPError as exc:
+        return ComponentStatus(name=name, state="unreachable", version=None, detail=f"{type(exc).__name__}: {exc}"[:200])
+    if response.status_code >= 400:
+        return ComponentStatus(name=name, state="unreachable", version=None, detail=f"/health answered {response.status_code}")
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    version = body.get("version") if isinstance(body, dict) else None
+    return ComponentStatus(
+        name=name,
+        state="reachable",
+        version=str(version) if version else None,
+        detail="answered /health",
+    )
+
+
+async def _components() -> list[ComponentStatus]:
+    skew = await probe_schema_current()
+    # Internal hostnames only; a proxy configured for outbound traffic must
+    # not sit between the API and its own services.
+    async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT_SECONDS, trust_env=False) as client:
+        probed = await asyncio.gather(*(_probe(client, name, str(getattr(settings, key, "") or "")) for name, key in _SERVICE_URLS))
+    return [
+        ComponentStatus(
+            name="api",
+            state="running",
+            version=settings.VERSION,
+            detail=f"revision {resolve_revision() or 'not stamped'}",
+        ),
+        ComponentStatus(
+            name="database schema",
+            state=skew.state,
+            version=skew.latest_applied,
+            detail=skew.detail,
+        ),
+        *probed,
+    ]
+
+
+@router.get("/components", response_model=ComponentsResponse)
+async def get_components(
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+) -> ComponentsResponse:
+    """Every part of the deployment the API can see, and what each reported."""
+    return ComponentsResponse(components=await _components())
+
+
+@router.get("/support-bundle", response_class=Response)
+async def get_support_bundle(
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+    db: TenantDBSession,
+) -> Response:
+    """A JSON file to attach to an issue: versions, components, update state, connector health.
+
+    Built from what this API already reports to the console, so it carries no
+    configuration values, credentials, event contents or alert bodies. The
+    host-level bundle (container logs and Compose state) is
+    `scripts/support_bundle.py`, which needs a shell on the host.
+    """
+    version = await get_system_version(user)
+    update = await check_for_update()
+    rows = (await db.execute(select(Connector).where(Connector.tenant_id == user.tenant_id))).scalars().all()
+    now = datetime.now(UTC)
+    bundle: dict[str, Any] = {
+        "generated_at": now.isoformat(),
+        "version": version.model_dump(),
+        "components": [c.model_dump() for c in await _components()],
+        "update": {"state": update.state, "running": update.running, "latest": update.latest, "detail": update.detail},
+        "fleet": assess_fleet(list(rows)).to_dict(),
+        "runtime": {"python": platform.python_version()},
+        "not_included": (
+            "Configuration values, credentials, events, alerts and model prompts. For container logs and "
+            "Compose state run `python3 scripts/support_bundle.py` on the host."
+        ),
+    }
+    filename = f"aisoc-support-bundle-{now.strftime('%Y%m%dT%H%M%SZ')}.json"
+    return Response(
+        content=json.dumps(bundle, indent=2, default=str),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ─── Usage report ────────────────────────────────────────────────────────────
+#
+# Anonymous counts an operator may choose to share with the project, so effort
+# goes where people actually are. Nothing is sent: this route returns a file,
+# and what happens to it is the operator's decision. It holds the version and
+# counts only, never a name, a host, an address, an alert title or anything
+# else that identifies the deployment or the people in it.
+
+
+@router.get("/usage-report", response_class=Response)
+async def get_usage_report(
+    user: Annotated[AuthUser, Depends(require_permission("settings:read"))],
+    db: TenantDBSession,
+) -> Response:
+    """Anonymous usage counts for this tenant, as a file to read and share if you choose."""
+    connector_rows = (
+        await db.execute(
+            select(Connector.connector_type, Connector.is_enabled, func.count())
+            .where(Connector.tenant_id == user.tenant_id)
+            .group_by(Connector.connector_type, Connector.is_enabled)
+        )
+    ).all()
+    connectors: dict[str, dict[str, int]] = {}
+    for connector_type, enabled, count in connector_rows:
+        entry = connectors.setdefault(str(connector_type), {"configured": 0, "enabled": 0})
+        entry["configured"] += int(count)
+        if enabled:
+            entry["enabled"] += int(count)
+    now = datetime.now(UTC)
+    alerts = (
+        await db.execute(
+            select(func.count()).select_from(Alert).where(Alert.tenant_id == user.tenant_id, Alert.created_at >= now - timedelta(days=30))
+        )
+    ).scalar_one()
+    report = {
+        "about": (
+            "Anonymous counts from one AiSOC deployment. Nothing was sent anywhere; share this file only if "
+            "you choose to. It names no organization, person, host or address."
+        ),
+        "version": settings.VERSION,
+        "generated_on": now.date().isoformat(),
+        "connectors": dict(sorted(connectors.items())),
+        "alerts_last_30_days": int(alerts),
+    }
+    filename = f"aisoc-usage-report-{now.strftime('%Y%m%d')}.json"
+    return Response(
+        content=json.dumps(report, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

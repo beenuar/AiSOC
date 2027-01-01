@@ -119,8 +119,8 @@ class StepResult(dict):  # thin dict subclass for JSON serialisation
 class PlaybookRun:
     """Mutable run state threaded through the engine."""
 
-    def __init__(self, playbook: Playbook, trigger_context: dict[str, Any]) -> None:
-        self.run_id: str = str(uuid.uuid4())
+    def __init__(self, playbook: Playbook, trigger_context: dict[str, Any], *, run_id: str | None = None) -> None:
+        self.run_id: str = run_id or str(uuid.uuid4())
         self.playbook_id: str = playbook.id
         self.playbook_name: str = playbook.name
         #: The top-level step list, so a `wait` can find the index it must
@@ -1882,12 +1882,17 @@ def _verification_public_url() -> str:
     The console origin is the default because it is the address an operator
     publishes and sets (``AISOC_CONSOLE_URL``), and the console forwards this
     route's prefix to agents. ``AISOC_AGENTS_PUBLIC_URL`` overrides it for a
-    deployment that publishes agents on its own.
+    deployment that publishes agents on its own. ``AISOC_PUBLIC_URL``, the
+    one setting an install names its address in, is next; its first entry is
+    the canonical address.
     """
     for name in ("AISOC_AGENTS_PUBLIC_URL", "AISOC_CONSOLE_URL", "CONSOLE_PUBLIC_BASE_URL"):
         value = os.getenv(name, "").strip()
         if value:
             return value.rstrip("/")
+    for item in os.getenv("AISOC_PUBLIC_URL", "").split(","):
+        if item.strip():
+            return item.strip().rstrip("/")
     return "http://localhost:8001"
 
 
@@ -2200,13 +2205,10 @@ class PlaybookEngine:
         resume_run_id: str | None = None,
         resume_results: list[dict[str, Any]] | None = None,
     ) -> PlaybookRun:
-        pr = PlaybookRun(playbook, trigger_context)
+        # The event channel and the step context both need the ID assigned
+        # when the run was accepted, including after a pause.
+        pr = PlaybookRun(playbook, trigger_context, run_id=resume_run_id)
         pr.dry_run = dry_run
-        if resume_run_id:
-            # Keep the original run id, so a resumed run stays one run in
-            # the realtime stream and the ledger rather than appearing as
-            # a second, unrelated one that starts halfway through.
-            pr.run_id = resume_run_id
         if resume_results:
             pr.step_results = list(resume_results)
         pr.started_at = datetime.now(UTC).isoformat()

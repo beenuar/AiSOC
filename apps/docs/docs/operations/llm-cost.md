@@ -125,3 +125,24 @@ absence of a fallback rate in either pricing table, the gateway headers that
 carry a total versus the five that share their prefix and do not, the Python
 and TypeScript sides of the wire, and whether a console surface consults a
 provenance count before printing a currency amount.
+
+## Spend limits per tenant
+
+The agents service keeps a rolling budget for each tenant and stops spending
+on the model when it runs out. Past the soft limit each decision is marked
+as over it; past the hard limit triage carries on with the deterministic scorer only, so alerts
+are still triaged and nothing is billed. The limits are set on the agents
+service:
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `AISOC_BUDGET_SOFT_USD` | `50` | Spend per tenant in the window before decisions are marked over the soft limit. |
+| `AISOC_BUDGET_HARD_USD` | `100` | Spend per tenant in the window before model calls stop. |
+| `AISOC_BUDGET_WINDOW_SECONDS` | `86400` | The rolling window, one day by default. |
+| `AISOC_MAX_TOKENS_PER_ALERT` | `20000` | Tokens one investigation may use. |
+| `AISOC_INVESTIGATION_CACHE_TTL` | `3600` | How long an identical alert reuses an earlier verdict instead of a new call. |
+
+Only measured cost counts toward these limits: a call with no price, such as
+one to a local model, spends nothing against them. The window is counted in
+each agents process, so with several replicas each enforces the limit on its
+own share. The cost dashboard does not show the limits yet.

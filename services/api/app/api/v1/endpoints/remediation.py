@@ -30,9 +30,9 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import CurrentUser, require_permission
 from app.db.database import get_db
 from app.models.remediation import RemediationGateLog, RemediationMaturity, RemediationWhitelist
+from app.services.audit import emit_audit
 
 router = APIRouter(prefix="/remediation", tags=["remediation"])
 
@@ -183,11 +184,13 @@ async def get_maturity_config(
 @router.put("/config", response_model=MaturityOut)
 async def update_maturity_config(
     body: MaturityConfig,
+    request: Request,
     current_user: WriteUser,
     db: AsyncSession = Depends(get_db),
 ) -> RemediationMaturity:
-    result = await db.execute(select(RemediationMaturity).where(RemediationMaturity.tenant_id == current_user.tenant_id))
+    result = await db.execute(select(RemediationMaturity).where(RemediationMaturity.tenant_id == current_user.tenant_id).with_for_update())
     config = result.scalar_one_or_none()
+    previous_tier = config.maturity_tier if config else None
     if not config:
         config = RemediationMaturity(tenant_id=current_user.tenant_id)
         db.add(config)
@@ -196,6 +199,23 @@ async def update_maturity_config(
     config.action_overrides = body.action_overrides  # type: ignore[assignment]
     config.changed_by = current_user.user_id  # type: ignore[assignment]
     config.changed_at = datetime.now(UTC)  # type: ignore[assignment]
+    await db.flush()
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=config.changed_by,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="remediation.config.update",
+        resource="remediation_maturity",
+        resource_id=str(config.id),
+        changes={
+            "previous_tier": previous_tier,
+            "maturity_tier": config.maturity_tier,
+            "override_count": len(config.action_overrides),
+        },
+    )
     await db.commit()
     await db.refresh(config)
     return config
@@ -236,9 +256,32 @@ async def list_whitelist(
     return list(result.scalars().all())
 
 
+async def _audit_exception(
+    db: AsyncSession,
+    current_user: CurrentUser,
+    request: Request,
+    entry: RemediationWhitelist,
+    action: Literal["remediation.whitelist.add", "remediation.whitelist.remove"],
+) -> None:
+    # Keep the internal ID after deletion without copying caller-supplied constraints or action names.
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action=action,
+        resource="remediation_whitelist",
+        resource_id=str(entry.id),
+        changes={"has_constraints": bool(entry.constraints), "expires_at": entry.expires_at.isoformat() if entry.expires_at else None},
+    )
+
+
 @router.post("/whitelist", response_model=WhitelistOut, status_code=status.HTTP_201_CREATED)
 async def add_to_whitelist(
     body: WhitelistCreate,
+    request: Request,
     current_user: WriteUser,
     db: AsyncSession = Depends(get_db),
 ) -> RemediationWhitelist:
@@ -248,6 +291,8 @@ async def add_to_whitelist(
         approved_by=current_user.user_id,
     )
     db.add(entry)
+    await db.flush()
+    await _audit_exception(db, current_user, request, entry, "remediation.whitelist.add")
     await db.commit()
     await db.refresh(entry)
     return entry
@@ -256,11 +301,17 @@ async def add_to_whitelist(
 @router.delete("/whitelist/{entry_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def remove_from_whitelist(
     entry_id: uuid.UUID,
+    request: Request,
     current_user: WriteUser,
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    entry = await db.get(RemediationWhitelist, entry_id)
-    if not entry or entry.tenant_id != current_user.tenant_id:
+    entry = await db.scalar(
+        select(RemediationWhitelist)
+        .where(RemediationWhitelist.id == entry_id, RemediationWhitelist.tenant_id == current_user.tenant_id)
+        .with_for_update()
+    )
+    if entry is None:
         raise HTTPException(status_code=404, detail="Whitelist entry not found")
     await db.delete(entry)
+    await _audit_exception(db, current_user, request, entry, "remediation.whitelist.remove")
     await db.commit()

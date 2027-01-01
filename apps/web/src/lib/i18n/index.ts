@@ -28,8 +28,17 @@ import { BASE_LOCALE, LOCALES, type LocaleCode } from './locales';
 import { en } from './messages/en';
 import { ar } from './messages/ar';
 import { fr } from './messages/fr';
+import { es } from './messages/es';
+import { de } from './messages/de';
+import { pt } from './messages/pt';
+import { it } from './messages/it';
+import { ru } from './messages/ru';
+import { hi } from './messages/hi';
+import { zh } from './messages/zh';
+import { ja } from './messages/ja';
+import { ko } from './messages/ko';
 
-const CATALOGUES: Record<LocaleCode, unknown> = { en, ar, fr };
+const CATALOGUES: Record<LocaleCode, unknown> = { en, ar, fr, es, de, pt, it, ru, hi, zh, ja, ko };
 
 /** Walk a dotted path, returning a string only if the leaf is one. */
 function lookup(catalogue: unknown, path: string): string | undefined {

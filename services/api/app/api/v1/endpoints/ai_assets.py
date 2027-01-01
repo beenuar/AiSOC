@@ -29,7 +29,7 @@ import uuid
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
@@ -38,6 +38,7 @@ from app.db.rls import TenantDBSession
 from app.models.ai_asset import AI_ASSET_KINDS, AiAsset
 from app.services.ai_estate_collectors import collect_hosted_agents, scan_repositories_for_ai_config
 from app.services.ai_inventory import score_risk
+from app.services.audit import emit_audit
 
 logger = structlog.get_logger()
 
@@ -164,6 +165,7 @@ async def get_ai_asset(
 async def sanction_ai_asset(
     asset_id: uuid.UUID,
     payload: SanctionRequest,
+    request: Request,
     db: TenantDBSession,
     current_user: Annotated[CurrentUser, Depends(require_permission("ai_estate:write"))],
 ) -> AiAssetModel:
@@ -175,11 +177,12 @@ async def sanction_ai_asset(
     running is a different exposure from one nobody had looked at.
     """
     row = (
-        await db.execute(select(AiAsset).where(AiAsset.id == asset_id, AiAsset.tenant_id == current_user.tenant_id))
+        await db.execute(select(AiAsset).where(AiAsset.id == asset_id, AiAsset.tenant_id == current_user.tenant_id).with_for_update())
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="AI asset not found")
 
+    previous = row.sanctioned
     score, reasons = score_risk(
         kind=row.kind,
         principal=row.principal,
@@ -196,6 +199,18 @@ async def sanction_ai_asset(
         update(AiAsset)
         .where(AiAsset.id == asset_id, AiAsset.tenant_id == current_user.tenant_id)
         .values(sanctioned=payload.sanctioned, risk_score=score, risk_reasons=reasons, attributes=attributes)
+    )
+    await emit_audit(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        actor_id=None if current_user.role == "api_service" else current_user.user_id,
+        actor_email=current_user.email,
+        api_key_prefix=current_user.api_key_prefix,
+        request=request,
+        action="ai_asset:sanctioned",
+        resource="ai_asset",
+        resource_id=str(asset_id),
+        changes={"previous": previous, "sanctioned": payload.sanctioned},
     )
     await db.commit()
 

@@ -23,7 +23,53 @@ It is also the slowest of the four options. This page is the other three.
 `make doctor` tells you which fits the host you are on, and the setup wizard
 tells you which one is in effect right now.
 
-## Why the GPU option is not in the console
+## Choosing a model for your hardware
+
+| Your hardware | Option | Default model | Why |
+|---|---|---|---|
+| A laptop or VM with no GPU, 8 GB for the CORE profile | Bundled model, CPU | `llama3.2:3b-instruct-q4_K_M` | The largest of the measured models that fits beside the CORE services. |
+| A Linux or Windows host with an NVIDIA GPU | Bundled model, NVIDIA GPU | `llama3.1:8b-instruct-q4_K_M` | The best balanced accuracy of the measured models. |
+| A Mac with Apple silicon | An Ollama you already run | `llama3.1:8b-instruct-q4_K_M` | Metal is reachable only from Ollama on the host, never from a container. |
+| A model server you already run (vLLM, Ollama, any OpenAI-compatible endpoint) | An Ollama you already run, with `AISOC_LLM_API_BASE` set | whatever you pin | Your hardware, your choice; measure it as below. |
+| No local hardware to spare | A hosted provider | your provider's | Not measured: no hosted provider has been run against the corpus here. |
+
+How well each model triages is measured, not estimated: balanced accuracy,
+recall and abstention for every model above are in the
+[verdict quality table](../benchmark.md#verdict-quality), from 72 hand-written
+alerts built so that a model guessing from severity alone scores no better
+than chance. Read the two findings under that table before you pick: every
+model measured is closer to chance than to useful, and none supports closing
+alerts without an analyst.
+
+**Latency and memory are not in that table.** No run so far recorded them, so
+this page does not quote any. To see what a model costs on your machine, pull
+it and ask Ollama:
+
+```bash
+ollama pull llama3.1:8b-instruct-q4_K_M
+ollama list                  # the size on disk
+ollama ps                    # memory in use and the GPU/CPU split, while it is loaded
+```
+
+### Measure a model yourself
+
+The same harness that produced the table grades any model behind an
+OpenAI-compatible endpoint, and refuses a run in which the model never
+answered:
+
+```bash
+python3 scripts/run_verdict_eval.py \
+  --model qwen2.5:14b-instruct-q4_K_M \
+  --api-base http://localhost:11434/v1 \
+  --out scorecard.json
+```
+
+To add your result to the table, open a
+[benchmark submission](https://github.com/beenuar/AiSOC/issues/new?template=benchmark_submission.yml)
+with the scorecard attached. Say what hardware it ran on and how long it took;
+that is how latency gets onto this page.
+
+
 
 Switching the bundled model onto a GPU means restarting that container with
 different device reservations. A web service that could do that would need the

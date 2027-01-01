@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import tomllib
 import urllib.error
@@ -246,10 +247,55 @@ def _check_directories_exist(packages: list[Package], root: Path) -> list[str]:
     return failures
 
 
-def _check_registry_state(packages: list[Package], observed: dict[str, set[str] | None], root: Path) -> list[str]:
+def release_tagged(version: str, root: Path = ROOT) -> bool:
+    """Whether the release of ``version`` has been tagged, here or on the remote.
+
+    Errs toward "tagged": when neither lookup can answer (no git, no remote),
+    the gate keeps its strict reading rather than excusing a missing upload.
+    """
+    tag = f"refs/tags/v{version}"
+    local = subprocess.run(["git", "rev-parse", "-q", "--verify", tag], cwd=root, capture_output=True, text=True, check=False)
+    if local.returncode == 0:
+        return True
+    try:
+        remote = subprocess.run(
+            ["git", "ls-remote", "--tags", "origin", tag],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    if remote.returncode != 0:
+        return True
+    return bool(remote.stdout.strip())
+
+
+def _check_registry_state(
+    packages: list[Package],
+    observed: dict[str, set[str] | None],
+    root: Path,
+    *,
+    release_tagged: bool = True,
+) -> list[str]:
+    """What the registries hold against what the tree says they should.
+
+    ``release_tagged`` is False only while a release is being prepared: the
+    tree's `VERSION` has no tag yet, so the release job that uploads packages
+    at that version has not run. A published package at exactly that version
+    is then due, not missing. Anything else, a package on its own version line
+    or one the registry does not know at all, fails as it always has.
+    """
+    product = (root / "VERSION").read_text(encoding="utf-8").strip() if (root / "VERSION").is_file() else ""
     failures = []
     for package in packages:
         versions = observed[package.slug]
+        due = not release_tagged and bool(product) and package.version(root) == product
+        if package.published and versions is not None and due and product not in versions:
+            print(f"PENDING: {package.slug} {product} is due in the v{product} release, which is not tagged yet.")
+            continue
         if package.published and versions is None:
             failures.append(
                 f"{package.slug} is declared published and the registry returns 404. A release job reported success and uploaded nothing."
@@ -380,7 +426,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SKIP: {exc} — structural checks passed; registry state not established.")
             return 0
 
-    failures = _check_registry_state(packages, observed, ROOT) + _check_prose(packages, observed, ROOT)
+    product = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    tagged = release_tagged(product, ROOT)
+    failures = _check_registry_state(packages, observed, ROOT, release_tagged=tagged) + _check_prose(packages, observed, ROOT)
 
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as handle:

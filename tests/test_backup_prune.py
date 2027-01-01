@@ -158,3 +158,37 @@ def test_pagination_reaches_the_second_page(harness):
     run("postgres", BACKUP_PRUNE_BACKLOG="delete")
     calls = (tmp_path / "aws-calls.log").read_text()
     assert "--continuation-token page2" in calls
+
+
+@pytest.mark.parametrize("mode", ["report", "delete"])
+def test_plugin_retention_only_targets_artifacts_written_by_backup_plugins(harness, mode):
+    tmp_path, run = harness
+    # Include both the original plaintext layout and today's encrypted objects.
+    expected = {
+        "marketplace-index-20261118T120000Z.json",
+        "web-marketplace-index-20261118T120000Z.json.enc",
+        "detections-20261118T120000Z.tar.gz.enc",
+        "plugin-sdk-go-20261118T120000Z.tar.gz",
+        "plugin-sdk-py-20261118T120000Z.tar.gz.enc",
+    }
+    unrelated = {
+        "release.zip",
+        "manual-20261118T120000Z.tar.gz",
+        "other/marketplace-index-20261118T120000Z.json.enc",
+        "archive/detections-20261118T120000Z.tar.gz",
+        "marketplace-index.json",
+        "postgres-20261118T120000Z.sql.gz.enc",
+    }
+    objects = [{"Key": f"p/plugins/{name}", "LastModified": OLD.isoformat()} for name in expected | unrelated]
+    fresh = "marketplace-index-20261221T120000Z.json.enc"
+    objects.append({"Key": f"p/plugins/{fresh}", "LastModified": FRESH.isoformat()})
+    (tmp_path / "pages.json").write_text(json.dumps({"": {"Contents": objects}}))
+
+    result = run("plugins", BACKUP_PRUNE_BACKLOG=mode)
+    assert result.returncode == 0, result.stdout + result.stderr
+    if mode == "report":
+        assert _deleted(tmp_path) == []
+        listed = {line.split(": ", 1)[1] for line in result.stdout.splitlines() if line.startswith("RETENTION CANDIDATE")}
+        assert listed == {f"p/plugins/{name}" for name in expected}
+    else:
+        assert set(_deleted(tmp_path)) == {f"s3://test/p/plugins/{name}" for name in expected}

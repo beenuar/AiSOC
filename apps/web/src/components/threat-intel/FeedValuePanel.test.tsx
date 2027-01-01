@@ -15,10 +15,20 @@ const base = {
   subscribed: true,
   indicators_marked_false_positive: 0,
   alerts_decided: 0,
+  last_indicator_at: '2026-12-31T08:00:00+00:00',
+  days_since_last_indicator: 0,
+  freshness: 'fresh' as const,
+  last_polled_at: null,
 };
 
 function report(feeds: FeedValueReport['feeds']): FeedValueReport {
-  return { window_days: 30, min_decided_for_precision: 5, attribution_note: 'from the indicator store', feeds };
+  return {
+    window_days: 30,
+    stale_after_days: 7,
+    min_decided_for_precision: 5,
+    attribution_note: 'from the indicator store',
+    feeds,
+  };
 }
 
 function renderPanel() {
@@ -75,6 +85,48 @@ describe('FeedValuePanel', () => {
     renderPanel();
     expect(await screen.findByText('not measured')).toBeInTheDocument();
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
+  });
+
+  it('flags a feed that stopped delivering and never invents a date for an empty one', async () => {
+    const quiet = {
+      ...base,
+      indicators: 0,
+      alerts_matched: 0,
+      alerts_confirmed: 0,
+      alerts_noise: 0,
+      precision: null,
+      precision_note: 'not measured: 0 decided matches, 5 needed',
+    };
+    feedValue.mockResolvedValue(
+      report([
+        {
+          ...quiet,
+          source: 'feed-stale',
+          indicators: 4,
+          last_indicator_at: '2026-12-01T08:00:00+00:00',
+          days_since_last_indicator: 30,
+          freshness: 'stale',
+          suggestion: 'retire_candidate',
+          reason: '4 indicators matched no alert in 30 days',
+        },
+        {
+          ...quiet,
+          source: 'feed-empty',
+          last_indicator_at: null,
+          days_since_last_indicator: null,
+          freshness: 'no_indicators',
+          suggestion: 'check_ingest',
+          reason: 'subscribed but no indicators from it are in the store',
+        },
+        { ...quiet, source: 'feed-today', indicators: 2, suggestion: 'watch', reason: 'new' },
+      ]),
+    );
+    renderPanel();
+    const stale = await screen.findByText('Stale, 30 days');
+    expect(stale.closest('tr')).toHaveTextContent('feed-stale');
+    expect(screen.getByText('No indicators').closest('tr')).toHaveTextContent('feed-empty');
+    expect(screen.getByText('Today').closest('tr')).toHaveTextContent('feed-today');
+    expect(screen.getByText(/older than 7 days reads stale/)).toBeInTheDocument();
   });
 
   it('reports a failed load instead of an empty table', async () => {

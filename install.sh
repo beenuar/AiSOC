@@ -516,7 +516,7 @@ ensure_docker() {
   rm -f "$script"
 
   # Add user to docker group so we don't need sudo for `docker` commands.
-  if ! id -nG "$(whoami)" | tr ' ' '\n' | grep -qx docker; then
+  if ! grep -qx docker <<<"$(id -nG "$(whoami)" | tr ' ' '\n')"; then
     info "Adding $(whoami) to the docker group..."
     $SUDO usermod -aG docker "$(whoami)" || warn "couldn't add to docker group; you'll need sudo for docker commands."
     DOCKER_NEEDS_NEWGRP=1
@@ -890,7 +890,18 @@ run_smoke_test() {
     return 0
   fi
 
-  if ( cd "$REPO_ROOT" && python3 "$runner" ); then
+  # `make smoke`, not the runner on its own: the runner needs an ingest token
+  # and an API token, and the smoke target mints both and finds the published
+  # ports before it starts. Run bare, the runner stopped at "AISOC_INGEST_TOKEN
+  # is unset" on every fresh install. It also sent the operator to `make doctor` over a
+  # credential nobody had asked them for.
+  local smoke_ok=0
+  if [ "$DOCKER_NEEDS_NEWGRP" = "1" ] && have sg; then
+    sg docker -c "cd '$REPO_ROOT' && make smoke" && smoke_ok=1
+  else
+    ( cd "$REPO_ROOT" && make smoke ) && smoke_ok=1
+  fi
+  if [ "$smoke_ok" = "1" ]; then
     ok "Pipeline verified: a real event became a retrievable alert."
     return 0
   fi

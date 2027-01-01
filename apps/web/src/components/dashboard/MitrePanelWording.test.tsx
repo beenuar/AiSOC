@@ -29,6 +29,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { en } from '@/lib/i18n/messages/en';
 
 const dashboard = readFileSync(
   join(__dirname, 'DashboardView.tsx'),
@@ -36,27 +37,35 @@ const dashboard = readFileSync(
 );
 const efficiency = readFileSync(join(__dirname, 'EfficiencyReport.tsx'), 'utf8');
 
-/** The empty state of the tactics panel, as written in the source. */
-function tacticsPanelEmptyState(): string {
-  const anchor = dashboard.indexOf('Top MITRE ATT&CK Tactics');
+/**
+ * The empty state of the tactics panel: the English copy it renders, read
+ * from the catalogue the panel's own JSX block names. The copy moved there
+ * when the dashboard was translated; the block is still read from source so
+ * a panel that stopped using these keys fails here.
+ */
+function tacticsPanelEmptyState(): { title: string; description: string } {
+  const anchor = dashboard.indexOf("t('dashboard.topTactics')");
   expect(anchor, 'the tactics panel has been renamed').toBeGreaterThan(-1);
-  // The panel's own JSX block, up to the next sibling panel.
-  const end = dashboard.indexOf('Connected Sources', anchor);
-  return dashboard.slice(anchor, end > anchor ? end : anchor + 1200);
+  const end = dashboard.indexOf("t('dashboard.connectedSources')", anchor);
+  const block = dashboard.slice(anchor, end > anchor ? end : anchor + 1200);
+  expect(block).toContain("emptyTitle={t('dashboard.noTactics')}");
+  expect(block).toContain("emptyDescription={t('dashboard.noTacticsHint')}");
+  return { title: en.dashboard.noTactics, description: en.dashboard.noTacticsHint };
 }
 
 describe('the tactics panel describes tactics', () => {
   it('does not call its own empty state "technique coverage"', () => {
-    expect(tacticsPanelEmptyState()).not.toMatch(/technique coverage/i);
+    const { title, description } = tacticsPanelEmptyState();
+    expect(`${title} ${description}`).not.toMatch(/technique coverage/i);
   });
 
   it('names tactics in its empty title', () => {
-    expect(tacticsPanelEmptyState()).toMatch(/emptyTitle="[^"]*tactic/i);
+    expect(tacticsPanelEmptyState().title).toMatch(/tactic/i);
   });
 
   it('does not promise tactics appear once detections fire', () => {
     // They do not: the detection engine populates `mitre_techniques` only.
-    expect(tacticsPanelEmptyState()).not.toMatch(/once detections start firing/i);
+    expect(tacticsPanelEmptyState().description).not.toMatch(/once detections start firing/i);
   });
 });
 

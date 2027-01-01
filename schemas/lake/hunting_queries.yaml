@@ -1,0 +1,101 @@
+# Sample hunting queries for the event lake, rendered into the docs by
+# scripts/generate_lake_schema_doc.py. Each runs as written in clickhouse-client
+# with its {name:Type} parameters passed as --param_name=value, and every one
+# is scoped to one tenant: the lake holds every tenant's events in one table.
+#
+# scripts/tests/test_lake_hunting_queries.py runs each against the lake's own
+# DDL in an embedded ClickHouse when the chdb package is installed.
+queries:
+  - title: Event volume by source, last 24 hours
+    why: The first thing to check when a source goes quiet. A connector with no rows here is not ingesting.
+    sql: |
+      SELECT connector_type, count() AS events, max(event_time) AS newest
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND event_time >= now() - INTERVAL 1 DAY
+      GROUP BY connector_type
+      ORDER BY events DESC
+
+  - title: Everything one user did in the last 7 days
+    why: The timeline an analyst reads first when an account is in question.
+    sql: |
+      SELECT event_time, connector_type, action, outcome, source_ip, src_country_code, resource_type, resource_id
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND user_name = {user:String}
+        AND event_time >= now() - INTERVAL 7 DAY
+      ORDER BY event_time
+      LIMIT 1000
+
+  - title: Every event from one IP address
+    why: Pivot from an indicator to what it touched. IPv4 addresses are stored IPv4-mapped, which toIPv6 handles.
+    sql: |
+      SELECT event_time, connector_type, user_name, action, outcome, dst_hostname, url
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND (source_ip = toIPv6({ip:String}) OR dest_ip = toIPv6({ip:String}))
+        AND event_time >= now() - INTERVAL 30 DAY
+      ORDER BY event_time DESC
+      LIMIT 1000
+
+  - title: Where a file hash or indicator has been seen
+    why: Scope an outbreak from one hash. Both columns carry bloom filters, so this stays fast over months.
+    sql: |
+      SELECT event_time, connector_type, src_hostname, user_name, process_name, file_path
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND (hash_sha256 = {sha256:String} OR has(iocs, {sha256:String}))
+      ORDER BY event_time DESC
+      LIMIT 500
+
+  - title: Events tagged with one ATT&CK technique
+    why: What a technique looks like in your own data, by source.
+    sql: |
+      SELECT connector_type, action, count() AS events, min(event_time) AS first, max(event_time) AS last
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND has(mitre_techniques, {technique:String})
+        AND event_time >= now() - INTERVAL 30 DAY
+      GROUP BY connector_type, action
+      ORDER BY events DESC
+
+  - title: Users seen from more than one country in a day
+    why: A cheap first pass at impossible travel. Travel and VPNs explain most hits; the rest are worth a look.
+    sql: |
+      SELECT user_name, toDate(event_time) AS day, groupUniqArray(src_country_code) AS countries
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND event_time >= now() - INTERVAL 7 DAY
+        AND user_name != ''
+        AND src_country_code != ''
+      GROUP BY user_name, day
+      HAVING length(countries) > 1
+      ORDER BY length(countries) DESC, day DESC
+
+  - title: Failures followed by a success for the same user
+    why: The shape of password guessing that worked. Vendors spell outcomes differently, so the lists cover the common forms.
+    sql: |
+      SELECT user_name,
+             countIf(lower(outcome) IN ('failure', 'failed', 'denied', 'deny')) AS failures,
+             countIf(lower(outcome) IN ('success', 'succeeded', 'allow')) AS successes,
+             min(event_time) AS first, max(event_time) AS last
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND event_time >= now() - INTERVAL 1 DAY
+        AND user_name != ''
+      GROUP BY user_name
+      HAVING failures >= 10 AND successes >= 1
+      ORDER BY failures DESC
+
+  - title: Processes seen on only one host this week
+    why: Rare binaries are where living-off-the-land and staged tools hide.
+    sql: |
+      SELECT process_name, any(src_hostname) AS host, count() AS events
+      FROM aisoc.raw_events
+      WHERE tenant_id = {tenant:UUID}
+        AND event_time >= now() - INTERVAL 7 DAY
+        AND process_name != ''
+      GROUP BY process_name
+      HAVING uniqExact(src_hostname) = 1
+      ORDER BY events ASC
+      LIMIT 200

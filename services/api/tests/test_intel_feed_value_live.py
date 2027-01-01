@@ -8,6 +8,8 @@ the suggestion for three feeds with different evidence:
 * `feed-noisy` matched six alerts, all decided false positive or benign;
 * `feed-silent` holds indicators that matched nothing.
 
+and a fifth, `feed-stale`, whose newest indicator is 30 days old, for freshness.
+
 A fourth tenant's alerts carry `feed-good` hits too, and must not count.
 """
 
@@ -16,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from datetime import datetime
 
 import httpx
 import pytest
@@ -43,7 +46,7 @@ def _hits(source: str) -> str:
 
 
 @pytest_asyncio.fixture
-async def api():
+async def api(request):
     dsn = os.environ.get("DATABASE_MIGRATION_URL") or os.environ.get("DATABASE_URL", "")
     if "postgres" not in dsn:
         if REQUIRED:
@@ -70,7 +73,8 @@ async def api():
                 text("INSERT INTO tenants (id, name, slug) VALUES (:id, 'feed value', :slug)"), {"id": t, "slug": f"fv-{t.hex}"}
             )
         await conn.execute(
-            text("INSERT INTO threat_intel_feeds (tenant_id, name, feed_type) VALUES (:t, 'feed-empty', 'taxii')"), {"t": tenant}
+            text("INSERT INTO threat_intel_feeds (tenant_id, name, feed_type, last_polled_at) VALUES (:t, 'feed-empty', 'taxii', now())"),
+            {"t": tenant},
         )
         for source, n in (("feed-good", 3), ("feed-noisy", 2), ("feed-silent", 4)):
             for i in range(n):
@@ -93,6 +97,15 @@ async def api():
                 text("INSERT INTO alerts (tenant_id, title, disposition, enrichment_data) VALUES (:t, 'ti match', :d, CAST(:e AS jsonb))"),
                 {"t": t, "d": disposition, "e": _hits(source)},
             )
+        # A feed that stopped delivering a month ago.
+        await conn.execute(
+            text(
+                "INSERT INTO threat_intel_iocs (tenant_id, ioc_type, value, source, first_seen, last_seen, created_at, updated_at) "
+                "VALUES (:t, 'ip', '192.0.2.44', 'feed-stale', now() - interval '40 days', now() - interval '30 days', "
+                "now() - interval '40 days', now() - interval '30 days')"
+            ),
+            {"t": tenant},
+        )
         # Outside the window: must not count.
         await conn.execute(
             text(
@@ -107,7 +120,7 @@ async def api():
         tenant_id=tenant,
         role="analyst",
         email="feeds@example.test",
-        resolved_permissions=frozenset({"threat_intel:read"}),
+        resolved_permissions=frozenset(getattr(request, "param", {"threat_intel:read"})),
     )
     previous = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: principal
@@ -122,7 +135,7 @@ async def api():
         await app_engine.dispose()
         async with owner.begin() as conn:
             for t in (tenant, other):
-                for table in ("alerts", "threat_intel_iocs", "threat_intel_feeds"):
+                for table in ("alerts", "threat_intel_iocs", "threat_intel_feeds", "threat_actors"):
                     await conn.execute(text(f"DELETE FROM {table} WHERE tenant_id = :t"), {"t": t})
         await owner.dispose()
 
@@ -163,6 +176,28 @@ async def test_a_subscribed_feed_with_no_indicators_says_so(api) -> None:
     assert empty["suggestion"] == "check_ingest"
 
 
+async def test_each_feed_says_how_fresh_its_indicators_are(api) -> None:
+    feeds = await _feeds(api)
+    assert feeds["feed-good"]["freshness"] == "fresh"
+    assert feeds["feed-good"]["days_since_last_indicator"] == 0
+    stale = feeds["feed-stale"]
+    assert stale["freshness"] == "stale", "a feed silent for 30 days read as fresh"
+    assert stale["days_since_last_indicator"] == 30
+    assert datetime.fromisoformat(stale["last_indicator_at"]).tzinfo is not None
+    empty = feeds["feed-empty"]
+    assert empty["freshness"] == "no_indicators"
+    assert empty["last_indicator_at"] is None and empty["days_since_last_indicator"] is None
+    assert datetime.fromisoformat(empty["last_polled_at"]).tzinfo is not None
+
+
+async def test_the_stale_threshold_is_the_callers(api) -> None:
+    response = await api.get("/api/v1/threat-intel/feed-value", params={"days": 30, "stale_after_days": 45})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["stale_after_days"] == 45
+    assert {f["source"]: f for f in body["feeds"]}["feed-stale"]["freshness"] == "fresh"
+
+
 async def test_too_few_decided_matches_is_not_a_precision(api) -> None:
     """The same feeds over a window too short to hold enough decisions."""
     from app.services.intel_feed_value import _judge
@@ -171,3 +206,26 @@ async def test_too_few_decided_matches_is_not_a_precision(api) -> None:
     assert precision is None
     assert note.startswith("not measured")
     assert suggestion == "watch"
+
+
+@pytest.mark.parametrize("api", [{"threat_intel:read", "threat_intel:write"}], indirect=True)
+@pytest.mark.parametrize("resource", ["feeds", "actors"])
+async def test_registered_rows_return_timestamps_on_create_and_list(api, resource):
+    path = f"/api/v1/threat-intel/{resource}"
+    payload = {"name": "Registered fixture"}
+    if resource == "feeds":
+        payload["feed_type"] = "taxii"
+    response = await api.post(path, json=payload)
+    assert response.status_code == 201
+    created = response.json()
+    assert datetime.fromisoformat(created["created_at"]).tzinfo is not None
+    listed = await api.get(path)
+    assert listed.status_code == 200
+    assert next(r for r in listed.json() if r["id"] == created["id"]) == created
+    if resource == "feeds":
+        assert created["last_polled_at"] is None
+        polled = next(r for r in listed.json() if r["name"] == "feed-empty")
+        assert datetime.fromisoformat(polled["last_polled_at"]).tzinfo is not None
+        deleted = await api.delete(f"{path}/{created['id']}")
+        assert deleted.status_code == 204
+        assert all(r["id"] != created["id"] for r in (await api.get(path)).json())

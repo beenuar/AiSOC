@@ -8,7 +8,7 @@ import { canUseDemoData } from "@/lib/demoFallback";
 
 type EditorState = { draft?: { text: string }; saving?: boolean };
 
-function compareServerTimes(a: string, b: string): number | null {
+export function compareServerTimes(a: string, b: string): number | null {
   if (typeof a !== "string" || typeof b !== "string") return null;
   const aMillis = Date.parse(a);
   const bMillis = Date.parse(b);

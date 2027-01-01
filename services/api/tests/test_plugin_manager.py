@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+import uuid
 from pathlib import Path
 
 import pytest
@@ -259,6 +260,78 @@ async def test_reload(tmp_path):
     assert p is not None
     # loaded_at should be refreshed (>= original since time moves forward)
     assert p.loaded_at >= original_loaded_at
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["manifest", "renamed", "import", "constructor", "missing_run"])
+async def test_failed_reload_keeps_the_last_working_plugin(tmp_path, monkeypatch, problem):
+    import sys
+
+    from app.api.v1.deps import CurrentUser, get_current_user
+    from app.api.v1.endpoints import plugins
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    folder = _write_plugin(tmp_path, "staged")
+    manager = PluginManager(tmp_path)
+    assert await manager.discover() == ["test.staged"]
+    original = manager.get_plugin("test.staged")
+    assert (await manager.run_any("test.staged", {}))["enriched"]
+    module = sys.modules["aisoc_plugin_test_staged"]
+    app = FastAPI()
+    app.include_router(plugins.router)
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(uuid.uuid4(), uuid.uuid4(), "admin", "operator@example.test")
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: manager)
+    manifest = folder / "aisoc-plugin.json"
+    if problem == "manifest":
+        manifest.write_text("{")
+    elif problem == "renamed":
+        manifest.write_text(manifest.read_text().replace("test.staged", "test.other"))
+    elif problem == "missing_run":
+        (folder / "plugin.py").write_text("class Plugin: pass")
+    elif problem == "import":
+        (folder / "plugin.py").write_text("raise RuntimeError('import failed')")
+    else:
+        (folder / "plugin.py").write_text("class Plugin:\n    def __init__(self): raise ValueError('invalid config')")
+
+    path = "/plugins/test.staged"
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://testserver") as client:
+        failed = await client.post(path + "/reload")
+        assert failed.status_code == 400
+        deleted = await client.get(path)
+        assert deleted.status_code == 200
+        assert manager.list_plugins() == [original]
+        assert (await manager.run_any("test.staged", {}))["enriched"]
+        assert sys.modules["aisoc_plugin_test_staged"] is module
+        assert (await client.post(path + "/disable")).json()["enabled"] is False
+
+        _write_plugin(tmp_path, "staged")
+        manifest.write_text(manifest.read_text().replace("1.0.0", "1.1.0"))
+        retried = await client.post(path + "/reload")
+        assert retried.status_code == 200
+        assert retried.json()["manifest"]["version"] == "1.1.0"
+        assert retried.json()["enabled"] is False
+        assert (await client.post(path + "/enable")).json()["enabled"] is True
+        deleted = await client.delete(path)
+        assert deleted.status_code == 204
+        deleted = await client.get(path)
+        assert deleted.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_reload_reads_a_same_size_edit_with_an_unchanged_timestamp(tmp_path):
+    import os
+
+    code = "class Plugin:\n    def run(self, payload, context): return {'value': 1}\n"
+    source = _write_plugin(tmp_path, "quick", plugin_code=code) / "plugin.py"
+    stamp = source.stat().st_mtime_ns
+    manager = PluginManager(tmp_path)
+    await manager.discover()
+    assert await manager.run_any("test.quick", {}) == {"value": 1}
+    source.write_text(code.replace("1", "2"))
+    os.utime(source, ns=(stamp, stamp))
+    await manager.reload("test.quick")
+    assert await manager.run_any("test.quick", {}) == {"value": 2}
 
 
 @pytest.mark.asyncio

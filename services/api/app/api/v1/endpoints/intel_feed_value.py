@@ -6,14 +6,15 @@ suggestion appears only with evidence behind it.
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.api.v1.deps import AuthUser, require_permission
 from app.db.rls import TenantDBSession
-from app.services.intel_feed_value import MIN_DECIDED, feed_value_report
+from app.services.intel_feed_value import MIN_DECIDED, STALE_AFTER_DAYS, feed_value_report
 
 router = APIRouter(prefix="/threat-intel", tags=["threat-intel"])
 
@@ -31,24 +32,33 @@ class FeedValueOut(BaseModel):
     precision_note: str
     suggestion: str
     reason: str
+    last_indicator_at: datetime | None
+    days_since_last_indicator: int | None
+    freshness: Literal["fresh", "stale", "no_indicators"]
+    last_polled_at: datetime | None
 
 
 class FeedValueReport(BaseModel):
     window_days: int
+    stale_after_days: int
     min_decided_for_precision: int
     attribution_note: str
     feeds: list[FeedValueOut]
 
 
-@router.get("/feed-value", response_model=FeedValueReport, summary="Hits, false positives and a suggestion per intel feed")
+@router.get("/feed-value", response_model=FeedValueReport, summary="Hits, false positives, freshness and a suggestion per intel feed")
 async def get_feed_value(
     db: TenantDBSession,
     user: Annotated[AuthUser, Depends(require_permission("threat_intel:read"))],
     days: Annotated[int, Query(ge=1, le=365, description="Window of alerts to score, in days.")] = 30,
+    stale_after_days: Annotated[
+        int, Query(ge=1, le=365, description="A feed whose newest indicator is older than this reads stale.")
+    ] = STALE_AFTER_DAYS,
 ) -> FeedValueReport:
-    feeds = await feed_value_report(db, user.tenant_id, days=days)
+    feeds = await feed_value_report(db, user.tenant_id, days=days, stale_after_days=stale_after_days)
     return FeedValueReport(
         window_days=days,
+        stale_after_days=stale_after_days,
         min_decided_for_precision=MIN_DECIDED,
         attribution_note=(
             "Matches are attributed from the tenant indicator store, which records each indicator's feed. "

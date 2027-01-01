@@ -330,6 +330,11 @@ If after the above:
 — page the on-call platform owner. Open a GitHub issue with:
 
 - Git SHA running in production (`docker exec api cat /etc/aisoc.version`).
+- The support bundle from **Settings, About, Download support bundle**: each
+  component's version and state, the update check and connector health, with no
+  configuration values, credentials or telemetry. The same page lists every
+  component the API can reach and the version it reported, which is the
+  quickest way to spot a service left on an older release.
 - Output of `pnpm aisoc:doctor`.
 - Last 200 lines of the offending service log.
 - A correlation_id from a failing request.

@@ -35,6 +35,10 @@ spec:
             - name: http
               containerPort: 8004
           env:
+            {{- with .Values.global.publicUrl }}
+            - name: AISOC_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: UEBA_DATABASE_URL
               valueFrom:
                 secretKeyRef:

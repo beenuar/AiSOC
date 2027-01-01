@@ -109,17 +109,26 @@ class _Ingest(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(length) if length else b"{}"
+        submitted = 0
         with contextlib.suppress(Exception):
+            payload = json.loads(raw.decode())
+            submitted = len(payload.get("events") or [])
             _Ingest.received.append(
                 {
                     "tenant": self.headers.get("X-Tenant-ID"),
-                    "body": json.loads(raw.decode()),
+                    "body": payload,
                 }
             )
-        self.send_response(202)
-        self.send_header("Content-Length", "2")
+        # The receipt the real handler writes: 200 with both counts, summing
+        # to the events submitted. An empty body used to pass because the
+        # client read missing counts as zero. It no longer does, since a
+        # receipt without counts cannot say the batch arrived.
+        body = json.dumps({"accepted": submitted, "rejected": 0}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"{}")
+        self.wfile.write(body)
 
     def log_message(self, *_args) -> None:  # noqa: ANN002
         """Quiet."""
