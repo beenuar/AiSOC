@@ -348,9 +348,9 @@ restore_postgres() {
 restore_clickhouse() {
   log "--- ClickHouse restore ---"
   local ch_url="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
-  local auth_args=()
-  [[ -n "$CLICKHOUSE_USER" ]]     && auth_args+=(--user "${CLICKHOUSE_USER}")
-  [[ -n "$CLICKHOUSE_PASSWORD" ]] && auth_args+=(--password "${CLICKHOUSE_PASSWORD}")
+  # curl expects a single user:password argument. Include the colon even
+  # for passwordless installs so the client never prompts in a scheduled run.
+  local auth_args=(--user "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}")
 
   # List tables available in this backup
   local ch_s3_prefix="${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/clickhouse"
@@ -397,7 +397,7 @@ restore_clickhouse() {
       "INSERT INTO ${CLICKHOUSE_DATABASE}.${table} FORMAT TabSeparatedWithNames")
 
     if ! gunzip -c "$local_file" | curl -sf -X POST "${ch_url}/?query=${encoded_query}" \
-      ${auth_args[@]+"${auth_args[@]}"} \
+      "${auth_args[@]}" \
       --data-binary @-; then
       echo "[ERROR] ClickHouse INSERT failed for table ${table}" >&2
       exit 1
