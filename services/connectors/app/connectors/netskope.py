@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import structlog
 
+from app.connectors._paging import read_offset_pages
 from app.connectors.base import BaseConnector, Capability, ConnectorSchema, Field
 
 logger = structlog.get_logger()
@@ -79,23 +80,38 @@ class NetskopeConnector(BaseConnector):
             return {"success": False, "connector": self.connector_id, "error": str(exc)}
 
     async def fetch_alerts(self, since_seconds: int = 300) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
+        # The endpoint pages with limit/offset, so one capped response is
+        # not the window: alerts past the first _LIMIT are only reachable
+        # by asking again with a larger offset, and poll windows abut, so
+        # anything not read here is never requested again.
+        timeperiod = max(3600, since_seconds)
         try:
             async with httpx.AsyncClient(timeout=30.0, verify=self._verify) as client:
-                resp = await client.get(
-                    f"{self._base}/api/v2/events/data/alert",
-                    headers=self._headers(),
-                    params={"limit": _LIMIT, "timeperiod": max(3600, since_seconds)},
+
+                async def _page(offset: int) -> httpx.Response:
+                    return await client.get(
+                        f"{self._base}/api/v2/events/data/alert",
+                        headers=self._headers(),
+                        params={"limit": _LIMIT, "offset": offset, "timeperiod": timeperiod},
+                    )
+
+                resp = await _page(0)
+                if resp.status_code != 200:
+                    logger.warning("netskope.fetch_failed", status=resp.status_code)
+                    return []
+                body = resp.json() or {}
+                items_field = "result" if "result" in body else "data"
+                alerts = await read_offset_pages(
+                    resp,
+                    request=_page,
+                    items_field=items_field,
+                    page_size=_LIMIT,
+                    feed="netskope.alerts",
                 )
-            if resp.status_code != 200:
-                logger.warning("netskope.fetch_failed", status=resp.status_code)
-                return out
-            body = resp.json() or {}
-            for alert in body.get("result") or body.get("data") or []:
-                out.append(self.normalize(alert))
         except Exception as exc:  # noqa: BLE001
             logger.warning("netskope.fetch_error", error=str(exc))
-        return out
+            return []
+        return [self.normalize(alert) for alert in alerts]
 
     def normalize(self, raw: dict[str, Any]) -> dict[str, Any]:
         alert_type = str(raw.get("alert_type") or raw.get("alert_name") or "").lower()

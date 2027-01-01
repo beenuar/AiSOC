@@ -110,3 +110,28 @@ def test_cortex_xdr_and_xsiam_read_their_windows_to_the_end() -> None:
 def test_trend_vision_one_reads_its_window_to_the_end() -> None:
     _, paging, _ = _load().audit()
     assert "trend_vision_one" in paging
+
+
+def test_servicenow_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "servicenow" in paging
+
+
+def test_snyk_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "snyk" in paging
+
+
+def test_jira_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "jira_connector" in paging
+
+
+def test_cloudflare_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "cloudflare" in paging
+
+
+def test_netskope_reads_its_window_to_the_end() -> None:
+    _, paging, _ = _load().audit()
+    assert "netskope" in paging
