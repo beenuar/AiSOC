@@ -242,6 +242,45 @@ def test_windows_installer_runs_the_golden_pipeline() -> None:
     )
 
 
+# install.sh's printing helpers. Its failure text tells the operator to run
+# `make smoke`, which a plain text search would count as running it.
+_SH_OUTPUT = re.compile(r"^\s*(err|warn|info|ok|section|die|echo|printf)\b")
+
+
+def _sh_function(name: str) -> str:
+    """The body of a bash function in install.sh, comments and printed lines dropped."""
+    text = _read(INSTALL_SH)
+    match = re.search(rf"^{name}\(\) \{{\n(.*?)^\}}", text, re.S | re.M)
+    assert match, f"install.sh no longer defines {name}()"
+    return "\n".join(line for line in match.group(1).splitlines() if not line.strip().startswith("#") and not _SH_OUTPUT.match(line))
+
+
+MINT_SCRIPTS = ("app.scripts.mint_ingest_token", "app.scripts.mint_api_token")
+
+
+def test_both_installers_give_the_golden_pipeline_its_tokens() -> None:
+    """The runner refuses to start without AISOC_INGEST_TOKEN and AISOC_API_TOKEN.
+
+    `make smoke` mints both before it runs the runner. An installer that runs
+    the runner directly has to do the same, or the verification step fails
+    on every fresh install. It reads as a broken pipeline when the only thing
+    missing was a credential. install.sh ran it bare for as long as install.ps1 did.
+    """
+    recipe = _makefile_recipe("smoke")
+    for script in MINT_SCRIPTS:
+        assert script in recipe, f"`make smoke` no longer runs {script}; update this gate and both installers together"
+
+    ps1 = _action_lines(_read(INSTALL_PS1))
+    missing = [s for s in MINT_SCRIPTS if s not in ps1]
+    assert not missing, f"install.ps1 runs the golden pipeline without minting: {', '.join(missing)}"
+
+    sh = _sh_function("run_smoke_test")
+    if re.search(r"\bmake\b[^\n]*\bsmoke\b", sh):
+        return
+    missing = [s for s in MINT_SCRIPTS if s not in sh]
+    assert not missing, "install.sh runs the golden pipeline without `make smoke` and without minting: " + ", ".join(missing)
+
+
 # ── Setup steps that are Python programs on both paths ─────────────────────
 #
 # Both of these shipped broken on Windows, and this gate is why they could.
