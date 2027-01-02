@@ -93,11 +93,30 @@ def extract(xml_text: str) -> dict[str, Any]:
     return {"System": system, "EventData": data}
 
 
-def _connector():
-    sys.path.insert(0, str(REPO / "services" / "connectors"))
-    from app.connectors.windows_event import WindowsEventConnector  # noqa: PLC0415
+_NORMALIZE = """
+import json, sys
+from app.connectors.windows_event import WindowsEventConnector
+connector = WindowsEventConnector(collector_url="https://unused.invalid", api_token="unused")
+print(json.dumps(connector.normalize(json.load(sys.stdin))))
+"""
 
-    return WindowsEventConnector(collector_url="https://unused.invalid", api_token="unused")
+
+def _normalize(raw: dict[str, Any]) -> Any:
+    """The connector's real normalize(), run in its own interpreter.
+
+    Rooted at services/connectors, because several services ship a package
+    named ``app`` and whichever a test process imported first wins.
+    """
+    out = subprocess.run(
+        [sys.executable, "-c", _NORMALIZE],
+        cwd=REPO / "services" / "connectors",
+        input=json.dumps(raw),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    return json.loads(out.stdout)
 
 
 def _load(name: str, kind: str) -> Any:
@@ -108,7 +127,7 @@ if os.environ.get("AISOC_REGEN_FORWARDER_FIXTURES") == "1":  # pragma: no cover 
     for _name in FIXTURES:
         _raw = extract((TESTDATA / f"{_name}.xml").read_text(encoding="utf-8"))
         (TESTDATA / f"{_name}.raw.json").write_text(json.dumps(_raw, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        _env = _connector().normalize(_raw)
+        _env = _normalize(_raw)
         (TESTDATA / f"{_name}.envelope.json").write_text(json.dumps(_env, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -123,7 +142,7 @@ def test_the_extraction_rules_produce_the_checked_in_raw_document(name: str) -> 
 
 @pytest.mark.parametrize("name", FIXTURES)
 def test_the_envelope_is_what_the_connector_would_have_produced(name: str) -> None:
-    assert _connector().normalize(_load(name, "raw")) == _load(name, "envelope")
+    assert _normalize(_load(name, "raw")) == _load(name, "envelope")
 
 
 _FIRES = """
