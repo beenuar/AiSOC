@@ -58,6 +58,12 @@ const OSQUERY_TLS_HOST = process.env.OSQUERY_TLS_URL || 'http://localhost:8090';
 // connection error rather than a 404 from the console itself.
 const HONEYTOKENS_HOST = process.env.HONEYTOKENS_URL || 'http://localhost:8008';
 const PURPLE_TEAM_HOST = process.env.PURPLE_TEAM_URL || 'http://localhost:8006';
+// Ingest, so a machine outside the host can send events through the console's
+// origin (and the HTTPS front door in front of it) instead of someone
+// publishing the ingest port. Ingest authenticates every request with its own
+// token before reading the body; the proxy adds reach, not access. The default
+// is the published host port for a console run outside Docker.
+const INGEST_HOST = process.env.INGEST_URL || 'http://localhost:8081';
 
 const nextConfig = {
   reactStrictMode: true,
@@ -196,6 +202,22 @@ const nextConfig = {
       {
         source: '/.well-known/agent-card.json',
         destination: `${API_HOST}/.well-known/agent-card.json`,
+      },
+      // Event ingest and universal capture (HEC, CEF, webhooks), for
+      // forwarders on other machines. Outside `/api/` on purpose: these are
+      // ingest's own paths, so a forwarder pointed at ingest directly or at
+      // the console uses the same URL shape.
+      {
+        source: '/v1/ingest',
+        destination: `${INGEST_HOST}/v1/ingest`,
+      },
+      {
+        source: '/v1/ingest/batch',
+        destination: `${INGEST_HOST}/v1/ingest/batch`,
+      },
+      {
+        source: '/v1/inbox/:path*',
+        destination: `${INGEST_HOST}/v1/inbox/:path*`,
       },
       // WebSocket / SSE — realtime gateway.
       {

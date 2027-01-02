@@ -342,6 +342,10 @@ export const en = {
     next: 'Next →',
     page: 'Page {page} / {total}',
   },
+  startup: {
+    title: 'AiSOC is still starting',
+    waiting: 'Waiting for: {services}. This usually takes a few minutes after a restart; pages fill in as each service comes up.',
+  },
 } as const;
 
 export type Messages = typeof en;

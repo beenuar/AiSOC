@@ -53,6 +53,7 @@ from app.services.phishing import campaigns as phishing_campaigns
 from app.services.phishing import intake as phishing_intake
 from app.services.phishing import purge as phishing_purge
 from app.services.sandbox.enrichment import enrich_file_hash
+from app.services.tenant_chat_route import TenantRouteRefused, resolve_tenant_route
 
 logger = logging.getLogger(__name__)
 
@@ -122,18 +123,29 @@ Analyse the submitted artifact and return ONLY valid JSON with:
 
 
 async def _triage(artifact_kind: str, content: str, urls: list[str], *, tenant_id: uuid.UUID | None = None) -> TriageResult | None:
-    model = os.getenv("LLM_MODEL") or resolve_model_alias("investigation")
-    # Resolved together with the route: when the call goes to the bundled
-    # gateway the bearer is the gateway's master key, not a provider key.
-    api_key = resolve_api_key(model)
-    if not api_key:
+    # The tenant's own provider when it set one (and may call it); the
+    # default route otherwise. A refused tenant provider is not replaced.
+    try:
+        tenant_route = await resolve_tenant_route(tenant_id, "investigation")
+    except TenantRouteRefused as refused:
+        logger.info("phishing.tenant_provider_refused reason=%s", refused.reason)
         return None
+    if tenant_route is not None:
+        model, api_key, completions_url = tenant_route.model, tenant_route.api_key, tenant_route.url
+    else:
+        model = os.getenv("LLM_MODEL") or resolve_model_alias("investigation")
+        # Resolved together with the route: when the call goes to the bundled
+        # gateway the bearer is the gateway's master key, not a provider key.
+        default_key = resolve_api_key(model)
+        if not default_key:
+            return None
+        api_key = default_key
+        completions_url = chat_completions_url(model)
     user_msg = f"ARTIFACT TYPE: {artifact_kind}\n"
     if urls:
         user_msg += f"URLS: {', '.join(urls[:10])}\n"
     if content:
         user_msg += f"CONTENT (first 2000 chars):\n{content[:2000]}"
-    completions_url = chat_completions_url(model)
     # Air-gap enforcement: refuse the call rather than letting httpx fan out.
     # AirgapViolation propagates to the caller so the endpoint can surface 503.
     enforce_airgap_for_url(completions_url)

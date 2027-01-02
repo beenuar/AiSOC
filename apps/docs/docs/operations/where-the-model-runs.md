@@ -9,19 +9,73 @@ sidebar_label: Where the model runs
 AiSOC ships a model and runs it. `make up` needs no account, no key and no GPU,
 and triage produces a real verdict from a real model with real token counts.
 
-It is also the slowest of the four options. This page is the other three.
+It is also the slowest of the options. This page is the others, and which
+parts of AiSOC call a model at all.
 
-## The four options
+## The options
 
 | Option | Command | Works on |
 |---|---|---|
 | Bundled model, CPU | `make up` | everything |
 | Bundled model, NVIDIA GPU | `make up-gpu` | Linux, Windows + WSL2 |
 | An Ollama you already run | `make up-host-llm` | everything, and the **only** GPU option on a Mac |
-| A hosted provider | no command — configure it in the console | everything |
+| A hosted provider | no command: configure it in the console | everything |
+| Every tenant uses its own provider, no bundled model | `make up-own-provider` | everything |
 
 `make doctor` tells you which fits the host you are on, and the setup wizard
 tells you which one is in effect right now.
+
+## What calls a model, and what never does
+
+A model is called for a handful of analyst-facing jobs, never per event.
+
+| Calls a model | When |
+|---|---|
+| Alert triage | Once for each correlated alert, automatically |
+| The Copilot | When someone asks it something |
+| Investigations and alert explanations | When an investigation runs or someone opens an explanation |
+| Hunt query drafting, detection drafting, rule translation | When someone asks for a draft |
+| Knowledge-base answers and phishing triage | When a question is asked or a message is submitted |
+
+| Never calls a model |
+|---|
+| Ingest and connectors, normalization |
+| Detection and correlation |
+| Enrichment, UEBA, the event lake and the entity graph |
+| Response actions and the real-time feed |
+
+So event volume drives the cost of ingest and detection, and alert volume
+drives the cost of the model. A workstation sending thousands of events an
+hour makes no model calls until one of them becomes an alert.
+
+Each of these uses the tenant's own provider when one is set in
+Settings -> Deployment & AI, and the deployment's default route otherwise. If
+the tenant's provider is set but AiSOC may not call it (an air-gap or
+residency policy, an unreadable key), the feature falls back to its
+non-model answer, and the prompt is never sent to the default model instead.
+The Copilot, contextual actions, investigations and detection drafting also
+say why.
+
+## Running no bundled model
+
+Once every tenant has its own provider, the bundled model only costs
+resources: a 6.9 GB image and about 3 GB of memory while it serves. Start the
+stack without it:
+
+```bash
+make up-own-provider
+```
+
+Nothing else changes. A tenant without a provider of its own still gets
+ingest, detection and correlation; triage gives its deterministic verdict and
+the Copilot reports that no model answered. To bring the bundled model back
+without editing anything:
+
+```bash
+docker compose --profile bundled up -d ollama ollama-pull
+```
+
+On Kubernetes the equivalent is `ollama.enabled: false` in the chart values.
 
 ## Choosing a model for your hardware
 

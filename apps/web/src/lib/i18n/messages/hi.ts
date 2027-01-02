@@ -309,4 +309,8 @@ export const hi: Translation<Messages> = {
     next: 'अगला →',
     page: 'पेज {page} / {total}',
   },
+  startup: {
+    title: 'AiSOC अभी शुरू हो रहा है',
+    waiting: 'इनका इंतज़ार है: {services}। रीस्टार्ट के बाद इसमें आमतौर पर कुछ मिनट लगते हैं; हर सेवा के शुरू होते ही पेज भर जाते हैं।',
+  },
 };

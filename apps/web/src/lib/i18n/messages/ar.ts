@@ -314,4 +314,8 @@ export const ar: Translation<Messages> = {
     next: 'التالي',
     page: 'الصفحة {page} / {total}',
   },
+  startup: {
+    title: 'لا يزال AiSOC قيد التشغيل',
+    waiting: 'بانتظار: {services}. يستغرق ذلك عادةً بضع دقائق بعد إعادة التشغيل، وتمتلئ الصفحات مع بدء كل خدمة.',
+  },
 };

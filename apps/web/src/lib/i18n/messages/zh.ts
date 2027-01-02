@@ -309,4 +309,8 @@ export const zh: Translation<Messages> = {
     next: '下一页 →',
     page: '第 {page} / {total} 页',
   },
+  startup: {
+    title: 'AiSOC 仍在启动',
+    waiting: '正在等待：{services}。重启后通常需要几分钟；各服务启动后页面会陆续显示内容。',
+  },
 };

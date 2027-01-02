@@ -309,4 +309,8 @@ export const ko: Translation<Messages> = {
     next: '다음 →',
     page: '{page} / {total} 페이지',
   },
+  startup: {
+    title: 'AiSOC가 아직 시작 중입니다',
+    waiting: '대기 중: {services}. 재시작 후 보통 몇 분 정도 걸리며, 각 서비스가 시작되면 페이지가 채워집니다.',
+  },
 };

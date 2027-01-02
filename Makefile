@@ -82,7 +82,7 @@ CONSOLE_URL = $(shell v=$$(sed -n 's/^AISOC_CONSOLE_URL=//p' .env 2>/dev/null | 
 CONSOLE_PORT = $(shell grep -m1 'web: 3000 was in use, published on' docker-compose.ports.yml 2>/dev/null | tr -cd '0-9 ' | tr ' ' '\n' | grep -v '^$$' | tail -n1)
 console_url = $(if $(strip $(CONSOLE_URL)),$(strip $(CONSOLE_URL)),http://localhost:$(if $(strip $(CONSOLE_PORT)),$(strip $(CONSOLE_PORT)),3000))
 
-.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-tls up-https up-offline _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
+.PHONY: help install env up up-dev up-full up-gpu up-host-llm up-own-provider up-tls up-https up-offline _gpu_preflight _llm_note pull down restart status doctor smoke _anonymous_write_is_refused demo logs clean \
         bootstrap ingest-token api-token test test-unit test-integration test-e2e stats papers \
         papers-install demo-script replay-eval replay-eval-verify \
         upgrade llm-reload _schema_guard _wait_postgres _upgrade_backup _migrate
@@ -236,9 +236,11 @@ up-full: env _ports _refresh _schema_guard
 #                     uses Apple Silicon's GPU, since Docker Desktop cannot
 #                     pass Metal into a Linux container)
 #
-# A hosted provider is the fourth option and needs no target at all: configure
-# it per tenant from the console, Settings -> Deployment & AI, or from the
-# first-run wizard.
+# A hosted provider is the fourth option: configure it per tenant from the
+# console, Settings -> Deployment & AI, or from the first-run wizard. Once every
+# tenant has one, `make up-own-provider` stops starting the bundled model.
+#
+#   make up-own-provider  no bundled model at all (every tenant uses its own)
 
 # `_gpu_preflight` first, deliberately. Without it the failure on a host with
 # no NVIDIA container toolkit is the daemon's own
@@ -305,6 +307,21 @@ up-https: env _ports _refresh _schema_guard
 	@echo "  Console:  $(console_url)"
 	@echo "  Trust this install's certificate authority: $(console_url)/aisoc-root-ca.crt"
 	@echo ""
+
+# Every tenant has its own provider, so the bundled model is not started. A
+# tenant without one still gets alerts, detection and correlation; triage gives
+# its deterministic verdict.
+up-own-provider: env _ports _refresh _schema_guard
+	$(COMPOSE) -f docker-compose.yml -f infra/compose/docker-compose.own-provider.yml up -d
+	@$(MAKE) --no-print-directory _wait
+	@echo ""
+	@echo "  Console:  $(console_url)"
+	@echo "  API:      http://localhost:8000"
+	@echo ""
+	@echo "  No bundled model was started. Each tenant's own provider is used;"
+	@echo "  set one in Settings -> Deployment & AI."
+	@echo ""
+	@$(MAKE) --no-print-directory bootstrap
 
 # Uses an Ollama already listening on the host. The bundled one is not started
 # at all, so there is no second copy and no port conflict to resolve.

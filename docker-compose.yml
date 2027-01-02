@@ -699,7 +699,11 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${AISOC_BIND_ADDR:-127.0.0.1}:8081:8080"
+      # AISOC_INGEST_BIND_ADDR publishes the ingest API alone, for forwarders
+      # on other machines, and leaves the datastores on loopback. Unset, it
+      # follows AISOC_BIND_ADDR as before. Through the console, the same API is
+      # at <console origin>/v1/ingest/batch with no port published at all.
+      - "${AISOC_INGEST_BIND_ADDR:-${AISOC_BIND_ADDR:-127.0.0.1}}:8081:8080"
       - "${AISOC_BIND_ADDR:-127.0.0.1}:9090:9090"
     environment:
       # The addresses people open the console at (comma-separated origins).
@@ -962,6 +966,9 @@ services:
       # warning, which is the honest state rather than a defect.
       AISOC_UEBA_URL: ${AISOC_UEBA_URL:-http://ueba:8004}
       AISOC_INVESTIGATION_MAX_SECONDS: ${AISOC_INVESTIGATION_MAX_SECONDS:-120}
+      # Per model call for the Copilot. A self-hosted model on modest hardware
+      # may need longer than the default; the whole turn scales with it.
+      AISOC_COPILOT_MODEL_TIMEOUT_SECONDS: ${AISOC_COPILOT_MODEL_TIMEOUT_SECONDS:-20}
       # The agents :15002/metrics gate compares against this token exactly as
       # the api service's does; without it in this environment every scrape
       # answered 401 outside development and the triage counters were
@@ -2266,6 +2273,9 @@ services:
       # here, they take effect on a pulled image.
       API_URL: ${AISOC_API_URL:-http://api:8000}
       AGENTS_URL: ${AISOC_AGENTS_URL:-http://agents:8084}
+      # Ingest, for forwarders that send events through the console origin
+      # (/v1/ingest, /v1/inbox). Ingest authenticates every request itself.
+      INGEST_URL: ${AISOC_INGEST_URL:-http://ingest-worker:8080}
       REALTIME_URL: ${AISOC_REALTIME_URL:-http://realtime:4000}
       # The three optional modules the console has pages for. next.config.js
       # defaults each to a localhost port, which inside this container is the

@@ -15,6 +15,14 @@ The **Windows Event / Sysmon** connector (`windows_event`, category `edr`) pulls
 
 Events flow through ingest (OCSF normalize) -> Kafka -> fusion, where detections fire and alerts are auto-triaged (copilot).
 
+## Without a collector: the AiSOC forwarder
+
+This connector polls a WEF collector that exports events as JSON. If you do not
+run one, install the forwarder that ships with AiSOC on each Windows machine
+instead: it reads Security and Sysmon directly and pushes them to the console
+in the same shape this connector produces. See [Sending events from other
+machines](../deployment/remote-ingest.md#windows-the-aisoc-forwarder).
+
 <!-- BEGIN GENERATED FIELD REFERENCE -->
 
 ## Configuration reference

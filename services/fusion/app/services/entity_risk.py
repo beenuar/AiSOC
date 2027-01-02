@@ -66,6 +66,21 @@ ENTITY_TYPES: tuple[str, ...] = ("user", "host", "src_ip", "domain")
 #: full, the least-contributing host is evicted (ties: oldest last_seen).
 _MAX_HOSTS_PER_ENTITY = 12
 
+#: Weak tiers whose repeats are dampened. A low or informational detection is
+#: a weak signal: it matters in combination, and one of them firing hundreds of
+#: times an hour on a workstation is that workstation working. Medium and above
+#: are already worth an analyst's time and keep full weight on every hit.
+_DAMPENED_SEVERITIES = frozenset({"low", "info"})
+
+#: Each further hit of the same weak detection on the same entity earns this
+#: share of the one before, so one detection adds at most 1 / (1 - r) times its
+#: weight: twice, at 0.5. The count itself fades on the score's half-life, so a
+#: detection that goes quiet earns full weight again later.
+_REPEAT_RATIO = 0.5
+
+#: Detections remembered per entity for dampening; the quietest is evicted.
+_MAX_REPEAT_KEYS = 64
+
 
 def _utc_iso(dt: datetime) -> str:
     """ISO-8601 UTC with a single terminal ``Z``, naive or aware input.
@@ -114,6 +129,9 @@ class EntityRiskRecord:
     #: Where this entity was seen: host name → {"count": int, "last_seen": iso}
     #: (#1950). Empty for `host` entities — a host's host is itself.
     hosts: dict[str, dict] | None = None
+    #: Weak detections seen on this entity: detection → {"n": decayed hit
+    #: count, "at": iso of the last hit}. Drives repeat dampening; not on the wire.
+    repeats: dict[str, dict] | None = None
 
     def hosts_list(self) -> list[dict]:
         """Hosts as the wire shape: count desc, then recency desc, then name."""
@@ -257,9 +275,12 @@ class EntityRiskEngine:
         # Detection-confidence boost: higher upstream risk_score amplifies
         # points. None (vendor published no score) boosts nothing — factor 1.0.
         confidence_factor = 1.0 + min(max(alert.risk_score or 0.0, 0.0), 1.0)
-        points = round(weight * confidence_factor, 2)
         detection = alert.title or alert.source
         occurred = alert.event_time or alert.created_at
+        # Aged by the event's own time: a backfill of hours-old events is not
+        # activity happening now, and the score decays from arrival. A future
+        # stamp (clock skew) counts as now.
+        points = round(weight * confidence_factor * self._age_factor(occurred), 2)
 
         candidates: list[tuple[str, str | None]] = [
             ("user", alert.username),
@@ -307,7 +328,8 @@ class EntityRiskEngine:
                 hosts={},
             )
 
-        record.score = self._decay(record.score, record.last_seen, now) + sig.points
+        points = self._dampened(record, sig, now)
+        record.score = self._decay(record.score, record.last_seen, now) + points
         record.alert_count += 1
         record.last_seen = now
         if sig.alert_id not in record.contributing_alerts:
@@ -321,7 +343,7 @@ class EntityRiskEngine:
             "alert_id": sig.alert_id,
             "severity": sig.severity,
             "detection": sig.detection,
-            "points": sig.points,
+            "points": points,
             "at": _utc_iso(sig.occurred_at),
         }
         if sig.host:
@@ -345,6 +367,36 @@ class EntityRiskEngine:
 
         await self._save(record)
         return record
+
+    def _age_factor(self, occurred: datetime) -> float:
+        """Share of an alert's points left after decaying from its event time to now."""
+        if occurred.tzinfo is not None:
+            occurred = occurred.astimezone(UTC).replace(tzinfo=None)
+        age = (datetime.utcnow() - occurred).total_seconds()
+        if age <= 0:
+            return 1.0
+        return math.pow(0.5, age / float(self._half_life))
+
+    def _dampened(self, record: EntityRiskRecord, sig: EntitySignal, now: datetime) -> float:
+        """Points for this hit, halved for each recent repeat of the same weak detection."""
+        if sig.severity not in _DAMPENED_SEVERITIES:
+            return sig.points
+        repeats = record.repeats or {}
+        key = f"{sig.severity}:{sig.detection}"
+        prior = repeats.get(key) or {}
+        seen = float(prior.get("n", 0.0) or 0.0)
+        if seen and prior.get("at"):
+            try:
+                seen = self._decay(seen, datetime.fromisoformat(str(prior["at"])), now)
+            except ValueError:
+                seen = 0.0
+        points = round(sig.points * math.pow(_REPEAT_RATIO, seen), 2)
+        repeats[key] = {"n": seen + 1.0, "at": now.isoformat()}
+        if len(repeats) > _MAX_REPEAT_KEYS:
+            quietest = min(repeats.items(), key=lambda kv: (str(kv[1].get("at") or ""), float(kv[1].get("n", 0) or 0)))
+            repeats.pop(quietest[0], None)
+        record.repeats = repeats
+        return points
 
     def _decay(self, prior: float, prior_seen: datetime, now: datetime) -> float:
         if prior <= 0:
@@ -388,6 +440,7 @@ class EntityRiskEngine:
             "promoted_at": record.promoted_at.isoformat() if record.promoted_at else "",
             "contributors": json.dumps(record.contributors or []),
             "hosts": json.dumps(record.hosts or {}),
+            "repeats": json.dumps(record.repeats or {}),
         }
         await self._redis.hset(key, mapping=payload)
         await self._redis.expire(key, self._window)
@@ -427,4 +480,5 @@ class EntityRiskEngine:
             promoted_at=promoted_at,
             contributors=json.loads(decoded.get("contributors", "[]")),
             hosts=json.loads(decoded.get("hosts", "{}")),
+            repeats=json.loads(decoded.get("repeats", "{}")),
         )

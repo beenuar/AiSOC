@@ -1,0 +1,37 @@
+# AiSOC: every tenant uses its own model provider, so run no bundled model
+#
+# Usage:
+#   make up-own-provider
+#
+# or by hand:
+#   docker compose -f docker-compose.yml -f infra/compose/docker-compose.own-provider.yml up -d
+#
+# Who this is for
+# ---------------
+# Installs where every tenant has set its own provider (Settings -> Deployment
+# & AI, or the first-run wizard). Triage, the Copilot and investigations then
+# call that provider, and the bundled Ollama only costs resources: a 6.9 GB
+# image, and about 3 GB of memory once it has served a request. On a 16 GB
+# host that is memory the event pipeline needs.
+#
+# What this changes
+# -----------------
+# `ollama` and `ollama-pull` move into the `bundled` profile, so neither
+# starts. Nothing else in the stack waits on them. To bring the bundled model
+# back without editing anything:
+#
+#   docker compose --profile bundled up -d ollama ollama-pull
+#
+# What it costs
+# -------------
+# A tenant with no provider of its own has no model to fall back to. Its
+# alerts still arrive, are detected and correlated (none of that calls a
+# model), but triage gives its deterministic verdict and the Copilot reports
+# that no model answered. The Helm chart's equivalent is `ollama.enabled: false`.
+
+services:
+  ollama:
+    profiles: ["bundled"]
+
+  ollama-pull:
+    profiles: ["bundled"]

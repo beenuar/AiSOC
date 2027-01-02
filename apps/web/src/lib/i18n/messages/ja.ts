@@ -309,4 +309,8 @@ export const ja: Translation<Messages> = {
     next: '次へ →',
     page: '{page} / {total} ページ',
   },
+  startup: {
+    title: 'AiSOC はまだ起動中です',
+    waiting: '待機中: {services}。再起動後は通常数分かかります。各サービスが起動するとページが表示されます。',
+  },
 };

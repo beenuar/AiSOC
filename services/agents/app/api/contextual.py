@@ -38,7 +38,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
@@ -46,10 +46,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.llm import safe_ainvoke, safe_astream
-from app.llm.factory import make_chat_model, resolve_api_key, resolve_model_alias
+from app.llm.factory import llm_override, make_chat_model, resolve_api_key, resolve_model_alias
+from app.llm.override_context import current_override
 from app.llm.prompt_registry import prompt_text
 from app.prompt_serialization import summarize_structure_for_llm
-from app.security.tenant_scope import require_console_or_service_auth
+from app.security.llm_resolver import tenant_binding
+from app.security.tenant_scope import (
+    TenantPrincipal,
+    TenantScopeError,
+    require_console_or_service_auth,
+    resolve_scoped_tenant,
+)
 
 logger = structlog.get_logger()
 
@@ -317,13 +324,36 @@ def _build_messages(req: ContextualActionRequest) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 
+def _has_model(model: str) -> bool:
+    """A key for this call: the tenant's bound override, or the default route's."""
+    return bool((current_override() or {}).get("api_key")) or bool(resolve_api_key(model))
+
+
+async def _binding_for(principal: TenantPrincipal) -> Any:
+    """The tenant's provider for this request; no binding when there is no single tenant."""
+    try:
+        tenant = resolve_scoped_tenant(principal)
+    except TenantScopeError:
+        return await tenant_binding(None)
+    return await tenant_binding(tenant)
+
+
+def _refused_response(title: str, reason: str) -> str:
+    return (
+        f"## {title} was not generated\n\n"
+        f"Your organisation's own model provider is configured, but AiSOC refused to call it: {reason}. "
+        "The deployment's default model was not used instead. An administrator can review the provider "
+        "under Settings -> Deployment & AI."
+    )
+
+
 async def _call_llm(system: str, user: str, model: str) -> tuple[str, int]:
     """Invoke the configured LLM. Returns (markdown, tokens_used).
 
     Falls back to a deterministic stub response when ``OPENAI_API_KEY`` is
     missing so the demo never hard-fails.
     """
-    if not resolve_api_key(model):
+    if not _has_model(model):
         return _fallback_response(system, user), 0
 
     try:
@@ -345,7 +375,7 @@ async def _call_llm(system: str, user: str, model: str) -> tuple[str, int]:
 
 async def _stream_llm(system: str, user: str, model: str) -> AsyncIterator[str]:
     """Yield response delta chunks. Used by the NDJSON streaming endpoint."""
-    if not resolve_api_key(model):
+    if not _has_model(model):
         # Fake-stream the fallback in 8-character chunks for a nice UX in the
         # demo path.
         text = _fallback_response(system, user)
@@ -481,17 +511,28 @@ async def list_actions() -> ContextualActionsCatalogue:
     response_model=ContextualActionResponse,
     summary="One-shot contextual AI action",
 )
-async def run_action(req: ContextualActionRequest) -> ContextualActionResponse:
+async def run_action(
+    req: ContextualActionRequest,
+    principal: Annotated[TenantPrincipal, Depends(require_console_or_service_auth)],
+) -> ContextualActionResponse:
     started = time.monotonic()
     system, user = _build_messages(req)
-    model = resolve_model_alias("copilot")
+    binding = await _binding_for(principal)
+    model = binding.override.get("model") or resolve_model_alias("copilot")
 
     # Same question _call_llm asks, so the flag the UI reads and the branch
     # actually taken cannot disagree — the gateway authenticates with
     # LITELLM_MASTER_KEY, which OPENAI_API_KEY alone does not see.
-    fallback = not resolve_api_key(model)
+    with llm_override(**binding.override):
+        fallback = binding.refused is not None or not _has_model(model)
     try:
-        content, tokens = await _call_llm(system, user, model)
+        if binding.refused is not None:
+            # The tenant chose where its data goes; never reroute to the default.
+            content = _refused_response(_TITLES.get((req.page, req.action), req.action), binding.refused)
+            tokens = 0
+        else:
+            with llm_override(**binding.override):
+                content, tokens = await _call_llm(system, user, model)
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "contextual.action.llm_error",
@@ -543,15 +584,20 @@ async def run_action(req: ContextualActionRequest) -> ContextualActionResponse:
     "/action/stream",
     summary="Streaming variant — emits NDJSON lines: {delta} until {done:true}",
 )
-async def run_action_stream(req: ContextualActionRequest) -> StreamingResponse:
+async def run_action_stream(
+    req: ContextualActionRequest,
+    principal: Annotated[TenantPrincipal, Depends(require_console_or_service_auth)],
+) -> StreamingResponse:
     system, user = _build_messages(req)
-    model = resolve_model_alias("copilot")
+    binding = await _binding_for(principal)
+    model = binding.override.get("model") or resolve_model_alias("copilot")
     title = _TITLES.get((req.page, req.action), f"{req.page} · {req.action}")
     suggestions = _FOLLOW_UPS.get((req.page, req.action), [])
     # Same question _call_llm asks, so the flag the UI reads and the branch
     # actually taken cannot disagree — the gateway authenticates with
     # LITELLM_MASTER_KEY, which OPENAI_API_KEY alone does not see.
-    fallback = not resolve_api_key(model)
+    with llm_override(**binding.override):
+        fallback = binding.refused is not None or not _has_model(model)
 
     async def gen() -> AsyncIterator[bytes]:
         # Header frame so the UI can render the title before tokens arrive.
@@ -570,8 +616,15 @@ async def run_action_stream(req: ContextualActionRequest) -> StreamingResponse:
         ).encode()
 
         try:
-            async for chunk in _stream_llm(system, user, model):
-                yield (json.dumps({"delta": chunk}) + "\n").encode()
+            if binding.refused is not None:
+                # The tenant chose where its data goes; never reroute to the default.
+                yield (json.dumps({"delta": _refused_response(title, binding.refused)}) + "\n").encode()
+            else:
+                # Bound here, inside the generator: the response body is
+                # iterated after the handler has returned, in another context.
+                with llm_override(**binding.override):
+                    async for chunk in _stream_llm(system, user, model):
+                        yield (json.dumps({"delta": chunk}) + "\n").encode()
         except Exception as exc:  # noqa: BLE001
             logger.exception("contextual.stream.error")
             quota_hint = _quota_exhausted_hint(exc, title)

@@ -41,11 +41,20 @@ export function OnboardingView() {
   // key as the modal lets a single network round-trip serve both surfaces.
   // `connectorsApi.catalog()` returns a `{ connectors: [...] }` envelope, so
   // we unwrap to a flat array here for the rest of this component.
-  const { data: catalogData, error: catalogError } = useSWR(
-    'connectors-catalog',
-    () => connectorsApi.catalog(),
-    { revalidateOnFocus: false },
-  );
+  //
+  // Right after a restart the API is often not up yet, so the first request
+  // fails. SWR retries on its own with backoff (about 2s, 4s, 8s ... capped
+  // at 10 tries), and the error state below offers an in-place retry rather
+  // than telling the user to refresh.
+  const {
+    data: catalogData,
+    error: catalogError,
+    isValidating: catalogRetrying,
+    mutate: retryCatalog,
+  } = useSWR('connectors-catalog', () => connectorsApi.catalog(), {
+    revalidateOnFocus: false,
+    errorRetryCount: 10,
+  });
   const catalog: ConnectorCatalogEntry[] | undefined = catalogData?.connectors;
 
   // Live list of the tenant's existing connector instances. We poll lightly
@@ -232,9 +241,22 @@ export function OnboardingView() {
 
       {/* Catalog error */}
       {catalogError && (
-        <div className="mb-8 text-sm text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg p-4">
-          Failed to load connector catalog. Refresh the page to try again — your existing
-          connectors are unaffected.
+        <div
+          role="alert"
+          className="mb-8 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg p-4"
+        >
+          <span>
+            Could not load the connector catalog. If AiSOC was just started, the API may still be
+            starting; this page keeps retrying on its own. Your existing connectors are unaffected.
+          </span>
+          <button
+            type="button"
+            onClick={() => void retryCatalog()}
+            disabled={catalogRetrying}
+            className="rounded-md border border-amber-400/40 px-3 py-1.5 text-amber-100 hover:bg-amber-500/20 disabled:opacity-60"
+          >
+            {catalogRetrying ? 'Retrying…' : 'Try again'}
+          </button>
         </div>
       )}
 

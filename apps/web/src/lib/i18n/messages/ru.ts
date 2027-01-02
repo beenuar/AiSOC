@@ -309,4 +309,8 @@ export const ru: Translation<Messages> = {
     next: 'Далее →',
     page: 'Стр. {page} / {total}',
   },
+  startup: {
+    title: 'AiSOC ещё запускается',
+    waiting: 'Ожидание: {services}. После перезапуска это обычно занимает несколько минут; страницы заполнятся по мере запуска служб.',
+  },
 };

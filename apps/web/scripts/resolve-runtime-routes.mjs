@@ -66,6 +66,7 @@ const UPSTREAM_VARS = [
   'OSQUERY_TLS_URL',
   'HONEYTOKENS_URL',
   'PURPLE_TEAM_URL',
+  'INGEST_URL',
 ];
 
 const log = (msg) => process.stdout.write(`[runtime-routes] ${msg}\n`);

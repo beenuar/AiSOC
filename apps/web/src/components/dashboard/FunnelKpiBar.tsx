@@ -38,6 +38,8 @@ interface FunnelKpiBarProps {
 interface TileProps {
   label: string;
   value: string;
+  /** The window the value covers, for the wording of a count that fell to zero. */
+  period?: string;
   delta: number | null;
   /**
    * Rows behind `value`. `0` renders the tile as "not measured" instead of
@@ -106,10 +108,14 @@ function formatDelta(deltaPercent: number | null): string {
   return `${sign}${Math.abs(Number(rounded))}%`;
 }
 
-function Tile({ label, value, delta, lowerIsBetter = false, unit, sampleCount }: TileProps) {
+function Tile({ label, value, delta, lowerIsBetter = false, unit, sampleCount, period = '24h' }: TileProps) {
   const unmeasured = sampleCount === 0;
+  // A count at zero after a non-empty previous window. "-100%" in red read as
+  // an alarm to a reviewer whose VM had simply been off; it is neither good
+  // nor bad on its own. A lower-is-better tile reaching zero keeps its green.
+  const wentQuiet = !lowerIsBetter && delta === -100;
   const isGood =
-    delta === null || delta === 0
+    wentQuiet || delta === null || delta === 0
       ? null
       : lowerIsBetter
         ? delta < 0
@@ -144,7 +150,7 @@ function Tile({ label, value, delta, lowerIsBetter = false, unit, sampleCount }:
         ) : (
           <>
             <span className={clsx('text-xs font-medium tabular-nums', deltaColor)}>
-              {formatDelta(delta)}
+              {wentQuiet ? `none in the last ${period}` : formatDelta(delta)}
             </span>
             {unit && <span className="text-[11px] text-gray-600 truncate">{unit}</span>}
           </>
@@ -260,18 +266,21 @@ export function FunnelKpiBar({
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <Tile
           label="Events of Interest"
+          period={period}
           value={formatNumber(data.events_of_interest)}
           delta={deltas.events_of_interest}
           unit="events"
         />
         <Tile
           label="Correlation Instances"
+          period={period}
           value={formatNumber(data.correlation_instances)}
           delta={deltas.correlation_instances}
           unit="groups"
         />
         <Tile
           label="Alerts Generated"
+          period={period}
           value={formatNumber(data.alerts_generated)}
           delta={deltas.alerts_generated}
           unit="alerts"

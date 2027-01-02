@@ -44,8 +44,9 @@ against rather than estimated from.
 | `bash` | any | Every script under `scripts/` has a bash shebang. macOS's bundled 3.2 is sufficient. |
 | `docker compose` | **v2** | The v1 `docker-compose` binary is not supported; profiles and `service_completed_successfully` both need v2. |
 
-`make up-full` adds ClickHouse, Neo4j, OpenSearch and the enrichment and
-connector services, and wants ~12 GB of memory.
+`make up-full` adds ClickHouse, Neo4j, OpenSearch, the enrichment and UEBA
+services and Kafka UI, and wants ~12 GB of memory. [Core or full](./deployment/core-or-full.md)
+says which to choose.
 
 None of this needs a credential. There is no account to create, no API key to
 obtain, and no paid service in the default path.
