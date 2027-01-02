@@ -127,6 +127,32 @@ describe('FunnelKpiBar', () => {
     expect(screen.getByText('no baseline')).toBeInTheDocument();
   });
 
+  it('says a count that fell to zero went quiet, not that it dropped 100%', () => {
+    // A reviewer's VM had been off the day before; the tile read "-100%" in
+    // red, which looks like an alarm. Zero today after a non-empty yesterday is
+    // "none in the last 24h", and it is not good or bad on its own.
+    swrData.set(FUNNEL_KEY, {
+      ...SAMPLE_FUNNEL,
+      events_of_interest: 0,
+      deltas: { ...SAMPLE_FUNNEL.deltas, events_of_interest: -100 },
+    });
+    render(<FunnelKpiBar period="24h" />);
+    const quiet = screen.getByText('none in the last 24h');
+    expect(quiet).toBeInTheDocument();
+    expect(quiet.className).not.toMatch(/red/);
+    expect(screen.queryByText('−100%')).not.toBeInTheDocument();
+  });
+
+  it('keeps a lower-is-better tile falling to zero as a green -100%', () => {
+    swrData.set(FUNNEL_KEY, {
+      ...SAMPLE_FUNNEL,
+      analyst_queue_depth: 0,
+      deltas: { ...SAMPLE_FUNNEL.deltas, analyst_queue_depth: -100 },
+    });
+    render(<FunnelKpiBar period="24h" />);
+    expect(screen.getByText('−100%').className).toMatch(/green/);
+  });
+
   it('renders six tiles with formatted values and signed deltas', () => {
     swrData.set(FUNNEL_KEY, SAMPLE_FUNNEL);
     render(<FunnelKpiBar period="24h" />);

@@ -22,6 +22,12 @@ import json
 import pytest
 from app.api import contextual
 from app.hunt import scheduler
+from app.security.tenant_scope import TenantPrincipal
+
+#: The handler binds a principal to route the model call to the tenant's own
+#: provider. An empty scope resolves no tenant, so the default route applies,
+#: which is what these tests are about.
+_NO_TENANT = TenantPrincipal()
 
 
 def _frames(chunks: list[bytes]) -> list[dict]:
@@ -51,7 +57,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is False
@@ -68,7 +74,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is True
@@ -103,7 +109,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is False
@@ -135,7 +141,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is False
@@ -163,7 +169,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is False
@@ -188,7 +194,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is True
@@ -213,7 +219,7 @@ class TestTheStreamSaysWhetherARetryCanWork:
         monkeypatch.setattr(contextual, "resolve_api_key", lambda _m: "sk-present")
 
         req = contextual.ContextualActionRequest(page="alerts", action="explain", entity_id="a1")
-        frames = await _drain(await contextual.run_action_stream(req))
+        frames = await _drain(await contextual.run_action_stream(req, _NO_TENANT))
 
         error = next(f for f in frames if "error" in f)
         assert error["retryable"] is True

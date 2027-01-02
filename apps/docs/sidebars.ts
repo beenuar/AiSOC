@@ -332,6 +332,8 @@ const sidebars: SidebarsConfig = {
         "deployment/walkthrough",
         "deployment/single-host",
         "deployment/public-url",
+        "deployment/core-or-full",
+        "deployment/remote-ingest",
         "deployment/cloud",
         "deployment/cloud-kubernetes",
         "deployment/kubernetes",

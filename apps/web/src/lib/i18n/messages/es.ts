@@ -309,4 +309,8 @@ export const es: Translation<Messages> = {
     next: 'Siguiente →',
     page: 'Página {page} / {total}',
   },
+  startup: {
+    title: 'AiSOC todavía se está iniciando',
+    waiting: 'Esperando: {services}. Tras un reinicio suele tardar unos minutos; las páginas se completan a medida que cada servicio arranca.',
+  },
 };

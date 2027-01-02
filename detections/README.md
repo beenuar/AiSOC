@@ -11,8 +11,9 @@ the AiSOC engine can do with them out of the box.
 | Quarantined | `detections/<source>-imports/_quarantine/<category>/` | where the importer put it; see below | YAML schema + provenance + a populated `quarantine_reason` |
 | Community | `detections/community/<category>/`        | disabled by default | YAML schema; provenance encouraged                |
 
-The library holds **7,407 rules on disk, of which 2,966 execute** — 1,196 native
-and 1,770 imported Sigma rules translated into the engine's `match_when` by
+The library holds **7,410 rules on disk, of which 3,525 execute**: 1,174 native,
+24 threat-anomaly rules, and 2,327 imported Sigma rules translated into the
+engine's `match_when` by
 [`scripts/compile_sigma_ruleset.py`](../scripts/compile_sigma_ruleset.py).
 Recount rather than quoting these: they move, and
 [`docs/detections/truth-table.md`](../docs/detections/truth-table.md) derives
@@ -35,9 +36,9 @@ key, or the shape of a `detection:` block.
 
 The proof is known to be able to fail, which is the only reason it is worth
 quoting. `python3 scripts/compile_sigma_ruleset.py --prove-gate` reverts the
-Windows connector to its pre-fix behaviour — `System` and `EventData` left
-nested one level below the namespace the matcher reads — and requires all 1,687
-Windows rules to stop firing. If any kept firing, the proof would not be
+Windows connector to its pre-fix behaviour, with `System` and `EventData` left
+nested one level below the namespace the matcher reads, and requires every
+shipped Windows rule to stop firing. If any kept firing, the proof would not be
 measuring the thing it claims to.
 
 **What this does not claim.** Executable means *reachable*: the rule fires on a
@@ -45,26 +46,29 @@ well-formed event of its own log source. It is not evidence that the rule
 detects an attack, that it is tuned for your estate, or that it will be quiet.
 `false_positives:` is prose and is not machine-checked.
 
-### Why 1,362 imported rules were refused
+### Why 805 imported rules were refused
 
-3,132 Sigma rules were considered and 1,362 refused with a recorded reason,
-because a translation that is merely close changes what the rule means. Two
-reasons cover three quarters of them:
+3,132 Sigma rules were considered and 805 refused with a recorded reason,
+because a translation that is merely close changes what the rule means. Three
+reasons cover nine in ten of them:
 
-- **556 — no connector emits that log source.** Nothing in the product
-  produces the telemetry the rule reads, so it could only ever be silent.
-- **464 — the negation would flip on a missing field.** Sigma treats
+- **556: no connector the compiler maps emits that log source.** The compiler
+  maps Windows, AWS CloudTrail, Okta and Azure activity; a rule that reads
+  anything else could only ever be silent.
+- **102: compiled, but did not fire on its own proof event.** Shipping these
+  would count rules the proof has never seen work.
+- **89: the negation would flip on a missing field.** Sigma treats
   `not filter` as *true* when the field is absent, and only `not_in` and
   `not_contains_any` do that in the AiSOC matcher. Compiling the rest would
   turn "not this value" into "fires whenever the field is missing".
 
-The remaining 342 are mechanical: Sigma modifiers with no matcher operator
-(`|cidr`, `|base64`, `|fieldref`, `|all` on a non-contains modifier),
-case-sensitive regexes against a matcher that forces `IGNORECASE`, dotted
-paths the matcher cannot traverse, and 133 that compiled but did not fire on
-their own proof event. Full taxonomy with an example per reason, the
-per-connector breakdown, and the known DRL-1.1 author-attribution gap:
-[`docs/detections/sigma-compilation.md`](../docs/detections/sigma-compilation.md).
+The remaining 58 are mechanical: the connector rejected the proof event, or a
+Sigma construct has no matcher operator (`|all` on a non-contains modifier,
+bare keywords, `|fieldref`, an unsupported modifier). These figures move with
+every import; the generated
+[`docs/detections/sigma-compilation.md`](../docs/detections/sigma-compilation.md)
+is current, with an example per reason, the per-connector breakdown, and the
+known DRL-1.1 author-attribution gap.
 
 ## Native tier (`detections/<category>/`)
 

@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every model call made for a tenant now goes to that tenant's own provider
+  when it has set one.** Only auto-triage honoured the setting. The Copilot,
+  contextual actions, investigations, rule translation, knowledge-base
+  answers, phishing triage, hunt query drafting and detection drafting all
+  sent the tenant's prompts to the deployment's default model. If the
+  tenant's provider is set but may not be called (air-gap, residency, an
+  unreadable key), the feature falls back to its non-model answer and never
+  reroutes to the default.
+  The Copilot's per-call limit is now configurable with
+  `AISOC_COPILOT_MODEL_TIMEOUT_SECONDS`.
+- **Repeated low-severity alerts no longer drive a host to critical.** Each
+  further hit of the same low or informational detection on the same entity
+  adds a shrinking share of its points, and risk decays from the event's own
+  time rather than its arrival, so a backfill of old events no longer counts
+  as now. A real attack chain is still promoted, and repeated medium, high or critical hits
+  keep their full weight.
+- **The ATT&CK heatmap says "Techniques tagged"**, as the coverage page does,
+  with a note that a tag is not proof a rule would catch the technique.
+- **The dashboard no longer shows a red "-100%"** when a source simply sent
+  nothing in the period; it says so in neutral wording.
+- **The console explains a slow start.** While core services come up, a
+  banner names the ones not answering yet, from the new `/api/startup` check.
+  The onboarding connector catalog retries with backoff and offers a retry in
+  place instead of asking for a page refresh.
+
+### Added
+
+- **Events from other machines without editing Compose.** The console now
+  forwards `/v1/ingest`, `/v1/ingest/batch` and `/v1/inbox` to ingest, so a
+  forwarder can use the console's address or the HTTPS front door.
+  `AISOC_INGEST_BIND_ADDR` publishes the ingest port alone, without moving
+  Postgres, Redis and Kafka off loopback. Helm passes `INGEST_URL` to the
+  console. See [Sending events from other machines](apps/docs/docs/deployment/remote-ingest.md).
+- **A supported Windows event forwarder.**
+  `scripts/forwarders/windows/aisoc-forwarder.ps1` reads the Security and
+  Sysmon channels, batches, retries, keeps a bookmark across reboots and
+  installs as a scheduled task. Its output is checked against the
+  `windows_event` connector and a real compiled Sigma rule in CI.
+- **`make up-own-provider`** starts the stack without the bundled model, for
+  installs where every tenant uses its own provider.
+- **Docs:** [Core or full](apps/docs/docs/deployment/core-or-full.md) answers
+  which profile fits a host, and
+  [Where the model runs](apps/docs/docs/operations/where-the-model-runs.md)
+  now lists which parts of AiSOC call a model and which never do.
+  `detections/README.md` carries current rule counts.
+
 ## [25.4.0] - 2027-01-01
 
 ### Added

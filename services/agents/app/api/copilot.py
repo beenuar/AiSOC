@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import urlsplit
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -147,7 +149,36 @@ CALL_FAILED = "model_call_failed"
 INPUT_REJECTED = "input_contract_rejected"
 
 
-def _fallback_reply(reason: str, *, model: str | None = None, detail: str | None = None) -> str:
+#: Per model call. A self-hosted model on modest hardware can need longer than
+#: the 20 seconds that suit the bundled gateway; the whole turn scales with it.
+_MODEL_TIMEOUT_DEFAULT = 20.0
+
+
+def _model_timeout_seconds() -> float:
+    raw = os.environ.get("AISOC_COPILOT_MODEL_TIMEOUT_SECONDS", "").strip()
+    try:
+        value = float(raw) if raw else _MODEL_TIMEOUT_DEFAULT
+    except ValueError:
+        return _MODEL_TIMEOUT_DEFAULT
+    return min(max(value, 5.0), 300.0)
+
+
+def _endpoint_host(base_url: str | None) -> str | None:
+    """Host and port of an endpoint, for the reply: never the path or any credential in it."""
+    if not base_url:
+        return None
+    parts = urlsplit(base_url)
+    return parts.hostname and (f"{parts.hostname}:{parts.port}" if parts.port else parts.hostname)
+
+
+def _fallback_reply(
+    reason: str,
+    *,
+    model: str | None = None,
+    detail: str | None = None,
+    endpoint: str | None = None,
+    refused: bool = False,
+) -> str:
     """What to say when no model answered.
 
     This used to return one of five rotating paragraphs asserting findings
@@ -183,7 +214,28 @@ def _fallback_reply(reason: str, *, model: str | None = None, detail: str | None
         )
 
     named = f" ({model})" if model else ""
+    if refused:
+        at = f" at {endpoint}" if endpoint else ""
+        why = f": {detail}" if detail else "."
+        return (
+            f"I can't answer this: your organisation's own model provider{at} is configured, "
+            f"but AiSOC refused to call it{why}\n\n"
+            "No completed analysis is available. Treat this as an unanswered question rather than a finding.\n\n"
+            "The deployment's default model was not used instead, because a provider set for your "
+            "organisation exists to keep prompts on that endpoint. Change the provider under "
+            "Settings > Deployment & AI, or the policy that refused it."
+        )
     because = f"\n\nThe call reported: {detail}" if detail else ""
+    if endpoint:
+        return (
+            f"I can't answer this: the configured model{named} at your own endpoint {endpoint} "
+            f"did not return a reply.{because}\n\n"
+            "No completed analysis is available. Treat this as an unanswered question rather than a finding. "
+            "Any completed reads are listed separately.\n\n"
+            "This is your organisation's own provider, set under Settings > Deployment & AI. Check that it is "
+            f"reachable from the agents service and answers within {_model_timeout_seconds():g} seconds; a slow "
+            "self-hosted model can be given longer with AISOC_COPILOT_MODEL_TIMEOUT_SECONDS."
+        )
     return (
         f"I can't answer this: the configured model{named} did not return a reply.{because}\n\n"
         "No completed analysis is available. Treat this as an unanswered question rather than a finding. "
@@ -320,15 +372,41 @@ async def _get_openai_reply(
     condition is evidence that no model was configured.
     """
     from app.llm.contract_rules import LLMContractViolation
-    from app.llm.factory import resolve_api_key, resolve_model_alias
+    from app.llm.factory import llm_override, resolve_api_key, resolve_model_alias
+    from app.security import llm_resolver
 
-    model = resolve_model_alias("copilot")
+    # The tenant's own provider, when it set one under Settings. Auto-triage
+    # bound it and the Copilot did not, so a reviewer who configured his own
+    # endpoint was answered by the bundled local model, busy with triage, and
+    # got "did not return a reply". Resolved per turn: the setting can change.
+    override: dict[str, Any] = {}
+    endpoint: str | None = None
+    tenant_id = getattr(reads, "tenant_id", None)
+    if tenant_id:
+        cfg = await llm_resolver.resolve_llm_config(str(tenant_id))
+        if llm_resolver.tenant_configured(cfg):
+            if not cfg.allowed:
+                # A tenant route exists to keep prompts on that endpoint. Falling
+                # back to the deployment default would send them somewhere the
+                # tenant chose not to, so refuse and say why.
+                host = _endpoint_host(cfg.base_url)
+                logger.warning("copilot.tenant_provider_refused", endpoint=host, reason=cfg.reason)
+                return (
+                    _fallback_reply(CALL_FAILED, model=cfg.model, detail=cfg.reason, endpoint=host, refused=True),
+                    "template",
+                    CALL_FAILED,
+                )
+            override = llm_resolver.override_kwargs(cfg)
+            endpoint = _endpoint_host(cfg.base_url) if cfg.base_url_from_tenant else None
+
+    model = override.get("model") or resolve_model_alias("copilot")
     # Resolved with the route, not from OPENAI_API_KEY directly: when the call
     # goes to the bundled gateway the bearer has to be the gateway's master key.
-    api_key = resolve_api_key(model) or ""
+    api_key = override.get("api_key") or resolve_api_key(model) or ""
     if not api_key:
         return _fallback_reply(NO_MODEL), "template", NO_MODEL
 
+    per_call = _model_timeout_seconds()
     try:
         from langchain_core.messages import AIMessage, HumanMessage
 
@@ -366,19 +444,22 @@ async def _get_openai_reply(
             if vaid_plugin.vaid_plugin_enabled()
             else issue_identity("copilot", run_id=run_id, ttl_seconds=90)
         )
-        result = await asyncio.wait_for(
-            run_with_tools(
-                make_chat_model("copilot", max_tokens=1024, timeout=20, max_retries=0),
-                system=system,
-                user=user,
-                history=history,
-                registry=registry,
-                identity=identity,
-                max_iters=4,
-                max_tool_calls=12,
-            ),
-            timeout=90,
-        )
+        with llm_override(**override):
+            # Inside the override: the model is built here, and wait_for copies
+            # this context into the task that makes the calls.
+            result = await asyncio.wait_for(
+                run_with_tools(
+                    make_chat_model("copilot", max_tokens=1024, timeout=per_call, max_retries=0),
+                    system=system,
+                    user=user,
+                    history=history,
+                    registry=registry,
+                    identity=identity,
+                    max_iters=4,
+                    max_tool_calls=12,
+                ),
+                timeout=max(90.0, per_call * 4.5),
+            )
         if result["truncated"] or not result["content"]:
             raise RuntimeError("The investigation did not complete within its tool-call budget.")
         return result["content"], "llm", None
@@ -392,8 +473,8 @@ async def _get_openai_reply(
         # how the report ended up with `copilot.openai_error` carrying no
         # message at all. The class name always says something.
         detail = str(exc).strip() or type(exc).__name__
-        logger.warning("copilot.openai_error", error=detail, model=model)
-        return _fallback_reply(CALL_FAILED, model=model, detail=detail), "template", CALL_FAILED
+        logger.warning("copilot.openai_error", error=detail, model=model, endpoint=endpoint)
+        return _fallback_reply(CALL_FAILED, model=model, detail=detail, endpoint=endpoint), "template", CALL_FAILED
 
 
 # ---------------------------------------------------------------------------

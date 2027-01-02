@@ -42,6 +42,7 @@ from app.services.model_aliases import (
     resolve_api_key,
     resolve_model_alias,
 )
+from app.services.tenant_chat_route import TenantRouteRefused, resolve_tenant_route
 
 logger = structlog.get_logger()
 
@@ -115,8 +116,19 @@ async def _llm_translate(request: NLDetectionRequest, *, tenant_id: uuid.UUID | 
     # .env.example) is not one the bundled gateway defines. It is a
     # natural-language translation task, so it takes the `nl` role like every
     # other one.
-    model = resolve_model_alias("nl")
-    api_key = resolve_api_key(model) or ""
+    # The tenant's own provider when it set one (and may call it). A refused
+    # tenant provider is reported, never replaced by the default route.
+    try:
+        tenant_route = await resolve_tenant_route(tenant_id, "nl")
+    except TenantRouteRefused as refused:
+        logger.info("nl_detection.tenant_provider_refused", reason=refused.reason)
+        raise ModelUnavailable(
+            503,
+            f"Your organisation's own model provider is configured, but AiSOC refused to call it: "
+            f"{refused.reason}. The default model was not used instead; nothing was drafted.",
+        ) from refused
+    model = tenant_route.model if tenant_route else resolve_model_alias("nl")
+    api_key = tenant_route.api_key if tenant_route else (resolve_api_key(model) or "")
     if not api_key:
         logger.info("nl_detection.llm_unavailable", reason="no API key resolved for the nl role")
         raise ModelUnavailable(
@@ -135,7 +147,7 @@ async def _llm_translate(request: NLDetectionRequest, *, tenant_id: uuid.UUID | 
     )
 
     try:
-        completions_url = chat_completions_url(model)
+        completions_url = tenant_route.url if tenant_route else chat_completions_url(model)
     except UnroutableModelError as exc:
         logger.warning("nl_detection.unroutable_model", model=model, reason=str(exc))
         raise ModelUnavailable(503, f"The `nl` model {model!r} cannot be routed: {exc}. Nothing was drafted.") from exc

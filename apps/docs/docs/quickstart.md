@@ -294,13 +294,14 @@ left the default install routing a key nobody had
   path and the console labels it as such. Nothing pretends the AI ran.
 
 **Where that model runs is a separate choice**, and `make up` takes the one
-that works everywhere: CPU. Three alternatives:
+that works everywhere: CPU. The alternatives:
 
 | | Command | Works on |
 |---|---|---|
 | NVIDIA GPU | `make up-gpu` | Linux, Windows + WSL2 |
 | An Ollama you already run | `make up-host-llm` | everything, and the **only** GPU route on a Mac |
 | A hosted provider | configured in the console | everything |
+| Every tenant has its own provider | `make up-own-provider` (no bundled model) | everything |
 
 `make doctor` says which fits the host you are on, and
 `GET /api/v1/llm/runtime` says which is in effect right now — asking Ollama

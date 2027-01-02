@@ -56,6 +56,7 @@ from app.api.v1.deps import AuthUser, DBSession, require_permission
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
 from app.services.llm_safety import LLMContractViolation, safe_chat_completions_request
 from app.services.model_aliases import chat_completions_url, resolve_api_key, resolve_model_alias
+from app.services.tenant_chat_route import TenantRouteRefused, resolve_tenant_route
 
 logger = logging.getLogger(__name__)
 
@@ -153,17 +154,28 @@ No prose. Just JSON."""
 
 
 async def _generate_queries(hypothesis: str, mitre: str | None, *, tenant_id: uuid.UUID | None = None) -> dict[str, str] | None:
-    model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
-    # Resolved together with the route: when the call goes to the bundled
-    # gateway the bearer is the gateway's master key, not a provider key.
-    api_key = resolve_api_key(model)
-    if not api_key:
+    # The tenant's own provider when it set one (and may call it); the
+    # default route otherwise. A refused tenant provider is not replaced.
+    try:
+        tenant_route = await resolve_tenant_route(tenant_id, "nl")
+    except TenantRouteRefused as refused:
+        logger.info("hunts.tenant_provider_refused reason=%s", refused.reason)
         return None
+    if tenant_route is not None:
+        model, api_key, completions_url = tenant_route.model, tenant_route.api_key, tenant_route.url
+    else:
+        model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
+        # Resolved together with the route: when the call goes to the bundled
+        # gateway the bearer is the gateway's master key, not a provider key.
+        default_key = resolve_api_key(model)
+        if not default_key:
+            return None
+        api_key = default_key
+        completions_url = chat_completions_url(model)
     user_msg = f"HYPOTHESIS: {hypothesis}"
     if mitre:
         user_msg += f"\nMITRE TECHNIQUE: {mitre}"
     user_msg += "\nGenerate ES|QL, SPL, and KQL hunt queries."
-    completions_url = chat_completions_url(model)
     enforce_airgap_for_url(completions_url)
     try:
         body = await safe_chat_completions_request(  # T2.3

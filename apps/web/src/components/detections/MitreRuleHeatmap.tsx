@@ -126,8 +126,11 @@ export function MitreRuleHeatmap() {
           value={summary.activeRules}
           tone="positive"
         />
+        {/* Tagged, not covered: the count is techniques an enabled rule in the
+            library names. A reviewer read "Techniques covered" as "all the
+            techniques are covered"; Coverage already says "tagged". */}
         <SummaryCard
-          label="Techniques covered"
+          label="Techniques tagged"
           value={summary.coveredTechniques}
           suffix={` / ${summary.techniques}`}
           tone="positive"
@@ -138,6 +141,11 @@ export function MitreRuleHeatmap() {
           tone={summary.inactiveRules > 0 ? 'warning' : 'neutral'}
         />
       </div>
+
+      <p className="text-xs text-gray-500">
+        Counts rules in your library that carry an ATT&amp;CK tag. A tag says what a rule is about, not that it would catch
+        the technique: the Coverage tab counts only rules replayed through their connector and seen to fire.
+      </p>
 
       {/* Heatmap */}
       <div className="overflow-x-auto rounded-lg border border-gray-800 bg-gray-900/40 p-3">

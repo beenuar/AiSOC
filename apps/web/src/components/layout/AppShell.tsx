@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr';
 import { BrandedDocumentTitle } from './BrandedDocumentTitle';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { StartupBanner } from './StartupBanner';
 import { CommandPalette } from './CommandPalette';
 import { TimeWindowProvider } from './TimeWindowProvider';
 import { TenantProvider } from './TenantProvider';
@@ -89,7 +90,10 @@ export function AppShell({ children, demoMode }: AppShellProps) {
               both CSS-only pseudo-element layers behind content
               (globals.css). Light theme runs them at whisper alpha. */}
           <main className={`${topPadClass} console-aurora console-grid min-h-screen`}>
-            <div className="p-6">{children}</div>
+            <div className="p-6">
+              <StartupBanner />
+              {children}
+            </div>
           </main>
         </div>
         {/*

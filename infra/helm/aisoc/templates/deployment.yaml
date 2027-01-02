@@ -192,7 +192,7 @@ spec:
             */}}
             {{- $fullname := include "aisoc.fullname" $ }}
             {{- $webEnv := $svc.env | default dict }}
-            {{- range $upstream, $target := dict "API_URL" "api" "AGENTS_URL" "agents" "REALTIME_URL" "realtime" }}
+            {{- range $upstream, $target := dict "API_URL" "api" "AGENTS_URL" "agents" "REALTIME_URL" "realtime" "INGEST_URL" "ingest" }}
             {{- if not (hasKey $webEnv $upstream) }}
             {{- $targetSvc := get $.Values.services $target }}
             - name: {{ $upstream }}

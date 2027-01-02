@@ -1,0 +1,23 @@
+{
+  "EventData": {
+    "SubjectDomainName": "AI-OFFICE-01",
+    "SubjectLogonId": "0x2f51a",
+    "SubjectUserName": "analyst",
+    "SubjectUserSid": "S-1-5-21-1004336348-1177238915-682003330-1001"
+  },
+  "System": {
+    "Channel": "Security",
+    "Computer": "AI-OFFICE-01",
+    "EventID": "1102",
+    "EventRecordID": "912101",
+    "Keywords": "0x4020000000000000",
+    "Level": "4",
+    "Opcode": "0",
+    "ProcessID": "1204",
+    "Provider_Name": "Microsoft-Windows-Eventlog",
+    "Task": "104",
+    "ThreadID": "5512",
+    "TimeCreated": "2027-01-02T04:15:02.0000000Z",
+    "Version": "0"
+  }
+}

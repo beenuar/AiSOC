@@ -37,6 +37,7 @@ from app.api.v1.deps import AuthUser, require_permission
 from app.core.airgap import AirgapViolation, enforce_airgap_for_url
 from app.services.llm_safety import LLMContractViolation, safe_chat_completions_request
 from app.services.model_aliases import chat_completions_url, resolve_api_key, resolve_model_alias
+from app.services.tenant_chat_route import TenantRouteRefused, resolve_tenant_route
 
 logger = logging.getLogger(__name__)
 
@@ -124,13 +125,24 @@ def _user_prompt(req: TranslateRequest) -> str:
 
 
 async def _llm_translate(req: TranslateRequest, *, tenant_id: uuid.UUID | None = None) -> dict[str, Any] | None:
-    model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
-    # Resolved together with the route: when the call goes to the bundled
-    # gateway the bearer is the gateway's master key, not a provider key.
-    api_key = resolve_api_key(model)
-    if not api_key:
+    # The tenant's own provider when it set one (and may call it); the
+    # default route otherwise. A refused tenant provider is not replaced.
+    try:
+        tenant_route = await resolve_tenant_route(tenant_id, "nl")
+    except TenantRouteRefused as refused:
+        logger.info("translation.tenant_provider_refused reason=%s", refused.reason)
         return None
-    completions_url = chat_completions_url(model)
+    if tenant_route is not None:
+        model, api_key, completions_url = tenant_route.model, tenant_route.api_key, tenant_route.url
+    else:
+        model = os.getenv("LLM_MODEL") or resolve_model_alias("nl")
+        # Resolved together with the route: when the call goes to the bundled
+        # gateway the bearer is the gateway's master key, not a provider key.
+        default_key = resolve_api_key(model)
+        if not default_key:
+            return None
+        api_key = default_key
+        completions_url = chat_completions_url(model)
     # Air-gap check: refuses the call entirely (rather than silently
     # falling back to template-substitution) so misconfigurations are
     # loud. The except-Exception below would otherwise swallow this.

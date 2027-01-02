@@ -164,6 +164,39 @@ class LlmConfig:
     data_region: str | None = None
 
 
+def tenant_configured(cfg: Any) -> bool:
+    """Did the tenant itself set any part of this route?"""
+    return bool(
+        getattr(cfg, "base_url_from_tenant", False)
+        or getattr(cfg, "api_key_from_tenant", False)
+        or getattr(cfg, "model_from_tenant", False)
+    )
+
+
+def override_kwargs(cfg: Any) -> dict[str, Any]:
+    """Arguments for :func:`app.llm.factory.llm_override` that bind a tenant's route.
+
+    Only the fields the tenant set are overrides; an env baseline is a default
+    and must not replace a task role's gateway alias. A tenant-selected
+    endpoint keeps the resolver's paired key, including an intentionally
+    unauthenticated route: the non-secret placeholder stops the SDK
+    substituting ``OPENAI_API_KEY`` for it.
+
+    Auto-triage and the Copilot both bind this. The Copilot used to bind
+    nothing, so a tenant's own provider reached triage but never the chat.
+    Attributes are read with defaults so a partial stand-in config still works.
+    """
+    from_tenant_url = bool(getattr(cfg, "base_url_from_tenant", False))
+    tenant_route = from_tenant_url or bool(getattr(cfg, "api_key_from_tenant", False))
+    return {
+        "api_key": (getattr(cfg, "api_key", None) or "aisoc-no-auth") if tenant_route else None,
+        "base_url": getattr(cfg, "base_url", None) if from_tenant_url else None,
+        "model": getattr(cfg, "model", None) if getattr(cfg, "model_from_tenant", False) else None,
+        "daybreak_blue": bool(getattr(cfg, "daybreak_blue", False)),
+        "data_region": getattr(cfg, "data_region", None) if from_tenant_url else None,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Env-var baseline
 # ---------------------------------------------------------------------------
@@ -560,3 +593,35 @@ def _classify_source(
     if env_contributed:
         return "environment"
     return "none"
+
+
+@dataclass(frozen=True)
+class TenantBinding:
+    """What a model call made for one tenant should be bound to.
+
+    ``override`` goes to :func:`app.llm.factory.llm_override`; it is empty when
+    the tenant set nothing, and the deployment's default route applies.
+    ``refused`` is set when the tenant chose a provider AiSOC may not call now:
+    the caller must not call the default model instead.
+    """
+
+    override: dict[str, Any]
+    refused: str | None = None
+
+
+async def tenant_binding(tenant_ref: str | uuid.UUID | None) -> TenantBinding:
+    """Resolve the tenant's provider for one request-scoped model call.
+
+    Triage, the Copilot, investigations and contextual actions share this so
+    every model call made for a tenant goes where that tenant chose.
+    """
+    if not tenant_ref:
+        return TenantBinding(override={})
+    try:
+        cfg = await resolve_llm_config(str(tenant_ref))
+    except Exception as exc:  # noqa: BLE001 - unreadable settings keep the default route
+        logger.warning("llm.tenant_binding_unreadable", error=type(exc).__name__)
+        return TenantBinding(override={})
+    if tenant_configured(cfg) and not cfg.allowed:
+        return TenantBinding(override={}, refused=cfg.reason or "the organisation's provider may not be called")
+    return TenantBinding(override=override_kwargs(cfg))

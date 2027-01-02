@@ -40,6 +40,7 @@ on:
       - 'uninstall.sh'
       - 'uninstall.ps1'
       - 'scripts/install/**'
+      - 'scripts/forwarders/**'
       - '.github/workflows/installer-smoke.yml'
   push:
     branches:
@@ -52,6 +53,7 @@ on:
       - 'uninstall.sh'
       - 'uninstall.ps1'
       - 'scripts/install/**'
+      - 'scripts/forwarders/**'
       - '.github/workflows/installer-smoke.yml'
   schedule:
     # Mondays 06:00 UTC — catches "it broke on its own" upstream changes.
@@ -110,7 +112,7 @@ jobs:
   lint-powershell:
     name: Lint PowerShell (PSScriptAnalyzer + parse)
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -126,7 +128,8 @@ jobs:
           $files = @(
             'install.ps1',
             'uninstall.ps1',
-            'scripts/install/preflight.ps1'
+            'scripts/install/preflight.ps1',
+            'scripts/forwarders/windows/aisoc-forwarder.ps1'
           )
 
           # Rules we deliberately disable, with rationale so future-us
@@ -183,7 +186,8 @@ jobs:
           $files = @(
             'install.ps1',
             'uninstall.ps1',
-            'scripts/install/preflight.ps1'
+            'scripts/install/preflight.ps1',
+            'scripts/forwarders/windows/aisoc-forwarder.ps1'
           )
           $bad = 0
           foreach ($f in $files) {
@@ -202,6 +206,39 @@ jobs:
             }
           }
           if ($bad -gt 0) { exit 1 }
+
+      # The Windows event forwarder, under both shells: its scheduled task
+      # runs Windows PowerShell 5.1 (powershell.exe), which is what every
+      # Windows machine has. The fixtures are shared with
+      # tests/test_windows_forwarder_contract.py, which checks them against
+      # the Python connector the detection rules were proven on.
+      - name: Pester, Windows forwarder (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Pester -MinimumVersion 5.5.0
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'scripts/forwarders/windows'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: Pester, Windows forwarder (PowerShell 7)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pester = Get-Module -ListAvailable Pester | Sort-Object Version -Descending | Select-Object -First 1
+          if ($null -eq $pester -or $pester.Version -lt [version]'5.5.0') {
+            Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          }
+          Import-Module Pester -MinimumVersion 5.5.0
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'scripts/forwarders/windows'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
 
   diagnose-linux:
     name: --diagnose in clean ${{ matrix.distro }}

@@ -99,6 +99,7 @@ from app.models.state import AgentStatus, InvestigationState
 from app.orchestrator import router as router_module
 from app.playbook import alert_trigger
 from app.routing.model_router import is_deterministic_mode
+from app.security.llm_resolver import override_kwargs as llm_override_kwargs
 from app.security.llm_resolver import resolve_llm_config
 from app.workers import retriage as retriage_module
 from app.workers.business_context import BusinessContextApplier
@@ -1271,18 +1272,7 @@ class FusedAlertTriageWorker:
                     # non-secret placeholder keeps the SDK from substituting
                     # OPENAI_API_KEY. With no tenant endpoint/key override, let
                     # the factory resolve credentials for its task-role route.
-                    with (
-                        timer.measure("decide"),
-                        llm_override(
-                            api_key=(cfg.api_key or "aisoc-no-auth")
-                            if getattr(cfg, "base_url_from_tenant", False) or getattr(cfg, "api_key_from_tenant", False)
-                            else None,
-                            base_url=cfg.base_url if getattr(cfg, "base_url_from_tenant", False) else None,
-                            model=cfg.model if getattr(cfg, "model_from_tenant", False) else None,
-                            daybreak_blue=getattr(cfg, "daybreak_blue", False),
-                            data_region=getattr(cfg, "data_region", None) if getattr(cfg, "base_url_from_tenant", False) else None,
-                        ),
-                    ):
+                    with timer.measure("decide"), llm_override(**llm_override_kwargs(cfg)):
                         state, tier = await self._llm_triage(state)
                         if tier == "llm":
                             with timer.measure("specialist"):

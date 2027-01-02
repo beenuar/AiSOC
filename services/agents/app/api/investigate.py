@@ -14,9 +14,11 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import json
 import os
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -30,7 +32,9 @@ from starlette.concurrency import run_in_threadpool
 
 from app.graph.runner import default_budget
 from app.investigator import InvestigatorOrchestrator, ledger
+from app.llm.factory import llm_override
 from app.orchestrator.router import RouterOrchestrator
+from app.security.llm_resolver import tenant_binding
 from app.security.tenant_scope import (
     TENANT_HEADER,
     TenantPrincipal,
@@ -262,6 +266,13 @@ async def _fail_run(run_id: str, run_uuid: UUID, tenant_ref: str, reason: str) -
         logger.warning("investigation.ledger_close_failed", run_id=run_id, error=str(exc))
 
 
+@contextlib.asynccontextmanager
+async def _bound(override: dict[str, Any]) -> AsyncIterator[None]:
+    """`llm_override` as an async context, so it can share the run's `async with`."""
+    with llm_override(**override):
+        yield
+
+
 async def _run_and_store(run_id: str, case_id: str, req: InvestigateRequest) -> None:
     audit_log: list[dict[str, Any]] = []
     # Reuse the API-issued run id as the ledger row id so consumers can
@@ -278,9 +289,24 @@ async def _run_and_store(run_id: str, case_id: str, req: InvestigateRequest) -> 
     # no timeout, so a merely-slow model raises nothing and the run stays
     # `running` for the life of the process (issue #1242).
     max_seconds = default_budget().max_seconds
+
+    # The tenant's own provider, bound for the whole run so every agent's model
+    # goes where the tenant chose. Without this an investigation used the
+    # deployment's default route even when the tenant had set its own.
+    binding = await tenant_binding(req.tenant_id if req.tenant_id != "default" else None)
+    if binding.refused is not None:
+        await _fail_run(
+            run_id,
+            run_uuid,
+            req.tenant_id,
+            "Your organisation's own model provider is configured, but AiSOC refused to call it: "
+            f"{binding.refused}. The default model was not used instead.",
+        )
+        return
+
     deadline = asyncio.timeout(max_seconds)
     try:
-        async with deadline:
+        async with deadline, _bound(binding.override):
             # Use the streaming orchestrator so we can emit events progressively.
             # ``_investigate_stream`` picks investigator vs. router at call time
             # based on ``AISOC_INVESTIGATE_USE_ROUTER``.
