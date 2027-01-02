@@ -29,9 +29,47 @@ BeforeAll {
         return ($Value | ConvertTo-Json -Compress)
     }
 
+    function ConvertFrom-JsonElement {
+        param($Element)
+        switch ($Element.ValueKind.ToString()) {
+            'Object' {
+                $map = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
+                foreach ($p in $Element.EnumerateObject()) { $map[$p.Name] = ConvertFrom-JsonElement $p.Value }
+                return , $map
+            }
+            'Array' { return , @(foreach ($item in $Element.EnumerateArray()) { ConvertFrom-JsonElement $item }) }
+            'String' { return $Element.GetString() }
+            'Number' {
+                $long = 0L
+                if ($Element.TryGetInt64([ref]$long)) { return $long }
+                return $Element.GetDouble()
+            }
+            'True' { return $true }
+            'False' { return $false }
+            default { return $null }
+        }
+    }
+
     function Read-Fixture {
         param([string]$Name, [string]$Kind)
-        Get-Content -LiteralPath (Join-Path $script:TestData "$Name.$Kind.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        ConvertFrom-CaseSensitiveJson (Get-Content -LiteralPath (Join-Path $script:TestData "$Name.$Kind.json") -Raw -Encoding UTF8)
+    }
+
+    function ConvertFrom-CaseSensitiveJson {
+        # Case-sensitive on both engines: a Sysmon envelope carries both
+        # "ProcessID" and "ProcessId", which ConvertFrom-Json refuses (5.1) or
+        # folds together. Windows PowerShell has JavaScriptSerializer;
+        # PowerShell 7 has System.Text.Json.
+        param([string]$Text)
+        $text = $Text
+        if ($PSVersionTable.PSVersion.Major -ge 6) {
+            $doc = [System.Text.Json.JsonDocument]::Parse($text)
+            try { return , (ConvertFrom-JsonElement $doc.RootElement) } finally { $doc.Dispose() }
+        }
+        Add-Type -AssemblyName System.Web.Extensions
+        $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        $serializer.MaxJsonLength = [int]::MaxValue
+        return , $serializer.DeserializeObject($text)
     }
 }
 
@@ -50,6 +88,15 @@ Describe 'Extraction and envelope match the Python connector' {
         $xml = Get-Content -LiteralPath (Join-Path $script:TestData "$Name.xml") -Raw -Encoding UTF8
         $envelope = ConvertTo-AiSocEnvelope -Raw (ConvertFrom-AiSocEventXml -Xml $xml)
         ConvertTo-Canonical $envelope | Should -BeExactly (ConvertTo-Canonical (Read-Fixture $Name 'envelope'))
+    }
+
+    It 'keeps System ProcessID and EventData ProcessId apart, as the connector does' {
+        $xml = Get-Content -LiteralPath (Join-Path $script:TestData 'sysmon-1.xml') -Raw -Encoding UTF8
+        $lifted = (ConvertTo-AiSocEnvelope -Raw (ConvertFrom-AiSocEventXml -Xml $xml))['raw_event']
+        $keys = @($lifted.Keys)
+        $keys -ccontains 'ProcessID' | Should -BeTrue
+        $keys -ccontains 'ProcessId' | Should -BeTrue
+        $lifted['ProcessID'] | Should -Not -Be $lifted['ProcessId']
     }
 
     It 'keeps the severity table identical to the connector' {
@@ -82,6 +129,7 @@ Describe 'Receipts' {
         @{ Why = 'a negative count'; Receipt = [pscustomobject]@{ accepted = 201; rejected = -1 } }
         @{ Why = 'a count that is not a number'; Receipt = [pscustomobject]@{ accepted = '200'; rejected = 0 } }
         @{ Why = 'no body'; Receipt = $null }
+        @{ Why = 'an empty object'; Receipt = [pscustomobject]@{} }
     ) {
         param($Why, $Receipt)
         Test-AiSocReceipt -Receipt $Receipt -Sent 200 | Should -BeFalse
@@ -124,14 +172,28 @@ Describe 'Sending a batch' {
         Mock Invoke-RestMethod { [pscustomobject]@{ accepted = 1; rejected = 0 } }
         Send-AiSocBatch -Uri 'https://aisoc.test/v1/ingest/batch' -BearerToken 't' -Envelopes $script:Envelopes | Should -BeTrue
         Should -Invoke Invoke-RestMethod -Times 1 -ParameterFilter {
-            $sent = [System.Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
-            $Headers.Authorization -eq 'Bearer t' -and $sent.connector_type -eq 'windows_event' -and @($sent.events).Count -eq 1
+            $sent = ConvertFrom-CaseSensitiveJson ([System.Text.Encoding]::UTF8.GetString($Body))
+            $Headers.Authorization -eq 'Bearer t' -and $sent['connector_type'] -eq 'windows_event' -and @($sent['events']).Count -eq 1
         }
     }
 
     It 'retries and reports failure when the answer is not a receipt, so the bookmark stays' {
         Mock Invoke-RestMethod { [pscustomobject]@{} }
-        Send-AiSocBatch -Uri 'https://aisoc.test/v1/ingest/batch' -BearerToken 't' -Envelopes $script:Envelopes -MaxAttempts 3 | Should -BeFalse
+        Send-AiSocBatch -Uri 'https://aisoc.test/v1/ingest/batch' -BearerToken 't' -Envelopes $script:Envelopes -MaxAttempts 3 -WarningVariable warned -WarningAction SilentlyContinue | Should -BeFalse
         Should -Invoke Invoke-RestMethod -Times 3
+        # Each attempt says why: no receipt. Not an error from reading the answer.
+        @($warned).Count | Should -Be 3
+        foreach ($w in $warned) { "$w" | Should -BeLike '*without a valid receipt*' }
+    }
+
+    It 'stops at once when the token is refused' {
+        Mock Invoke-RestMethod {
+            $response = [pscustomobject]@{ StatusCode = 401; Headers = @{} }
+            $exception = New-Object System.Exception 'Unauthorized'
+            $exception | Add-Member -NotePropertyName Response -NotePropertyValue $response
+            throw $exception
+        }
+        { Send-AiSocBatch -Uri 'https://aisoc.test/v1/ingest/batch' -BearerToken 't' -Envelopes $script:Envelopes -MaxAttempts 3 } | Should -Throw '*refused the token*'
+        Should -Invoke Invoke-RestMethod -Times 1
     }
 }

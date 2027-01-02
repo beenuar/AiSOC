@@ -98,7 +98,10 @@ STRICT: dict[str, dict[str, str]] = {
 #: binds a principal. It bound none at all, which was survivable only while
 #: the handler touched no store — it returned synthetic events. The moment it
 #: reads the tenant's event lake there is no tenant to scope by without one.
-MAX_UNBOUND_ELSEWHERE = 25
+#: 25 -> 23: both contextual action routes in
+#: `services/agents/app/api/contextual.py` now bind the principal, to route
+#: the model call to the tenant's own provider.
+MAX_UNBOUND_ELSEWHERE = 23
 
 
 @dataclass(frozen=True)

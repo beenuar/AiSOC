@@ -175,10 +175,12 @@ def test_a_refused_tenant_provider_is_not_replaced_by_the_default(
     tenant, default = servers
     _use_config(monkeypatch, _tenant_config(tenant.url, allowed=False, reason="air-gap policy blocks this endpoint"))
 
-    try:
-        asyncio.run(_FEATURES[feature]())
-    except nl_detection.ModelUnavailable:
-        pass
+    if feature == "nl_detection":
+        # Detection drafting reports the refusal instead of returning nothing.
+        with pytest.raises(nl_detection.ModelUnavailable, match="refused to call it"):
+            asyncio.run(_FEATURES[feature]())
+    else:
+        assert asyncio.run(_FEATURES[feature]()) is None
 
     assert default.requests == [], f"{feature} rerouted a refused tenant's prompt to the default gateway"
     assert tenant.requests == []

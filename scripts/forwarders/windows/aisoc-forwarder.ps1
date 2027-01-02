@@ -116,6 +116,22 @@ $script:SeverityByEventId = @{
 
 $script:SystemTextFields = @('EventID', 'Version', 'Level', 'Task', 'Opcode', 'Keywords', 'EventRecordID', 'Channel', 'Computer')
 
+function New-AiSocMap {
+    <#
+    .SYNOPSIS
+        An insertion-ordered dictionary whose keys are case-sensitive.
+    .DESCRIPTION
+        PowerShell's [ordered]@{} ignores case, so Sysmon's System/Execution
+        "ProcessID" and EventData's "ProcessId" would collapse into one key
+        holding the wrong value. The connector keeps both, and detection
+        fields are matched by exact name, so this must too.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param()
+    return , (New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal))
+}
+
 function ConvertFrom-AiSocEventXml {
     <#
     .SYNOPSIS
@@ -133,8 +149,8 @@ function ConvertFrom-AiSocEventXml {
 
     $doc = New-Object System.Xml.XmlDocument
     $doc.LoadXml($Xml)
-    $system = [ordered]@{}
-    $data = [ordered]@{}
+    $system = New-AiSocMap
+    $data = New-AiSocMap
     foreach ($section in $doc.DocumentElement.ChildNodes) {
         if ($section.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
         switch ($section.LocalName) {
@@ -178,7 +194,10 @@ function ConvertFrom-AiSocEventXml {
             }
         }
     }
-    return [ordered]@{ System = $system; EventData = $data }
+    $raw = New-AiSocMap
+    $raw['System'] = $system
+    $raw['EventData'] = $data
+    return , $raw
 }
 
 function Get-FirstValue {
@@ -216,7 +235,7 @@ function ConvertTo-AiSocEnvelope {
 
     # System, then EventData, then the event's own top level: most specific
     # last, originals kept, as _lift_containers does.
-    $lifted = [ordered]@{}
+    $lifted = New-AiSocMap
     foreach ($container in @($system, $data)) {
         foreach ($key in $container.Keys) { $lifted[$key] = $container[$key] }
     }
@@ -258,7 +277,9 @@ function Test-AiSocReceipt {
     #>
     param([object]$Receipt, [int]$Sent)
     if ($null -eq $Receipt) { return $false }
-    $names = @($Receipt.PSObject.Properties.Name)
+    # Not `.Properties.Name`: under StrictMode an object with no properties
+    # makes that member enumeration throw instead of giving an empty list.
+    $names = @($Receipt.PSObject.Properties | ForEach-Object { $_.Name })
     if (-not ($names -contains 'accepted' -and $names -contains 'rejected')) { return $false }
     $accepted = $Receipt.accepted
     $rejected = $Receipt.rejected
@@ -294,7 +315,8 @@ function Send-AiSocBatch {
             $status = $null
             $retryAfter = $null
             $response = $null
-            if ($_.Exception.PSObject.Properties.Name -contains 'Response') { $response = $_.Exception.Response }
+            $responseProperty = $_.Exception.PSObject.Properties['Response']
+            if ($null -ne $responseProperty) { $response = $responseProperty.Value }
             if ($null -ne $response) {
                 $status = [int]$response.StatusCode
                 try { $retryAfter = $response.Headers['Retry-After'] } catch { $retryAfter = $null }
@@ -338,7 +360,7 @@ function Set-AiSocBookmark {
     Move-Item -LiteralPath $temp -Destination $path -Force
 }
 
-function Get-AiSocNewEvents {
+function Get-AiSocNewEvent {
     param([string]$Channel, [object]$After, [int]$Max)
     if ($null -eq $After) {
         # First run: start from now rather than replaying the whole log.
@@ -424,7 +446,7 @@ function Invoke-AiSocForwarder {
     do {
         foreach ($channel in $Channels) {
             $after = Get-AiSocBookmark -Dir $StateDir -Channel $channel
-            $batch = @(Get-AiSocNewEvents -Channel $channel -After $after -Max $BatchSize)
+            $batch = @(Get-AiSocNewEvent -Channel $channel -After $after -Max $BatchSize)
             if ($batch.Count -eq 1 -and $batch[0] -is [hashtable] -and $batch[0].ContainsKey('StartAt')) {
                 Set-AiSocBookmark -Dir $StateDir -Channel $channel -RecordId $batch[0].StartAt
                 Write-Host "Started '$channel' at record $($batch[0].StartAt); earlier events are not sent."

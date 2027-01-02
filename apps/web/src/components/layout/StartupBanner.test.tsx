@@ -22,8 +22,8 @@ describe('StartupBanner', () => {
     answer({ ready: false, services: [{ name: 'api', ready: false }, { name: 'agents', ready: true }, { name: 'ingest', ready: false }] });
     render(<StartupBanner />, { wrapper: fresh });
     expect(await screen.findByText('AiSOC is still starting')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('api, ingest');
-    expect(screen.getByRole('status')).not.toHaveTextContent('agents');
+    expect(screen.getByTestId('startup-banner')).toHaveTextContent('api, ingest');
+    expect(screen.getByTestId('startup-banner')).not.toHaveTextContent('agents');
   });
 
   it('shows nothing once everything is up', async () => {
@@ -31,6 +31,21 @@ describe('StartupBanner', () => {
     const { container } = render(<StartupBanner />, { wrapper: fresh });
     await new Promise((r) => setTimeout(r, 50));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows nothing when the answer is not the startup check', async () => {
+    // A test double or proxy that answers every URL with something else.
+    answer({});
+    const { container } = render(<StartupBanner />, { wrapper: fresh });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('adds no second status region to the page', async () => {
+    answer({ ready: false, services: [{ name: 'api', ready: false }] });
+    render(<StartupBanner />, { wrapper: fresh });
+    await screen.findByText('AiSOC is still starting');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('shows nothing when the startup check itself cannot be reached', async () => {
